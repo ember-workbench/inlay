@@ -91,7 +91,7 @@ module('Unit | landing page', function () {
     const links = attributes(nav, 'href')
     for (const href of ['./', '#kinds', '#how-it-works', '#install', 'guide/', 'stories/'])
       assert.true(links.includes(href), `the bar links ${href}`)
-    assert.true(links.includes('https://github.com/joegaudet/inlay'), 'the bar links GitHub')
+    assert.true(links.includes('https://github.com/ember-workbench/inlay'), 'the bar links GitHub')
     assert.true(nav.includes('src="logo.svg"'), 'the bar has the gem')
     assert.true(nav.includes('data-site-scheme-toggle'), 'the bar has the theme toggle')
   })

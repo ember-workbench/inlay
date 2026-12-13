@@ -447,8 +447,8 @@ ul.assumptions li::marker{color:var(--accent-strong)}
           <dt>Related</dt>
           <dd data-meta="related">
             <a href="../../adr/0001-record-documents.md">ADR 0001</a>,
-            <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/docs/adr/0031-lattice-map-source.md">Dovetail ADR 0031</a>,
-            <a href="https://github.com/joegaudet/dovetail/blob/7e0edad1b87f454eaf8009726dd5f0fd2e3482bd/docs/prd/2026-12-07-crdt-sheets/index.html">Dovetail PRD: Co-edited Sheets</a>
+            <a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/docs/adr/0031-lattice-map-source.md">Dovetail ADR 0031</a>,
+            <a href="https://github.com/ember-workbench/dovetail/blob/7e0edad1b87f454eaf8009726dd5f0fd2e3482bd/docs/prd/2026-12-07-crdt-sheets/index.html">Dovetail PRD: Co-edited Sheets</a>
           </dd>
         </div>
       </dl>
@@ -521,14 +521,14 @@ ul.assumptions li::marker{color:var(--accent-strong)}
       <h2>Problem and context</h2>
       <p>
         A Dovetail document gives an app two things to co-edit. They are rich text through the
-        Tiptap binding, and maps of JSON values in which each key merges on its own (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L98"><code>packages/crdt/src/engine.ts:98</code></a>). There is no ordered collection, no tree and no plain text for code. An app that wants a
+        Tiptap binding, and maps of JSON values in which each key merges on its own (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L98"><code>packages/crdt/src/engine.ts:98</code></a>). There is no ordered collection, no tree and no plain text for code. An app that wants a
         co-edited board, outline, canvas, poll, form or map must design its own data model on the
         map. It must solve order, moves and deletes again.
       </p>
       <p>
         The board branch did this one time for Lattice boards. ADR 0031 writes a number rank between
         two cards. It records the limit: "A number rank halves the gap, so after about 50 moves to
-        one place, the gap is too small" (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L344"><code>packages/integrations/src/lattice.ts:344</code></a>). The co-edited sheets PRD adds an ordered list, but only on Yjs, and it does not have a
+        one place, the gap is too small" (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L344"><code>packages/integrations/src/lattice.ts:344</code></a>). The co-edited sheets PRD adds an ordered list, but only on Yjs, and it does not have a
         move.
       </p>
       <p>
@@ -627,14 +627,14 @@ ul.assumptions li::marker{color:var(--accent-strong)}
     <section id="current-state">
       <h2 data-state="current">Current state</h2>
       <p>
-        An engine states its features in <code>EngineCapabilities</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L15"><code>packages/crdt/src/engine.ts:15</code></a>): <code>tiptap</code>, <code>cursors</code>, <code>undo</code>, <code>history</code> and
-        <code>commentAnchors</code>. A document gives maps of JSON values by name (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L79"><code>packages/crdt/src/engine.ts:79</code></a>). The Yjs engine keeps each map in a <code>Y.Map</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-yjs/src/index.ts#L88"><code>packages/crdt-yjs/src/index.ts:88</code></a>). Yjs and Loro have the Tiptap binding (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-yjs/src/index.ts#L31"><code>packages/crdt-yjs/src/index.ts:31</code></a>, <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-loro/src/index.ts#L34"><code>packages/crdt-loro/src/index.ts:34</code></a>); Automerge does not (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-automerge/src/index.ts#L32"><code>packages/crdt-automerge/src/index.ts:32</code></a>).
+        An engine states its features in <code>EngineCapabilities</code> (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L15"><code>packages/crdt/src/engine.ts:15</code></a>): <code>tiptap</code>, <code>cursors</code>, <code>undo</code>, <code>history</code> and
+        <code>commentAnchors</code>. A document gives maps of JSON values by name (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L79"><code>packages/crdt/src/engine.ts:79</code></a>). The Yjs engine keeps each map in a <code>Y.Map</code> (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-yjs/src/index.ts#L88"><code>packages/crdt-yjs/src/index.ts:88</code></a>). Yjs and Loro have the Tiptap binding (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-yjs/src/index.ts#L31"><code>packages/crdt-yjs/src/index.ts:31</code></a>, <a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-loro/src/index.ts#L34"><code>packages/crdt-loro/src/index.ts:34</code></a>); Automerge does not (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-automerge/src/index.ts#L32"><code>packages/crdt-automerge/src/index.ts:32</code></a>).
       </p>
       <p>
-        Comment threads are in the map <code>dovetail:threads</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/tiptap/src/index.ts#L158"><code>packages/tiptap/src/index.ts:158</code></a>). Presence uses the awareness, with <code>setLocalStateField</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L126"><code>packages/crdt/src/engine.ts:126</code></a>). The Ember addon has an editor for rich text (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/ember/src/components/dovetail/editor.gts#L59"><code>packages/ember/src/components/dovetail/editor.gts:59</code></a>) and a tracked view of a shared map (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/ember/src/tracked-map.ts#L10"><code>packages/ember/src/tracked-map.ts:10</code></a>).
+        Comment threads are in the map <code>dovetail:threads</code> (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/tiptap/src/index.ts#L158"><code>packages/tiptap/src/index.ts:158</code></a>). Presence uses the awareness, with <code>setLocalStateField</code> (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L126"><code>packages/crdt/src/engine.ts:126</code></a>). The Ember addon has an editor for rich text (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/ember/src/components/dovetail/editor.gts#L59"><code>packages/ember/src/components/dovetail/editor.gts:59</code></a>) and a tracked view of a shared map (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/ember/src/tracked-map.ts#L10"><code>packages/ember/src/tracked-map.ts:10</code></a>).
       </p>
       <p>
-        On the board branch, <code>mapSource</code> reads rows from one shared map (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L187"><code>packages/integrations/src/lattice.ts:187</code></a>) and <code>boardMove</code> writes the lane and a number rank (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L331"><code>packages/integrations/src/lattice.ts:331</code></a>).
+        On the board branch, <code>mapSource</code> reads rows from one shared map (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L187"><code>packages/integrations/src/lattice.ts:187</code></a>) and <code>boardMove</code> writes the lane and a number rank (<a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L331"><code>packages/integrations/src/lattice.ts:331</code></a>).
       </p>
       <p>
         Each citation above is a link to Dovetail at commit <code>a6fade0</code>. Inlay has no
@@ -2607,12 +2607,12 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
             <tr>
               <td>Which engine features exist?</td>
               <td>tiptap, cursors, undo, history, commentAnchors.</td>
-              <td>Code (Dovetail <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L15"><code>packages/crdt/src/engine.ts:15</code></a>)</td>
+              <td>Code (Dovetail <a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L15"><code>packages/crdt/src/engine.ts:15</code></a>)</td>
             </tr>
             <tr>
               <td>How do boards order cards today?</td>
               <td>A number rank; about 50 moves exhaust it.</td>
-              <td>Code (Dovetail <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L344"><code>packages/integrations/src/lattice.ts:344</code></a>)</td>
+              <td>Code (Dovetail <a href="https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L344"><code>packages/integrations/src/lattice.ts:344</code></a>)</td>
             </tr>
             <tr>
               <td>Does Yjs have a movable list, a tree or a counter?</td>

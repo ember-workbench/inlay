@@ -10,9 +10,9 @@ outline, code, whiteboard, slides, poll, form and map documents. Each kind excep
 ordered collection, and the outline needs a tree. Of the three Dovetail engines, only Loro has a
 movable list and a tree (`LoroMovableList`, `LoroTree`). Yjs, the reference engine, and
 Automerge do not. `DocHandle.map` is on each engine
-([`packages/crdt/src/engine.ts:79`](https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L79)
+([`packages/crdt/src/engine.ts:79`](https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L79)
 at Dovetail `a6fade0`). Dovetail
-[ADR 0031](https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/docs/adr/0031-lattice-map-source.md)
+[ADR 0031](https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/docs/adr/0031-lattice-map-source.md)
 orders the cards of a board with a number rank, and names a string rank as the alternative.
 
 Inlay is a separate repo (`joegaudet/inlay`). Dovetail never depends on Inlay. Inlay owns all
