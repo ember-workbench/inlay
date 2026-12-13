@@ -5,7 +5,7 @@ records with a string rank: a board, an outline, code, a whiteboard, slides, a p
 map and a sheet. Inlay syncs the records through a Dovetail CRDT engine: Yjs, Loro or Automerge.
 
 Version 0.1.0 of each package is on npm. The plan is in
-[`docs/plan.md`](https://github.com/joegaudet/inlay/blob/main/docs/plan.md).
+[`docs/plan.md`](https://github.com/ember-workbench/inlay/blob/main/docs/plan.md).
 
 ## The parts
 

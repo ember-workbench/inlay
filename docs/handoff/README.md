@@ -24,7 +24,7 @@ also has the Co-edited Sheets PRD and `docs/dovetail-2/README.md`.
 - Decisions G1, G3 and G5 are made (see [the plan](../plan.md)).
 - The PRD is copied here and built with `skillsaw prd build`. `prd check` fails only on the
   citations of Dovetail paths (`packages/crdt/src/engine.ts:62` and others). I2 changes them to
-  links to `joegaudet/dovetail` at a fixed commit.
+  links to `ember-workbench/dovetail` at a fixed commit.
 
 ## The next work items
 
