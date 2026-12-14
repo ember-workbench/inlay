@@ -130,8 +130,9 @@ Points: about 49 for Inlay, plus 2 for I0 in Dovetail.
 ### Track B: the booking module (WI-B6)
 
 Work item WI-B6 of the meetings plan (Track B, in the Biscuit repo) adds booking pages to Inlay.
-[ADR 0007](adr/0007-booking-module.md) records it. It is proposed: the maintainer must accept the
-new package and its dev dependencies.
+[ADR 0007](adr/0007-booking-module.md) records it. The owner accepted it on 2026-12-14. On the same
+day, the owner approved the reference in the root `tsconfig.json` and the test dependencies `pg`
+and PGlite.
 
 | Part                                                                           | State on 2026-12-14                                        |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------- |

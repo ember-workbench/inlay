@@ -1,6 +1,6 @@
 # 0007: The booking module
 
-Status: proposed (2026-12-14). Work item WI-B6 of the meetings plan
+Status: accepted (2026-12-14). Proposed on 2026-12-14. The package is still private on this branch. The owner decides when it goes to npm. Work item WI-B6 of the meetings plan
 (`docs/prd/2026-12-11-calendar-and-meetings-plan.md` in the Biscuit repo, Track B). The code came
 first, on the branch `claude/booking-module`. This ADR records the decisions in that code, for
 the maintainer to accept or change.
