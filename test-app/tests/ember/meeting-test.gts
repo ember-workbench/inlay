@@ -357,6 +357,22 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('fits a narrow pane of a phone, with each tab and the send button', async function () {
+    const meeting = memoryMeeting()
+    await render(
+      <template>
+        <div style="width: 300px">
+          <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @now={{now}} />
+        </div>
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.fits.should.be.true()
+    await panel.open('Agenda')
+    await panel.addItem('A long agenda item with a long title for a narrow pane')
+    await panel.fits.should.be.true()
+  })
+
   test('refuses an empty message', async function () {
     const panel = await show(memoryMeeting())
     await panel.send('   ')

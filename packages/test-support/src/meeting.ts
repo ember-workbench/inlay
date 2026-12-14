@@ -244,6 +244,19 @@ export class MeetingPanelHarness extends InlayHarness {
     await this.elementBy(role('tab', { name })).press(key)
   }
 
+  /**
+   * True when each part of the panel is inside the box of its parent element, so no part is cut
+   * off on a narrow screen.
+   */
+  async fits(): Promise<boolean> {
+    const host = await elementOf(this.self)
+    const box = (host.parentElement ?? host).getBoundingClientRect()
+    return [host, ...host.querySelectorAll('*')].every(element => {
+      const part = element.getBoundingClientRect()
+      return part.width === 0 || (part.left >= box.left - 1 && part.right <= box.right + 1)
+    })
+  }
+
   /** The text of the live region for the screen reader: the newest message or hand. */
   async announcement(): Promise<string> {
     return oneLine(await this.elementBy(testId('inlay-meeting-announce')).text())

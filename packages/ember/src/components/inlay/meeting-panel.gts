@@ -57,12 +57,19 @@ const VISUALLY_HIDDEN = htmlSafe(
 )
 
 const STYLE = htmlSafe(
-  'position: relative; display: grid; gap: 0.75rem; padding: 0.75rem; ' +
+  'position: relative; display: grid; gap: 0.75rem; padding: 0.75rem; min-width: 0; ' +
+    'max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; ' +
     'font-family: var(--inlay-meeting-font, inherit); ' +
     'background: var(--inlay-meeting-background, var(--background)); ' +
     'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
+
+/** The tabs wrap to a second line on a narrow screen. */
+const TAB_LIST_STYLE = htmlSafe('flex-wrap: wrap; height: auto; max-width: 100%')
+
+/** A field in a row with a button: it gets the free width, and shrinks on a narrow screen. */
+const FIELD_STYLE = htmlSafe('flex: 1; min-width: 0')
 
 const LIST_STYLE = htmlSafe('display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none')
 const EMPTY_STYLE = htmlSafe('margin: 0; color: var(--muted-foreground)')
@@ -404,7 +411,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
         </div>
       {{/if}}
       <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} as |t|>
-        <t.List>
+        <t.List style={{TAB_LIST_STYLE}}>
           <t.Trigger @value='chat'>{{this.texts.chat}}</t.Trigger>
           <t.Trigger @value='hands'>{{this.texts.hands}}</t.Trigger>
           <t.Trigger @value='reactions'>{{this.texts.reactions}}</t.Trigger>
@@ -433,6 +440,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
               <Input
                 id={{this.fieldId 'message'}}
                 data-test-inlay-meeting-chat-input
+                style={{FIELD_STYLE}}
                 autocomplete='off'
                 aria-invalid={{if this.draftProblem 'true'}}
                 aria-describedby={{this.draftProblemId}}
@@ -522,7 +530,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                   <Label
                     for={{item.inputId}}
                     data-test-inlay-meeting-agenda-title
-                    style='flex: 1'
+                    style='flex: 1; min-width: 0'
                   >{{item.title}}</Label>
                   <Button
                     @variant='ghost'
@@ -556,6 +564,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
               <Input
                 id={{this.fieldId 'item'}}
                 data-test-inlay-meeting-agenda-input
+                style={{FIELD_STYLE}}
                 autocomplete='off'
                 @value={{this.itemDraft}}
                 @onValueChange={{this.setItemDraft}}
@@ -576,7 +585,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                   data-presenting={{if item.presenting 'true' 'false'}}
                   style='display: flex; align-items: center; gap: 0.5rem'
                 >
-                  <span data-test-inlay-meeting-document-title style='flex: 1'>
+                  <span data-test-inlay-meeting-document-title style='flex: 1; min-width: 0'>
                     {{item.document.title}}
                   </span>
                   {{#if this.canOpen}}
