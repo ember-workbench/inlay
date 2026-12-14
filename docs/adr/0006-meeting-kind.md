@@ -1,6 +1,6 @@
 # 0006: The meeting kind
 
-Status: proposed (2026-12-12). Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). Work items WI-B1 and WI-B2 of the meetings plan
+Status: accepted (2026-12-14). Proposed on 2026-12-12. Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). The owner accepted it on 2026-12-14. Work items WI-B1 and WI-B2 of the meetings plan
 (`docs/prd/2026-12-11-calendar-and-meetings-plan.md` in the Biscuit repo, Track B). The maintainer
 asked for the plan to be done. This ADR records the change to the closed kind registry of
 [ADR 0004](0004-kind-registry.md), and the first slice of the meeting module.
