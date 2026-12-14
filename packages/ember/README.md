@@ -10,7 +10,7 @@ Inlay for Ember: the outline, poll, slides and presence components, on Joinery.
 | `<Slides>`         | A deck of ranked slides, with a Tiptap field for each slide and follow  |
 | `<MeetingPrejoin>` | The camera and microphone check before a person joins a meeting         |
 | `<MeetingCall>`    | The call view of a meeting: the tiles, the audio and the controls       |
-| `<MeetingPanel>`   | The chat, the raised hands, the reactions and the agenda of a meeting   |
+| `<MeetingPanel>`   | The chat, the hands, the reactions, the agenda and the documents        |
 
 `FollowMachine` is the Switchyard statechart of follow mode (ADR 0002). Its states are `idle`
 and `following`.
@@ -31,9 +31,10 @@ meeting and the roles are records in the document. Media is never in the documen
   speaker view, plays the audio of each other person, and has the controls: mute, camera, screen
   share (with `@devices.getDisplayMedia`), speaker view and leave. It says when the call joins,
   reconnects, ends, or is full (more than 4 people). It shows a mute request of a host.
-- `<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin?>` has four tabs: chat (text
-  only), hands, reactions (each shows for 10 seconds) and agenda. A live region says each new
-  message and each new hand of an other person.
+- `<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin? @onOpenDocument?>` has five
+  tabs: chat (text only), hands, reactions (each shows for 10 seconds), agenda and documents. A
+  live region says each new message, each new hand and each new presenter of an other person. A
+  person can present a document, and the others can follow the presenter.
 
 `@call` is a `CallLike`: the part of `Call` of `@dovetail-ts/call` that the meeting uses
 (`join`, `leave`, `publish`, `replace`, `unpublish`, `mute`, `muted`, `local`, `state`,
