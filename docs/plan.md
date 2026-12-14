@@ -127,6 +127,22 @@ I16 to I22 are the client part of the Sheets PRD (`docs/handoff/MASTER-PLAN.md`,
 
 Points: about 49 for Inlay, plus 2 for I0 in Dovetail.
 
+### Track B: the booking module (WI-B6)
+
+Work item WI-B6 of the meetings plan (Track B, in the Biscuit repo) adds booking pages to Inlay.
+[ADR 0007](adr/0007-booking-module.md) records it. It is proposed: the maintainer must accept the
+new package and its dev dependencies.
+
+| Part                                                                           | State on 2026-12-14                                        |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `@inlay-ts/booking`: open slots, the service, the ports, the handler, a client | Done. Private: not on npm.                                 |
+| `@inlay-ts/booking/postgres`: a store with an atomic claim, a shared limiter   | Done. Tested on PGlite, and on PostgreSQL with `test:pg`.  |
+| `<Inlay::BookingPage>`, `BookingPageHarness`, the stories                      | Done.                                                      |
+| The guide pages, the live demo (`booking/demo.md`) and the site section        | Done.                                                      |
+| The owner pages and the operations of the owner (make, change, cancel)         | Not started. They need the calendar connectors of Biscuit. |
+| The Biscuit calendar adapter and the Inlay meeting provider (`MeetingPort`)    | Not started. They need Biscuit and the meeting module.     |
+| The theme file and the email texts (WI-B8)                                     | Not started.                                               |
+
 ### I1: the scaffold
 
 Run the checker first, and use its failed items as the list:
