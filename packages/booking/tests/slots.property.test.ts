@@ -108,7 +108,28 @@ function isOpen(on: BookingPage, busy: readonly BusyBlock[], now: number, start:
   if (!inHours) return false
   const from = start - on.bufferBeforeMinutes * MINUTE
   const to = start + length + on.bufferAfterMinutes * MINUTE
-  return !busy.some(block => block.start < to && from < block.end)
+  // A block with no length is not busy time (as in openSlots and the service).
+  return !busy.some(block => block.start < block.end && block.start < to && from < block.end)
+}
+
+/**
+ * A case that fast-check found: a busy block with no length inside a slot. `openSlots` ignores
+ * such a block, so the slot is open. Each run checks it first.
+ */
+const NO_LENGTH_BLOCK = {
+  page: page({
+    timeZone: 'America/New_York',
+    slotMinutes: 15,
+    stepMinutes: 15,
+    weeklyHours: { tuesday: [{ start: '00:00', end: '10:00' }] },
+    bufferBeforeMinutes: 0,
+    bufferAfterMinutes: 0,
+    minimumNoticeMinutes: 0,
+    maxDaysAhead: 1,
+  }),
+  now: 1805138400000,
+  range: { start: 1805138400000, end: 1805169660000 },
+  busy: [{ start: 1805169660000, end: 1805169660000 }],
 }
 
 describe('openSlots, for each page, time and range', () => {
@@ -123,7 +144,7 @@ describe('openSlots, for each page, time and range', () => {
             expected.push({ start, end: start + on.slotMinutes * MINUTE })
         expect(openSlots(on, busy, range, now)).toEqual(expected)
       }),
-      { numRuns: 200 },
+      { numRuns: 200, examples: [[NO_LENGTH_BLOCK]] },
     )
   }, 60_000)
 
