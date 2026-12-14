@@ -68,6 +68,9 @@ const STYLE = htmlSafe(
 /** The tabs wrap to a second line on a narrow screen. */
 const TAB_LIST_STYLE = htmlSafe('flex-wrap: wrap; height: auto; max-width: 100%')
 
+/** A tab gets the height of its text, so a second line of tabs stays inside the tab list. */
+const TAB_STYLE = htmlSafe('flex: 1 1 auto; height: auto')
+
 /** A field in a row with a button: it gets the free width, and shrinks on a narrow screen. */
 const FIELD_STYLE = htmlSafe('flex: 1; min-width: 0')
 
@@ -412,11 +415,11 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       {{/if}}
       <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} as |t|>
         <t.List style={{TAB_LIST_STYLE}}>
-          <t.Trigger @value='chat'>{{this.texts.chat}}</t.Trigger>
-          <t.Trigger @value='hands'>{{this.texts.hands}}</t.Trigger>
-          <t.Trigger @value='reactions'>{{this.texts.reactions}}</t.Trigger>
-          <t.Trigger @value='agenda'>{{this.texts.agenda}}</t.Trigger>
-          <t.Trigger @value='documents'>{{this.texts.documents}}</t.Trigger>
+          <t.Trigger style={{TAB_STYLE}} @value='chat'>{{this.texts.chat}}</t.Trigger>
+          <t.Trigger style={{TAB_STYLE}} @value='hands'>{{this.texts.hands}}</t.Trigger>
+          <t.Trigger style={{TAB_STYLE}} @value='reactions'>{{this.texts.reactions}}</t.Trigger>
+          <t.Trigger style={{TAB_STYLE}} @value='agenda'>{{this.texts.agenda}}</t.Trigger>
+          <t.Trigger style={{TAB_STYLE}} @value='documents'>{{this.texts.documents}}</t.Trigger>
         </t.List>
 
         <t.Content @value='chat' style='display: grid; gap: 0.75rem'>
