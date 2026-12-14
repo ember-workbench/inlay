@@ -24,7 +24,10 @@ module('Unit | routablePath', function () {
   test('the browser follows links out of the guide', function (assert) {
     assert.strictEqual(routablePath('/inlay/', HERE, ROOT), undefined, 'the project site')
     assert.strictEqual(routablePath('/real-enums/', HERE, ROOT), undefined)
-    assert.strictEqual(routablePath('https://github.com/joegaudet/inlay', HERE, ROOT), undefined)
+    assert.strictEqual(
+      routablePath('https://github.com/ember-workbench/inlay', HERE, ROOT),
+      undefined,
+    )
   })
 
   test('a jump to a heading on this page is left to the browser', function (assert) {
