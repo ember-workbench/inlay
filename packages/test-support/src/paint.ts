@@ -62,7 +62,7 @@ const tone = (colour: Rgba): Tone => (luminance(colour) < DARK_BELOW ? 'dark' : 
  * The element of a query. The drivers of the browser (`@harnessed-ts/dom`, `@harnessed-ts/ember`)
  * find it with their `element()` method; the method is not part of the API of `Query`.
  */
-async function elementOf(query: Query): Promise<Element> {
+export async function elementOf(query: Query): Promise<Element> {
   const find: unknown = Reflect.get(query, 'element')
   if (typeof find !== 'function') throw new Error('paint() needs a driver that runs in the page.')
   const element: unknown = await find.call(query)

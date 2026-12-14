@@ -11,6 +11,7 @@ import {
   FormHarness,
   InlayHarness,
   MapHarness,
+  MeetingPanelHarness,
   OutlineHarness,
   PollHarness,
   RichTextHarness,
@@ -96,6 +97,12 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
   map: async () => {
     const map = MapHarness.at(ember(), testId('inlay-map'), BEN)
     await map.people.should.deep.equal(['Ana'])
+  },
+  meeting: async () => {
+    const panel = MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), BEN)
+    await panel.messages.should.deep.equal(['Ana: Welcome to the weekly meeting.'])
+    await panel.open('Agenda')
+    await panel.agenda.should.deep.equal(['[x] News', '[ ] Plans for January'])
   },
 }
 

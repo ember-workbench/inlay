@@ -11,3 +11,4 @@ Change a decision only with the maintainer's agreement, and record the change in
 | [0003](0003-demo-relay.md)        | A demo relay on Vercel Functions                  | Accepted |
 | [0004](0004-kind-registry.md)     | The kind registry on structural types             | Proposed |
 | [0005](0005-sheet-kind.md)        | The sheet kind on records                         | Accepted |
+| [0006](0006-meeting-kind.md)      | The meeting kind                                  | Accepted |

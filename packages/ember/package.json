@@ -96,6 +96,9 @@
     "app-js": {
       "./components/inlay/code.js": "./dist/_app_/components/inlay/code.js",
       "./components/inlay/map-follow.js": "./dist/_app_/components/inlay/map-follow.js",
+      "./components/inlay/meeting-call.js": "./dist/_app_/components/inlay/meeting-call.js",
+      "./components/inlay/meeting-panel.js": "./dist/_app_/components/inlay/meeting-panel.js",
+      "./components/inlay/meeting-prejoin.js": "./dist/_app_/components/inlay/meeting-prejoin.js",
       "./components/inlay/outline.js": "./dist/_app_/components/inlay/outline.js",
       "./components/inlay/poll.js": "./dist/_app_/components/inlay/poll.js",
       "./components/inlay/presence-ring.js": "./dist/_app_/components/inlay/presence-ring.js",

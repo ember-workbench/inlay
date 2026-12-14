@@ -130,6 +130,25 @@ module('Unit | landing page', function () {
       assert.true(how.toLowerCase().includes(word.toLowerCase()), `it tells: ${word}`)
   })
 
+  test('"Meetings" says that the meetings are a preview, and what is not built', function (assert) {
+    const html = section(PAGE, 'meetings')
+    const words = text(html).replace(/\s+/g, ' ')
+    for (const phrase of [
+      'Meetings are a preview.',
+      'on a branch of the repository, not on npm',
+      'No app connects a real call to them yet.',
+      'Inlay calls no third-party meeting service.',
+      'Up to 4 people connect peer to peer.',
+      'LiveKit server for larger meetings is planned, not built.',
+      'Today only the client checks the role.',
+      'livery',
+    ])
+      assert.true(words.includes(phrase), `it says: ${phrase}`)
+    assert.false(/Google Meet/i.test(PAGE), 'no Google Meet (DEC-7)')
+    for (const href of ['guide/kinds/meeting.md', 'guide/kinds/meeting-components.md'])
+      assert.true(attributes(html, 'href').includes(href), `a link to ${href}`)
+  })
+
   test('the install section has the install line and the code of a guide test', function (assert) {
     const install = section(PAGE, 'install')
     assert.true(text(install).includes('pnpm add @inlay-ts/core @inlay-ts/ember'))
