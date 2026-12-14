@@ -12,7 +12,7 @@ risks. Track A (calendars in Biscuit) and Track C (WebRTC in Dovetail) stay in t
 The status of each work item comes from the three branches of this release:
 `claude/office-suite-demos` (PR #31), `claude/meeting-module` (PR #32) and
 `claude/booking-module` (PR #33). The Inlay decisions are in [plan.md](plan.md) (G18) and in
-[ADR 0006](adr/0006-meeting-kind.md) and ADR 0007.
+[ADR 0006](adr/0006-meeting-kind.md) and [ADR 0007](adr/0007-booking-module.md).
 
 ## The tracks
 
