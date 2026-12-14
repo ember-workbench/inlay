@@ -14,6 +14,7 @@ import {
   MeetingPanelHarness,
   OutlineHarness,
   PollHarness,
+  RichTextHarness,
   SheetHarness,
   SlidesHarness,
   WhiteboardHarness,
@@ -44,6 +45,10 @@ const BEN = [role('group', { name: 'Pane of Ben' })]
 
 /** The second pane of each demo shows the sample that the first pane wrote. */
 const SECOND_PANE: Record<string, () => Promise<void>> = {
+  docs: async () => {
+    const document = RichTextHarness.at(ember(), testId('demo-rich-text'), BEN)
+    await document.content.should.contain('Plan for the quarter')
+  },
   outline: async () => {
     const outline = OutlineHarness.at(ember(), testId('inlay-outline'), BEN)
     await outline.titles.should.deep.equal([

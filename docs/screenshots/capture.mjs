@@ -3,7 +3,9 @@
 //
 //   - images/kinds/<kind>-<scheme>.png: the pane of Ana on the demo page of each kind;
 //   - images/hero-poster-<scheme>.png: the live demo (guide/#hero), which shows in the frame of
-//     the hero until the frame draws.
+//     the hero until the frame draws;
+//   - images/office/<app>-<scheme>.png: the two windows of an app of the office suite (Docs,
+//     Sheets, Slides and Board), in full screen.
 //
 // It uses the Playwright library that is installed on the machine, not a dependency of the repo.
 // Build the site first, then run it:
@@ -11,6 +13,7 @@
 //   pnpm guide:build && pnpm site:build
 //   node docs/screenshots/capture.mjs            # each kind
 //   node docs/screenshots/capture.mjs board map  # only these kinds
+//   node docs/screenshots/capture.mjs office     # only the office suite
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -48,6 +51,7 @@ const WIDE_PANES = `
   [role='group'][aria-label^='Pane of'] { min-height: 384px }
   .demo-pane-board { height: 330px }
   .cm-editor { min-height: 220px }
+  .demo-room-panes:has(.inlay-sheet-pane) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 `
 
 /** The size of the frame of the live demo on a wide screen (site.css). */
@@ -160,8 +164,9 @@ async function captureKind(browser, base, kind, scheme) {
   const pane_ = await pane.boundingBox()
   const name = await pane.locator('.demo-pane-name').boundingBox()
   const top = name ? name.y + name.height + 4 : pane_.y
-  // Inside the padding of the pane, so the picture has no border of its own.
-  const inset = 10
+  // Inside the padding of the pane, so the picture has no border of its own. The window of an
+  // app of the office suite fills its pane, so the picture starts at the edge of the window.
+  const inset = (await pane.locator('.demo-window').count()) > 0 ? 0 : 10
   const height = Math.min(pane_.y + pane_.height - top - inset, SHOT.height)
   // 16 by 10: a short pane gives a narrow picture, so each card is full.
   const box = {
@@ -174,6 +179,84 @@ async function captureKind(browser, base, kind, scheme) {
   await page.screenshot({
     path: file,
     clip: box,
+  })
+  await context.close()
+  return file
+}
+
+/** The apps of the office suite, each with the demo page that shows it. */
+export const OFFICE = { docs: 'docs', sheets: 'sheet', slides: 'slides', board: 'board' }
+
+/** The size of the page for a picture of the office suite, in CSS pixels. */
+const OFFICE_VIEW = { width: 1280, height: 680 }
+
+/**
+ * Before the capture, Ben edits the document and then Ana starts to edit it. The window of Ana
+ * shows the change of Ben, and the window of Ben shows Ana at work. An edit that fails leaves the
+ * sample as it is.
+ */
+const OFFICE_EDITS = {
+  async docs(page) {
+    const keyboard = page.keyboard
+    await page.getByRole('textbox', { name: 'Document of Ben' }).getByText('Measure').click()
+    await keyboard.press('End')
+    await keyboard.type(' of each update')
+    await page.getByRole('textbox', { name: 'Document of Ana' }).getByText('Notes').click()
+    await keyboard.press('End')
+    await keyboard.press('Enter')
+    await keyboard.type('Ana and Ben review the plan on Friday')
+  },
+  async sheets(page) {
+    // Ben selects a cell: the sheet of Ana shows it, with his name.
+    const ben = page.getByRole('group', { name: 'Pane of Ben' })
+    const name = await ben.getByText('Laptops', { exact: true }).boundingBox()
+    // The count of the laptops: two columns to the right of the name (a column is 100px wide).
+    await page.mouse.click(name.x + 230, name.y + name.height / 2)
+  },
+  async slides(page) {
+    const keyboard = page.keyboard
+    await page.getByRole('textbox', { name: 'Slide of Ana' }).getByText('Two people').click()
+    await keyboard.press('End')
+    await keyboard.type(' Ana types here.')
+  },
+  async board(page) {
+    await page.getByRole('option', { name: 'Build the relay' }).first().click()
+  },
+}
+
+async function captureOffice(browser, base, app, scheme) {
+  const context = await browser.newContext({
+    viewport: OFFICE_VIEW,
+    deviceScaleFactor: 2,
+    colorScheme: scheme,
+  })
+  const page = await context.newPage()
+  await page.goto(`${base}guide/demos/${OFFICE[app]}.md`)
+  const panes = page.locator('[data-test-demo-panes]')
+  await panes.waitFor({ state: 'visible', timeout: 30000 })
+  await setScheme(page, scheme)
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  // The sheet starts IronCalc in a worker, and the editors start after a microtask.
+  await page.waitForTimeout(3000)
+  try {
+    await OFFICE_EDITS[app]?.(page)
+  } catch (error) {
+    console.warn(`${app}: the edit failed: ${error.message.split('\n')[0]}`)
+  }
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(1500)
+  const file = join(OUT, 'office', `${app}-${scheme}.png`)
+  // A margin round the panes, so the clip does not cut the first letter of the name of a pane.
+  const box = await panes.boundingBox()
+  const margin = 8
+  await page.screenshot({
+    path: file,
+    clip: {
+      x: Math.max(0, box.x - margin),
+      y: Math.max(0, box.y - margin),
+      width: box.width + 2 * margin,
+      height: box.height + 2 * margin,
+    },
   })
   await context.close()
   return file
@@ -199,7 +282,9 @@ async function captureHero(browser, base, scheme) {
 async function main() {
   const only = process.argv.slice(2)
   const kinds = only.length > 0 ? KINDS.filter(kind => only.includes(kind)) : KINDS
+  const office = only.length === 0 || only.includes('office') ? Object.keys(OFFICE) : []
   mkdirSync(join(OUT, 'kinds'), { recursive: true })
+  mkdirSync(join(OUT, 'office'), { recursive: true })
   const { server, url } = await serve(SITE)
   const base = `${url}inlay/`
   const browser = await chromium.launch()
@@ -207,6 +292,7 @@ async function main() {
     for (const scheme of SCHEMES) {
       if (only.length === 0) console.log(await captureHero(browser, base, scheme))
       for (const kind of kinds) console.log(await captureKind(browser, base, kind, scheme))
+      for (const app of office) console.log(await captureOffice(browser, base, app, scheme))
     }
   } finally {
     await browser.close()

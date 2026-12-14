@@ -1,14 +1,15 @@
 {
   "order": [
-    "outline",
-    "poll",
+    "docs",
+    "sheet",
     "slides",
     "board",
+    "outline",
+    "poll",
     "form",
     "whiteboard",
     "code",
     "map",
-    "sheet",
     "meeting"
   ]
 }

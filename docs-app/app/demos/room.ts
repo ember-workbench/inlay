@@ -8,6 +8,13 @@ import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { WebSocketTransport } from '@dovetail-ts/transport-ws'
 import { pipe, pipeAwareness, sync } from '@inlay-ts/conformance'
 import { META } from '@inlay-ts/core'
+import type { Kind } from '@inlay-ts/core'
+
+/** The document of a demo: an Inlay kind, or `docs`, a rich text document of Dovetail. */
+export type DemoDoc = Kind | 'docs'
+
+/** The map of each demo document with the name of its file (`title`). */
+export const DEMO_MAP = 'demo'
 
 /** The demo relay. The query parameter `relay` gives a different one, for example a local relay. */
 export const RELAY_URL = 'wss://inlay-relay.ember-workbench.dev'
@@ -78,14 +85,20 @@ export function linkInPage(left: DocHandle, right: DocHandle): PaneLink {
   return { stop: () => stops.forEach(stop => stop()) }
 }
 
-/** Resolves when the document has a kind, for example after the relay sent it. */
-export function whenKind(handle: DocHandle, timeout = RELAY_TIMEOUT_MS): Promise<boolean> {
-  const hasKind = () => handle.map(META).get('kind') !== undefined
-  if (hasKind()) return Promise.resolve(true)
+/** True when the document has its sample: a kind, or the name of its file. */
+export function hasSample(handle: DocHandle): boolean {
+  return (
+    handle.map(META).get('kind') !== undefined || handle.map(DEMO_MAP).get('title') !== undefined
+  )
+}
+
+/** Resolves when the document has its sample, for example after the relay sent it. */
+export function whenSample(handle: DocHandle, timeout = RELAY_TIMEOUT_MS): Promise<boolean> {
+  if (hasSample(handle)) return Promise.resolve(true)
   return new Promise(resolve => {
     const timer = setTimeout(() => done(false), timeout)
     const off = handle.onUpdate(() => {
-      if (hasKind()) done(true)
+      if (hasSample(handle)) done(true)
     })
     function done(value: boolean) {
       clearTimeout(timer)

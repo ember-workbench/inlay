@@ -39,6 +39,7 @@ const ANA = [role('group', { name: 'Pane of Ana' })]
  * Lattice, CodeMirror, Spline or Meridian), with a text or a background of their own.
  */
 const PARTS: Record<string, Selector[]> = {
+  docs: [role('textbox', { name: 'Document of Ana' }), role('toolbar', { name: 'Format of Ana' })],
   board: [role('listbox', { name: 'To do' }), text('Ship the demos')],
   outline: [text('Plan the release')],
   code: [text('function add(a, b) {')],

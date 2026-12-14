@@ -12,6 +12,11 @@ export class BoardLaneHarness extends InlayHarness {
     return (await this.elementBy(role('option')).texts()).map(card => card.trim())
   }
 
+  /** Clicks the card with the accessible name `title`: the card gets the focus. */
+  async select(title: string): Promise<void> {
+    await this.elementBy(role('option', { name: title })).click()
+  }
+
   /**
    * Waits until the card with `title` shows. The lane renders its cards after it measures its
    * height, and the Ember test waiters do not wait for that measure.
