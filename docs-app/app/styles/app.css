@@ -230,7 +230,8 @@ html {
   color: var(--g-muted);
 }
 
-.guide-prose h2 {
+/* A live example keeps the headings of its component as the component sets them. */
+.guide-prose h2:not(.example h2) {
   margin: 3rem 0 0.75rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--g-border);
