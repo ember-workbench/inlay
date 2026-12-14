@@ -6,6 +6,8 @@
 // `packages/call/src/call.ts`, `types.ts`, `mesh.ts` and `peer-link.ts` of that branch. When
 // Dovetail publishes the package, a later slice replaces the copy with
 // `expectTypeOf<Call>().toExtend<CallLike>()` on the real class.
+// On 2026-12-14 the real `Call` of that branch, after the merge of Dovetail `main` (commit
+// 63bca96), still extends `CallLike`. The copy below did not change.
 import { describe, expectTypeOf, it } from 'vitest'
 import type { CallLike, CallTrackKind } from '../src/call.ts'
 
