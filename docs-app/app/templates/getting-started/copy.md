@@ -30,6 +30,7 @@ Import a copy from your app by its path, for example
 | `poll`          | `<Poll>` of `@inlay-ts/ember` ([Poll](../kinds/poll.md)).                                |
 | `slides`        | `<Slides>` and the follow statechart ([Slides](../kinds/slides.md)).                     |
 | `presence-ring` | `<PresenceRing>` ([Presence](../kinds/presence.md)).                                     |
+| `booking-page`  | `<BookingPage>`, the public booking page ([The public page](../booking/public-page.md)). |
 | `code`          | `<Code>`, the frame of the code editor ([Code](../kinds/code.md)).                       |
 | `map-follow`    | `<MapFollow>` and the follow statechart ([Map](../kinds/map.md)).                        |
 | `lattice`       | The board binding, `@inlay-ts/lattice` ([Board](../kinds/board.md)).                     |

@@ -17,7 +17,7 @@
   "notes": [
     {
       "unless": "@ember-joinery/ember",
-      "items": ["code", "map-follow", "outline", "poll", "presence-ring", "slides"],
+      "items": ["booking-page", "code", "map-follow", "outline", "poll", "presence-ring", "slides"],
       "text": "The copies of the components use the components and the CSS of Joinery. Import @ember-joinery/ember/tokens.css, a theme (for example @ember-joinery/ember/themes/zinc.css) and @ember-joinery/ember/joinery.css in your app."
     }
   ]
