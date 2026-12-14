@@ -590,6 +590,78 @@ h2:hover > .section-link,
   content: ' →';
 }
 
+/* ---- the office suite: the two windows of each app, with the people at work --------------- */
+
+.office {
+  display: grid;
+  gap: var(--space-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 800px) {
+  .office {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.office > li {
+  display: flex;
+  min-width: 0;
+}
+
+.office + * {
+  margin-top: var(--space-gap);
+}
+
+/* The colour of each app, as the windows of the guide show it. */
+.office-app[data-app='docs'] {
+  --office-app: oklch(0.55 0.17 255);
+}
+
+.office-app[data-app='sheets'] {
+  --office-app: oklch(0.55 0.14 150);
+}
+
+.office-app[data-app='slides'] {
+  --office-app: oklch(0.65 0.16 60);
+}
+
+.office-app[data-app='board'] {
+  --office-app: oklch(0.55 0.17 300);
+}
+
+/* The two windows are wide: the picture keeps their shape, and shows them from the top. */
+.office-shot {
+  aspect-ratio: 2496 / 1056;
+}
+
+.office-shot img {
+  object-position: top center;
+}
+
+.office-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.office-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.45rem;
+  background: var(--office-app);
+  color: white;
+}
+
+.office-icon svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 /* ---- features: a grid of Joinery Cards ----------------------------------------------------- */
 
 .features {

@@ -9,8 +9,10 @@ import { highlighter, LANG_ALIAS, THEMES } from '../highlight.ts'
 import { routeLinks } from '../links.ts'
 import { followScheme } from '../color-scheme.ts'
 import { CodeDemo, FormDemo, OutlineDemo, PollDemo } from '../components/demo/simple.gts'
-import { BoardDemo, MapDemo, SlidesDemo, WhiteboardDemo } from '../components/demo/rich.gts'
+import { BoardDemo, MapDemo, WhiteboardDemo } from '../components/demo/rich.gts'
+import { SlidesDemo } from '../components/demo/slides.gts'
 import { SheetDemo } from '../components/demo/sheet.gts'
+import { DocsDemo } from '../components/demo/docs.gts'
 
 export default class ApplicationRoute extends Route {
   @service declare router: RouterService
@@ -30,6 +32,7 @@ export default class ApplicationRoute extends Route {
       topLevelScope: {
         BoardDemo,
         CodeDemo,
+        DocsDemo,
         FormDemo,
         MapDemo,
         OutlineDemo,

@@ -22,8 +22,9 @@ time, both clients show the new order and the text of Ben.
 ## Show the deck
 
 `<Slides>` shows a button for each slide, in order. The block shows the body of the current
-slide. Give the field to the `@field` argument of the Dovetail editor (`<Editor>` of
-`@dovetail-ts/ember`):
+slide. To edit the body, give the field to the `field` option of `createDovetail` (from
+`@dovetail-ts/tiptap`), then add the `extension` of the result to a Tiptap editor. The
+[slides demo](../demos/slides.md) does this.
 
 ```ts
 await render(

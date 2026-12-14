@@ -7,24 +7,24 @@ import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { service } from '@ember/service'
-import { Alert, Button, Input, Label, NativeSelect } from '@ember-joinery/ember'
+import { Alert, Button, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { META } from '@inlay-ts/core'
-import type { Kind } from '@inlay-ts/core'
 import {
   ENGINES,
   connectRoom,
   createHandle,
+  hasSample,
   PaneHandles,
   linkInPage,
   newRoomId,
   readHash,
   relayUrl,
   roomName,
-  whenKind,
+  whenSample,
   writeHash,
 } from '../../demos/room.ts'
-import type { EngineName, PaneLink } from '../../demos/room.ts'
+import type { DemoDoc, EngineName, PaneLink } from '../../demos/room.ts'
+import { COLLAPSE, EXPAND } from './icons.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
 import '@ember-joinery/ember/tokens.css'
 import '@ember-joinery/ember/themes/zinc.css'
@@ -49,8 +49,8 @@ const PEOPLE = [
 
 export interface DemoRoomSignature {
   Args: {
-    /** The kind of the document. */
-    kind: Kind
+    /** The document: a kind, or `docs`. Its name on the relay starts with it. */
+    kind: DemoDoc
     /** Writes the sample document. The room calls it once, on an empty document. */
     seed: (handle: DocHandle) => void
     /** The engines that the kind can use. The first one is the default. */
@@ -82,6 +82,8 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     return this.panes ? [this.panes] : []
   }
   @tracked copied = false
+  /** True: the room fills the screen, so each window has room for its app. */
+  @tracked expanded = false
   #link: PaneLink | null = null
   readonly #handles = new PaneHandles()
   #load = 0
@@ -117,6 +119,15 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   chooseEngine = (engine: string) => {
     const chosen = this.engines.find(name => name === engine)
     if (chosen) this.location.setHash(writeHash(this.room, chosen))
+  }
+
+  toggleExpanded = () => {
+    this.expanded = !this.expanded
+  }
+
+  /** Escape leaves the full screen. */
+  keydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && this.expanded) this.expanded = false
   }
 
   copy = async () => {
@@ -168,10 +179,10 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     if (stale()) return drop(link)
     if (link) {
       // The first person in the room writes the sample. A second person gets it from the relay.
-      if (left.map(META).get('kind') === undefined) this.args.seed(left)
-      const synced = await whenKind(right, this.args.syncTimeout)
+      if (!hasSample(left)) this.args.seed(left)
+      const synced = await whenSample(right, this.args.syncTimeout)
       if (stale()) return drop(link)
-      // A pane opens its document only after the kind is there. Without it, use the page.
+      // A pane opens its document only after the sample is there. Without it, use the page.
       if (synced) {
         this.mode = 'relay'
       } else {
@@ -181,7 +192,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       }
     }
     if (!link) {
-      if (left.map(META).get('kind') === undefined) this.args.seed(left)
+      if (!hasSample(left)) this.args.seed(left)
       link = linkInPage(left, right)
       if (this.mode !== 'unsynced') this.mode = room ? 'fallback' : 'page'
     }
@@ -191,10 +202,25 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   }
 
   <template>
-    <section class='demo-room' aria-label='Demo room' data-mode={{this.mode}}>
+    <section
+      class='demo-room {{if this.expanded "demo-room-expanded"}}'
+      aria-label='Demo room'
+      data-mode={{this.mode}}
+      data-expanded={{if this.expanded 'true' 'false'}}
+      {{on 'keydown' this.keydown}}
+    >
       {{#unless @inPageOnly}}
         <div class='demo-room-controls'>
           <Button {{on 'click' this.start}}>Start a room</Button>
+          <Button
+            class='demo-room-expand'
+            @variant='outline'
+            aria-pressed={{if this.expanded 'true' 'false'}}
+            {{on 'click' this.toggleExpanded}}
+          >
+            <Icon @icon={{if this.expanded COLLAPSE EXPAND}} @size={{16}} />
+            Full screen
+          </Button>
           {{#if this.room}}
             <div class='demo-room-link'>
               <Label for='demo-room-link'>Room link</Label>
