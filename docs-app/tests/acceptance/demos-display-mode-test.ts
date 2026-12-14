@@ -48,6 +48,10 @@ const PARTS: Record<string, Selector[]> = {
   form: [label('Title')],
   map: [role('button', { name: 'point' }), label('The canvas of the Map of Ana')],
   sheet: [text('Laptops'), role('tab', { name: 'Budget' })],
+  meeting: [
+    role('region', { name: 'Meeting panel of Ana' }),
+    text('Welcome to the weekly meeting.'),
+  ],
 }
 
 /** The page and its parts in each scheme: a dark background has a light text. */

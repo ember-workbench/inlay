@@ -8,6 +8,7 @@ import type { Manifest } from 'kolay'
 import { highlighter, LANG_ALIAS, THEMES } from '../highlight.ts'
 import { routeLinks } from '../links.ts'
 import { followScheme } from '../color-scheme.ts'
+import { MeetingDemo } from '../components/demo/meeting.gts'
 import { CodeDemo, FormDemo, OutlineDemo, PollDemo } from '../components/demo/simple.gts'
 import { BoardDemo, MapDemo, SlidesDemo, WhiteboardDemo } from '../components/demo/rich.gts'
 import { SheetDemo } from '../components/demo/sheet.gts'
@@ -32,6 +33,7 @@ export default class ApplicationRoute extends Route {
         CodeDemo,
         FormDemo,
         MapDemo,
+        MeetingDemo,
         OutlineDemo,
         PollDemo,
         SheetDemo,
