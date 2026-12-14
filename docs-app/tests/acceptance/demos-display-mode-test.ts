@@ -86,6 +86,34 @@ async function checkPaint(kind: string, scheme: Scheme) {
   }
 }
 
+/**
+ * The live booking page of the guide (booking/demo.md): the title, the zone and the name field.
+ * It is not a room with two panes, so it has its own check.
+ */
+const BOOKING_PARTS: Selector[] = [
+  testId('inlay-booking-title'),
+  testId('inlay-booking-zone'),
+  label('Name'),
+]
+
+async function checkBookingPaint(scheme: Scheme) {
+  await visit('/booking/demo')
+  const page = InlayHarness.at(ember(), testId('inlay-booking-page'))
+  await page.self.waitFor('visible', { timeout: TIMEOUT })
+  const expected = PAINT[scheme]
+  await InlayHarness.at(ember(), role('heading', { level: 1 })).paint.should.deep.equal(expected)
+  await page.paint.should.deep.equal(expected)
+  for (const part of BOOKING_PARTS) {
+    const harness = InlayHarness.at(ember(), part, [testId('inlay-booking-page')])
+    await harness.self.waitFor('visible', { timeout: TIMEOUT })
+    await harness.paint.should.deep.equal(expected)
+  }
+  // The book button has the accent colours: those of the other scheme, as in Joinery.
+  await InlayHarness.at(ember(), testId('inlay-booking-submit')).paint.should.deep.equal(
+    PAINT[scheme === 'light' ? 'dark' : 'light'],
+  )
+}
+
 for (const scheme of ['light', 'dark'] as const) {
   module(`Acceptance | demos | the ${scheme} scheme`, function (hooks) {
     setupApplicationTest(hooks)
@@ -101,5 +129,10 @@ for (const scheme of ['light', 'dark'] as const) {
         await a11yAudit()
       })
     }
+
+    test(`booking: the live booking page and its parts are ${scheme}`, async function () {
+      await checkBookingPaint(scheme)
+      await a11yAudit()
+    })
   })
 }

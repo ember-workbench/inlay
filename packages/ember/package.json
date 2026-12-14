@@ -94,6 +94,7 @@
     "type": "addon",
     "main": "addon-main.cjs",
     "app-js": {
+      "./components/inlay/booking-page.js": "./dist/_app_/components/inlay/booking-page.js",
       "./components/inlay/code.js": "./dist/_app_/components/inlay/code.js",
       "./components/inlay/map-follow.js": "./dist/_app_/components/inlay/map-follow.js",
       "./components/inlay/meeting-call.js": "./dist/_app_/components/inlay/meeting-call.js",

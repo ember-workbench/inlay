@@ -21,3 +21,4 @@ Version 0.1.0 of each package is on npm. The plan is in
 | `@inlay-ts/spline`       | Co-edited Spline whiteboards.                                                                  | I11       |
 | `@inlay-ts/meridian`     | Co-edited Meridian map drawings.                                                               | I12       |
 | `@inlay-ts/cli`          | The `inlay` CLI. It copies a component or a binding into your app: [Copy the source](copy.md). | None      |
+| `@inlay-ts/booking`      | [Booking pages](../booking/index.md) for a host app. A preview, not on npm.                    | WI-B6     |

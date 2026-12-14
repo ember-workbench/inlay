@@ -1232,6 +1232,60 @@
         </div>
       </section>
 
+      <section id="booking">
+        <p class="eyebrow">Preview</p>
+        <h2>Booking<a class="section-link" href="#booking" aria-label="Link to “Booking”">#</a></h2>
+        <p>
+          <code>@inlay-ts/booking</code> is a module that a host app adds. It is not an app. A
+          visitor sees the open times of a booking page and books one time. The booking goes into
+          the calendar of the owner. The module is a preview on a branch: it is not on npm and it is
+          in no release.
+        </p>
+        <div class="features four">
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Open slots</h3>
+              <p class="jn-card-description" data-slot="card-description">
+                A pure function reads the weekly hours, the buffers, the notice and the busy times.
+                The hours are on the clock of the time zone of the page.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Ports</h3>
+              <p class="jn-card-description" data-slot="card-description">
+                The host gives the calendar, the meeting provider, the store and the rate limits.
+                <code>bookingCalendar</code> of Biscuit can be the calendar. It is not on npm yet.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">The server part</h3>
+              <p class="jn-card-description" data-slot="card-description">
+                A Fetch handler with three routes, and a typed client. On PostgreSQL, an atomic
+                claim gives each time to one visitor only.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">The public page</h3>
+              <p class="jn-card-description" data-slot="card-description">
+                <code>&lt;Inlay::BookingPage&gt;</code> on Joinery, with its harness. A host sets
+                the texts, and the look with CSS custom properties.
+              </p>
+            </div>
+          </article>
+        </div>
+        <p>
+          Only busy and free time leaves the calendar. Text from a visitor shows as plain text. Read
+          the <a href="guide/booking/index.md">booking guide</a>. Meetings are coming, as a second
+          module.
+        </p>
+      </section>
+
       <section id="install">
         <p class="eyebrow">Get started</p>
         <h2>Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>

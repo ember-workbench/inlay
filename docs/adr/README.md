@@ -12,3 +12,4 @@ Change a decision only with the maintainer's agreement, and record the change in
 | [0004](0004-kind-registry.md)     | The kind registry on structural types             | Proposed |
 | [0005](0005-sheet-kind.md)        | The sheet kind on records                         | Accepted |
 | [0006](0006-meeting-kind.md)      | The meeting kind                                  | Accepted |
+| [0007](0007-booking-module.md)    | The booking module                                | Accepted |

@@ -1,0 +1,59 @@
+{
+  "name": "@inlay-ts/booking",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Booking pages for Inlay: open slots, and a server part that books one slot.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/inlay.git",
+    "directory": "packages/booking"
+  },
+  "homepage": "https://ember-workbench.dev/inlay/",
+  "bugs": "https://github.com/ember-workbench/inlay/issues",
+  "keywords": [
+    "booking",
+    "calendar",
+    "scheduling",
+    "meetings"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "default": "./dist/postgres.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup",
+    "test:pg": "vitest run --config vitest.config.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/pg": "^8.23.1",
+    "fast-check": "^4.11.0",
+    "pg": "^8.23.1",
+    "tsup": "^8.5.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

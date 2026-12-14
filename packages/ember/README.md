@@ -11,6 +11,7 @@ Inlay for Ember: the outline, poll, slides and presence components, on Joinery.
 | `<MeetingPrejoin>` | The camera and microphone check before a person joins a meeting         |
 | `<MeetingCall>`    | The call view of a meeting: the tiles, the audio and the controls       |
 | `<MeetingPanel>`   | The chat, the hands, the reactions, the agenda and the documents        |
+| `<BookingPage>`    | The public page of a booking page of `@inlay-ts/booking`                |
 
 `FollowMachine` is the Switchyard statechart of follow mode (ADR 0002). Its states are `idle`
 and `following`.
@@ -58,6 +59,12 @@ What this slice does not have:
 - No recording, no captions and no background blur.
 - The panel lists the documents of the meeting, and a person can present one and follow the
   presenter (WI-B4). The app shows each document beside the call: `@onOpenDocument` gives it.
+
+## Booking
+
+`<BookingPage>` takes a client with the shape of `createBookingClient` of `@inlay-ts/booking`.
+This package does not depend on `@inlay-ts/booking`: it types the client structurally. The
+README of `@inlay-ts/booking` tells its arguments, its texts and its look.
 
 The guide (`docs-app`) shows each component. Work items I6, I8 and I9 of
 [the plan](../../docs/plan.md) add the outline, the slides and the poll.

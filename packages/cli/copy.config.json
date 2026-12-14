@@ -18,6 +18,7 @@
     {
       "unless": "@ember-joinery/ember",
       "items": [
+        "booking-page",
         "code",
         "map-follow",
         "meeting-call",

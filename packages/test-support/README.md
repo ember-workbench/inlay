@@ -9,5 +9,6 @@ Harnesses for the Inlay components, on Harnessed.
 - `SlidesHarness`: `<Slides>`.
 - `MeetingPrejoinHarness`, `MeetingCallHarness` and `MeetingPanelHarness`: `<MeetingPrejoin>`,
   `<MeetingCall>` and `<MeetingPanel>`.
+- `BookingPageHarness`: `<BookingPage>`.
 
 MIT licence.
