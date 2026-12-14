@@ -16,17 +16,18 @@ is https://ember-workbench.dev/inlay/.
 
 ## Packages
 
-| Package                  | What it is                                                     |
-| ------------------------ | -------------------------------------------------------------- |
-| `@inlay-ts/core`         | Records, the string rank, the tree read rule and the kinds.    |
-| `@inlay-ts/conformance`  | The record convergence suite, on each Dovetail CRDT engine.    |
-| `@inlay-ts/ember`        | The outline, poll, slides and presence components, on Joinery. |
-| `@inlay-ts/test-support` | `InlayHarness` and the harnesses of the components.            |
-| `@inlay-ts/lattice`      | The Lattice board and sheet (`@inlay-ts/lattice/sheet`).       |
-| `@inlay-ts/codemirror`   | Co-edited code in CodeMirror.                                  |
-| `@inlay-ts/formwright`   | Co-edited form answers.                                        |
-| `@inlay-ts/spline`       | Co-edited Spline whiteboards.                                  |
-| `@inlay-ts/meridian`     | Co-edited Meridian map drawings.                               |
+| Package                  | What it is                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `@inlay-ts/core`         | Records, the string rank, the tree read rule and the kinds.                       |
+| `@inlay-ts/conformance`  | The record convergence suite, on each Dovetail CRDT engine.                       |
+| `@inlay-ts/ember`        | The outline, poll, slides and presence components, on Joinery.                    |
+| `@inlay-ts/test-support` | `InlayHarness` and the harnesses of the components.                               |
+| `@inlay-ts/lattice`      | The Lattice board and sheet (`@inlay-ts/lattice/sheet`).                          |
+| `@inlay-ts/codemirror`   | Co-edited code in CodeMirror.                                                     |
+| `@inlay-ts/formwright`   | Co-edited form answers.                                                           |
+| `@inlay-ts/spline`       | Co-edited Spline whiteboards.                                                     |
+| `@inlay-ts/meridian`     | Co-edited Meridian map drawings.                                                  |
+| `@inlay-ts/cli`          | A CLI (`inlay`) that copies the source of a component or a binding into your app. |
 
 ## Develop
 

@@ -5,7 +5,7 @@
   "links": [
     ["Guide", "guide/"],
     ["Stories", "stories/"],
-    ["GitHub", "https://github.com/joegaudet/inlay"]
+    ["GitHub", "https://github.com/ember-workbench/inlay"]
   ],
   "targets": [
     {

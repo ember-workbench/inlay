@@ -7,6 +7,13 @@ that uses Dovetail:
 pnpm add @inlay-ts/core @inlay-ts/ember
 ```
 
+Or copy the source of a component or a binding into your app, so that you can change it
+([Copy the source](copy.md)):
+
+```sh
+npx @inlay-ts/cli add outline
+```
+
 Add the test support to the dev dependencies:
 
 ```sh
