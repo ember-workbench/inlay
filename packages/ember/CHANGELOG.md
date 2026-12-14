@@ -1,5 +1,26 @@
 # @inlay-ts/ember
 
+## 0.3.0
+
+### Minor Changes
+
+- 1c6f503: `<BookingPage>` is the public page of a booking page of `@inlay-ts/booking`. A visitor chooses a day and a time, and books with a name, an email and an optional note. A host changes its texts with `@texts` and its look with CSS custom properties. `BookingPageHarness` drives it in a test.
+- 5b8cc41: The first meeting components (ADR 0006): `<MeetingPrejoin>`, `<MeetingCall>` and `<MeetingPanel>`,
+  with a text catalog (`DEFAULT_MEETING_TEXTS`) and the `--inlay-meeting-*` CSS custom properties
+  for the livery of a host. `CallLike` types the part of `Call` of `@dovetail-ts/call` that the
+  call view uses. New `MeetingPrejoinHarness`, `MeetingCallHarness` and `MeetingPanelHarness`.
+- 5b8cc41: Present a document in a meeting (WI-B4): `present`, `presentation` and `stopPresenting` of
+  `Meeting`, in the map `meeting:present`. `<MeetingPanel>` has a fifth tab, Documents, with an
+  open and a present button for each document. With `@onOpenDocument`, a person can follow the
+  presenter. `MeetingPanelHarness` reads the documents and the presenter, and follows.
+
+### Patch Changes
+
+- Updated dependencies [5b8cc41]
+- Updated dependencies [5b8cc41]
+  - @inlay-ts/core@0.3.0
+  - @inlay-ts/meridian@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes
