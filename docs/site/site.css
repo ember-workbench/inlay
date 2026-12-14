@@ -312,6 +312,16 @@
   font-size: 0.85rem;
 }
 
+.install + .install {
+  margin-top: 0.5rem;
+}
+
+.install-note {
+  margin: 0.75rem 0 0;
+  color: var(--site-ink-muted);
+  font-size: 0.85rem;
+}
+
 .install .prompt {
   color: #6ee7b7;
   user-select: none;
@@ -406,6 +416,11 @@ main > section > h2 + p {
   margin-bottom: var(--space-block);
   color: var(--muted-foreground);
   font-size: 1.0625rem;
+}
+
+main > section > h3 {
+  margin: var(--space-block) 0 0.75rem;
+  font-size: 1.15rem;
 }
 
 main > section p {

@@ -8,7 +8,7 @@ const WorkbenchFooter = <template>
 <li><a href="https://ember-workbench.dev/inlay/">Home</a></li>
 <li><a href="https://ember-workbench.dev/inlay/guide/">Guide</a></li>
 <li><a href="https://ember-workbench.dev/inlay/stories/">Stories</a></li>
-<li><a href="https://github.com/joegaudet/inlay">GitHub</a></li>
+<li><a href="https://github.com/ember-workbench/inlay">GitHub</a></li>
 </ul>
 </div>
 <div class="wb-family">

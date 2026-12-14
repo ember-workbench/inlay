@@ -91,7 +91,7 @@ module('Unit | landing page', function () {
     const links = attributes(nav, 'href')
     for (const href of ['./', '#kinds', '#how-it-works', '#install', 'guide/', 'stories/'])
       assert.true(links.includes(href), `the bar links ${href}`)
-    assert.true(links.includes('https://github.com/joegaudet/inlay'), 'the bar links GitHub')
+    assert.true(links.includes('https://github.com/ember-workbench/inlay'), 'the bar links GitHub')
     assert.true(nav.includes('src="logo.svg"'), 'the bar has the gem')
     assert.true(nav.includes('data-site-scheme-toggle'), 'the bar has the theme toggle')
   })
@@ -102,6 +102,7 @@ module('Unit | landing page', function () {
     for (const label of ['Read the guide', 'See the demos', 'GitHub'])
       assert.true(text(hero).includes(label), `the button ${label}`)
     assert.true(text(hero).includes('pnpm add @inlay-ts/core @inlay-ts/ember'), 'the install line')
+    assert.true(text(hero).includes('npx @inlay-ts/cli add outline'), 'the copy line')
     assert.true(hero.includes('src="guide/#hero"'), 'the frame of the live demo')
     assert.true(text(hero).includes('This is not a video.'), 'the caption of the live demo')
   })
@@ -162,6 +163,23 @@ module('Unit | landing page', function () {
         `the sample is the region ${name}`,
       )
     }
+  })
+
+  test('the page shows how to copy the source in, with the CLI', function (assert) {
+    const kinds = text(section(PAGE, 'kinds'))
+    assert.true(kinds.includes('$ npx @inlay-ts/cli add outline'), 'the copy command')
+    assert.true(
+      kinds.includes('Created app/inlay/components/inlay/outline.gts'),
+      'the output of the copy command',
+    )
+    assert.true(kinds.includes('OutlineHarness'), 'the harness tests the copy')
+    const install = section(PAGE, 'install')
+    assert.true(text(install).includes('Or copy the source in'), 'the copy part of the install')
+    assert.true(text(install).includes('npx @inlay-ts/cli add outline --diff'), 'an update')
+    assert.true(
+      attributes(install, 'href').includes('guide/getting-started/copy.md'),
+      'a link to the guide page',
+    )
   })
 
   test('the copy is current, and each Workbench link goes to ember-workbench.dev', function (assert) {
