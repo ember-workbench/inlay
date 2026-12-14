@@ -1,6 +1,6 @@
 # 0006: The meeting kind
 
-Status: proposed (2026-12-12). Work items WI-B1 and WI-B2 of the meetings plan
+Status: proposed (2026-12-12). Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). Work items WI-B1 and WI-B2 of the meetings plan
 (`docs/prd/2026-12-11-calendar-and-meetings-plan.md` in the Biscuit repo, Track B). The maintainer
 asked for the plan to be done. This ADR records the change to the closed kind registry of
 [ADR 0004](0004-kind-registry.md), and the first slice of the meeting module.
@@ -42,6 +42,10 @@ npm, so Inlay cannot depend on it yet.
     So the map has at most one key for each person who reacted, and needs no clean-up job.
   - `meeting:documents`: ranked records with the id and the kind of an other Inlay document
     (`doc`, `kind`, `title`). A meeting cannot open in a meeting.
+  - `meeting:present`: one key, `current`, with the presenter (`user`, `name`), the id of a
+    record of `meeting:documents` and the time. A new presenter replaces the old one, so two
+    presents at the same time converge to one. Only the presenter stops. A presentation of a
+    closed document reads as none. To follow the presenter is local state of each client.
   - `meeting:roles`: the key is the user id, and the value is `host` or `cohost`.
   - `meeting:requests`: one key for each request of a host: `admit`, `remove` or `mute`, with
     the target, the host and the time.
@@ -69,7 +73,8 @@ npm, so Inlay cannot depend on it yet.
 
 - The real call: no `@dovetail-ts/call`, no signaling, no TURN tokens (NFR-B3).
 - WI-B3: knock and admit, and the server that enforces the host controls.
-- WI-B4: documents in a meeting beside the call, and present with follow mode.
+- In WI-B4, the call view itself. The panel lists the documents, and a person presents and
+  follows (added on 2026-12-14). The host app shows the document beside the call.
 - WI-B5: LiveKit. WI-B8: the theme file and the emails. No recording.
 
 ## Alternatives

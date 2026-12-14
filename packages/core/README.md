@@ -30,7 +30,7 @@ different user.
 `Meeting` is the model of the `meeting` kind ([ADR 0006](../../docs/adr/0006-meeting-kind.md)):
 the title and the tenant id, a ranked agenda, the chat (text only, in the order of time), one
 raised hand and one reaction for each user, the documents that are open in the meeting, the
-roles and the requests of the hosts. Media is never in the document. A host request (admit,
+person who presents one of them, the roles and the requests of the hosts. Media is never in the document. A host request (admit,
 remove, mute) is only a request: the server does not enforce it yet (work item WI-B3).
 
 `MemoryMap` and `MemoryAwareness` are a map and an awareness in memory, with no CRDT engine, for

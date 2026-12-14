@@ -224,8 +224,8 @@ export class MeetingCallHarness extends InlayHarness {
 }
 
 /**
- * `<Inlay::MeetingPanel>`: the side panel of a meeting: chat, hands, reactions and agenda.
- * `state()` is the open tab: `chat`, `hands`, `reactions` or `agenda`.
+ * `<Inlay::MeetingPanel>`: the side panel of a meeting: chat, hands, reactions, agenda and
+ * documents. `state()` is the open tab: `chat`, `hands`, `reactions`, `agenda` or `documents`.
  */
 @Harness({ host: testId('inlay-meeting-panel') })
 export class MeetingPanelHarness extends InlayHarness {
@@ -357,5 +357,42 @@ export class MeetingPanelHarness extends InlayHarness {
 
   async moveDown(title: string): Promise<void> {
     await this.elementBy(role('button', { name: `Move ${title} down` })).click()
+  }
+
+  // The documents (WI-B4).
+
+  /** The titles of the documents that are open in the meeting, in order. */
+  async documents(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-document-title')).texts()).map(oneLine)
+  }
+
+  /** Opens the document `title` with its open button. */
+  async openDocument(title: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Open ${title}` })).click()
+  }
+
+  /** Presents the document `title` to the others. */
+  async present(title: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Present ${title}` })).click()
+  }
+
+  /** Stops the presentation of the user. */
+  async stopPresenting(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-stop-presenting')).click()
+  }
+
+  /** The text about the presenter, or null when nobody presents. */
+  async presenter(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-presenter-text')))
+  }
+
+  /** True when the user follows the presenter. */
+  async following(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-follow')))
+  }
+
+  /** Starts or stops to follow the presenter. */
+  async toggleFollow(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-follow')).click()
   }
 }

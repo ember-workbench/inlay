@@ -13,6 +13,7 @@ export type {
   MeetingRequest,
   MeetingRequestType,
   MeetingRole,
+  Presentation,
   RaisedHand,
   Reaction,
   ReactionId,

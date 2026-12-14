@@ -8,7 +8,14 @@ import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
 import { Button, Checkbox, Input, Label, Tabs, Toggle } from '@ember-joinery/ember'
 import { CHAT_LIMIT, REACTION_MS, REACTIONS } from '@inlay-ts/core'
-import type { AgendaItem, ChatMessage, Meeting, RaisedHand, ReactionId } from '@inlay-ts/core'
+import type {
+  AgendaItem,
+  ChatMessage,
+  Meeting,
+  MeetingDocument,
+  RaisedHand,
+  ReactionId,
+} from '@inlay-ts/core'
 import { fillText, meetingTexts, REACTION_SYMBOLS } from '../../meeting.ts'
 import type { MeetingTexts } from '../../meeting.ts'
 
@@ -28,13 +35,19 @@ export interface MeetingPanelSignature {
     texts?: Partial<MeetingTexts> | undefined
     /** The origin of each write, for example the undo scope of the person. */
     origin?: unknown
+    /**
+     * Opens a document of the meeting beside the call (WI-B4). The host app shows it. The panel
+     * calls it for the open button, and for each document of the presenter while the user
+     * follows. Without it, the panel has no open button and no follow control.
+     */
+    onOpenDocument?: ((document: MeetingDocument) => void) | undefined
   }
   Element: HTMLElement
 }
 
-type Tab = 'chat' | 'hands' | 'reactions' | 'agenda'
+type Tab = 'chat' | 'hands' | 'reactions' | 'agenda' | 'documents'
 
-const TABS: readonly Tab[] = ['chat', 'hands', 'reactions', 'agenda']
+const TABS: readonly Tab[] = ['chat', 'hands', 'reactions', 'agenda', 'documents']
 const isTab = (value: string): value is Tab => (TABS as readonly string[]).includes(value)
 
 /** Hidden on the screen, read by a screen reader. */
@@ -60,10 +73,13 @@ const ACCENT_STYLE = htmlSafe(
 )
 
 /**
- * The side panel of a meeting (WI-B2): the chat, the raised hands, the reactions and the agenda,
- * in four tabs. Each part is records of the meeting document, so each person sees the same
- * panel. A message is text only. A live region says each new message and each new hand of an
+ * The side panel of a meeting (WI-B2): the chat, the raised hands, the reactions, the agenda and
+ * the documents (WI-B4), in five tabs. Each part is records of the meeting document, so each
+ * person sees the same panel. A message is text only. A live region says each new message and each new hand of an
  * other person, on each tab (FR-B5). A reaction shows for 10 seconds.
+ *
+ * A person can present an open document. Each other person can follow the presenter: the panel
+ * then opens each document that the presenter shows.
  *
  * The livery is the livery of `<MeetingPrejoin>`.
  */
@@ -77,7 +93,10 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   @tracked draftProblem = false
   @tracked itemDraft = ''
   @tracked announcement = ''
+  @tracked following = false
   #seenMessages: Set<string>
+  /** The last presentation that the panel saw, as `user document at`. */
+  #seenPresentation: string | undefined
   #seenHands: Set<string>
   #timers = new Set<ReturnType<typeof setTimeout>>()
 
@@ -85,11 +104,13 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     super(owner, args)
     this.#seenMessages = new Set(args.meeting.messages().map(message => message.id))
     this.#seenHands = new Set(args.meeting.hands().map(hand => hand.user))
+    this.#seenPresentation = presentationKey(args.meeting)
     registerDestructor(
       this,
       args.meeting.onChange(() => {
         this.changes++
         this.#announce()
+        this.#follow()
         this.#scheduleExpiry()
       }),
     )
@@ -160,6 +181,39 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     }))
   }
 
+  get documents() {
+    void this.changes
+    const texts = this.texts
+    const presentation = this.args.meeting.presentation()
+    return this.args.meeting.documents().map(document => ({
+      document,
+      openLabel: fillText(texts.openDocument, { title: document.title }),
+      presentLabel: fillText(texts.presentDocument, { title: document.title }),
+      presenting: presentation?.document === document.id,
+    }))
+  }
+
+  get canOpen(): boolean {
+    return this.args.onOpenDocument !== undefined
+  }
+
+  /** The presenter and the document, or undefined when nobody presents. */
+  get presentation() {
+    void this.changes
+    const { meeting, user } = this.args
+    const presentation = meeting.presentation()
+    if (!presentation) return undefined
+    const document = meeting.documents().find(open => open.id === presentation.document)
+    const title = document?.title ?? ''
+    const mine = presentation.user === user
+    return {
+      mine,
+      text: mine
+        ? fillText(this.texts.youPresent, { title })
+        : fillText(this.texts.presenting, { name: presentation.name, title }),
+    }
+  }
+
   get draftProblemId(): string | undefined {
     return this.draftProblem ? `${this.id}-draft-problem` : undefined
   }
@@ -189,6 +243,29 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     }
     this.#seenHands = new Set(hands.map(hand => hand.user))
     if (said !== undefined) this.announcement = said
+  }
+
+  /** Opens the document of a new presentation of an other person, while the user follows. */
+  #follow() {
+    const { meeting, user } = this.args
+    const key = presentationKey(meeting)
+    if (key === this.#seenPresentation) return
+    this.#seenPresentation = key
+    const presentation = meeting.presentation()
+    if (!presentation || presentation.user === user) return
+    const title = meeting.documents().find(open => open.id === presentation.document)?.title
+    this.announcement = fillText(this.texts.presenting, {
+      name: presentation.name,
+      title: title ?? '',
+    })
+    if (this.following) this.#openPresented()
+  }
+
+  #openPresented() {
+    const { meeting, onOpenDocument } = this.args
+    const presentation = meeting.presentation()
+    const document = meeting.documents().find(open => open.id === presentation?.document)
+    if (document && onOpenDocument) onOpenDocument(document)
   }
 
   /** Reads the reactions again when the first one that shows ends. */
@@ -275,6 +352,20 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
   removeItem = (id: string) => this.args.meeting.removeAgendaItem(id, this.args.origin)
 
+  openDocument = (document: MeetingDocument) => this.args.onOpenDocument?.(document)
+
+  present = (document: MeetingDocument) => {
+    const { meeting, user, name, origin } = this.args
+    meeting.present({ user, name, document: document.id, at: this.now }, origin)
+  }
+
+  stopPresenting = () => this.args.meeting.stopPresenting(this.args.user, this.args.origin)
+
+  setFollowing = (following: boolean) => {
+    this.following = following
+    if (following) this.#openPresented()
+  }
+
   <template>
     <section
       data-test-inlay-meeting-panel
@@ -286,12 +377,39 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       <p data-test-inlay-meeting-announce role='status' style={{VISUALLY_HIDDEN}}>
         {{this.announcement}}
       </p>
+      {{#if this.presentation}}
+        <div
+          data-test-inlay-meeting-presenter
+          style='display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem'
+        >
+          <p data-test-inlay-meeting-presenter-text style='flex: 1; margin: 0; font-weight: 600'>
+            {{this.presentation.text}}
+          </p>
+          {{#if this.presentation.mine}}
+            <Button
+              @variant='outline'
+              @size='sm'
+              data-test-inlay-meeting-stop-presenting
+              {{on 'click' this.stopPresenting}}
+            >{{this.texts.stopPresenting}}</Button>
+          {{else if this.canOpen}}
+            <Toggle
+              @variant='outline'
+              @size='sm'
+              @pressed={{this.following}}
+              @onPressedChange={{this.setFollowing}}
+              data-test-inlay-meeting-follow
+            >{{this.texts.follow}}</Toggle>
+          {{/if}}
+        </div>
+      {{/if}}
       <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} as |t|>
         <t.List>
           <t.Trigger @value='chat'>{{this.texts.chat}}</t.Trigger>
           <t.Trigger @value='hands'>{{this.texts.hands}}</t.Trigger>
           <t.Trigger @value='reactions'>{{this.texts.reactions}}</t.Trigger>
           <t.Trigger @value='agenda'>{{this.texts.agenda}}</t.Trigger>
+          <t.Trigger @value='documents'>{{this.texts.documents}}</t.Trigger>
         </t.List>
 
         <t.Content @value='chat' style='display: grid; gap: 0.75rem'>
@@ -448,7 +566,49 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
             </div>
           </form>
         </t.Content>
+
+        <t.Content @value='documents' style='display: grid; gap: 0.75rem'>
+          {{#if this.documents.length}}
+            <ul aria-label={{this.texts.documentsList}} style={{LIST_STYLE}}>
+              {{#each this.documents key='document.id' as |item|}}
+                <li
+                  data-test-inlay-meeting-document
+                  data-presenting={{if item.presenting 'true' 'false'}}
+                  style='display: flex; align-items: center; gap: 0.5rem'
+                >
+                  <span data-test-inlay-meeting-document-title style='flex: 1'>
+                    {{item.document.title}}
+                  </span>
+                  {{#if this.canOpen}}
+                    <Button
+                      @variant='outline'
+                      @size='sm'
+                      aria-label={{item.openLabel}}
+                      {{on 'click' (fn this.openDocument item.document)}}
+                    >{{this.texts.open}}</Button>
+                  {{/if}}
+                  <Button
+                    @variant='outline'
+                    @size='sm'
+                    aria-label={{item.presentLabel}}
+                    disabled={{item.presenting}}
+                    {{on 'click' (fn this.present item.document)}}
+                  >{{this.texts.present}}</Button>
+                </li>
+              {{/each}}
+            </ul>
+          {{else}}
+            <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noDocuments}}</p>
+          {{/if}}
+        </t.Content>
       </Tabs>
     </section>
   </template>
+}
+
+/** The presentation as one string, to see when it changes. */
+function presentationKey(meeting: Meeting): string | undefined {
+  const presentation = meeting.presentation()
+  if (!presentation) return undefined
+  return `${presentation.user} ${presentation.document} ${presentation.at}`
 }

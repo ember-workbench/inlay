@@ -100,6 +100,30 @@ export function meetingSuite(engine: () => DocEngine): void {
       expect(views[2]).toEqual(views[0])
     })
 
+    it('keep one presenter when two peers present offline at the same time', () => {
+      const [ana, ben, chi] = three()
+      openDoc(ana, 'meeting').openDocument({ id: 'd1', doc: 'board-1', kind: 'board', title: 'B' })
+      syncAll([ana, ben, chi])
+      openDoc(ana, 'meeting').present({ user: 'ana', name: 'Ana', document: 'd1', at: 1000 })
+      openDoc(ben, 'meeting').present({ user: 'ben', name: 'Ben', document: 'd1', at: 1000 })
+      syncAll([ana, ben, chi])
+      const shown = [ana, ben, chi].map(handle => openDoc(handle, 'meeting').presentation())
+      expect(['ana', 'ben']).toContain(shown[0]?.user)
+      expect(shown[1]).toEqual(shown[0])
+      expect(shown[2]).toEqual(shown[0])
+    })
+
+    it('end the presentation on each peer when a peer closes the document offline', () => {
+      const [ana, ben] = three()
+      openDoc(ana, 'meeting').openDocument({ id: 'd1', doc: 'board-1', kind: 'board', title: 'B' })
+      sync(ana, ben)
+      openDoc(ana, 'meeting').present({ user: 'ana', name: 'Ana', document: 'd1', at: 1000 })
+      openDoc(ben, 'meeting').closeDocument('d1')
+      sync(ana, ben)
+      expect(openDoc(ana, 'meeting').presentation()).toBeNull()
+      expect(openDoc(ben, 'meeting').presentation()).toBeNull()
+    })
+
     it('converge when a peer lowers a hand and an other peer reads it', () => {
       const [ana, ben] = three()
       openDoc(ben, 'meeting').raiseHand({ user: 'ben', name: 'Ben', at: 1000 })

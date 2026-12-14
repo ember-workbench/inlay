@@ -1,6 +1,6 @@
 // Meetings (Track B of the meetings plan, ADR 0006). A meeting is a set of maps in one document:
 // the title and the tenant, the agenda, the chat, the raised hands, the reactions, the documents
-// that are open in the meeting, the roles and the requests of the hosts. Media is never in the
+// that are open in the meeting, the presenter, the roles and the requests of the hosts. Media is never in the
 // document: the call carries it.
 //
 // The host checks here are client checks only, as for a poll. A client can write any value into
@@ -26,6 +26,7 @@ export const MEETING_MAPS = Object.freeze({
   documents: 'meeting:documents',
   roles: 'meeting:roles',
   requests: 'meeting:requests',
+  present: 'meeting:present',
 })
 
 /** The most characters in one chat message. */
@@ -101,6 +102,22 @@ export interface MeetingDocument {
   title: string
 }
 
+/**
+ * The person who presents a document of the meeting (WI-B4). Each other person can follow:
+ * the client then shows the same document. The key `current` of `meeting:present` keeps it.
+ */
+export interface Presentation {
+  user: string
+  /** The name of the presenter, as the others see it. */
+  name: string
+  /** The id of the record in `meeting:documents`, not the id of the document itself. */
+  document: string
+  at: number
+}
+
+/** The key of the presentation in `meeting:present`. */
+const PRESENTATION_KEY = 'current'
+
 /** A request of a host or a co-host. The server of WI-B3 does it; the document only keeps it. */
 export interface MeetingRequest {
   id: string
@@ -145,6 +162,7 @@ export class Meeting {
   readonly documentRecords: Records
   readonly rolesMap: RecordMap
   readonly requestsMap: RecordMap
+  readonly presentMap: RecordMap
 
   constructor(handle: MeetingHandle) {
     this.infoMap = handle.map(MEETING_MAPS.info)
@@ -155,6 +173,7 @@ export class Meeting {
     this.documentRecords = new Records(handle.map(MEETING_MAPS.documents))
     this.rolesMap = handle.map(MEETING_MAPS.roles)
     this.requestsMap = handle.map(MEETING_MAPS.requests)
+    this.presentMap = handle.map(MEETING_MAPS.present)
   }
 
   /** Writes the title, the tenant id and the host of a new meeting. */
@@ -316,6 +335,36 @@ export class Meeting {
     this.documentRecords.remove(id, origin)
   }
 
+  // Presenting (WI-B4): one key, so two presents at the same time converge to one presenter.
+
+  /** The presentation, or null. A presentation of a closed document is null. */
+  presentation(): Presentation | null {
+    const fields = objectOf(this.presentMap.get(PRESENTATION_KEY))
+    if (!fields) return null
+    const { user, name, document, at } = fields
+    if (!str(user) || !str(name) || !str(document) || !num(at)) return null
+    if (!this.documents().some(open => open.id === document)) return null
+    return { user, name, document, at }
+  }
+
+  /**
+   * Shows the open document `document` to each person who follows. The new presenter replaces
+   * the old one. Throws for a document that is not open in the meeting.
+   */
+  present(presentation: Presentation, origin?: unknown): void {
+    const { user, name, document, at } = presentation
+    if (!this.documents().some(open => open.id === document)) {
+      throw new Error(`The document "${document}" is not open in the meeting.`)
+    }
+    this.presentMap.set(PRESENTATION_KEY, { user, name, document, at }, origin)
+  }
+
+  /** Stops the presentation of `user`. It does nothing when an other person presents. */
+  stopPresenting(user: string, origin?: unknown): void {
+    const fields = objectOf(this.presentMap.get(PRESENTATION_KEY))
+    if (fields?.user === user) this.presentMap.delete(PRESENTATION_KEY, origin)
+  }
+
   // Roles: the key is the user id.
 
   roles(): { user: string; role: MeetingRole }[] {
@@ -397,6 +446,7 @@ export class Meeting {
       this.documentRecords.map,
       this.rolesMap,
       this.requestsMap,
+      this.presentMap,
     ]
     const stops = maps.map(map => map.onChange(() => listener()))
     return () => stops.forEach(stop => stop())

@@ -7,7 +7,7 @@ joins, the call view and the side panel.
 | ------------------ | ----------------------------------------------------------------- |
 | `<MeetingPrejoin>` | The camera preview, the device pickers, two switches and the name |
 | `<MeetingCall>`    | A tile for each person, the audio of the others, and the controls |
-| `<MeetingPanel>`   | Four tabs: the chat, the hands, the reactions and the agenda      |
+| `<MeetingPanel>`   | Five tabs: chat, hands, reactions, agenda and documents           |
 
 **These components are a preview.** They are on the meeting branch, not in a release on npm.
 Read [What is not built](#what-is-not-built) before you use them.
@@ -136,8 +136,8 @@ server does not enforce it yet (WI-B3).
 
 ## The side panel
 
-`<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin?>` has four tabs: chat, hands,
-reactions and agenda. The chat shows each message as text, never as markup. A reaction shows for
+`<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin? @onOpenDocument?>` has five
+tabs: chat, hands, reactions, agenda and documents. The chat shows each message as text, never as markup. A reaction shows for
 10 seconds:
 
 ```ts
@@ -148,6 +148,42 @@ await render(
 
 `@now` is the clock (`Date.now` without it). `@newId` makes the id of a new message or agenda
 item (`crypto.randomUUID` without it).
+
+### Documents and present mode
+
+The Documents tab lists the documents of the meeting. Each document has a present button. With
+`@onOpenDocument`, each document also has an open button. The app shows the document beside the
+call:
+
+```ts
+const openDocument = (document: MeetingDocument) => opened.add(document.doc)
+await render(
+  <template>
+    <p data-test-opened>{{opened.docs}}</p>
+    <MeetingPanel
+      @meeting={{meeting}}
+      @user='ana'
+      @name='Ana Lima'
+      @onOpenDocument={{openDocument}}
+    />
+  </template>,
+)
+```
+
+When a person presents, the panel shows the presenter above the tabs, and the live region says
+it. The others can follow the presenter. The panel then calls `@onOpenDocument` with each
+document that the presenter shows:
+
+```ts
+const panel = new MeetingPanelHarness(ember())
+meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: Date.now() })
+await settled()
+await panel.presenter.should.equal('Ben Okafor presents The plan.')
+await panel.toggleFollow()
+await panel.following.should.be.true()
+```
+
+The presenter sees "Stop presenting" in place of the follow switch.
 
 ## The livery of a host
 
@@ -225,7 +261,7 @@ await view.controls.should.deep.equal([
 
 ```ts
 const panel = new MeetingPanelHarness(ember())
-await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda'])
+await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
 await panel.send('Hello')
 await panel.messages.should.deep.equal(['Ana Lima: Hello'])
 await panel.open('Hands')
@@ -241,7 +277,8 @@ await panel.hands.should.deep.equal(['Ana Lima'])
   document. The server enforces them in work item WI-B3, which is not built.
 - **No LiveKit.** A meeting of more than 4 people shows the full message. LiveKit, self-hosted,
   is planned for larger meetings (WI-B5).
-- No documents beside the call, and no present mode (WI-B4).
+- The panel lists the documents and follows the presenter (WI-B4). The app shows each document
+  beside the call. The components do not show the document in the call view.
 - No recording, no captions and no background blur.
 
 Nothing in the components calls a third-party meeting service.

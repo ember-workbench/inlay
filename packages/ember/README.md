@@ -55,8 +55,8 @@ What this slice does not have:
   client can write each request.
 - No LiveKit: a meeting of more than 4 people shows the full message (WI-B5).
 - No recording, no captions and no background blur.
-- No documents beside the call and no present mode yet (WI-B4). The model keeps the documents
-  of the meeting.
+- The panel lists the documents of the meeting, and a person can present one and follow the
+  presenter (WI-B4). The app shows each document beside the call: `@onOpenDocument` gives it.
 
 The guide (`docs-app`) shows each component. Work items I6, I8 and I9 of
 [the plan](../../docs/plan.md) add the outline, the slides and the poll.

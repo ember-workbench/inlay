@@ -6,7 +6,7 @@ import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
 import type { MeetingTexts, PrejoinChoice } from '@inlay-ts/ember'
-import type { Meeting } from '@inlay-ts/core'
+import type { Meeting, MeetingDocument } from '@inlay-ts/core'
 import {
   InlayHarness,
   MeetingCallHarness,
@@ -342,7 +342,7 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     const meeting = memoryMeeting()
     const panel = await show(meeting)
     await panel.state.should.equal('chat')
-    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda'])
+    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
     await panel.empty.should.equal('No messages yet.')
     await a11yAuditChecked()
     await panel.send('Hello')
@@ -420,5 +420,79 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     await panel.agenda.should.deep.equal(['[x] News', '[ ] Plans'])
     await panel.remove('News')
     await panel.agenda.should.deep.equal(['[ ] Plans'])
+  })
+
+  /** A meeting with a board and a poll open, and a panel that logs each document it opens. */
+  async function showDocuments(meeting = memoryMeeting()) {
+    meeting.openDocument({ id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board' })
+    meeting.openDocument({ id: 'd2', doc: 'poll-7', kind: 'poll', title: 'Lunch' })
+    const out = new Log()
+    const openDocument = (document: MeetingDocument) => out.add(`open ${document.doc}`)
+    await render(
+      <template>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user="ana"
+          @name="Ana Lima"
+          @now={{now}}
+          @newId={{newId}}
+          @onOpenDocument={{openDocument}}
+        />
+        <p data-test-log>{{lines out.lines}}</p>
+      </template>,
+    )
+    return { meeting, panel: new MeetingPanelHarness(ember()) }
+  }
+
+  test('says when no document is open in the meeting (WI-B4)', async function () {
+    const panel = await show(memoryMeeting())
+    await panel.open('Documents')
+    await panel.state.should.equal('documents')
+    await panel.empty.should.equal('No documents are open in the meeting.')
+    await a11yAuditChecked()
+  })
+
+  test('lists the documents of the meeting and opens one (WI-B4)', async function () {
+    const { panel } = await showDocuments()
+    await panel.open('Documents')
+    await panel.documents.should.deep.equal(['Sprint board', 'Lunch'])
+    await a11yAuditChecked()
+    await panel.openDocument('Lunch')
+    await log().text.should.equal('open poll-7')
+  })
+
+  test('presents a document, and stops (WI-B4)', async function () {
+    const { panel } = await showDocuments()
+    await panel.open('Documents')
+    await panel.presenter.should.be.null()
+    await panel.present('Sprint board')
+    await panel.presenter.should.equal('You present Sprint board.')
+    await a11yAuditChecked()
+    await panel.stopPresenting()
+    await panel.presenter.should.be.null()
+  })
+
+  test('follows the presenter to each document that the presenter shows (WI-B4)', async function () {
+    const { meeting, panel } = await showDocuments()
+    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: NOW })
+    await settled()
+    await panel.presenter.should.equal('Ben Okafor presents Sprint board.')
+    await panel.announcement.should.equal('Ben Okafor presents Sprint board.')
+    await panel.following.should.be.false()
+    await log().text.should.equal('')
+    await a11yAuditChecked()
+    await panel.toggleFollow()
+    await panel.following.should.be.true()
+    await log().text.should.equal('open board-42')
+    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd2', at: NOW + 1 })
+    await settled()
+    await log().text.should.equal('open board-42 | open poll-7')
+    await panel.toggleFollow()
+    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: NOW + 2 })
+    await settled()
+    await log().text.should.equal('open board-42 | open poll-7')
+    meeting.stopPresenting('ben')
+    await settled()
+    await panel.presenter.should.be.null()
   })
 })

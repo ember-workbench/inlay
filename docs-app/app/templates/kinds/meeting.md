@@ -83,8 +83,23 @@ meeting.openDocument({ id: 'd1', doc: 'plan-2027', kind: 'board', title: 'The pl
 meeting.documents().map(document => document.kind) // ['board']
 ```
 
-A meeting cannot open in a meeting. The model keeps the list only: no component shows these
-documents beside the call yet (work item WI-B4).
+A meeting cannot open in a meeting. The host app shows a document beside the call.
+
+### Present a document
+
+A person can present an open document. The others can then follow the presenter (work item
+WI-B4). The meeting keeps one presenter, in the map `meeting:present`:
+
+```ts
+meeting.present({ user: 'ana', name: 'Ana Lima', document: 'd1', at: 2500 })
+meeting.presentation() // { user: 'ana', name: 'Ana Lima', document: 'd1', at: 2500 }
+meeting.stopPresenting('ana')
+```
+
+`document` is the id of the record in `meeting:documents`. A new presenter replaces the old one.
+When two people present at the same time, each peer shows the same presenter. Only the presenter
+can stop. When the document closes, the presentation ends. To follow is local state of each
+client: it is not in the document.
 
 ## Roles and requests
 

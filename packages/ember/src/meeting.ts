@@ -106,6 +106,24 @@ export interface MeetingTexts {
   moveUp: string
   /** `{title}`: the title of the item. */
   moveDown: string
+  // The documents of the meeting (WI-B4).
+  documents: string
+  documentsList: string
+  noDocuments: string
+  /** `{title}`: the title of the document. */
+  openDocument: string
+  /** `{title}`: the title of the document. */
+  presentDocument: string
+  /** The visible text of each open button. Its name for a screen reader is `openDocument`. */
+  open: string
+  /** The visible text of each present button. Its name is `presentDocument`. */
+  present: string
+  stopPresenting: string
+  /** `{name}`: the presenter. `{title}`: the document. Also said in the live region. */
+  presenting: string
+  /** `{title}`: the document that the user presents. */
+  youPresent: string
+  follow: string
 }
 
 export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
@@ -171,6 +189,17 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   removeItem: 'Remove {title}',
   moveUp: 'Move {title} up',
   moveDown: 'Move {title} down',
+  documents: 'Documents',
+  documentsList: 'Documents in the meeting',
+  noDocuments: 'No documents are open in the meeting.',
+  openDocument: 'Open {title}',
+  presentDocument: 'Present {title}',
+  open: 'Open',
+  present: 'Present',
+  stopPresenting: 'Stop presenting',
+  presenting: '{name} presents {title}.',
+  youPresent: 'You present {title}.',
+  follow: 'Follow the presenter',
 })
 
 /** The default texts, with the texts of the host in their place. */

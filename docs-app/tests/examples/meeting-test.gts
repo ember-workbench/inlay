@@ -6,10 +6,11 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render, settled } from '@ember/test-helpers'
+import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { createDoc, MemoryMap } from '@inlay-ts/core'
-import type { Meeting, RecordMap } from '@inlay-ts/core'
+import type { Meeting, MeetingDocument, RecordMap } from '@inlay-ts/core'
 import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
 import type {
   CallLike,
@@ -118,6 +119,12 @@ class MemoryCall implements CallLike {
 }
 // #endregion
 
+/** The ids of the documents that the panel opened, as one text. */
+class Opened {
+  @tracked docs = ''
+  add = (doc: string) => (this.docs = this.docs ? `${this.docs} ${doc}` : doc)
+}
+
 /** The text of the element `data-test-<id>`. */
 const shown = (id: string) => InlayHarness.at(ember(), testId(id)).text
 
@@ -157,6 +164,11 @@ module('Guide | meeting', function (hooks) {
     // #region documents
     meeting.openDocument({ id: 'd1', doc: 'plan-2027', kind: 'board', title: 'The plan' })
     meeting.documents().map(document => document.kind) // ['board']
+    // #endregion
+    // #region present
+    meeting.present({ user: 'ana', name: 'Ana Lima', document: 'd1', at: 2500 })
+    meeting.presentation() // { user: 'ana', name: 'Ana Lima', document: 'd1', at: 2500 }
+    meeting.stopPresenting('ana')
     // #endregion
     // #region roles
     meeting.setRole('ana', 'ben', 'cohost')
@@ -288,7 +300,7 @@ module('Guide | meeting', function (hooks) {
     // #endregion
     // #region panel-harness
     const panel = new MeetingPanelHarness(ember())
-    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda'])
+    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
     await panel.send('Hello')
     await panel.messages.should.deep.equal(['Ana Lima: Hello'])
     await panel.open('Hands')
@@ -300,6 +312,37 @@ module('Guide | meeting', function (hooks) {
     await settled()
     await panel.announcement.should.equal('Message from Ben Okafor: Hi')
     // #endregion
+  })
+
+  test('the panel opens the documents of the meeting and follows the presenter', async function () {
+    const meeting = memoryMeeting()
+    meeting.openDocument({ id: 'd1', doc: 'plan-2027', kind: 'board', title: 'The plan' })
+    const opened = new Opened()
+    // #region open-document
+    const openDocument = (document: MeetingDocument) => opened.add(document.doc)
+    await render(
+      <template>
+        <p data-test-opened>{{opened.docs}}</p>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user='ana'
+          @name='Ana Lima'
+          @onOpenDocument={{openDocument}}
+        />
+      </template>,
+    )
+    // #endregion
+    // #region follow-harness
+    const panel = new MeetingPanelHarness(ember())
+    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: Date.now() })
+    await settled()
+    await panel.presenter.should.equal('Ben Okafor presents The plan.')
+    await panel.toggleFollow()
+    await panel.following.should.be.true()
+    // #endregion
+    await panel.open('Documents')
+    await panel.documents.should.deep.equal(['The plan'])
+    await shown('opened').should.equal('plan-2027')
   })
 
   test('the livery of a host: texts and CSS custom properties', async function () {
@@ -315,7 +358,7 @@ module('Guide | meeting', function (hooks) {
     )
     // #endregion
     const panel = new MeetingPanelHarness(ember())
-    await panel.tabs.should.deep.equal(['Discussion', 'Hands', 'Reactions', 'Agenda'])
+    await panel.tabs.should.deep.equal(['Discussion', 'Hands', 'Reactions', 'Agenda', 'Documents'])
     await panel.text.should.contain('Envoyer')
     await panel.text.should.not.contain('Send')
   })

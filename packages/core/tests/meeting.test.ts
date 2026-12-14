@@ -192,6 +192,57 @@ describe('the documents of a meeting', () => {
   })
 })
 
+describe('presenting a document', () => {
+  /** A meeting with the board "d1" and the poll "d2" open. */
+  function withDocuments(): Meeting {
+    const meeting = weekly()
+    meeting.openDocument({ id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board' })
+    meeting.openDocument({ id: 'd2', doc: 'poll-7', kind: 'poll', title: 'Lunch' })
+    return meeting
+  }
+
+  it('keeps one presenter and the document that the presenter shows', () => {
+    const meeting = withDocuments()
+    expect(meeting.presentation()).toBeNull()
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    expect(meeting.presentation()).toEqual({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    meeting.present({ user: 'ben', name: 'Ben', document: 'd2', at: 20 })
+    expect(meeting.presentation()).toEqual({ user: 'ben', name: 'Ben', document: 'd2', at: 20 })
+  })
+
+  it('refuses a document that is not open in the meeting', () => {
+    expect(() =>
+      withDocuments().present({ user: 'ana', name: 'Ana', document: 'nope', at: 1 }),
+    ).toThrow(/not open/)
+  })
+
+  it('lets only the presenter stop, and ends when the document closes', () => {
+    const meeting = withDocuments()
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    meeting.stopPresenting('ben')
+    expect(meeting.presentation()?.user).toBe('ana')
+    meeting.stopPresenting('ana')
+    expect(meeting.presentation()).toBeNull()
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 30 })
+    meeting.closeDocument('d1')
+    expect(meeting.presentation()).toBeNull()
+  })
+
+  it('ignores a value from a peer that is not a presentation', () => {
+    const meeting = withDocuments()
+    meeting.presentMap.set('current', { user: 'ana', document: 'd1', at: 'soon' })
+    expect(meeting.presentation()).toBeNull()
+  })
+
+  it('tells the listener of a change of the presenter', () => {
+    const meeting = withDocuments()
+    let changes = 0
+    meeting.onChange(() => changes++)
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    expect(changes).toBe(1)
+  })
+})
+
 describe('roles and host requests', () => {
   it('let the host give and take the co-host role', () => {
     const meeting = weekly()
