@@ -34,7 +34,7 @@ export default class Application extends Component {
         </a>
         <nav aria-label='Site'>
           <a href={{SITE}}>Home</a>
-          <a href='https://github.com/joegaudet/inlay'>GitHub</a>
+          <a href='https://github.com/ember-workbench/inlay'>GitHub</a>
         </nav>
       </header>
 

@@ -1,0 +1,24 @@
+{
+  "command": "inlay",
+  "config": "inlay.json",
+  "path": "app/inlay",
+  "noun": "part",
+  "sources": [
+    { "package": "packages/ember", "as": "", "include": ["components/**/*.gts"] },
+    { "package": "packages/codemirror", "items": { "codemirror": "index.ts" } },
+    { "package": "packages/formwright", "items": { "formwright": "index.ts" } },
+    {
+      "package": "packages/lattice",
+      "items": { "lattice": "index.ts", "lattice-sheet": "sheet.ts" }
+    },
+    { "package": "packages/meridian", "items": { "meridian": "index.ts" } },
+    { "package": "packages/spline", "items": { "spline": "index.ts" } }
+  ],
+  "notes": [
+    {
+      "unless": "@ember-joinery/ember",
+      "items": ["code", "map-follow", "outline", "poll", "presence-ring", "slides"],
+      "text": "The copies of the components use the components and the CSS of Joinery. Import @ember-joinery/ember/tokens.css, a theme (for example @ember-joinery/ember/themes/zinc.css) and @ember-joinery/ember/joinery.css in your app."
+    }
+  ]
+}

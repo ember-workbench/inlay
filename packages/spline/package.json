@@ -6,11 +6,11 @@
   "author": "Joe Gaudet <joe@joegaudet.com>",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/inlay.git",
+    "url": "git+https://github.com/ember-workbench/inlay.git",
     "directory": "packages/spline"
   },
   "homepage": "https://ember-workbench.dev/inlay/",
-  "bugs": "https://github.com/joegaudet/inlay/issues",
+  "bugs": "https://github.com/ember-workbench/inlay/issues",
   "keywords": [
     "realtime",
     "collaboration",

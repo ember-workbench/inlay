@@ -1,0 +1,48 @@
+{
+  "name": "@inlay-ts/cli",
+  "version": "0.2.0",
+  "description": "Copy the components and the bindings of Inlay into your Ember app, and update them: shadcn's `add`, for Ember.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/inlay.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://ember-workbench.dev/inlay/guide/getting-started/copy.md",
+  "bugs": "https://github.com/ember-workbench/inlay/issues",
+  "keywords": [
+    "realtime",
+    "collaboration",
+    "crdt",
+    "ember",
+    "shadcn",
+    "cli"
+  ],
+  "type": "module",
+  "bin": {
+    "inlay": "./bin/inlay.mjs"
+  },
+  "exports": {
+    ".": "./lib/copy.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "registry",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node lib/build-registry.mjs",
+    "prepack": "node ../../scripts/legal-files.mjs . && node lib/build-registry.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
