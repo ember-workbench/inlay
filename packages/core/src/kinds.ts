@@ -1,5 +1,6 @@
 // The kind of a document (FR-1, ADR 0001). The map `inlay:meta` keeps the kind and the version.
 // Names that start with `dovetail:` are for Dovetail, so Inlay uses its own prefix (G13).
+import { Meeting } from './meeting'
 import { Poll } from './poll'
 import { Records } from './records'
 import type { RecordMap } from './map'
@@ -21,6 +22,7 @@ export const KINDS = [
   'form',
   'map',
   'sheet',
+  'meeting',
 ] as const
 
 export type Kind = (typeof KINDS)[number]
@@ -41,6 +43,8 @@ export interface KindHandle {
  * `answers`, for `formAnswers` of `@inlay-ts/formwright`. Code gives the handle: its text comes
  * from the engine (`DocHandle.text` of Dovetail 2.0, work item I7). A sheet gives the handle: its
  * sheets, cells and settings are in several maps, for `sheetCollab` of `@inlay-ts/lattice/sheet`.
+ * A meeting gives its `Meeting`: the agenda, the chat, the hands, the reactions, the documents and
+ * the roles are in several maps (ADR 0006).
  */
 export interface KindModels {
   board: RecordMap
@@ -52,6 +56,7 @@ export interface KindModels {
   form: RecordMap
   map: Records
   sheet: KindHandle
+  meeting: Meeting
 }
 
 const MODELS: { [K in Kind]: (handle: KindHandle) => KindModels[K] } = {
@@ -64,6 +69,7 @@ const MODELS: { [K in Kind]: (handle: KindHandle) => KindModels[K] } = {
   form: handle => handle.map('answers'),
   map: handle => new Records(handle.map('records:map')),
   sheet: handle => handle,
+  meeting: handle => new Meeting(handle),
 }
 
 /** The error for a document that is not of the expected kind, or of a newer version. */

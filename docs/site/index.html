@@ -15,7 +15,7 @@
     <title>Inlay: co-edited documents for Ember</title>
     <meta
       name="description"
-      content="Inlay gives Ember apps co-edited boards, outlines, code, whiteboards, slides, polls, forms, maps and sheets, on records that sync through a Dovetail CRDT engine."
+      content="Inlay gives Ember apps co-edited boards, outlines, code, whiteboards, slides, polls, forms, maps and sheets, on records that sync through a Dovetail CRDT engine. The guide shows them as an office suite: Docs, Sheets, Slides and Board."
     />
     <link rel="canonical" href="https://ember-workbench.dev/inlay/" />
     <meta property="og:type" content="website" />
@@ -23,7 +23,7 @@
     <meta property="og:title" content="Inlay: co-edited documents for Ember" />
     <meta
       property="og:description"
-      content="Nine kinds of co-edited document for Ember: board, outline, code, whiteboard, slides, poll, form, map and sheet."
+      content="Nine kinds of co-edited document for Ember, and an office suite in the guide: Docs, Sheets, Slides and Board."
     />
     <meta property="og:url" content="https://ember-workbench.dev/inlay/" />
     <meta property="og:image" content="https://ember-workbench.dev/inlay/social-card.png" />
@@ -76,6 +76,7 @@
           ><img src="logo.svg" alt="" width="28" height="28" /><span>Inlay</span></a
         >
         <ul>
+          <li class="wide-only roomy-only"><a href="#office">Office suite</a></li>
           <li class="wide-only"><a href="#kinds">Demos</a></li>
           <li class="wide-only roomy-only"><a href="#how-it-works">How it works</a></li>
           <li class="wide-only roomy-only"><a href="#install">Install</a></li>
@@ -146,7 +147,8 @@
             Inlay gives an Ember app nine kinds of co-edited document: a board, an outline, code, a
             whiteboard, slides, a poll, a form, a map and a sheet. Joinery, Lattice, CodeMirror,
             Spline, Formwright and Meridian draw them. Each document syncs through a Dovetail CRDT
-            engine, with the presence of each person.
+            engine, with the presence of each person. The guide puts them together as an office
+            suite: Docs, Sheets, Slides and Board.
           </p>
           <div class="hero-actions">
             <a
@@ -158,7 +160,7 @@
               >Read the guide</a
             >
             <a
-              href="#kinds"
+              href="#office"
               class="jn-button group/button jn-button-variant-outline jn-button-size-lg"
               data-slot="button"
               data-variant="outline"
@@ -213,6 +215,287 @@
     </header>
 
     <main id="main" class="container">
+      <section id="office">
+        <p class="eyebrow">The office suite</p>
+        <h2>
+          An office suite on one engine<a
+            class="section-link"
+            href="#office"
+            aria-label="Link to “An office suite on one engine”"
+            >#</a
+          >
+        </h2>
+        <p>
+          The guide puts the kinds together as an office suite: Docs, Sheets, Slides and Board. Each
+          app is a window with the name of the file, the people in it and a toolbar. Each demo page
+          has two windows on one document, Ana and Ben. Type in one window, and the text shows in
+          the other window, with the caret of the person who types. Click “Full screen” to give the
+          two windows the full page.
+        </p>
+        <ul class="office">
+          <li>
+            <article
+              id="office-docs"
+              class="jn-card group/card kind office-app"
+              data-slot="card"
+              data-size="default"
+              data-app="docs"
+            >
+              <div class="kind-shot office-shot">
+                <img
+                  class="when-light"
+                  src="images/office/docs-light.png"
+                  alt="The Docs demo: the windows of Ana and Ben on one document, with the caret of Ana in the window of Ben"
+                  width="1248"
+                  height="546"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  class="when-dark"
+                  src="images/office/docs-dark.png"
+                  alt="The Docs demo: the windows of Ana and Ben on one document, with the caret of Ana in the window of Ben"
+                  width="1248"
+                  height="546"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="jn-card-header group/card-header" data-slot="card-header">
+                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                  <span class="office-name"
+                    ><span class="office-icon" aria-hidden="true"
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        focusable="false"
+                      >
+                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+                        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+                        <path d="M10 9H8" />
+                        <path d="M16 13H8" />
+                        <path d="M16 17H8" /></svg></span
+                    >Docs</span
+                  >
+                  <span
+                    class="jn-badge group/badge jn-badge-variant-secondary"
+                    data-slot="badge"
+                    data-variant="secondary"
+                    >Tiptap</span
+                  >
+                </h3>
+              </div>
+              <div class="jn-card-content" data-slot="card-content">
+                <p>
+                  A document of rich text, on a Tiptap editor. Each person sees the caret of the
+                  other people, and undo takes back only their own changes. The text is a field of
+                  the Dovetail document, through <code>@dovetail-ts/tiptap</code>.
+                </p>
+                <a class="kind-link" href="guide/demos/docs.md">Open the Docs demo</a>
+              </div>
+            </article>
+          </li>
+          <li>
+            <article
+              id="office-sheets"
+              class="jn-card group/card kind office-app"
+              data-slot="card"
+              data-size="default"
+              data-app="sheets"
+            >
+              <div class="kind-shot office-shot">
+                <img
+                  class="when-light"
+                  src="images/office/sheets-light.png"
+                  alt="The Sheets demo: the windows of Ana and Ben on one budget, with the cell that Ben selects in the window of Ana"
+                  width="1248"
+                  height="528"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  class="when-dark"
+                  src="images/office/sheets-dark.png"
+                  alt="The Sheets demo: the windows of Ana and Ben on one budget, with the cell that Ben selects in the window of Ana"
+                  width="1248"
+                  height="528"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="jn-card-header group/card-header" data-slot="card-header">
+                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                  <span class="office-name"
+                    ><span class="office-icon" aria-hidden="true"
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        focusable="false"
+                      >
+                        <rect width="18" height="18" x="3" y="3" rx="2" />
+                        <path d="M3 9h18" />
+                        <path d="M3 15h18" />
+                        <path d="M9 9v12" />
+                        <path d="M15 9v12" /></svg></span
+                    >Sheets</span
+                  >
+                  <span
+                    class="jn-badge group/badge jn-badge-variant-secondary"
+                    data-slot="badge"
+                    data-variant="secondary"
+                    >Lattice</span
+                  >
+                </h3>
+              </div>
+              <div class="jn-card-content" data-slot="card-content">
+                <p>
+                  A budget on a Lattice sheet. IronCalc computes the formulas in a worker. The sheet
+                  of each person shows the cell that each other person selects, with the name of
+                  that person.
+                </p>
+                <a class="kind-link" href="guide/demos/sheet.md">Open the Sheets demo</a>
+              </div>
+            </article>
+          </li>
+          <li>
+            <article
+              id="office-slides"
+              class="jn-card group/card kind office-app"
+              data-slot="card"
+              data-size="default"
+              data-app="slides"
+            >
+              <div class="kind-shot office-shot">
+                <img
+                  class="when-light"
+                  src="images/office/slides-light.png"
+                  alt="The Slides demo: the windows of Ana and Ben on one deck, with the caret of Ana on the first slide in the window of Ben"
+                  width="1248"
+                  height="546"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  class="when-dark"
+                  src="images/office/slides-dark.png"
+                  alt="The Slides demo: the windows of Ana and Ben on one deck, with the caret of Ana on the first slide in the window of Ben"
+                  width="1248"
+                  height="546"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="jn-card-header group/card-header" data-slot="card-header">
+                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                  <span class="office-name"
+                    ><span class="office-icon" aria-hidden="true"
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        focusable="false"
+                      >
+                        <path d="M2 3h20" />
+                        <path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" />
+                        <path d="m7 21 5-5 5 5" /></svg></span
+                    >Slides</span
+                  >
+                  <span
+                    class="jn-badge group/badge jn-badge-variant-secondary"
+                    data-slot="badge"
+                    data-variant="secondary"
+                    >Joinery</span
+                  >
+                </h3>
+              </div>
+              <div class="jn-card-content" data-slot="card-content">
+                <p>
+                  A deck of slides. The body of each slide is its own Tiptap field, so two people
+                  can type on one slide. Add a slide, give it a title, or follow the slide of
+                  another person.
+                </p>
+                <a class="kind-link" href="guide/demos/slides.md">Open the Slides demo</a>
+              </div>
+            </article>
+          </li>
+          <li>
+            <article
+              id="office-board"
+              class="jn-card group/card kind office-app"
+              data-slot="card"
+              data-size="default"
+              data-app="board"
+            >
+              <div class="kind-shot office-shot">
+                <img
+                  class="when-light"
+                  src="images/office/board-light.png"
+                  alt="The Board demo: the windows of Ana and Ben on one board, with the card that Ana selects in the window of Ben"
+                  width="1248"
+                  height="528"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  class="when-dark"
+                  src="images/office/board-dark.png"
+                  alt="The Board demo: the windows of Ana and Ben on one board, with the card that Ana selects in the window of Ben"
+                  width="1248"
+                  height="528"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="jn-card-header group/card-header" data-slot="card-header">
+                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                  <span class="office-name"
+                    ><span class="office-icon" aria-hidden="true"
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        focusable="false"
+                      >
+                        <path d="M6 5v11" />
+                        <path d="M12 5v6" />
+                        <path d="M18 5v14" /></svg></span
+                    >Board</span
+                  >
+                  <span
+                    class="jn-badge group/badge jn-badge-variant-secondary"
+                    data-slot="badge"
+                    data-variant="secondary"
+                    >Lattice</span
+                  >
+                </h3>
+              </div>
+              <div class="jn-card-content" data-slot="card-content">
+                <p>
+                  Cards in lanes, on a Lattice board. Add a card, change its title, or move it to a
+                  different lane. A card that another person selects shows the colour and the
+                  initial of that person.
+                </p>
+                <a class="kind-link" href="guide/demos/board.md">Open the Board demo</a>
+              </div>
+            </article>
+          </li>
+        </ul>
+      </section>
+
       <section id="kinds">
         <p class="eyebrow">The demos</p>
         <h2>
@@ -240,7 +523,7 @@
                 <img
                   class="when-light"
                   src="images/kinds/board-light.png"
-                  alt="The board demo: the cards of Ana in the lanes To do, Doing and Done"
+                  alt="The board demo: the Board window of Ana, with the lanes To do, Doing and Done"
                   width="800"
                   height="500"
                   loading="lazy"
@@ -249,7 +532,7 @@
                 <img
                   class="when-dark"
                   src="images/kinds/board-dark.png"
-                  alt="The board demo: the cards of Ana in the lanes To do, Doing and Done"
+                  alt="The board demo: the Board window of Ana, with the lanes To do, Doing and Done"
                   width="800"
                   height="500"
                   loading="lazy"
@@ -427,7 +710,7 @@
                 <img
                   class="when-light"
                   src="images/kinds/slides-light.png"
-                  alt="The slides demo: a deck of three slides, Intro, Plan and Ship"
+                  alt="The slides demo: the Slides window of Ana, with the slides Intro, Plan and Ship"
                   width="800"
                   height="500"
                   loading="lazy"
@@ -436,7 +719,7 @@
                 <img
                   class="when-dark"
                   src="images/kinds/slides-dark.png"
-                  alt="The slides demo: a deck of three slides, Intro, Plan and Ship"
+                  alt="The slides demo: the Slides window of Ana, with the slides Intro, Plan and Ship"
                   width="800"
                   height="500"
                   loading="lazy"
@@ -456,9 +739,10 @@
               </div>
               <div class="jn-card-content" data-slot="card-content">
                 <p>
-                  A deck: each slide is a record with a rank, and its body is a Tiptap field. A
-                  presenter can lead, and the other people follow the slide that the presenter
-                  shows. The binding is in <code>@inlay-ts/ember</code>.
+                  A deck: each slide is a record with a rank, and its body is a Tiptap field, so two
+                  people can type on one slide. A presenter can lead, and the other people follow
+                  the slide that the presenter shows. The binding is in
+                  <code>@inlay-ts/ember</code>.
                 </p>
                 <a class="kind-link" href="guide/demos/slides.md">Open the slides demo</a>
               </div>
@@ -604,7 +888,7 @@
                 <img
                   class="when-light"
                   src="images/kinds/sheet-light.png"
-                  alt="The sheet demo: a Lattice sheet with a budget and a formula"
+                  alt="The sheet demo: the Sheets window of Ana, with a budget and a formula"
                   width="800"
                   height="500"
                   loading="lazy"
@@ -613,7 +897,7 @@
                 <img
                   class="when-dark"
                   src="images/kinds/sheet-dark.png"
-                  alt="The sheet demo: a Lattice sheet with a budget and a formula"
+                  alt="The sheet demo: the Sheets window of Ana, with a budget and a formula"
                   width="800"
                   height="500"
                   loading="lazy"
@@ -673,6 +957,128 @@
 <span class="line"><span style="color:#FF9492">await</span><span style="color:#F0F3F6"> outline.lines.should.deep.</span><span style="color:#DBB7FF">equal</span><span style="color:#F0F3F6">([</span><span style="color:#ADDCFF">'Plan the release'</span><span style="color:#F0F3F6">, </span><span style="color:#ADDCFF">'  Write the PRD'</span><span style="color:#F0F3F6">])</span></span></code></pre>
           </div>
         </div>
+      </section>
+
+      <section id="meetings">
+        <p class="eyebrow">Preview</p>
+        <h2>
+          Meetings<a class="section-link" href="#meetings" aria-label="Link to “Meetings”">#</a>
+        </h2>
+        <p>
+          A meeting is a call with audio, video and screen share, next to the co-edited documents.
+          The agenda, the chat, the raised hands and the reactions are records in a
+          <code>meeting</code> document. The audio, the video and the screen are never in the
+          document.
+        </p>
+        <p>
+          <strong>Meetings are a preview.</strong> They are on a branch of the repository, not on
+          npm. The model, the check before the call, the call view and the side panel are built.
+          Their tests use fake cameras and a fake call. No app connects a real call to them yet.
+        </p>
+        <div class="features four">
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <span class="feature-mark" aria-hidden="true"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="2" y="3" width="20" height="8" rx="2" />
+                  <rect x="2" y="13" width="20" height="8" rx="2" />
+                  <path d="M6 7h.01M6 17h.01" /></svg
+              ></span>
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                On your own servers
+              </h3>
+              <p class="jn-card-description" data-slot="card-description">
+                Inlay calls no third-party meeting service. Up to 4 people connect peer to peer. A
+                self-hosted LiveKit server for larger meetings is planned, not built.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <span class="feature-mark" aria-hidden="true"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="13.5" cy="6.5" r="1.5" />
+                  <circle cx="17.5" cy="10.5" r="1.5" />
+                  <circle cx="8.5" cy="7.5" r="1.5" />
+                  <circle cx="6.5" cy="12.5" r="1.5" />
+                  <path
+                    d="M12 2a10 10 0 0 0 0 20c1 0 1.5-.8 1.5-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a6 6 0 0 0 6-6c0-4.9-4.5-8.6-10-8.6Z"
+                  /></svg
+              ></span>
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                Your corporate livery
+              </h3>
+              <p class="jn-card-description" data-slot="card-description">
+                A host replaces each text, and sets the accent, radius, font and colours with CSS
+                custom properties. Each property has a Joinery token as its default.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <span class="feature-mark" aria-hidden="true"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></svg
+              ></span>
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                Host controls are requests
+              </h3>
+              <p class="jn-card-description" data-slot="card-description">
+                A host can ask to admit, remove or mute a person. Today only the client checks the
+                role. The server check is a later work item, so do not make a meeting public yet.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <span class="feature-mark" aria-hidden="true"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="12" cy="4" r="2" />
+                  <path d="M4 8h16M12 8v6M8 22l4-8 4 8" /></svg
+              ></span>
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                Keyboard and screen reader
+              </h3>
+              <p class="jn-card-description" data-slot="card-description">
+                Each control is a native button with a name. A live region says each new message and
+                each raised hand. Axe checks each state of the tests, and each story in light and
+                dark.
+              </p>
+            </div>
+          </article>
+        </div>
+        <p>
+          Read the <a href="guide/kinds/meeting.md">meeting kind</a> and the
+          <a href="guide/kinds/meeting-components.md">meeting components</a> in the guide.
+        </p>
       </section>
 
       <section id="how-it-works">

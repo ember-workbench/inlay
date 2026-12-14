@@ -11,8 +11,10 @@ import {
   FormHarness,
   InlayHarness,
   MapHarness,
+  MeetingPanelHarness,
   OutlineHarness,
   PollHarness,
+  RichTextHarness,
   SheetHarness,
   SlidesHarness,
   WhiteboardHarness,
@@ -43,6 +45,10 @@ const BEN = [role('group', { name: 'Pane of Ben' })]
 
 /** The second pane of each demo shows the sample that the first pane wrote. */
 const SECOND_PANE: Record<string, () => Promise<void>> = {
+  docs: async () => {
+    const document = RichTextHarness.at(ember(), testId('demo-rich-text'), BEN)
+    await document.content.should.contain('Plan for the quarter')
+  },
   outline: async () => {
     const outline = OutlineHarness.at(ember(), testId('inlay-outline'), BEN)
     await outline.titles.should.deep.equal([
@@ -91,6 +97,12 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
   map: async () => {
     const map = MapHarness.at(ember(), testId('inlay-map'), BEN)
     await map.people.should.deep.equal(['Ana'])
+  },
+  meeting: async () => {
+    const panel = MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), BEN)
+    await panel.messages.should.deep.equal(['Ana: Welcome to the weekly meeting.'])
+    await panel.open('Agenda')
+    await panel.agenda.should.deep.equal(['[x] News', '[ ] Plans for January'])
   },
 }
 

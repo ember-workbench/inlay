@@ -1,9 +1,9 @@
 # Kinds
 
 Each Inlay document has one kind: `board`, `outline`, `code`, `whiteboard`, `slides`, `poll`,
-`form` or `map`. The map `inlay:meta` of the document keeps the kind and the version of the data
-model. Inlay does not write names that start with `dovetail:`, because those names are for
-Dovetail.
+`form`, `map`, `sheet` or `meeting`. The `meeting` kind is a preview (see [Meeting](meeting.md)).
+The map `inlay:meta` of the document keeps the kind and the version of the data model. Inlay does
+not write names that start with `dovetail:`, because those names are for Dovetail.
 
 ## Make a document
 

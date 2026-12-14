@@ -9,6 +9,8 @@
     "whiteboard",
     "code",
     "map",
-    "sheet"
+    "sheet",
+    "meeting",
+    "meeting-components"
   ]
 }

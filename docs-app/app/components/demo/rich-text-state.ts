@@ -1,0 +1,178 @@
+// The rich text of the Docs and Slides demos: a Tiptap editor on one field of a Dovetail Yjs
+// document, through `@dovetail-ts/tiptap`. The text merges character by character, and each
+// editor shows the carets of the other people.
+import { tracked } from '@glimmer/tracking'
+import { Editor, getSchema } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
+import type { DocHandle } from '@dovetail-ts/crdt'
+import { YjsDocHandle } from '@dovetail-ts/crdt-yjs'
+import { createDovetail } from '@dovetail-ts/tiptap'
+import type { Dovetail } from '@dovetail-ts/tiptap'
+import { yjsBinding } from '@dovetail-ts/tiptap/yjs'
+import { localUser } from './people.ts'
+
+/** The heading levels of an editor. */
+const LEVELS = [2, 3, 4] as const
+type Level = (typeof LEVELS)[number]
+
+/**
+ * The extensions of each editor. The document has its own undo, so StarterKit has none. The page
+ * has the only heading of level 1, so the headings of an editor start at level 2.
+ */
+const extensions = () => [
+  StarterKit.configure({ undoRedo: false, link: false, heading: { levels: [...LEVELS] } }),
+]
+
+/** The Yjs document of a handle. The rich text demos use only the Yjs engine. */
+function yjsHandle(handle: DocHandle): YjsDocHandle {
+  if (handle instanceof YjsDocHandle) return handle
+  throw new Error('The rich text demos need a document of @dovetail-ts/crdt-yjs.')
+}
+
+/** Writes `content` to the field `field` of an empty document: the sample of a demo. */
+export function writeRichText(handle: DocHandle, field: string, content: JSONContent): void {
+  const fragment = yjsHandle(handle).doc.getXmlFragment(field)
+  prosemirrorJSONToYXmlFragment(getSchema(extensions()), content, fragment)
+}
+
+/** A paragraph of plain text, for the samples. */
+export const paragraph = (text: string): JSONContent => ({
+  type: 'paragraph',
+  content: [{ type: 'text', text }],
+})
+
+/** A heading of plain text, for the samples. */
+export const heading = (level: Level, text: string): JSONContent => ({
+  type: 'heading',
+  attrs: { level },
+  content: [{ type: 'text', text }],
+})
+
+/** A list of plain text items, for the samples. */
+export const bullets = (...items: string[]): JSONContent => ({
+  type: 'bulletList',
+  content: items.map(item => ({ type: 'listItem', content: [paragraph(item)] })),
+})
+
+/** The block styles of the toolbar. */
+export const STYLES = [
+  { value: 'paragraph', label: 'Normal text' },
+  { value: 'h2', label: 'Title' },
+  { value: 'h3', label: 'Heading' },
+  { value: 'h4', label: 'Subheading' },
+] as const
+
+export type Mark = 'bold' | 'italic' | 'strike'
+export type Block = 'bulletList' | 'orderedList' | 'blockquote'
+
+/**
+ * The editor of one rich text field, and the state that the toolbar reads. The pane makes it, so
+ * the toolbar in the title bar and the editor in the body share it.
+ */
+export class RichTextState {
+  @tracked editor: Editor | null = null
+  /** Changes at each transaction of the editor, so the getters read it again. */
+  @tracked changes = 0
+  #dovetail: Dovetail | null = null
+
+  /**
+   * Starts an editor in `element` on the field `field` of `handle`. Returns the stop. The editor
+   * starts, and a stopped editor goes, after a microtask: a modifier calls this while Ember
+   * renders, and the editor changes tracked state and the awareness, which the render reads.
+   */
+  start(element: HTMLElement, handle: DocHandle, field: string, label: string): () => void {
+    let editor: Editor | null = null
+    let stopped = false
+    void Promise.resolve().then(() => {
+      if (!stopped) editor = this.#start(element, handle, field, label)
+    })
+    return () => {
+      stopped = true
+      void Promise.resolve().then(() => editor?.destroy())
+    }
+  }
+
+  #start(element: HTMLElement, handle: DocHandle, field: string, label: string): Editor {
+    const user = localUser(handle.awareness) ?? { id: 'guest', name: 'Guest', color: '#6b7280' }
+    const dovetail = createDovetail({ handle: yjsHandle(handle), binding: yjsBinding, user, field })
+    const editor = new Editor({
+      element,
+      extensions: [...extensions(), dovetail.extension],
+      editorProps: {
+        attributes: {
+          role: 'textbox',
+          'aria-multiline': 'true',
+          'aria-label': label,
+          class: 'demo-rich-text-editor',
+        },
+      },
+      onTransaction: () => this.changes++,
+    })
+    this.#dovetail = dovetail
+    this.editor = editor
+    return editor
+  }
+
+  /** The editor, when it runs. */
+  get #live(): Editor | null {
+    const editor = this.editor
+    return editor && !editor.isDestroyed ? editor : null
+  }
+
+  /** The number of words of the text. */
+  get words(): number {
+    void this.changes
+    const text = this.#live?.getText({ blockSeparator: ' ' }) ?? ''
+    return text.split(/\s+/).filter(Boolean).length
+  }
+
+  /** True when the selection has the mark or is in the block `name`. */
+  isActive = (name: Mark | Block): boolean => {
+    void this.changes
+    return this.#live?.isActive(name) ?? false
+  }
+
+  /** The block style of the selection: a value of `STYLES`. */
+  get style(): string {
+    void this.changes
+    for (const level of LEVELS) {
+      if (this.#live?.isActive('heading', { level })) return `h${level}`
+    }
+    return 'paragraph'
+  }
+
+  toggle = (name: Mark | Block): void => {
+    const chain = this.#live?.chain().focus()
+    if (!chain) return
+    const commands: Record<Mark | Block, () => boolean> = {
+      bold: () => chain.toggleBold().run(),
+      italic: () => chain.toggleItalic().run(),
+      strike: () => chain.toggleStrike().run(),
+      bulletList: () => chain.toggleBulletList().run(),
+      orderedList: () => chain.toggleOrderedList().run(),
+      blockquote: () => chain.toggleBlockquote().run(),
+    }
+    commands[name]()
+  }
+
+  setStyle = (value: string): void => {
+    const chain = this.#live?.chain().focus()
+    if (!chain) return
+    const level = LEVELS.find(level => `h${level}` === value)
+    if (level) chain.setHeading({ level }).run()
+    else chain.setParagraph().run()
+  }
+
+  /** Undoes the last change of this person only: the changes of the other people stay. */
+  undo = (): void => {
+    this.#dovetail?.undo()
+    this.changes++
+  }
+
+  redo = (): void => {
+    this.#dovetail?.redo()
+    this.changes++
+  }
+}

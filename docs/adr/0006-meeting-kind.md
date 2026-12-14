@@ -1,0 +1,95 @@
+# 0006: The meeting kind
+
+Status: accepted (2026-12-14). Proposed on 2026-12-12. Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). The owner accepted it on 2026-12-14. Work items WI-B1 and WI-B2 of the meetings plan
+(`docs/prd/2026-12-11-calendar-and-meetings-plan.md` in the Biscuit repo, Track B). The maintainer
+asked for the plan to be done. This ADR records the change to the closed kind registry of
+[ADR 0004](0004-kind-registry.md), and the first slice of the meeting module.
+
+## Context
+
+The plan adds a `meeting` kind to Inlay (DEC-2): a call with audio, video and screen share, next
+to the co-edited documents. Google Meet is a reference for the feature list only (DEC-3). Up to 4
+people connect peer to peer; a larger meeting uses LiveKit (DEC-4). Nothing calls a Google service
+(DEC-7). The host sets the texts and the look, and each record has a tenant id (DEC-9). The call
+core comes from Dovetail (DEC-11): `@dovetail-ts/call` (Dovetail ADR 0033).
+
+The kind registry of `@inlay-ts/core` is closed: `KINDS`, `KindModels` and `MODELS` in
+`kinds.ts` name each kind. A new kind is a change of `@inlay-ts/core`.
+
+`@dovetail-ts/call` exists only on an unpublished branch of Dovetail. Inlay takes Dovetail from
+npm, so Inlay cannot depend on it yet.
+
+## Decisions
+
+- **The kind.** `meeting` is the 10th kind of the registry. `openDoc(handle, 'meeting')` gives a
+  `Meeting` of `@inlay-ts/core`. It needs no engine capability. The change to the registry is
+  three lines: `'meeting'` in `KINDS`, `meeting: Meeting` in `KindModels`, and
+  `meeting: handle => new Meeting(handle)` in `MODELS`. `KIND_VERSION` stays 1: no model of an
+  other kind changes.
+- **The layout.** A meeting is a set of maps. Each name starts with `meeting:` (G13).
+  - `meeting:info`: the keys `title` and `tenant`. The tenant id (DEC-9) is on the document, and
+    each record of the document is of that tenant.
+  - `meeting:agenda`: ranked records (ADR 0001) with a `title` and `done`, all under the root.
+  - `meeting:chat`: one key for each message: `{ id, user, name, text, at }`. Text only, with a
+    limit of 2000 characters. The order is the time `at` of the writer, then the id. Two
+    messages at the same time keep one order on each peer.
+  - `meeting:hands`: the key is the user id, so a user has one hand also after two offline
+    writes. The value has the name and the time.
+  - `meeting:reactions`: the key is the user id. A new reaction replaces the old one. A reader
+    shows a reaction for 10 s (`REACTION_MS`) from its time, on the clock of the reader. A
+    reaction is an id of a fixed list (`REACTIONS`), so a peer cannot write markup. Only the user
+    writes or clears its own key, so a clear never removes a newer reaction of a different user.
+    So the map has at most one key for each person who reacted, and needs no clean-up job.
+  - `meeting:documents`: ranked records with the id and the kind of an other Inlay document
+    (`doc`, `kind`, `title`). A meeting cannot open in a meeting.
+  - `meeting:present`: one key, `current`, with the presenter (`user`, `name`), the id of a
+    record of `meeting:documents` and the time. A new presenter replaces the old one, so two
+    presents at the same time converge to one. Only the presenter stops. A presentation of a
+    closed document reads as none. To follow the presenter is local state of each client.
+  - `meeting:roles`: the key is the user id, and the value is `host` or `cohost`.
+  - `meeting:requests`: one key for each request of a host: `admit`, `remove` or `mute`, with
+    the target, the host and the time.
+- **Media is never in the document.** The call carries the audio, the video and the screen.
+- **Host controls are requests.** `setRole` and `request` check the role of the writer in the
+  client only, as a poll does. A client can write each value. The server enforces the host
+  controls in WI-B3 (knock and admit, and the auth hook). Until WI-B3, a request does nothing by
+  itself, and a client of the target can show it (the call view shows a mute request).
+- **The call is structural.** `@inlay-ts/ember` types the subset of `Call` of `@dovetail-ts/call`
+  that the meeting uses as `CallLike` (`call.ts`), as `@inlay-ts/core` types the map of
+  Dovetail. A type test (`packages/ember/tests/call-like.test.ts`) copies the public shape of
+  `Call` and checks that it fits `CallLike`. It cannot import the real package. When Dovetail
+  publishes `@dovetail-ts/call`, a later slice adds it and checks the real class.
+- **No new package now.** The plan names `@inlay-ts/meeting`. A new package changes the root
+  `tsconfig.json`, which is a shared file, and the lockfile. So the model is in `@inlay-ts/core`
+  and the components are in `@inlay-ts/ember`, as for the poll. The move to a package of its own
+  needs the maintainer.
+- **The components.** `<MeetingPrejoin>`, `<MeetingCall>` and `<MeetingPanel>` in
+  `@inlay-ts/ember`. Each takes a text catalog (`@texts`) and reads CSS custom properties with
+  Joinery tokens as defaults (`--inlay-meeting-*`), as the booking page does. The devices
+  (`getUserMedia`, `enumerateDevices`, `getDisplayMedia`) are an argument, so the tests and the
+  stories give fakes (NFR-B1). A full mesh (more than 4 people) shows a message.
+
+## Not in this slice
+
+- The real call: no `@dovetail-ts/call`, no signaling, no TURN tokens (NFR-B3).
+- WI-B3: knock and admit, and the server that enforces the host controls.
+- In WI-B4, the call view itself. The panel lists the documents, and a person presents and
+  follows (added on 2026-12-14). The host app shows the document beside the call.
+- WI-B5: LiveKit. WI-B8: the theme file and the emails. No recording.
+
+## Alternatives
+
+- **One record map for all parts, with a `type` field.** One map is simpler to open, but a hand
+  and a reaction need one key for each user, and a message needs no rank. Separate maps keep each
+  rule simple.
+- **Reactions as messages that each peer deletes after 10 s.** A delete of a different user's
+  key can remove a newer reaction of that user after a merge. Refused.
+- **Chat with a fractional rank.** A message never moves, so the time of the writer is the order.
+
+## Consequences
+
+- An app that switches on each kind must add `meeting`.
+- A peer with a clock that is wrong puts its messages in a wrong place, and its reactions show
+  for less or more time. The meeting is not a record of truth for time.
+- A host check that the client does is not security. WI-B3 must add it on the server before a
+  meeting is public.

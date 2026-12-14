@@ -1,0 +1,452 @@
+import Component from '@glimmer/component'
+import { tracked } from '@glimmer/tracking'
+import { isDestroying, registerDestructor } from '@ember/destroyable'
+import { on } from '@ember/modifier'
+import { guidFor } from '@ember/object/internals'
+import { htmlSafe } from '@ember/template'
+import type Owner from '@ember/owner'
+import { Alert, Button, Toggle } from '@ember-joinery/ember'
+import type { Meeting, MeetingRequest } from '@inlay-ts/core'
+import type { CallLike, CallMediaTrack } from '../../call.ts'
+import {
+  callStatus,
+  callTiles,
+  fillText,
+  initials,
+  meetingTexts,
+  speakerTile,
+} from '../../meeting.ts'
+import type { CallStatus, CallTile, MeetingDevices, MeetingTexts } from '../../meeting.ts'
+import { playTrack } from '../../media.ts'
+
+export interface MeetingCallSignature {
+  Args: {
+    /** The call: `Call` of `@dovetail-ts/call`, or any `CallLike`. */
+    call: CallLike
+    /** The name of the user. */
+    name: string
+    /** The name of an other peer. Without it, the peer id. */
+    nameOf?: ((peer: string) => string) | undefined
+    /** The media devices, for screen share. Without `getDisplayMedia`, there is no share control. */
+    devices?: MeetingDevices | undefined
+    /** The meeting, for the requests of a host to the user. */
+    meeting?: Meeting | undefined
+    /** The id of the user in the meeting. */
+    user?: string | undefined
+    /** The layout at the start: `grid` (the default) or `speaker`. */
+    layout?: 'grid' | 'speaker' | undefined
+    /** Called after the user leaves the call. */
+    onLeave?: (() => void) | undefined
+    /** The texts of the host. Each text that it does not give is the default text. */
+    texts?: Partial<MeetingTexts> | undefined
+  }
+  Element: HTMLElement
+}
+
+/** One tile, as the view shows it. */
+interface TileView {
+  id: string
+  label: string
+  /** What the tile shows: `screen`, `video` or `initials`. */
+  show: 'screen' | 'video' | 'initials'
+  track: CallMediaTrack | undefined
+  initials: string
+  local: boolean
+}
+
+const STYLE = htmlSafe(
+  'display: grid; gap: 0.75rem; padding: 0.75rem; ' +
+    'font-family: var(--inlay-meeting-font, inherit); ' +
+    'background: var(--inlay-meeting-background, var(--background)); ' +
+    'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
+
+const TILE_STYLE = htmlSafe(
+  'position: relative; margin: 0; overflow: hidden; aspect-ratio: 16 / 9; ' +
+    'background: var(--muted); border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
+
+const MEDIA_STYLE = htmlSafe('width: 100%; height: 100%; object-fit: contain; display: block')
+
+const CAPTION_STYLE = htmlSafe(
+  'position: absolute; inset-inline-start: 0.5rem; bottom: 0.5rem; padding: 0.125rem 0.5rem; ' +
+    'font-size: 0.875rem; background: var(--background); color: var(--foreground); ' +
+    'border-radius: var(--radius)',
+)
+
+const INITIALS_STYLE = htmlSafe(
+  'display: grid; place-items: center; height: 100%; font-size: 2rem; font-weight: 600; ' +
+    'color: var(--foreground)',
+)
+
+const GRID = htmlSafe(
+  'display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr))',
+)
+const SMALL_TILES = htmlSafe(
+  'display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr))',
+)
+
+/**
+ * The call view of a meeting (WI-B2): a tile for each person, in a grid or in the speaker view,
+ * the audio of each other person, and the controls: microphone, camera, screen share, layout and
+ * leave. It shows a message when the call joins, reconnects or ends, and when the mesh is full
+ * (more than 4 people: a later slice moves the meeting to LiveKit, DEC-4). It shows a request of
+ * a host to mute the user; the server does not enforce the request yet (WI-B3).
+ *
+ * The view does not start the call: the app publishes the tracks of the pre-join check and calls
+ * `join()`. The livery is the livery of `<MeetingPrejoin>`.
+ */
+export default class MeetingCall extends Component<MeetingCallSignature> {
+  readonly id = guidFor(this)
+
+  /** Changes at each change of the call or the meeting, so the getters read them again. */
+  @tracked private changes = 0
+  @tracked speakerView = false
+  @tracked shareFailed = false
+  /** The screen track that this view started. */
+  #screen: MediaStreamTrack | undefined
+
+  constructor(owner: Owner, args: MeetingCallSignature['Args']) {
+    super(owner, args)
+    this.speakerView = args.layout === 'speaker'
+    const bump = () => this.changes++
+    registerDestructor(this, args.call.subscribe(bump))
+    if (args.meeting) registerDestructor(this, args.meeting.onChange(bump))
+    registerDestructor(this, () => this.#screen?.stop())
+  }
+
+  get texts(): MeetingTexts {
+    return meetingTexts(this.args.texts)
+  }
+
+  get status(): CallStatus {
+    void this.changes
+    return callStatus(this.args.call)
+  }
+
+  get tiles(): TileView[] {
+    void this.changes
+    const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
+    return tiles.map(tile => this.#view(tile))
+  }
+
+  /** The tracks of the audio of the other people. */
+  get audio(): { peer: string; track: CallMediaTrack }[] {
+    void this.changes
+    return this.args.call.remoteTracks.flatMap(({ peer, kind, track }) =>
+      kind === 'audio' ? [{ peer, track }] : [],
+    )
+  }
+
+  get speaker(): TileView | undefined {
+    if (!this.speakerView) return undefined
+    const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
+    void this.changes
+    const speaker = speakerTile(tiles)
+    return speaker ? this.#view(speaker) : undefined
+  }
+
+  /** The tiles under the large tile of the speaker view, or each tile in the grid. */
+  get others(): TileView[] {
+    const speaker = this.speaker
+    return speaker ? this.tiles.filter(tile => tile.id !== speaker.id) : this.tiles
+  }
+
+  get microphoneMuted(): boolean {
+    void this.changes
+    return this.args.call.muted('audio')
+  }
+
+  get cameraOff(): boolean {
+    void this.changes
+    return this.args.call.muted('video')
+  }
+
+  get hasMicrophone(): boolean {
+    void this.changes
+    return this.args.call.local('audio') !== undefined
+  }
+
+  get hasCamera(): boolean {
+    void this.changes
+    return this.args.call.local('video') !== undefined
+  }
+
+  get sharing(): boolean {
+    void this.changes
+    return this.args.call.local('screen') !== undefined
+  }
+
+  get canShare(): boolean {
+    return this.args.devices?.getDisplayMedia !== undefined
+  }
+
+  get message(): string | null {
+    switch (this.status) {
+      case 'full':
+        return this.texts.full
+      case 'lobby':
+      case 'joining':
+        return this.texts.joining
+      case 'reconnecting':
+        return this.texts.reconnecting
+      case 'left':
+        return this.texts.left
+      default:
+        return this.shareFailed ? this.texts.shareFailed : null
+    }
+  }
+
+  get messageIsAlert(): boolean {
+    return this.status === 'full' || (this.status === 'connected' && this.shareFailed)
+  }
+
+  get ended(): boolean {
+    return this.status === 'left'
+  }
+
+  /** The newest mute request of a host to the user, or undefined. */
+  get muteRequest(): MeetingRequest | undefined {
+    void this.changes
+    const { meeting, user } = this.args
+    if (!meeting || user === undefined) return undefined
+    return meeting.requestsFor(user).findLast(request => request.type === 'mute')
+  }
+
+  get layoutStyle() {
+    return this.speakerView ? SMALL_TILES : GRID
+  }
+
+  #view(tile: CallTile): TileView {
+    const texts = this.texts
+    const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
+    if (tile.screen) {
+      return {
+        id: tile.id,
+        label: fillText(texts.sharing, { name: tile.local ? name : tile.name }),
+        show: 'screen',
+        track: tile.screen,
+        initials: initials(tile.name),
+        local: tile.local,
+      }
+    }
+    return {
+      id: tile.id,
+      label: name,
+      show: tile.video ? 'video' : 'initials',
+      track: tile.video,
+      initials: initials(tile.name),
+      local: tile.local,
+    }
+  }
+
+  setMicrophoneMuted = (muted: boolean) => this.args.call.mute('audio', muted)
+  setCameraOff = (off: boolean) => this.args.call.mute('video', off)
+  setSpeakerView = (on: boolean) => (this.speakerView = on)
+
+  setSharing = async (on: boolean) => {
+    this.shareFailed = false
+    if (!on) return this.#stopShare()
+    const devices = this.args.devices
+    if (!devices?.getDisplayMedia) return
+    try {
+      const stream = await devices.getDisplayMedia({ video: true, audio: false })
+      const track = stream.getVideoTracks()[0]
+      if (isDestroying(this)) return track?.stop()
+      if (!track) throw new Error('The screen gave no video track.')
+      this.#screen = track
+      // The browser ends the track when the person stops the share in its own bar.
+      track.addEventListener('ended', () => {
+        if (this.#screen === track && !isDestroying(this)) this.#stopShare()
+      })
+      this.args.call.publish('screen', track)
+    } catch {
+      if (!isDestroying(this)) this.shareFailed = true
+    }
+  }
+
+  #stopShare() {
+    this.args.call.unpublish('screen')
+    this.#screen?.stop()
+    this.#screen = undefined
+  }
+
+  leave = () => {
+    if (this.sharing) this.#stopShare()
+    this.args.call.leave()
+    this.args.onLeave?.()
+  }
+
+  acceptMuteRequest = () => {
+    const request = this.muteRequest
+    this.args.call.mute('audio', true)
+    if (request) this.args.meeting?.resolveRequest(request.id)
+  }
+
+  dismissMuteRequest = () => {
+    const request = this.muteRequest
+    if (request) this.args.meeting?.resolveRequest(request.id)
+  }
+
+  <template>
+    <section
+      data-test-inlay-meeting-call
+      data-state={{this.status}}
+      aria-label={{this.texts.people}}
+      style={{STYLE}}
+      ...attributes
+    >
+      {{#if this.message}}
+        {{#if this.messageIsAlert}}
+          <Alert role='alert' data-test-inlay-meeting-message as |a|>
+            <a.Description>{{this.message}}</a.Description>
+          </Alert>
+        {{else}}
+          <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
+        {{/if}}
+      {{/if}}
+
+      {{#if this.muteRequest}}
+        <Alert role='alert' data-test-inlay-meeting-mute-request as |a|>
+          <a.Description>
+            <span data-test-inlay-meeting-mute-request-text>{{this.texts.muteRequest}}</span>
+            <span style='display: flex; gap: 0.5rem; margin-top: 0.5rem'>
+              <Button
+                @size='sm'
+                data-test-inlay-meeting-mute-request-accept
+                {{on 'click' this.acceptMuteRequest}}
+              >{{this.texts.muteNow}}</Button>
+              <Button
+                @size='sm'
+                @variant='outline'
+                data-test-inlay-meeting-mute-request-dismiss
+                {{on 'click' this.dismissMuteRequest}}
+              >{{this.texts.dismiss}}</Button>
+            </span>
+          </a.Description>
+        </Alert>
+      {{/if}}
+
+      {{#unless this.ended}}
+        {{#if this.speaker}}
+          <figure
+            data-test-inlay-meeting-tile
+            data-test-inlay-meeting-speaker
+            data-show={{this.speaker.show}}
+            aria-label={{this.speaker.label}}
+            style={{TILE_STYLE}}
+          >
+            {{#if this.speaker.track}}
+              <video
+                autoplay
+                muted
+                playsinline
+                aria-hidden='true'
+                style={{MEDIA_STYLE}}
+                {{playTrack this.speaker.track}}
+              ></video>
+            {{else}}
+              <span aria-hidden='true' style={{INITIALS_STYLE}}>{{this.speaker.initials}}</span>
+            {{/if}}
+            <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
+              {{this.speaker.label}}
+            </figcaption>
+          </figure>
+        {{/if}}
+
+        <div style={{this.layoutStyle}}>
+          {{#each this.others key='id' as |tile|}}
+            <figure
+              data-test-inlay-meeting-tile
+              data-show={{tile.show}}
+              aria-label={{tile.label}}
+              style={{TILE_STYLE}}
+            >
+              {{#if tile.track}}
+                <video
+                  autoplay
+                  muted
+                  playsinline
+                  aria-hidden='true'
+                  style={{MEDIA_STYLE}}
+                  {{playTrack tile.track}}
+                ></video>
+              {{else}}
+                <span aria-hidden='true' style={{INITIALS_STYLE}}>{{tile.initials}}</span>
+              {{/if}}
+              <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
+                {{tile.label}}
+              </figcaption>
+            </figure>
+          {{/each}}
+        </div>
+
+        {{#each this.audio key='peer' as |sound|}}
+          <audio
+            data-test-inlay-meeting-audio
+            data-peer={{sound.peer}}
+            autoplay
+            {{playTrack sound.track}}
+          ></audio>
+        {{/each}}
+
+        <div
+          role='group'
+          aria-label={{this.texts.controls}}
+          style='display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center'
+        >
+          {{#if this.hasMicrophone}}
+            <Toggle
+              @variant='outline'
+              @pressed={{this.microphoneMuted}}
+              @onPressedChange={{this.setMicrophoneMuted}}
+              data-test-inlay-meeting-control
+              data-test-inlay-meeting-mute
+            >
+              {{this.texts.mute}}
+            </Toggle>
+          {{/if}}
+          {{#if this.hasCamera}}
+            <Toggle
+              @variant='outline'
+              @pressed={{this.cameraOff}}
+              @onPressedChange={{this.setCameraOff}}
+              data-test-inlay-meeting-control
+              data-test-inlay-meeting-camera-off
+            >
+              {{this.texts.cameraOff}}
+            </Toggle>
+          {{/if}}
+          {{#if this.canShare}}
+            <Toggle
+              @variant='outline'
+              @pressed={{this.sharing}}
+              @onPressedChange={{this.setSharing}}
+              data-test-inlay-meeting-control
+              data-test-inlay-meeting-share
+            >
+              {{this.texts.share}}
+            </Toggle>
+          {{/if}}
+          <Toggle
+            @variant='outline'
+            @pressed={{this.speakerView}}
+            @onPressedChange={{this.setSpeakerView}}
+            data-test-inlay-meeting-control
+            data-test-inlay-meeting-layout
+          >
+            {{this.texts.speakerView}}
+          </Toggle>
+          <Button
+            data-test-inlay-meeting-control
+            data-test-inlay-meeting-leave
+            {{on 'click' this.leave}}
+          >
+            {{this.texts.leave}}
+          </Button>
+        </div>
+      {{/unless}}
+    </section>
+  </template>
+}

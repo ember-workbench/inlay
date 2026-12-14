@@ -39,6 +39,7 @@ const ANA = [role('group', { name: 'Pane of Ana' })]
  * Lattice, CodeMirror, Spline or Meridian), with a text or a background of their own.
  */
 const PARTS: Record<string, Selector[]> = {
+  docs: [role('textbox', { name: 'Document of Ana' }), role('toolbar', { name: 'Format of Ana' })],
   board: [role('listbox', { name: 'To do' }), text('Ship the demos')],
   outline: [text('Plan the release')],
   code: [text('function add(a, b) {')],
@@ -48,6 +49,10 @@ const PARTS: Record<string, Selector[]> = {
   form: [label('Title')],
   map: [role('button', { name: 'point' }), label('The canvas of the Map of Ana')],
   sheet: [text('Laptops'), role('tab', { name: 'Budget' })],
+  meeting: [
+    role('region', { name: 'Meeting panel of Ana' }),
+    text('Welcome to the weekly meeting.'),
+  ],
 }
 
 /** The page and its parts in each scheme: a dark background has a light text. */

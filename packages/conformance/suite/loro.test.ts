@@ -4,6 +4,7 @@ import type { DocHandle } from '@dovetail-ts/crdt'
 import { formSuite } from './form.ts'
 import { whiteboardSuite } from './whiteboard.ts'
 import { kindsSuite } from './kinds.ts'
+import { meetingSuite } from './meeting.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
 import { sheetSuite } from './sheet.ts'
@@ -16,6 +17,7 @@ describe('Loro', () => {
   formSuite(() => loroEngine())
   whiteboardSuite(() => loroEngine())
   sheetSuite(() => loroEngine())
+  meetingSuite(() => loroEngine())
   // The Loro Tiptap binding keeps a field in the root map of its name.
   slidesSuite(
     () => loroEngine(),

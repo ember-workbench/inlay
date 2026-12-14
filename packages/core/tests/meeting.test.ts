@@ -1,0 +1,293 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createDoc,
+  KINDS,
+  Meeting,
+  MemoryMap,
+  openDoc,
+  REACTION_MS,
+  REACTIONS,
+  CHAT_LIMIT,
+} from '../src/index.ts'
+import type { KindHandle, RecordMap } from '../src/index.ts'
+
+function memoryHandle(): KindHandle {
+  const maps = new Map<string, RecordMap>()
+  return {
+    engine: { name: 'memory', capabilities: {} },
+    map(name: string): RecordMap {
+      const map = maps.get(name) ?? new MemoryMap()
+      maps.set(name, map)
+      return map
+    },
+  }
+}
+
+/** A meeting with the title "Weekly", the tenant "acme" and the host Ana. */
+function weekly(): Meeting {
+  const meeting = createDoc(memoryHandle(), 'meeting')
+  meeting.setup({ title: 'Weekly', tenant: 'acme', host: 'ana' })
+  return meeting
+}
+
+describe('the meeting kind', () => {
+  it('is a kind of the registry, and gives a Meeting with no engine capability', () => {
+    const handle = memoryHandle()
+    expect(KINDS).toContain('meeting')
+    expect(createDoc(handle, 'meeting')).toBeInstanceOf(Meeting)
+    expect(openDoc(handle, 'meeting')).toBeInstanceOf(Meeting)
+  })
+
+  it('keeps the title, the tenant id (DEC-9) and the host', () => {
+    const meeting = weekly()
+    expect(meeting.info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+    expect(meeting.roles()).toEqual([{ user: 'ana', role: 'host' }])
+    expect(meeting.isHost('ana')).toBe(true)
+    expect(meeting.isHost('ben')).toBe(false)
+  })
+
+  it('reads an empty document as a meeting with no title, tenant or roles', () => {
+    const meeting = createDoc(memoryHandle(), 'meeting')
+    expect(meeting.info()).toEqual({ title: '', tenant: '' })
+    expect(meeting.roles()).toEqual([])
+    expect(meeting.messages()).toEqual([])
+  })
+})
+
+describe('the agenda', () => {
+  it('keeps the items in rank order, and moves, renames, checks and removes them', () => {
+    const meeting = weekly()
+    meeting.addAgendaItem({ id: 'a', title: 'News' })
+    meeting.addAgendaItem({ id: 'c', title: 'Plans' })
+    meeting.addAgendaItem({ id: 'b', title: 'Risks' }, { after: 'a' })
+    expect(meeting.agendaItems().map(item => item.title)).toEqual(['News', 'Risks', 'Plans'])
+    meeting.moveAgendaItem('c', { before: 'a' })
+    meeting.renameAgendaItem('b', 'Open risks')
+    meeting.setAgendaDone('a', true)
+    expect(meeting.agendaItems().map(({ title, done }) => [title, done])).toEqual([
+      ['Plans', false],
+      ['News', true],
+      ['Open risks', false],
+    ])
+    meeting.removeAgendaItem('a')
+    expect(meeting.agendaItems().map(item => item.id)).toEqual(['c', 'b'])
+  })
+
+  it('refuses an empty title', () => {
+    expect(() => weekly().addAgendaItem({ id: 'a', title: '  ' })).toThrow(/title/)
+  })
+})
+
+describe('the chat', () => {
+  it('orders the messages by time, then by id', () => {
+    const meeting = weekly()
+    meeting.say({ id: 'm2', user: 'ben', name: 'Ben', text: 'Second', at: 2000 })
+    meeting.say({ id: 'm1', user: 'ana', name: 'Ana', text: 'First', at: 1000 })
+    meeting.say({ id: 'm0', user: 'chi', name: 'Chi', text: 'Same time', at: 2000 })
+    expect(meeting.messages().map(message => message.text)).toEqual([
+      'First',
+      'Same time',
+      'Second',
+    ])
+    expect(meeting.messages()[0]).toEqual({
+      id: 'm1',
+      user: 'ana',
+      name: 'Ana',
+      text: 'First',
+      at: 1000,
+    })
+  })
+
+  it('keeps text only, with no empty message and no message over the limit', () => {
+    const meeting = weekly()
+    const base = { id: 'm', user: 'ana', name: 'Ana', at: 1 }
+    expect(() => meeting.say({ ...base, text: ' \n ' })).toThrow(/empty/)
+    expect(() => meeting.say({ ...base, text: 'x'.repeat(CHAT_LIMIT + 1) })).toThrow(/limit/)
+    meeting.say({ ...base, text: '<b>bold</b>' })
+    expect(meeting.messages()[0]?.text).toBe('<b>bold</b>')
+  })
+
+  it('ignores a value from a peer that is not a message', () => {
+    const handle = memoryHandle()
+    const meeting = createDoc(handle, 'meeting')
+    handle.map('meeting:chat').set('x', { id: 'x', text: 5 })
+    handle.map('meeting:chat').set('y', 'text')
+    expect(meeting.messages()).toEqual([])
+  })
+})
+
+describe('raised hands', () => {
+  it('keeps one hand for each user, in the order of time', () => {
+    const meeting = weekly()
+    meeting.raiseHand({ user: 'ben', name: 'Ben', at: 3000 })
+    meeting.raiseHand({ user: 'chi', name: 'Chi', at: 1000 })
+    meeting.raiseHand({ user: 'ben', name: 'Ben', at: 5000 })
+    expect(meeting.hands()).toEqual([
+      { user: 'chi', name: 'Chi', at: 1000 },
+      { user: 'ben', name: 'Ben', at: 5000 },
+    ])
+    expect(meeting.hasHand('ben')).toBe(true)
+    meeting.lowerHand('ben')
+    expect(meeting.hasHand('ben')).toBe(false)
+    expect(meeting.hands().map(hand => hand.user)).toEqual(['chi'])
+  })
+})
+
+describe('reactions', () => {
+  it('keep one reaction for each user, and a reader hides a reaction after REACTION_MS', () => {
+    const meeting = weekly()
+    expect(REACTIONS).toContain('clap')
+    meeting.react({ user: 'ana', name: 'Ana', reaction: 'clap', at: 1000 })
+    meeting.react({ user: 'ben', name: 'Ben', reaction: 'heart', at: 4000 })
+    meeting.react({ user: 'ana', name: 'Ana', reaction: 'party', at: 5000 })
+    expect(meeting.reactions(5000)).toEqual([
+      { user: 'ben', name: 'Ben', reaction: 'heart', at: 4000 },
+      { user: 'ana', name: 'Ana', reaction: 'party', at: 5000 },
+    ])
+    expect(meeting.reactions(4000 + REACTION_MS).map(reaction => reaction.user)).toEqual(['ana'])
+    expect(meeting.reactions(5000 + REACTION_MS)).toEqual([])
+  })
+
+  it('hide a reaction from far in the future, and refuse an unknown reaction', () => {
+    const meeting = weekly()
+    meeting.react({ user: 'ben', name: 'Ben', reaction: 'heart', at: 1000 + 2 * REACTION_MS })
+    expect(meeting.reactions(1000)).toEqual([])
+    expect(() =>
+      meeting.react({ user: 'ana', name: 'Ana', reaction: 'boo' as 'clap', at: 1 }),
+    ).toThrow(/reaction/)
+  })
+
+  it('let the user clear the own reaction only', () => {
+    const meeting = weekly()
+    meeting.react({ user: 'ana', name: 'Ana', reaction: 'clap', at: 1000 })
+    meeting.clearReaction('ana')
+    expect(meeting.reactions(1000)).toEqual([])
+  })
+})
+
+describe('the documents of a meeting', () => {
+  it('keep references to other documents by id and kind, in rank order', () => {
+    const meeting = weekly()
+    meeting.openDocument({ id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board' })
+    meeting.openDocument(
+      { id: 'd2', doc: 'poll-7', kind: 'poll', title: 'Lunch' },
+      { before: 'd1' },
+    )
+    expect(meeting.documents()).toEqual([
+      { id: 'd2', doc: 'poll-7', kind: 'poll', title: 'Lunch', rank: expect.any(String) },
+      { id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board', rank: expect.any(String) },
+    ])
+    meeting.closeDocument('d2')
+    expect(meeting.documents().map(document => document.id)).toEqual(['d1'])
+  })
+
+  it('refuse a kind that is not a kind, and a meeting in a meeting', () => {
+    const meeting = weekly()
+    expect(() =>
+      meeting.openDocument({ id: 'd', doc: 'x', kind: 'video' as 'board', title: 'X' }),
+    ).toThrow(/kind/)
+    expect(() => meeting.openDocument({ id: 'd', doc: 'x', kind: 'meeting', title: 'X' })).toThrow(
+      /meeting/,
+    )
+  })
+})
+
+describe('presenting a document', () => {
+  /** A meeting with the board "d1" and the poll "d2" open. */
+  function withDocuments(): Meeting {
+    const meeting = weekly()
+    meeting.openDocument({ id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board' })
+    meeting.openDocument({ id: 'd2', doc: 'poll-7', kind: 'poll', title: 'Lunch' })
+    return meeting
+  }
+
+  it('keeps one presenter and the document that the presenter shows', () => {
+    const meeting = withDocuments()
+    expect(meeting.presentation()).toBeNull()
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    expect(meeting.presentation()).toEqual({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    meeting.present({ user: 'ben', name: 'Ben', document: 'd2', at: 20 })
+    expect(meeting.presentation()).toEqual({ user: 'ben', name: 'Ben', document: 'd2', at: 20 })
+  })
+
+  it('refuses a document that is not open in the meeting', () => {
+    expect(() =>
+      withDocuments().present({ user: 'ana', name: 'Ana', document: 'nope', at: 1 }),
+    ).toThrow(/not open/)
+  })
+
+  it('lets only the presenter stop, and ends when the document closes', () => {
+    const meeting = withDocuments()
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    meeting.stopPresenting('ben')
+    expect(meeting.presentation()?.user).toBe('ana')
+    meeting.stopPresenting('ana')
+    expect(meeting.presentation()).toBeNull()
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 30 })
+    meeting.closeDocument('d1')
+    expect(meeting.presentation()).toBeNull()
+  })
+
+  it('ignores a value from a peer that is not a presentation', () => {
+    const meeting = withDocuments()
+    meeting.presentMap.set('current', { user: 'ana', document: 'd1', at: 'soon' })
+    expect(meeting.presentation()).toBeNull()
+  })
+
+  it('tells the listener of a change of the presenter', () => {
+    const meeting = withDocuments()
+    let changes = 0
+    meeting.onChange(() => changes++)
+    meeting.present({ user: 'ana', name: 'Ana', document: 'd1', at: 10 })
+    expect(changes).toBe(1)
+  })
+})
+
+describe('roles and host requests', () => {
+  it('let the host give and take the co-host role', () => {
+    const meeting = weekly()
+    meeting.setRole('ana', 'ben', 'cohost')
+    expect(meeting.roleOf('ben')).toBe('cohost')
+    expect(meeting.isHost('ben')).toBe(true)
+    expect(() => meeting.setRole('ben', 'chi', 'cohost')).toThrow(/host/)
+    meeting.setRole('ana', 'ben', null)
+    expect(meeting.roleOf('ben')).toBeNull()
+  })
+
+  it('write admit, remove and mute only as requests of a host or co-host', () => {
+    const meeting = weekly()
+    meeting.request('ana', { id: 'r1', type: 'mute', target: 'ben', at: 10 })
+    meeting.request('ana', { id: 'r2', type: 'admit', target: 'dan', at: 20 })
+    expect(() =>
+      meeting.request('ben', { id: 'r3', type: 'remove', target: 'ana', at: 30 }),
+    ).toThrow(/host/)
+    expect(meeting.requests()).toEqual([
+      { id: 'r1', type: 'mute', target: 'ben', by: 'ana', at: 10 },
+      { id: 'r2', type: 'admit', target: 'dan', by: 'ana', at: 20 },
+    ])
+    expect(meeting.requestsFor('ben').map(request => request.id)).toEqual(['r1'])
+    meeting.resolveRequest('r1')
+    expect(meeting.requestsFor('ben')).toEqual([])
+  })
+
+  it('refuse an unknown request type', () => {
+    expect(() =>
+      weekly().request('ana', { id: 'r', type: 'ban' as 'mute', target: 'ben', at: 1 }),
+    ).toThrow(/request/)
+  })
+})
+
+describe('changes', () => {
+  it('tell the listener of each change of each part', () => {
+    const meeting = weekly()
+    let changes = 0
+    const stop = meeting.onChange(() => changes++)
+    meeting.say({ id: 'm', user: 'ana', name: 'Ana', text: 'Hi', at: 1 })
+    meeting.raiseHand({ user: 'ana', name: 'Ana', at: 1 })
+    meeting.addAgendaItem({ id: 'a', title: 'News' })
+    expect(changes).toBe(3)
+    stop()
+    meeting.lowerHand('ana')
+    expect(changes).toBe(3)
+  })
+})

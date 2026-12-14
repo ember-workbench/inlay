@@ -1,0 +1,284 @@
+# Meeting Components
+
+`@inlay-ts/ember` has three components for a [meeting](meeting.md): the check before a person
+joins, the call view and the side panel.
+
+| Component          | What it shows                                                     |
+| ------------------ | ----------------------------------------------------------------- |
+| `<MeetingPrejoin>` | The camera preview, the device pickers, two switches and the name |
+| `<MeetingCall>`    | A tile for each person, the audio of the others, and the controls |
+| `<MeetingPanel>`   | Five tabs: chat, hands, reactions, agenda and documents           |
+
+**These components are a preview.** They are on the meeting branch, not in a release on npm.
+Read [What is not built](#what-is-not-built) before you use them.
+
+## The call: `CallLike`
+
+`<MeetingCall>` takes a `CallLike`. It is the part of `Call` of `@dovetail-ts/call` that the
+meeting uses, typed structurally. A Dovetail call fits it with no import. Dovetail has not
+published `@dovetail-ts/call` yet, so `@inlay-ts/ember` does not depend on it. A type test of
+the addon checks a copy of the public members of `Call` against `CallLike`.
+
+`state.value` is `lobby`, `joining`, `connected`, `reconnecting` or `left`. `full` is true when
+the call has more people than the transport takes. This call in memory is a `CallLike`, for
+tests and stories:
+
+```ts
+/** A call in memory: a `CallLike` for tests and stories, with no network. */
+class MemoryCall implements CallLike {
+  state = { value: 'lobby' }
+  error: string | undefined
+  full = false
+  peers: CallPeerLike[] = []
+  remoteTracks: CallRemoteTrack[] = []
+  #tracks = new Map<CallTrackKind, CallMediaTrack>()
+  #listeners = new Set<() => void>()
+
+  local(kind: CallTrackKind) {
+    return this.#tracks.get(kind)
+  }
+  join() {
+    this.#change(() => (this.state = { value: 'connected' }))
+  }
+  leave() {
+    this.#change(() => (this.state = { value: 'left' }))
+  }
+  publish(kind: CallTrackKind, track: CallMediaTrack) {
+    this.#change(() => this.#tracks.set(kind, track))
+  }
+  replace(kind: CallTrackKind, track: CallMediaTrack) {
+    this.#change(() => this.#tracks.set(kind, track))
+  }
+  unpublish(kind: CallTrackKind) {
+    this.#change(() => this.#tracks.delete(kind))
+  }
+  mute(kind: CallTrackKind, muted: boolean) {
+    const track = this.#tracks.get(kind)
+    if (track) this.#change(() => (track.enabled = !muted))
+  }
+  muted(kind: CallTrackKind) {
+    return !(this.#tracks.get(kind)?.enabled ?? false)
+  }
+  subscribe(listener: () => void) {
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
+  }
+  #change(write: () => unknown) {
+    write()
+    for (const listener of [...this.#listeners]) listener()
+  }
+}
+```
+
+The view calls `subscribe`, and reads the call again at each change.
+
+## The check before the call
+
+`<MeetingPrejoin @devices @onJoin @name? @texts?>` asks for the camera and the microphone. It
+shows a preview, a picker and a switch for each device, and the name field. `@devices` is
+`navigator.mediaDevices` in an app, or a fake in a test. `@onJoin` gets a `PrejoinChoice`: the
+name, the tracks and the device ids. The app publishes the tracks and joins the call:
+
+```ts
+const join = (choice: PrejoinChoice) => {
+  if (choice.video) call.publish('video', choice.video)
+  if (choice.audio) call.publish('audio', choice.audio)
+  call.join()
+}
+await render(
+  <template>
+    <MeetingPrejoin @devices={{devices}} @name='Ana Lima' @onJoin={{join}} />
+  </template>,
+)
+```
+
+When the browser gives no camera or microphone, the check says so. The person can join without
+them.
+
+## The call view
+
+`<MeetingCall @call @name @nameOf? @devices? @meeting? @user? @layout? @onLeave? @texts?>` shows
+a tile for each person, in a grid or in the speaker view. It plays the audio of each other
+person. The controls are mute, camera, screen share, speaker view and leave:
+
+```ts
+const nameOf = (peer: string) => NAMES[peer] ?? peer
+await render(
+  <template>
+    <MeetingCall
+      @call={{call}}
+      @name='Ana Lima'
+      @nameOf={{nameOf}}
+      @meeting={{meeting}}
+      @user='ana'
+    />
+  </template>,
+)
+```
+
+The mute and camera controls show when the call has a local track of that kind. The share
+control needs `@devices` with `getDisplayMedia`. Without it, the view has no share control. The view does not start the call: the app calls `join()`.
+
+The view says when the call joins, reconnects or ends. A call is a mesh: each person connects to
+each other person, peer to peer. **A meeting takes up to 4 people.** With more, the view says
+that the meeting is full.
+
+With `@meeting` and `@user`, the view shows a mute request of a host to the user:
+
+```ts
+meeting.request('ben', { id: 'r1', type: 'mute', target: 'ana', at: Date.now() })
+await settled()
+await view.muteRequest.should.equal('A host asks you to mute your microphone.')
+```
+
+The person can mute or dismiss the request. The request does not mute anyone by itself. The
+server does not enforce it yet (WI-B3).
+
+## The side panel
+
+`<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin? @onOpenDocument?>` has five
+tabs: chat, hands, reactions, agenda and documents. The chat shows each message as text, never as markup. A reaction shows for
+10 seconds:
+
+```ts
+await render(
+  <template><MeetingPanel @meeting={{meeting}} @user='ana' @name='Ana Lima' /></template>,
+)
+```
+
+`@now` is the clock (`Date.now` without it). `@newId` makes the id of a new message or agenda
+item (`crypto.randomUUID` without it).
+
+### Documents and present mode
+
+The Documents tab lists the documents of the meeting. Each document has a present button. With
+`@onOpenDocument`, each document also has an open button. The app shows the document beside the
+call:
+
+```ts
+const openDocument = (document: MeetingDocument) => opened.add(document.doc)
+await render(
+  <template>
+    <p data-test-opened>{{opened.docs}}</p>
+    <MeetingPanel
+      @meeting={{meeting}}
+      @user='ana'
+      @name='Ana Lima'
+      @onOpenDocument={{openDocument}}
+    />
+  </template>,
+)
+```
+
+When a person presents, the panel shows the presenter above the tabs, and the live region says
+it. The others can follow the presenter. The panel then calls `@onOpenDocument` with each
+document that the presenter shows:
+
+```ts
+const panel = new MeetingPanelHarness(ember())
+meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: Date.now() })
+await settled()
+await panel.presenter.should.equal('Ben Okafor presents The plan.')
+await panel.toggleFollow()
+await panel.following.should.be.true()
+```
+
+The presenter sees "Stop presenting" in place of the follow switch.
+
+## The livery of a host
+
+A host gives its own texts and look to the components, with no fork. `@texts` replaces each text
+that it names. `DEFAULT_MEETING_TEXTS` has all the texts. These CSS custom properties change the
+look. Each has a Joinery token as its default:
+
+| Property                            | Default (Joinery token) |
+| ----------------------------------- | ----------------------- |
+| `--inlay-meeting-accent`            | `--primary`             |
+| `--inlay-meeting-accent-foreground` | `--primary-foreground`  |
+| `--inlay-meeting-radius`            | `--radius`              |
+| `--inlay-meeting-font`              | `inherit`               |
+| `--inlay-meeting-background`        | `--background`          |
+| `--inlay-meeting-foreground`        | `--foreground`          |
+
+```ts
+const texts: Partial<MeetingTexts> = { chat: 'Discussion', send: 'Envoyer' }
+await render(
+  <template>
+    <div style='--inlay-meeting-accent: rgb(10, 80, 40); --inlay-meeting-radius: 2px'>
+      <MeetingPanel @meeting={{meeting}} @user='ana' @name='Ana Lima' @texts={{texts}} />
+    </div>
+  </template>,
+)
+```
+
+A text can have values in braces, for example `{name}`. The component puts in each value as
+text, never as markup.
+
+## Accessibility
+
+- Each control is a native button with a name. Enter and Space press it, and Tab goes through
+  the controls.
+- The switches of the check and of the call view have `aria-pressed`.
+- The tabs of the panel are a tab list. The arrow keys move between the tabs.
+- The chat is a log with a name. A live region says each new message and each new hand of an
+  other person:
+
+```ts
+meeting.say({ id: 'b1', user: 'ben', name: 'Ben Okafor', text: 'Hi', at: Date.now() })
+await settled()
+await panel.announcement.should.equal('Message from Ben Okafor: Hi')
+```
+
+The render tests and the stories run axe in each state, in the light and the dark scheme.
+
+## Test it
+
+The tests and the stories use a fake call and fake devices. No test needs a camera or a person.
+`MeetingPrejoinHarness` reads the check and joins:
+
+```ts
+const check = new MeetingPrejoinHarness(ember())
+await check.state.should.equal('ready')
+await check.cameras.should.deep.equal(['Front camera'])
+await check.join()
+```
+
+`MeetingCallHarness` reads the tiles and the controls, and clicks the controls:
+
+```ts
+const view = new MeetingCallHarness(ember())
+await view.state.should.equal('connected')
+await view.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor'])
+await view.controls.should.deep.equal([
+  'Mute microphone',
+  'Turn off camera',
+  'Speaker view',
+  'Leave',
+])
+```
+
+`MeetingPanelHarness` opens the tabs, sends messages and raises the hand:
+
+```ts
+const panel = new MeetingPanelHarness(ember())
+await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
+await panel.send('Hello')
+await panel.messages.should.deep.equal(['Ana Lima: Hello'])
+await panel.open('Hands')
+await panel.toggleHand()
+await panel.hands.should.deep.equal(['Ana Lima'])
+```
+
+## What is not built
+
+- **No real call.** No app connects `@dovetail-ts/call`, signaling or TURN to these components
+  yet. Dovetail has not published the call package.
+- **No server check of the host controls.** Admit, remove and mute are requests in the
+  document. The server enforces them in work item WI-B3, which is not built.
+- **No LiveKit.** A meeting of more than 4 people shows the full message. LiveKit, self-hosted,
+  is planned for larger meetings (WI-B5).
+- The panel lists the documents and follows the presenter (WI-B4). The app shows each document
+  beside the call. The components do not show the document in the call view.
+- No recording, no captions and no background blur.
+
+Nothing in the components calls a third-party meeting service.
