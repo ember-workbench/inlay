@@ -246,7 +246,18 @@ async function captureOffice(browser, base, app, scheme) {
   await page.mouse.move(0, 0)
   await page.waitForTimeout(1500)
   const file = join(OUT, 'office', `${app}-${scheme}.png`)
-  await panes.screenshot({ path: file })
+  // A margin round the panes, so the clip does not cut the first letter of the name of a pane.
+  const box = await panes.boundingBox()
+  const margin = 8
+  await page.screenshot({
+    path: file,
+    clip: {
+      x: Math.max(0, box.x - margin),
+      y: Math.max(0, box.y - margin),
+      width: box.width + 2 * margin,
+      height: box.height + 2 * margin,
+    },
+  })
   await context.close()
   return file
 }
