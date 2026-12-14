@@ -1,5 +1,25 @@
 # @inlay-ts/ember
 
+## 0.3.0
+
+### Minor Changes
+
+- 5b8cc41: The first meeting components (ADR 0006): `<MeetingPrejoin>`, `<MeetingCall>` and `<MeetingPanel>`,
+  with a text catalog (`DEFAULT_MEETING_TEXTS`) and the `--inlay-meeting-*` CSS custom properties
+  for the livery of a host. `CallLike` types the part of `Call` of `@dovetail-ts/call` that the
+  call view uses. New `MeetingPrejoinHarness`, `MeetingCallHarness` and `MeetingPanelHarness`.
+- 5b8cc41: Present a document in a meeting (WI-B4): `present`, `presentation` and `stopPresenting` of
+  `Meeting`, in the map `meeting:present`. `<MeetingPanel>` has a fifth tab, Documents, with an
+  open and a present button for each document. With `@onOpenDocument`, a person can follow the
+  presenter. `MeetingPanelHarness` reads the documents and the presenter, and follows.
+
+### Patch Changes
+
+- Updated dependencies [5b8cc41]
+- Updated dependencies [5b8cc41]
+  - @inlay-ts/core@0.3.0
+  - @inlay-ts/meridian@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes

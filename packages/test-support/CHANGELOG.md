@@ -1,5 +1,22 @@
 # @inlay-ts/test-support
 
+## 0.3.0
+
+### Minor Changes
+
+- 5b8cc41: The first meeting components (ADR 0006): `<MeetingPrejoin>`, `<MeetingCall>` and `<MeetingPanel>`,
+  with a text catalog (`DEFAULT_MEETING_TEXTS`) and the `--inlay-meeting-*` CSS custom properties
+  for the livery of a host. `CallLike` types the part of `Call` of `@dovetail-ts/call` that the
+  call view uses. New `MeetingPrejoinHarness`, `MeetingCallHarness` and `MeetingPanelHarness`.
+- 5b8cc41: Present a document in a meeting (WI-B4): `present`, `presentation` and `stopPresenting` of
+  `Meeting`, in the map `meeting:present`. `<MeetingPanel>` has a fifth tab, Documents, with an
+  open and a present button for each document. With `@onOpenDocument`, a person can follow the
+  presenter. `MeetingPanelHarness` reads the documents and the presenter, and follows.
+- d01a204: New harnesses for the office demos of the guide: `AppWindowHarness` (the window of an app, with
+  the name of the file, the people and the status), `RichTextHarness` (a co-edited rich text field)
+  and `FormatToolbarHarness` (its formatting toolbar). `BoardLaneHarness` has `select`, which
+  clicks a card.
+
 ## 0.2.0
 
 ### Minor Changes
