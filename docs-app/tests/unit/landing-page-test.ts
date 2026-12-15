@@ -12,21 +12,16 @@ const PAGE = Object.values(
   }),
 )[0]!
 
-/** The screenshots of the kinds, by their path from docs/site. */
-const SHOTS = new Set(
-  Object.keys(import.meta.glob('../../../docs/site/images/kinds/*.png')).map(path =>
-    path.replace('../../../docs/site/', ''),
-  ),
-)
-
 const EXAMPLES = import.meta.glob<string>('../examples/*.{ts,gts}', {
   query: '?raw',
   import: 'default',
   eager: true,
 })
 
-/** The kinds, each with the library that draws it. */
-const KINDS: [kind: string, library: string][] = [
+/** The demos, each with the library that draws it. */
+const DEMOS: [demo: string, library: string][] = [
+  ['meeting', 'Dovetail'],
+  ['docs', 'Tiptap'],
   ['board', 'Lattice'],
   ['outline', 'Joinery'],
   ['code', 'CodeMirror'],
@@ -89,7 +84,15 @@ module('Unit | landing page', function () {
   test('the bar has the gem, the sections, the guide, the stories, GitHub and the theme toggle', function (assert) {
     const nav = /<nav class="site-nav"[\s\S]*?<\/nav>/.exec(PAGE)?.[0] ?? ''
     const links = attributes(nav, 'href')
-    for (const href of ['./', '#kinds', '#how-it-works', '#install', 'guide/', 'stories/'])
+    for (const href of [
+      './',
+      '#meetings',
+      '#kinds',
+      '#how-it-works',
+      '#install',
+      'guide/',
+      'stories/',
+    ])
       assert.true(links.includes(href), `the bar links ${href}`)
     assert.true(links.includes('https://github.com/ember-workbench/inlay'), 'the bar links GitHub')
     assert.true(nav.includes('src="logo.svg"'), 'the bar has the gem')
@@ -98,30 +101,38 @@ module('Unit | landing page', function () {
 
   test('the hero has the eyebrow, the buttons, the install line and the live demo', function (assert) {
     const hero = /<header class="hero-band"[\s\S]*?<\/header>/.exec(PAGE)?.[0] ?? ''
-    assert.true(/Co-edited documents for Ember/i.test(text(hero)), 'the eyebrow')
-    for (const label of ['Read the guide', 'See the demos', 'GitHub'])
+    assert.true(/Co-editing for Ember apps/i.test(text(hero)), 'the eyebrow')
+    assert.true(/Documents and meetings that\s+people edit together/.test(text(hero)), 'the title')
+    for (const label of ['Try a live demo', 'Read the guide', 'GitHub'])
       assert.true(text(hero).includes(label), `the button ${label}`)
     assert.true(text(hero).includes('pnpm add @inlay-ts/core @inlay-ts/ember'), 'the install line')
-    assert.true(text(hero).includes('npx @inlay-ts/cli add outline'), 'the copy line')
-    assert.true(hero.includes('src="guide/#hero"'), 'the frame of the live demo')
+    assert.true(hero.includes('src="guide/#demo=showcase"'), 'the frame of the live meeting')
     assert.true(text(hero).includes('This is not a video.'), 'the caption of the live demo')
+    assert.false(/Joinery, Lattice, CodeMirror/.test(text(hero)), 'no list of libraries')
   })
 
-  test('each kind has a section with its library, a screenshot and a link to its demo', function (assert) {
-    for (const [kind, library] of KINDS) {
-      const html = section(PAGE, kind)
-      assert.notStrictEqual(html, '', `a section for ${kind}`)
-      assert.true(text(html).includes(library), `${kind}: ${library} draws it`)
-      assert.true(
-        attributes(html, 'href').includes(`guide/demos/${kind}.md`),
-        `${kind}: a link to guide/demos/${kind}.md`,
+  test('the facts are the facts of the guide', function (assert) {
+    const facts = text(section(PAGE, 'facts')).replace(/\s+/g, ' ')
+    for (const fact of ['10 kinds', '3 CRDT engines', '4 people', '24 hours'])
+      assert.true(facts.includes(fact), `it says: ${fact}`)
+  })
+
+  test('each demo has a link that shows it in the frame, its library and a link to its page', function (assert) {
+    const html = section(PAGE, 'kinds')
+    assert.true(/<iframe[^>]*data-site-demos/.test(html), 'the frame of the demos')
+    assert.true(/<iframe[^>]*allow="camera; microphone; display-capture"/.test(html), 'a call')
+    for (const [demo, library] of DEMOS) {
+      const button = new RegExp(
+        `<a\\s+href="guide/#demo=${demo}"\\s+target="inlay-demos"[^>]*data-demo="${demo}"\\s+data-library="${library}"`,
       )
-      for (const scheme of ['light', 'dark']) {
-        const shot = `images/kinds/${kind}-${scheme}.png`
-        assert.true(attributes(html, 'src').includes(shot), `${kind}: the image ${shot}`)
-        assert.true(SHOTS.has(shot), `${kind}: docs/site/${shot} is there`)
-      }
+      assert.true(button.test(html), `${demo}: a link that shows it in the frame, with ${library}`)
+      assert.true(
+        attributes(html, 'href').includes(`guide/demos/${demo}.md`),
+        `${demo}: a link to guide/demos/${demo}.md`,
+      )
     }
+    assert.strictEqual([...html.matchAll(/data-demo="/g)].length, DEMOS.length, 'no other demo')
+    assert.false(PAGE.includes('images/kinds/'), 'no screenshot of a kind: the demos are live')
   })
 
   test('"How it works" tells the records, the rank, the engines, the relay and presence', function (assert) {
@@ -130,22 +141,22 @@ module('Unit | landing page', function () {
       assert.true(how.toLowerCase().includes(word.toLowerCase()), `it tells: ${word}`)
   })
 
-  test('"Meetings" says that the meetings are a preview, and what is not built', function (assert) {
+  test('"Meetings" says what a meeting is, where it runs and what is not built', function (assert) {
     const html = section(PAGE, 'meetings')
     const words = text(html).replace(/\s+/g, ' ')
     for (const phrase of [
-      'Meetings are a preview.',
-      'on a branch of the repository, not on npm',
-      'No app connects a real call to them yet.',
       'Inlay calls no third-party meeting service.',
       'Up to 4 people connect peer to peer.',
       'LiveKit server for larger meetings is planned, not built.',
       'Today only the client checks the role.',
+      'presents',
       'livery',
     ])
       assert.true(words.includes(phrase), `it says: ${phrase}`)
+    for (const stale of ['on a branch of the repository', 'No app connects a real call'])
+      assert.false(PAGE.includes(stale), `no stale text: ${stale}`)
     assert.false(/Google Meet/i.test(PAGE), 'no Google Meet (DEC-7)')
-    for (const href of ['guide/kinds/meeting.md', 'guide/kinds/meeting-components.md'])
+    for (const href of ['guide/kinds/meeting.md', 'guide/kinds/meeting-components.md', '#kinds'])
       assert.true(attributes(html, 'href').includes(href), `a link to ${href}`)
   })
 

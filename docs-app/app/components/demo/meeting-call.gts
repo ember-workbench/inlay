@@ -3,7 +3,7 @@
 // use the one camera.
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
-import { registerDestructor } from '@ember/destroyable'
+import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { service } from '@ember/service'
 import type Owner from '@ember/owner'
 import type { Meeting } from '@inlay-ts/core'
@@ -26,6 +26,8 @@ export interface DemoMeetingCallSignature {
     meeting: Meeting
     /** Where the call goes now. The pane reads it when the person joins. */
     place: () => CallPlace
+    /** True: the pane uses a test pattern and joins the call at once, with no camera check. */
+    showcase?: boolean
   }
 }
 
@@ -42,10 +44,11 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
   constructor(owner: Owner, args: DemoMeetingCallSignature['Args']) {
     super(owner, args)
     this.devices =
-      args.name === 'Ana'
+      args.name === 'Ana' && !args.showcase
         ? this.media.devices
         : testPatternDevices(args.name, COLORS[args.name] ?? GRAY)
     registerDestructor(this, () => this.#stop())
+    if (args.showcase) void this.#joinNow()
   }
 
   /** Each pane has its own names, so the two landmarks of the page differ. */
@@ -73,6 +76,22 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
         this.#stop()
         this.ended = true
       }
+    })
+  }
+
+  /** Joins with the test pattern as the camera, and no microphone. */
+  async #joinNow(): Promise<void> {
+    const stream = await this.devices?.getUserMedia({ video: true })
+    const video = stream?.getVideoTracks()[0]
+    if (isDestroying(this)) return video?.stop()
+    this.join({
+      name: this.args.name,
+      audio: undefined,
+      video,
+      microphone: false,
+      camera: video !== undefined,
+      microphoneId: undefined,
+      cameraId: undefined,
     })
   }
 

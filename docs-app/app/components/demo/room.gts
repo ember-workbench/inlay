@@ -7,6 +7,7 @@ import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { service } from '@ember/service'
+import type RouterService from '@ember/routing/router-service'
 import { Alert, Button, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import {
@@ -72,6 +73,12 @@ export interface DemoRoomSignature {
 
 export default class DemoRoom extends Component<DemoRoomSignature> {
   @service('demo-location') declare location: DemoLocationService
+  @service declare router: RouterService
+
+  /** A demo in a frame of the landing page (the embed route) syncs in the page only. */
+  get inPageOnly(): boolean {
+    return this.args.inPageOnly === true || this.router.currentRouteName === 'embed'
+  }
 
   @tracked mode: Mode = 'connecting'
   @tracked room: string | null = null
@@ -98,7 +105,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   constructor(owner: Owner, args: DemoRoomSignature['Args']) {
     super(owner, args)
     void this.#open()
-    const stop = args.inPageOnly ? () => {} : this.location.onHashChange(() => void this.#open())
+    const stop = this.inPageOnly ? () => {} : this.location.onHashChange(() => void this.#open())
     registerDestructor(this, () => {
       stop()
       this.#link?.stop()
@@ -160,7 +167,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     this.panes = null
     this.#handles.replace()
     this.copied = false
-    const { room, engine } = this.args.inPageOnly
+    const { room, engine } = this.inPageOnly
       ? { room: null, engine: null }
       : readHash(this.location.hash)
     this.room = room
@@ -223,7 +230,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       {{on 'keydown' this.keydown}}
       {{on 'demo-share' this.share}}
     >
-      {{#unless @inPageOnly}}
+      {{#unless this.inPageOnly}}
         <div class='demo-room-controls'>
           <Button {{on 'click' this.start}}>Start a room</Button>
           <Button
