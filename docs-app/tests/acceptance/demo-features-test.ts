@@ -10,7 +10,9 @@ import {
   CodeHarness,
   DemoHarness,
   InlayHarness,
+  MeetingCallHarness,
   MeetingPanelHarness,
+  MeetingPrejoinHarness,
 } from '@inlay-ts/test-support'
 
 /** Kolay loads the prose of a page after the route, and the room loads its engine after that. */
@@ -62,6 +64,24 @@ module('Acceptance | features of the demo apps', function (hooks) {
     const lane = BoardLaneHarness.at(ember(), role('listbox', { name: 'In progress' }), ANA)
     await lane.waitForCard('Plan the January release', TIMEOUT)
     await lane.cards.should.deep.equal(['Plan the January release', 'Review the budget'])
+  })
+
+  test('meeting: a person who leaves the call sees the camera check again', async function () {
+    await open('meeting')
+    await MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), BEN).join()
+    const call = MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), BEN)
+    await call.self.waitFor('visible', { timeout: TIMEOUT })
+    await call.leave()
+    await partOf(BEN, 'inlay-meeting-prejoin').self.waitFor('visible', { timeout: TIMEOUT })
+    await partOf(BEN, 'inlay-meeting-prejoin').text.should.contain('Check the camera')
+  })
+
+  test('meeting: a new room ends the call of the page, and shows the camera check again', async function () {
+    await open('meeting')
+    await MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), BEN).join()
+    await windowOf(BEN).press('Share')
+    await partOf(BEN, 'inlay-meeting-prejoin').self.waitFor('visible', { timeout: TIMEOUT })
+    await partOf(BEN, 'inlay-meeting-prejoin').text.should.contain('Check the camera')
   })
 
   test('docs: a comment of Ana shows for Ben, and Ben resolves it', async function () {

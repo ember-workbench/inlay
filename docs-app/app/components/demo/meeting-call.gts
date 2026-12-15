@@ -8,7 +8,7 @@ import { service } from '@ember/service'
 import type Owner from '@ember/owner'
 import type { Meeting } from '@inlay-ts/core'
 import { Alert } from '@ember-joinery/ember'
-import { MeetingCall, MeetingPrejoin } from '@inlay-ts/ember'
+import { callStatus, MeetingCall, MeetingPrejoin } from '@inlay-ts/ember'
 import type { MeetingDevices, MeetingTexts, PrejoinChoice } from '@inlay-ts/ember'
 import { paneCall, testPatternDevices } from '../../demos/call.ts'
 import type { CallPlace, PaneCall } from '../../demos/call.ts'
@@ -33,6 +33,8 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
   @service('demo-media') declare media: DemoMediaService
 
   @tracked current: PaneCall | null = null
+  /** True after the call ended with no action of the person, for example when the relay stops. */
+  @tracked ended = false
 
   /** Ana uses the camera of the computer, and Ben a test pattern. */
   readonly devices: MeetingDevices | undefined
@@ -63,7 +65,15 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
     current.call.mute('audio', !choice.microphone)
     current.call.mute('video', !choice.camera)
     current.call.join()
+    this.ended = false
     this.current = current
+    // A call that ends by itself goes back to the camera check, so the person can join again.
+    this.#off = current.call.subscribe(() => {
+      if (this.current === current && callStatus(current.call) === 'left') {
+        this.#stop()
+        this.ended = true
+      }
+    })
   }
 
   leave = () => {
@@ -71,10 +81,14 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
   }
 
   #tracks: MediaStreamTrack[] = []
+  #off: (() => void) | undefined
 
   #stop(): void {
-    this.current?.stop()
+    this.#off?.()
+    this.#off = undefined
+    const current = this.current
     this.current = null
+    current?.stop()
     for (const track of this.#tracks) track.stop()
     this.#tracks = []
   }
@@ -93,6 +107,11 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
         @texts={{this.texts}}
       />
     {{else if this.devices}}
+      {{#if this.ended}}
+        <Alert role='status' data-test-demo-call-ended as |a|>
+          <a.Description>The call ended. You can join again.</a.Description>
+        </Alert>
+      {{/if}}
       <MeetingPrejoin
         class='demo-meeting-prejoin'
         @devices={{this.devices}}
