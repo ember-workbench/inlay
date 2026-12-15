@@ -7,7 +7,7 @@ import { createRelay } from '../src/relay.ts'
 import { readEnv } from '../src/env.ts'
 import { Rooms } from '../src/rooms.ts'
 
-const { url, listenUrl, cronSecret } = readEnv(process.env)
+const { url, listenUrl, cronSecret, iceServers } = readEnv(process.env)
 const onError = (error: unknown) => console.error(error)
 
 const db = new pg.Pool({ connectionString: url, max: 5 })
@@ -24,6 +24,6 @@ const listener = pgListener(
   { onError },
 )
 
-const relay = await createRelay({ db, listener, cronSecret, onError })
+const relay = await createRelay({ db, listener, cronSecret, iceServers, onError })
 
 export default relay.http

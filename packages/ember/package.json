@@ -59,14 +59,21 @@
     "decorator-transforms": "^2.4.0"
   },
   "peerDependencies": {
+    "@dovetail-ts/call": "^2.3.0",
     "@ember-joinery/ember": "^1.0.1",
     "@glimmer/component": ">= 2.0.0",
     "ember-source": ">= 6.12.0"
+  },
+  "peerDependenciesMeta": {
+    "@dovetail-ts/call": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.7",
     "@babel/runtime": "^7.29.7",
+    "@dovetail-ts/call": "^2.3.0",
     "@ember-joinery/ember": "^1.1.0",
     "@ember/library-tsconfig": "^3.0.0",
     "@embroider/addon-dev": "^8.4.2",

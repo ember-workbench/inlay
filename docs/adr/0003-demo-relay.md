@@ -76,6 +76,13 @@ bus (Lumberyard ADR-0007).
   one gets 403. The purge has no Origin check, because Vercel Cron sends none, and it needs the
   secret.
 - **Settings.** The function does not start without `DATABASE_URL` and `DATABASE_LISTEN_URL`.
+- **Calls (added on 2026-12-15, the owner asked for it).** The relay turns on `signals` of
+  `createDovetailServer` (`@dovetail-ts/server` 2.3.0, protocol version 2). It relays the WebRTC
+  signals of the meeting demo to one peer in the same room, and the Postgres bus carries them to
+  the other instances. A signal does not go into the database. `INLAY_ICE_SERVERS` is an
+  optional JSON list of STUN and TURN servers, for `welcome.iceServers`. The default is no
+  server: a call then works on one network only. A bad value stops the start, with the name of
+  the variable. TURN credentials in this variable are static, and each client can read them.
 - **Tests.** The tests use PGlite for Postgres, and a real HTTP server on a free port. They run
   with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
   gate script is a shared file. `pnpm gate` type-checks the relay.

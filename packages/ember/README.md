@@ -39,9 +39,9 @@ meeting and the roles are records in the document. Media is never in the documen
 
 `@call` is a `CallLike`: the part of `Call` of `@dovetail-ts/call` that the meeting uses
 (`join`, `leave`, `publish`, `replace`, `unpublish`, `mute`, `muted`, `local`, `state`,
-`peers`, `remoteTracks`, `full`, `subscribe`). This package does not depend on
-`@dovetail-ts/call`, because Dovetail has not published it yet. `tests/call-like.test.ts` records
-the intended match.
+`peers`, `remoteTracks`, `full`, `subscribe`). The track, peer and link types come from
+`@dovetail-ts/call` 2.3.0, an optional peer dependency. Install it to use a real call.
+`tests/call-like.test.ts` checks that each `Call` is a `CallLike`.
 
 The livery of a host (DEC-9): `@texts` replaces each text (`DEFAULT_MEETING_TEXTS` has them
 all), and these CSS custom properties change the look, each with a Joinery token as its default:
@@ -50,8 +50,8 @@ all), and these CSS custom properties change the look, each with a Joinery token
 
 What this slice does not have:
 
-- No real call: no app connects `@dovetail-ts/call`, signaling or TURN to these components yet.
-  The tests and the stories use a fake call and fake media (NFR-B1).
+- No real call in this repo yet: the tests and the stories use a fake call and fake media
+  (NFR-B1). An app gives `meshCall(...)` of `@dovetail-ts/call` to `@call` for a real call.
 - No server check of the host controls. Admit, remove and mute are requests in the document. The
   server enforces them in work item WI-B3 (knock and admit, and the auth hook). Until then, a
   client can write each request.

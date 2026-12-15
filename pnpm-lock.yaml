@@ -466,6 +466,9 @@ importers:
       '@babel/runtime':
         specifier: ^7.29.7
         version: 7.29.17
+      '@dovetail-ts/call':
+        specifier: ^2.3.0
+        version: 2.3.0(@real-enums/core@2.3.1)
       '@ember-joinery/ember':
         specifier: ^1.1.0
         version: 1.1.0(@babel/core@7.29.17(supports-color@7.2.0))(@glimmer/component@2.2.1)(@glint/template@1.11.2)(@switchyard-ts/graph@0.8.0(@switchyard-ts/core@0.8.0(@real-enums/core@2.3.1)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.2))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))(supports-color@7.2.0)
@@ -577,8 +580,8 @@ importers:
   relay:
     dependencies:
       '@dovetail-ts/server':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -1572,8 +1575,16 @@ packages:
     resolution: {integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==}
     engines: {node: '>=18'}
 
+  '@dovetail-ts/call@2.3.0':
+    resolution: {integrity: sha512-JeObGYpd5T+DQWWCxejsS6VemVgXPhm9XM0vTRsZgMgvtmQYaf1dVNlpgnHfQsERtWtQL1S74+g50Ckj0rBZHQ==}
+    engines: {node: '>=22.12.0'}
+
   '@dovetail-ts/core@2.0.0':
     resolution: {integrity: sha512-ogHfyzVEmmBe3QtZFqE61MTBbBZcbWzSrXWe8tXVUO5WQP13GRkFR9kqRRWgfOLbwHY9JT6EjYXTICbCjWcjYg==}
+    engines: {node: '>=22.12.0'}
+
+  '@dovetail-ts/core@2.3.0':
+    resolution: {integrity: sha512-gSTd8NZCHzG72fXEdaMHARs/DNVWG93cZLDVHJgEw4mX+4i4gF77aIkLueHR6yyWgtGTMo6lBuTPCvCLP5HZBw==}
     engines: {node: '>=22.12.0'}
 
   '@dovetail-ts/crdt-automerge@2.0.0':
@@ -1592,12 +1603,20 @@ packages:
     resolution: {integrity: sha512-9iz04wFu/s8MJQIU396rFkjisGsQXMCsuaxBjq+hj0wbx9AiKb+lWWvxFbZV/WnpGRGsPdjqQbCVjjXFeChsmg==}
     engines: {node: '>=22.12.0'}
 
+  '@dovetail-ts/crdt@2.3.0':
+    resolution: {integrity: sha512-SGjeJsz5GqPrNVeGK6DGGkQFM70Vjzp+LREFTIxNJuRgwSgwRreKGhhagIxlMCNzOn/cpfiFtzXeZ8BBln1yHw==}
+    engines: {node: '>=22.12.0'}
+
   '@dovetail-ts/protocol@2.0.0':
     resolution: {integrity: sha512-LlYFaLj9Ab9Wps50P+G967hg8fvdMPEOuWEn07snzC8G+W/aTw3EI5LISR6zY1kUocfSQBdGRYGSiQNY1rlbng==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/server@2.0.0':
-    resolution: {integrity: sha512-pwRjHjzUOmxY1qy2fJJvoPwN0BifDzRt6rj+vq6O2uPCiAQsMDwZze0m5LsLF0QdaZJyvKctXhv4DiWFmq3s8w==}
+  '@dovetail-ts/protocol@2.3.0':
+    resolution: {integrity: sha512-pHrIMaAm9SE0MetrnpAH0TeC2ef8P1H1g0cPBqDjYpNSiYl1MtlmcwZRXw3qISE/E6OoS7AkX8nifcTu8eSzJw==}
+    engines: {node: '>=22.12.0'}
+
+  '@dovetail-ts/server@2.3.0':
+    resolution: {integrity: sha512-hepVjCKPkHApDn1Nd2xnxqFZl7U/YSL+g00Rc9jTTf6WGJXTTyBWlto5mxgW14zhScS7Xlucwe+g6RqrWMjo4A==}
     engines: {node: '>=22.12.0'}
 
   '@dovetail-ts/tiptap@2.0.0':
@@ -9120,10 +9139,27 @@ snapshots:
 
   '@csstools/css-tokenizer@3.0.4': {}
 
+  '@dovetail-ts/call@2.3.0(@real-enums/core@2.3.1)':
+    dependencies:
+      '@dovetail-ts/core': 2.3.0(@real-enums/core@2.3.1)
+      '@dovetail-ts/protocol': 2.3.0
+      '@switchyard-ts/core': 0.8.0(@real-enums/core@2.3.1)
+    transitivePeerDependencies:
+      - '@real-enums/core'
+
   '@dovetail-ts/core@2.0.0(@real-enums/core@2.3.1)':
     dependencies:
       '@dovetail-ts/crdt': 2.0.0
       '@dovetail-ts/protocol': 2.0.0
+      '@switchyard-ts/core': 0.8.0(@real-enums/core@2.3.1)
+      idb: 8.0.4
+    transitivePeerDependencies:
+      - '@real-enums/core'
+
+  '@dovetail-ts/core@2.3.0(@real-enums/core@2.3.1)':
+    dependencies:
+      '@dovetail-ts/crdt': 2.3.0
+      '@dovetail-ts/protocol': 2.3.0
       '@switchyard-ts/core': 0.8.0(@real-enums/core@2.3.1)
       idb: 8.0.4
     transitivePeerDependencies:
@@ -9147,11 +9183,15 @@ snapshots:
 
   '@dovetail-ts/crdt@2.0.0': {}
 
+  '@dovetail-ts/crdt@2.3.0': {}
+
   '@dovetail-ts/protocol@2.0.0': {}
 
-  '@dovetail-ts/server@2.0.0':
+  '@dovetail-ts/protocol@2.3.0': {}
+
+  '@dovetail-ts/server@2.3.0':
     dependencies:
-      '@dovetail-ts/protocol': 2.0.0
+      '@dovetail-ts/protocol': 2.3.0
       '@hono/node-server': 2.1.11(hono@4.13.23)
       hono: 4.13.23
       ws: 8.23.1

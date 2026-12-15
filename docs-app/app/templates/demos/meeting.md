@@ -4,8 +4,7 @@ Two people share the side panel of one meeting. Each pane is one person: Ana has
 pane, and Ben has the second pane. The panel keeps the chat, the raised hands, the reactions, the
 agenda and the documents of the meeting.
 
-This demo has no call. The audio and the video are never in the document, and Dovetail has not
-published its call package yet. Read [Meeting Components](../kinds/meeting-components.md).
+This demo has no call yet. The audio and the video are never in the document. Read [Meeting Components](../kinds/meeting-components.md).
 
 ## Try it in this page
 
