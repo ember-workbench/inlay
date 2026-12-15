@@ -1,5 +1,14 @@
 # @inlay-ts/test-support
 
+## 0.5.0
+
+### Minor Changes
+
+- 889f781: `<MeetingCall>`: each control has an icon before its label. The label is a `span` with the
+  attribute `data-inlay-meeting-control-label`, so a host can hide it and show round icon buttons.
+  The variable `--inlay-meeting-tile` sets the background of a tile; the default is `--muted`.
+  `MeetingCallHarness` has `controlIcons()`.
+
 ## 0.4.0
 
 No changes in this release.
