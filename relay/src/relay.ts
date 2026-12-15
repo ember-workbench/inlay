@@ -40,6 +40,9 @@ export const PURGE_PATH = '/api/cron/purge'
 /** The path of the WebSocket of the demo rooms (`${url}/ws` in `docs-app/app/demos/room.ts`). */
 export const SOCKET_PATH = '/ws'
 
+/** The health check of a host such as Railway. It tells nothing about the rooms. */
+export const HEALTH_PATH = '/healthz'
+
 /** The bytes of one awareness state, as JSON. A demo state is about 200 bytes. */
 export const MAX_AWARENESS_BYTES = 2048
 
@@ -150,7 +153,8 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   })
 
   const http = nodeServer(server, { path: '/' }) as Server
-  // Only the purge and the WebSocket are open. The Origin check comes before the WebSocket.
+  // Only the health check, the purge and the WebSocket are open. The Origin check comes before
+  // the WebSocket.
   const upgrades = http.listeners('upgrade') as ((
     req: IncomingMessage,
     socket: Duplex,
@@ -160,6 +164,10 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   http.removeAllListeners('upgrade')
 
   http.on('request', (req: IncomingMessage, res: ServerResponse) => {
+    if (pathOf(req) === HEALTH_PATH) {
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
+      return
+    }
     if (pathOf(req) === PURGE_PATH) {
       // Vercel Cron sends no Origin. It sends the secret.
       if (!sameSecret(req.headers.authorization, cronSecret)) {
@@ -203,8 +211,10 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
     close: async () => {
       server.close()
       await bus.close()
-      await new Promise<void>(done => http.close(() => done()))
+      // `close` waits for each connection to end, so the idle ones must close first.
+      const closed = new Promise<void>(done => http.close(() => done()))
       http.closeAllConnections()
+      await closed
     },
   }
 }

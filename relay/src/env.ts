@@ -71,3 +71,14 @@ export function readEnv(env: Record<string, string | undefined>): RelayEnv {
     iceServers: readIceServers(env['INLAY_ICE_SERVERS']),
   }
 }
+
+/** The port of the Node server (`relay/src/main.ts`): `PORT`, as Railway gives it, or 8080. */
+export function readPort(env: Record<string, string | undefined>): number {
+  const value = env['PORT']?.trim()
+  if (!value) return 8080
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Set PORT to a port number from 1 to 65535, not "${value}".`)
+  }
+  return port
+}
