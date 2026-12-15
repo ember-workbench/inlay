@@ -1,65 +1,35 @@
-// The intended match of `CallLike` and the `Call` of `@dovetail-ts/call` (ADR 0006).
-//
-// This test cannot import `@dovetail-ts/call`: the package is on an unpublished branch of
-// Dovetail (`claude/webrtc`, commit 7b20f9d), and Inlay takes Dovetail from npm. So the class
-// below is a copy of the public members of `Call` and of the types that they use, from
-// `packages/call/src/call.ts`, `types.ts`, `mesh.ts` and `peer-link.ts` of that branch. When
-// Dovetail publishes the package, a later slice replaces the copy with
-// `expectTypeOf<Call>().toExtend<CallLike>()` on the real class.
-// On 2026-12-14 the real `Call` of that branch, after the merge of Dovetail `main` (commit
-// 63bca96), still extends `CallLike`. The copy below did not change.
+// The match of `CallLike` and the real `Call` of `@dovetail-ts/call` (ADR 0006). The meeting
+// components take a `CallLike`, so a test or a story can give a call in memory. This test makes
+// sure that each `Call` of Dovetail is also a `CallLike`.
 import { describe, expectTypeOf, it } from 'vitest'
-import type { CallLike, CallTrackKind } from '../src/call.ts'
-
-// The copy of `@dovetail-ts/call` (types.ts, peer-link.ts, mesh.ts).
-type TrackKind = 'audio' | 'video' | 'screen'
-interface MediaTrackLike {
-  readonly id: string
-  readonly kind: string
-  enabled: boolean
-}
-type LinkState = 'new' | 'connecting' | 'connected' | 'disconnected' | 'failed' | 'closed'
-interface RemoteTrack {
-  peer: string
-  kind: TrackKind
-  track: MediaTrackLike
-}
-interface CallPeer {
-  peer: string
-  session: string
-  state: LinkState
-}
-/** `CallState` is a Switchyard `State`, an `Enum` of `@real-enums/core` with a `value`. */
-declare class CallState extends String {
-  readonly value: string
-}
-
-// The copy of the public members of `Call` (call.ts). The machine and the transport are left
-// out: the meeting does not use them.
-declare class DovetailCall {
-  get state(): CallState
-  get error(): string | undefined
-  get full(): boolean
-  get peers(): readonly CallPeer[]
-  get remoteTracks(): readonly RemoteTrack[]
-  local(kind: TrackKind): MediaTrackLike | undefined
-  join(): void
-  leave(): void
-  publish(kind: TrackKind, track: MediaTrackLike): void
-  replace(kind: TrackKind, track: MediaTrackLike): void
-  unpublish(kind: TrackKind): void
-  mute(kind: TrackKind, muted: boolean): void
-  muted(kind: TrackKind): boolean
-  subscribe(listener: () => void): () => void
-}
+import type {
+  Call,
+  CallPeer,
+  LinkState,
+  MediaTrackLike,
+  RemoteTrack,
+  TrackKind,
+} from '@dovetail-ts/call'
+import type {
+  CallLike,
+  CallLinkState,
+  CallMediaTrack,
+  CallPeerLike,
+  CallRemoteTrack,
+  CallTrackKind,
+} from '../src/call.ts'
 
 describe('CallLike', () => {
-  it('takes the Call of @dovetail-ts/call, as the copy of its public members has it', () => {
-    expectTypeOf<DovetailCall>().toExtend<CallLike>()
+  it('takes the Call of @dovetail-ts/call', () => {
+    expectTypeOf<Call>().toExtend<CallLike>()
   })
 
-  it('has the track kinds of the call core', () => {
+  it('uses the types of @dovetail-ts/call', () => {
     expectTypeOf<CallTrackKind>().toEqualTypeOf<TrackKind>()
+    expectTypeOf<CallMediaTrack>().toEqualTypeOf<MediaTrackLike>()
+    expectTypeOf<CallRemoteTrack>().toEqualTypeOf<RemoteTrack>()
+    expectTypeOf<CallPeerLike>().toEqualTypeOf<CallPeer>()
+    expectTypeOf<CallLinkState>().toEqualTypeOf<LinkState>()
   })
 
   it('takes a MediaStreamTrack of the browser as a track', () => {

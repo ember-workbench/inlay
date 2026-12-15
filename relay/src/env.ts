@@ -1,5 +1,12 @@
 // The settings of the relay, from the environment of the Vercel Function (ADR 0003).
 
+/** A STUN or TURN server, as `RTCIceServer` has it. */
+export interface IceServer {
+  urls: string | string[]
+  username?: string
+  credential?: string
+}
+
 export interface RelayEnv {
   /** The pooled connection of the queries. */
   url: string
@@ -7,6 +14,46 @@ export interface RelayEnv {
   listenUrl: string
   /** The secret of Vercel Cron. Without it, the purge refuses each call. */
   cronSecret: string | undefined
+  /** The STUN and TURN servers of the calls (`INLAY_ICE_SERVERS`). Empty by default. */
+  iceServers: IceServer[]
+}
+
+const ICE_URL = /^(?:stun|stuns|turn|turns):\S+$/
+
+const ICE_PROBLEM =
+  'Set INLAY_ICE_SERVERS to a JSON list of ICE servers, for example ' +
+  '[{"urls":"turn:turn.example.org:3478","username":"u","credential":"p"}], or leave it empty.'
+
+/** Reads one ICE server. Only `urls`, `username` and `credential` stay. */
+function iceServer(value: unknown): IceServer {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(ICE_PROBLEM)
+  }
+  const { urls, username, credential } = value as Record<string, unknown>
+  const list = Array.isArray(urls) ? urls : [urls]
+  if (list.length === 0 || !list.every(url => typeof url === 'string' && ICE_URL.test(url))) {
+    throw new Error(ICE_PROBLEM)
+  }
+  if (username !== undefined && typeof username !== 'string') throw new Error(ICE_PROBLEM)
+  if (credential !== undefined && typeof credential !== 'string') throw new Error(ICE_PROBLEM)
+  return {
+    urls: urls as string | string[],
+    ...(username === undefined ? {} : { username }),
+    ...(credential === undefined ? {} : { credential }),
+  }
+}
+
+/** Reads `INLAY_ICE_SERVERS`: a JSON list of ICE servers. Missing or empty gives no server. */
+export function readIceServers(value: string | undefined): IceServer[] {
+  if (value === undefined || value.trim() === '') return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    throw new Error(ICE_PROBLEM)
+  }
+  if (!Array.isArray(parsed)) throw new Error(ICE_PROBLEM)
+  return parsed.map(iceServer)
 }
 
 /** Reads the settings. A missing URL stops the start, with the name of the variable. */
@@ -17,5 +64,10 @@ export function readEnv(env: Record<string, string | undefined>): RelayEnv {
   if (!listenUrl) {
     throw new Error('Set DATABASE_LISTEN_URL: a direct Postgres connection, for LISTEN.')
   }
-  return { url, listenUrl, cronSecret: env['CRON_SECRET'] }
+  return {
+    url,
+    listenUrl,
+    cronSecret: env['CRON_SECRET'],
+    iceServers: readIceServers(env['INLAY_ICE_SERVERS']),
+  }
 }

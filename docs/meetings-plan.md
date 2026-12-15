@@ -158,7 +158,9 @@ Biscuit. B7 to B11 come last.
 - An Inlay meeting is an `event` in the mirror of Biscuit, through its Biscuit connector. An
   agent can then find the meeting, its chat and its documents.
 - After Dovetail releases `@dovetail-ts/call`, Inlay depends on it and removes the copy of its
-  types (`CallLike` in `packages/ember/src/call.ts`).
+  types (`CallLike` in `packages/ember/src/call.ts`). Done on 2026-12-15: `@dovetail-ts/call`
+  2.3.0 is an optional peer dependency of `@inlay-ts/ember`, and the demo relay carries signals.
+  The call in the meeting demo waits for the maintainer: it changes `docs-app/package.json`.
 
 ## Risks of Track B
 

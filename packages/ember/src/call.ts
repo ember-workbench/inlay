@@ -1,36 +1,23 @@
-// The call that a meeting uses. Its shape is a subset of `Call` of `@dovetail-ts/call` (Dovetail
-// ADR 0033), so a Dovetail call is a `CallLike` with no import (ADR 0006). This addon does not
-// depend on `@dovetail-ts/call`: the package is not published yet. `tests/call-like.test.ts`
-// records the intended match.
+// The call that a meeting uses. The track, peer and link types come from `@dovetail-ts/call`
+// (Dovetail ADR 0033). `CallLike` is the part of its `Call` that the meeting uses, so a test or a
+// story can give a call in memory (ADR 0006). `tests/call-like.test.ts` checks that each `Call`
+// is a `CallLike`. The import is a type import only: the addon has no runtime code of the package.
+import type { CallPeer, LinkState, MediaTrackLike, RemoteTrack, TrackKind } from '@dovetail-ts/call'
 
 /** The kinds of track of a call. A screen is a video track of its own kind. */
-export type CallTrackKind = 'audio' | 'video' | 'screen'
+export type CallTrackKind = TrackKind
 
 /** A media track. `MediaStreamTrack` of the browser fits. */
-export interface CallMediaTrack {
-  readonly id: string
-  readonly kind: string
-  enabled: boolean
-}
+export type CallMediaTrack = MediaTrackLike
 
 /** A track of an other peer. */
-export interface CallRemoteTrack {
-  /** The peer id of the other peer. */
-  peer: string
-  kind: CallTrackKind
-  track: CallMediaTrack
-}
+export type CallRemoteTrack = RemoteTrack
 
 /** The state of the connection to one other peer. */
-export type CallLinkState =
-  'new' | 'connecting' | 'connected' | 'disconnected' | 'failed' | 'closed'
+export type CallLinkState = LinkState
 
 /** One other peer of the call. */
-export interface CallPeerLike {
-  peer: string
-  session: string
-  state: CallLinkState
-}
+export type CallPeerLike = CallPeer
 
 /**
  * The parts of a call that the meeting uses: `Call` of `@dovetail-ts/call`. The states of

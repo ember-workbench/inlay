@@ -14,7 +14,7 @@
     "build": "node scripts/vercel-build.ts"
   },
   "dependencies": {
-    "@dovetail-ts/server": "^2.0.0",
+    "@dovetail-ts/server": "^2.3.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {

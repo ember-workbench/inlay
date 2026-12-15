@@ -59,6 +59,10 @@ npm, so Inlay cannot depend on it yet.
   Dovetail. A type test (`packages/ember/tests/call-like.test.ts`) copies the public shape of
   `Call` and checks that it fits `CallLike`. It cannot import the real package. When Dovetail
   publishes `@dovetail-ts/call`, a later slice adds it and checks the real class.
+  **Changed on 2026-12-15 (the owner asked for it):** Dovetail published `@dovetail-ts/call`
+  2.3.0. `@inlay-ts/ember` takes it as an optional peer dependency, for types only. The track,
+  peer and link types of `call.ts` are now the types of the package. `CallLike` stays, so a test
+  can give a call in memory. The type test checks the real `Call`.
 - **No new package now.** The plan names `@inlay-ts/meeting`. A new package changes the root
   `tsconfig.json`, which is a shared file, and the lockfile. So the model is in `@inlay-ts/core`
   and the components are in `@inlay-ts/ember`, as for the poll. The move to a package of its own

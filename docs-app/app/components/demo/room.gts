@@ -23,6 +23,7 @@ import {
   whenSample,
   writeHash,
 } from '../../demos/room.ts'
+import type { CallPlace } from '../../demos/call.ts'
 import type { DemoDoc, EngineName, PaneLink } from '../../demos/room.ts'
 import { COLLAPSE, EXPAND } from './icons.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
@@ -66,7 +67,7 @@ export interface DemoRoomSignature {
     inPageOnly?: boolean
   }
   /** The block renders one pane: the document of the pane, and the name of its person. */
-  Blocks: { default: [handle: DocHandle, name: string] }
+  Blocks: { default: [handle: DocHandle, name: string, place: () => CallPlace] }
 }
 
 export default class DemoRoom extends Component<DemoRoomSignature> {
@@ -76,6 +77,12 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   @tracked room: string | null = null
   @tracked engine: EngineName = 'yjs'
   @tracked panes: { left: DocHandle; right: DocHandle } | null = null
+
+  /** Where a call of the room goes now: the relay room, or null for the page. */
+  callPlace = (): CallPlace =>
+    this.mode === 'relay' && this.room
+      ? { relay: relayUrl(this.location.search), room: roomName(this.room) }
+      : null
 
   /** The panes as a list of zero or one item, for the `each` of the template. */
   get paneSets(): { left: DocHandle; right: DocHandle }[] {
@@ -255,11 +262,11 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
         <div class='demo-room-panes' data-test-demo-panes>
           <div role='group' aria-label='Pane of Ana'>
             <h3 id='demo-pane-Ana' class='demo-pane-name'>Ana</h3>
-            {{yield panes.left 'Ana'}}
+            {{yield panes.left 'Ana' this.callPlace}}
           </div>
           <div role='group' aria-label='Pane of Ben'>
             <h3 id='demo-pane-Ben' class='demo-pane-name'>Ben</h3>
-            {{yield panes.right 'Ben'}}
+            {{yield panes.right 'Ben' this.callPlace}}
           </div>
         </div>
       {{/each}}

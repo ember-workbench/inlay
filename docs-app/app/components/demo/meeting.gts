@@ -1,10 +1,11 @@
 // The demo of the meeting kind (WI-B11): the room of the page, and the side panel of the meeting
-// in each pane. The demo has no call, because Dovetail has not published `@dovetail-ts/call`.
+// in each pane, with the call of `@dovetail-ts/call` above it (DemoMeetingCall).
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
 import { MeetingPanel } from '@inlay-ts/ember'
 import type { MeetingTexts } from '@inlay-ts/ember'
+import DemoMeetingCall from './meeting-call.gts'
 import DemoRoom from './room.gts'
 
 /** One meeting model for each document, so each pane keeps one listener. */
@@ -44,7 +45,13 @@ function seedMeeting(handle: DocHandle): void {
 }
 
 export const MeetingDemo = <template>
-  <DemoRoom @kind='meeting' @seed={{seedMeeting}} as |handle name|>
+  <DemoRoom @kind='meeting' @seed={{seedMeeting}} as |handle name place|>
+    <DemoMeetingCall
+      @name={{name}}
+      @user={{userOf name}}
+      @meeting={{meetingOf handle}}
+      @place={{place}}
+    />
     <MeetingPanel
       @meeting={{meetingOf handle}}
       @user={{userOf name}}

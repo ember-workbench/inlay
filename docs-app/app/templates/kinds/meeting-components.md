@@ -15,9 +15,9 @@ Read [What is not built](#what-is-not-built) before you use them.
 ## The call: `CallLike`
 
 `<MeetingCall>` takes a `CallLike`. It is the part of `Call` of `@dovetail-ts/call` that the
-meeting uses, typed structurally. A Dovetail call fits it with no import. Dovetail has not
-published `@dovetail-ts/call` yet, so `@inlay-ts/ember` does not depend on it. A type test of
-the addon checks a copy of the public members of `Call` against `CallLike`.
+meeting uses. Its track, peer and link types come from `@dovetail-ts/call`, an optional peer
+dependency of `@inlay-ts/ember`. A type test of the addon checks that each `Call` is a
+`CallLike`. Give `meshCall(...)` of `@dovetail-ts/call` to `@call` for a real call.
 
 `state.value` is `lobby`, `joining`, `connected`, `reconnecting` or `left`. `full` is true when
 the call has more people than the transport takes. This call in memory is a `CallLike`, for
@@ -271,8 +271,9 @@ await panel.hands.should.deep.equal(['Ana Lima'])
 
 ## What is not built
 
-- **No real call.** No app connects `@dovetail-ts/call`, signaling or TURN to these components
-  yet. Dovetail has not published the call package.
+- **No real call in the guide yet.** The demo relay carries the signals of a call, but no page
+  of the guide connects `meshCall` yet. Across two networks, a call needs a TURN server, which
+  the host gives.
 - **No server check of the host controls.** Admit, remove and mute are requests in the
   document. The server enforces them in work item WI-B3, which is not built.
 - **No LiveKit.** A meeting of more than 4 people shows the full message. LiveKit, self-hosted,
