@@ -1,12 +1,22 @@
 // The demo of the meeting kind (WI-B11): the room of the page, and the side panel of the meeting
 // in each pane, with the call of `@dovetail-ts/call` above it (DemoMeetingCall).
+import Component from '@glimmer/component'
+import { tracked } from '@glimmer/tracking'
+import { registerDestructor } from '@ember/destroyable'
+import type Owner from '@ember/owner'
+import { LatticeBoard } from '@ember-lattice/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
 import { MeetingPanel } from '@inlay-ts/ember'
+import { board } from '@inlay-ts/lattice'
+import type { Board, Card } from '@inlay-ts/lattice'
 import type { MeetingTexts } from '@inlay-ts/ember'
+import { DEMO_MAP } from '../../demos/room.ts'
+import AppWindow from './app-window.gts'
 import DemoMeetingCall from './meeting-call.gts'
 import DemoRoom from './room.gts'
+import './lattice-board.css'
 
 /** One meeting model for each document, so each pane keeps one listener. */
 const MEETINGS = new WeakMap<DocHandle, Meeting>()
@@ -29,6 +39,7 @@ const textsOf = (name: string): Partial<MeetingTexts> => ({ panel: `Meeting pane
 
 function seedMeeting(handle: DocHandle): void {
   createDoc(handle, 'meeting')
+  handle.map(DEMO_MAP).set('title', 'Weekly')
   const meeting = openDoc(handle, 'meeting')
   meeting.setup({ title: 'Weekly', tenant: 'demo', host: userOf('Ana') })
   meeting.addAgendaItem({ id: 'news', title: 'News' })
@@ -41,22 +52,116 @@ function seedMeeting(handle: DocHandle): void {
     text: 'Welcome to the weekly meeting.',
     at: Date.now(),
   })
+  meeting.addAgendaItem({ id: 'budget', title: 'The budget' })
+  meeting.say({
+    id: 'plan',
+    user: userOf('Ben'),
+    name: 'Ben',
+    text: 'I can present the plan for January.',
+    at: Date.now() + 1,
+  })
   meeting.openDocument({ id: 'plan', doc: 'plan-2027', kind: 'board', title: 'The plan' })
+  const cards = planOf(handle)
+  cards.add({ id: 'p1', title: 'Book the venue', status: 'next' })
+  cards.add({ id: 'p2', title: 'Plan the January release', status: 'now' })
+  cards.add({ id: 'p3', title: 'Review the budget', status: 'now' })
+  cards.add({ id: 'p4', title: 'Choose the date', status: 'done' })
+}
+
+/**
+ * The cards of the document `The plan`. A real app opens the document `doc` of a meeting
+ * document from its relay. The demo has one document for each room, so the cards are in a map
+ * of the meeting document.
+ */
+const planOf = (handle: DocHandle) => board(handle.map('demo:plan'), { lane: 'status' })
+
+const PLAN_LANES = ['next', 'now', 'done']
+const PLAN_LABELS: Record<string, string> = { next: 'Next', now: 'In progress', done: 'Done' }
+const planLane = (card: Card) => String(card['status'])
+const planLabel = (lane: string) => PLAN_LABELS[lane] ?? lane
+const planTitle = (card: Card) => String(card['title'])
+
+/**
+ * The stage above the tiles: the document that a person presents, as each person sees it. The
+ * demo can show a board. A different kind shows its title only.
+ */
+class Presented extends Component<{ Args: { handle: DocHandle; name: string } }> {
+  readonly cards: Board
+  @tracked items: Card[]
+  /** Changes at each change of the meeting, so the presentation is read again. */
+  @tracked private changes = 0
+
+  constructor(owner: Owner, args: { handle: DocHandle; name: string }) {
+    super(owner, args)
+    this.cards = planOf(args.handle)
+    this.items = this.cards.items()
+    registerDestructor(
+      this,
+      this.cards.onChange(() => (this.items = this.cards.items())),
+    )
+    registerDestructor(
+      this,
+      meetingOf(args.handle).onChange(() => this.changes++),
+    )
+  }
+
+  get presented() {
+    void this.changes
+    const meeting = meetingOf(this.args.handle)
+    const presentation = meeting.presentation()
+    const document = meeting.documents().find(open => open.id === presentation?.document)
+    if (!presentation || !document) return undefined
+    return { by: presentation.name, title: document.title, board: document.kind === 'board' }
+  }
+
+  <template>
+    {{#if this.presented}}
+      <section class='demo-meeting-presented' aria-label='Presented to {{@name}}'>
+        <p data-test-demo-meeting-presented>
+          <strong>{{this.presented.by}}</strong>
+          presents
+          {{this.presented.title}}
+        </p>
+        {{#if this.presented.board}}
+          <LatticeBoard
+            @items={{this.items}}
+            @label='The plan of {{@name}}'
+            @lanes={{PLAN_LANES}}
+            @laneOf={{planLane}}
+            @laneLabel={{planLabel}}
+            @onMove={{this.cards.move}}
+            @cardLabel={{planTitle}}
+            as |card|
+          >
+            {{planTitle card}}
+          </LatticeBoard>
+        {{/if}}
+      </section>
+    {{/if}}
+  </template>
 }
 
 export const MeetingDemo = <template>
   <DemoRoom @kind='meeting' @seed={{seedMeeting}} as |handle name place|>
-    <DemoMeetingCall
-      @name={{name}}
-      @user={{userOf name}}
-      @meeting={{meetingOf handle}}
-      @place={{place}}
-    />
-    <MeetingPanel
-      @meeting={{meetingOf handle}}
-      @user={{userOf name}}
-      @name={{name}}
-      @texts={{textsOf name}}
-    />
+    <AppWindow @app='Meeting' @handle={{handle}}>
+      <div class='demo-meeting'>
+        <div class='demo-meeting-stage'>
+          <Presented @handle={{handle}} @name={{name}} />
+          <DemoMeetingCall
+            @name={{name}}
+            @user={{userOf name}}
+            @meeting={{meetingOf handle}}
+            @place={{place}}
+          />
+        </div>
+        <MeetingPanel
+          class='demo-meeting-panel'
+          @meeting={{meetingOf handle}}
+          @user={{userOf name}}
+          @name={{name}}
+          @texts={{textsOf name}}
+        />
+      </div>
+    </AppWindow>
   </DemoRoom>
 </template>

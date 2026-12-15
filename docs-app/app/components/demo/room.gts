@@ -128,6 +128,12 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     if (chosen) this.location.setHash(writeHash(this.room, chosen))
   }
 
+  /** The Share button of an app window: it starts a room, or copies the link of the room. */
+  share = () => {
+    if (this.room) void this.copy()
+    else this.start()
+  }
+
   toggleExpanded = () => {
     this.expanded = !this.expanded
   }
@@ -215,6 +221,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       data-mode={{this.mode}}
       data-expanded={{if this.expanded 'true' 'false'}}
       {{on 'keydown' this.keydown}}
+      {{on 'demo-share' this.share}}
     >
       {{#unless @inPageOnly}}
         <div class='demo-room-controls'>

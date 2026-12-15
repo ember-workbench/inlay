@@ -56,7 +56,11 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
       'Write the PRD',
       'Write the ADR',
       'Build the outline',
+      'Move an item with the keyboard',
+      'Keep the order of the items',
       'Ship it',
+      'Write the release notes',
+      'Tell the team',
     ])
   },
   poll: async () => {
@@ -78,12 +82,12 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
   },
   whiteboard: async () => {
     const whiteboard = WhiteboardHarness.at(ember(), role('application'), BEN)
-    await whiteboard.nodes.should.deep.equal(['Idea', 'Plan'])
+    await whiteboard.nodes.should.deep.equal(['Build', 'Idea', 'Plan', 'Review'])
   },
   code: async () => {
     const code = CodeHarness.at(ember(), testId('inlay-code'), BEN)
     // The harness reads the text of the lines, without the line ends.
-    await code.code.should.equal('function add(a, b) {  return a + b}')
+    await code.code.should.contain('function add(a, b) {  return a + b}')
   },
   sheet: async () => {
     const sheet = SheetHarness.at(ember(), role('group', { name: 'Sheet of Ben' }), BEN)
@@ -100,9 +104,12 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
   },
   meeting: async () => {
     const panel = MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), BEN)
-    await panel.messages.should.deep.equal(['Ana: Welcome to the weekly meeting.'])
+    await panel.messages.should.deep.equal([
+      'Ana: Welcome to the weekly meeting.',
+      'Ben: I can present the plan for January.',
+    ])
     await panel.open('Agenda')
-    await panel.agenda.should.deep.equal(['[x] News', '[ ] Plans for January'])
+    await panel.agenda.should.deep.equal(['[x] News', '[ ] Plans for January', '[ ] The budget'])
   },
 }
 

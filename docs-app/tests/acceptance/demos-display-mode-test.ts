@@ -61,6 +61,9 @@ const PAINT: Record<Scheme, Paint> = {
   dark: { background: 'dark', text: 'light' },
 }
 
+/** The Code and Meeting windows are dark in each scheme, as a code editor and a call are. */
+const ALWAYS_DARK = new Set(['code', 'meeting'])
+
 /** Waits for the panes, then reads the page, the room and the parts of `kind`. */
 async function checkPaint(kind: string, scheme: Scheme) {
   await visit(`/demos/${kind}`)
@@ -79,10 +82,11 @@ async function checkPaint(kind: string, scheme: Scheme) {
   await InlayHarness.at(ember(), role('button', { name: 'Start a room' })).paint.should.deep.equal(
     PAINT[scheme === 'light' ? 'dark' : 'light'],
   )
+  const inWindow = ALWAYS_DARK.has(kind) ? PAINT.dark : expected
   for (const part of PARTS[kind] ?? []) {
     const harness = InlayHarness.at(ember(), part, ANA)
     await harness.self.waitFor('visible', { timeout: PART_TIMEOUT })
-    await harness.paint.should.deep.equal(expected)
+    await harness.paint.should.deep.equal(inWindow)
   }
 }
 
