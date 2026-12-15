@@ -4,13 +4,15 @@
 // the scheme of the guide (docs-app/app/color-scheme.ts).
 const SCHEME_KEY = 'joinery-color-scheme'
 const root = document.documentElement
-const demo = document.querySelector('[data-site-demo]')
+const demos = [...document.querySelectorAll('[data-site-demo], [data-site-demos]')]
 
 function showDemoScheme(dark) {
-  try {
-    demo?.contentDocument?.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light')
-  } catch {
-    // The frame is of another origin: it keeps the scheme of the system.
+  for (const demo of demos) {
+    try {
+      demo.contentDocument?.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light')
+    } catch {
+      // The frame is of another origin: it keeps the scheme of the system.
+    }
   }
 }
 
@@ -23,7 +25,9 @@ function showScheme(dark) {
 }
 
 showScheme(root.classList.contains('dark'))
-demo?.addEventListener('load', () => showDemoScheme(root.classList.contains('dark')))
+for (const demo of demos) {
+  demo.addEventListener('load', () => showDemoScheme(root.classList.contains('dark')))
+}
 
 for (const toggle of document.querySelectorAll('[data-site-scheme-toggle]')) {
   toggle.addEventListener('click', () => {
@@ -36,3 +40,36 @@ for (const toggle of document.querySelectorAll('[data-site-scheme-toggle]')) {
     showScheme(dark)
   })
 }
+
+// The demos: a link of the picker loads its demo in the frame, with no script. The script marks
+// the link of the demo in the frame and shows the note of that demo.
+const picker = document.querySelector('.demo-picker')
+picker?.addEventListener('click', event => {
+  const link = event.target instanceof Element ? event.target.closest('a[data-demo]') : null
+  if (!link) return
+  for (const other of picker.querySelectorAll('a[data-demo]')) {
+    if (other === link) other.setAttribute('aria-current', 'true')
+    else other.removeAttribute('aria-current')
+  }
+  for (const note of document.querySelectorAll('[data-demo-note]')) {
+    note.hidden = note.dataset.demoNote !== link.dataset.demo
+  }
+})
+
+// The frame of the demos gets the height of its demo, so the page has one scroll bar. The frame
+// is of the same origin (the guide).
+const frame = document.querySelector('[data-site-demos]')
+let observer
+frame?.addEventListener('load', () => {
+  observer?.disconnect()
+  try {
+    const body = frame.contentDocument?.body
+    if (!body || typeof ResizeObserver !== 'function') return
+    observer = new ResizeObserver(() => {
+      if (body.scrollHeight > 0) frame.style.height = `${body.scrollHeight}px`
+    })
+    observer.observe(body)
+  } catch {
+    // The frame is of another origin: it keeps the height of the style sheet.
+  }
+})

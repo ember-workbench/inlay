@@ -12,14 +12,14 @@ const SITE = 'https://ember-workbench.dev/inlay/'
 const WIDE = typeof matchMedia === 'function' && matchMedia('(min-width: 861px)').matches
 
 /**
- * The guide's chrome: header, contents and the shared Ember Workbench footer. The hero route (the
- * live demo of the landing page, in a frame) has no chrome.
+ * The guide's chrome: header, contents and the shared Ember Workbench footer. The hero route and the
+ * embed route (the live demos of the landing page, in frames) have no chrome.
  */
 export default class Application extends Component {
   @service declare router: RouterService
 
   get bare(): boolean {
-    return this.router.currentRouteName === 'hero'
+    return this.router.currentRouteName === 'hero' || this.router.currentRouteName === 'embed'
   }
 
   <template>
