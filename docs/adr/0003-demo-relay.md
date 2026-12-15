@@ -71,7 +71,8 @@ bus (Lumberyard ADR-0007).
 - **Paths.** Only two paths are open: the WebSocket upgrade on `/ws` and the purge. Each other
   request and upgrade gets 404, so the HTTP routes of Dovetail (`/sse`, the notifications) stay
   closed. A client can forge an `Origin` header, so the Origin check does not protect them.
-- **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev` and
+- **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev`,
+  `https://meet.inlay.ember-workbench.dev` (the meet page, see below) and
   `http://localhost:<port>` can open the WebSocket. An upgrade with no `Origin` or a different
   one gets 403. The purge has no Origin check, because Vercel Cron sends none, and it needs the
   secret.
@@ -106,6 +107,21 @@ call on Railway first. The Vercel relay and its domain do not change for now.
   has no pooler.
 - The demo pages use a different relay with `?relay=wss://<host>`. So a trial needs no change of
   the domain.
+
+## The meet page (added on 2026-12-15, the owner asked for it)
+
+`https://meet.inlay.ember-workbench.dev` is a page where a person starts a room, sends its link,
+and joins a call. One person uses each browser.
+
+- The page is the route `meet` of the guide app, with no guide chrome. It uses the pre-join check
+  and the call view of the meeting demo, and a room of the relay. It has no document, so it has
+  no chat and no panel.
+- A Railway service builds `docs-app/meet/Dockerfile`: the guide at `/`, served by Caddy. Caddy
+  sends `/` to `/meet`.
+- The build variable `VITE_INLAY_RELAY` gives the relay of the build. The meet page uses the
+  Railway relay, because a call needs a WebSocket that stays open.
+- Railway has no public UDP, so a TURN server stays outside Railway (`INLAY_ICE_SERVERS`).
+  Without one, a call between two networks can fail.
 
 ## Consequences
 

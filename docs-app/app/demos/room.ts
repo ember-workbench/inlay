@@ -16,8 +16,12 @@ export type DemoDoc = Kind | 'docs'
 /** The map of each demo document with the name of its file (`title`). */
 export const DEMO_MAP = 'demo'
 
-/** The demo relay. The query parameter `relay` gives a different one, for example a local relay. */
-export const RELAY_URL = 'wss://inlay-relay.ember-workbench.dev'
+/**
+ * The demo relay. The build variable `VITE_INLAY_RELAY` gives a different one (the meet page on
+ * Railway), and so does the query parameter `relay`, for example a local relay.
+ */
+export const RELAY_URL: string =
+  import.meta.env['VITE_INLAY_RELAY'] || 'wss://inlay-relay.ember-workbench.dev'
 
 /** The time in ms to wait for the relay before the panes sync in the page. */
 export const RELAY_TIMEOUT_MS = 5000

@@ -1,0 +1,8 @@
+# The meet page. `/` goes to the meet route. A path with no file gets the app, which has the
+# route. Railway gives the port.
+:{$PORT:8080} {
+	root * /srv
+	redir / /meet
+	try_files {path} /index.html
+	file_server
+}

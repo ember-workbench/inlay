@@ -1,6 +1,6 @@
 // The call in one pane of the meeting demo: the camera check, then the call view. Ana uses the
 // camera of the computer. Ben uses a test pattern, because two panes of one page cannot both
-// use the one camera.
+// use the one camera. The meet page has one pane (`solo`), which uses the camera.
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
@@ -23,9 +23,11 @@ export interface DemoMeetingCallSignature {
     name: string
     /** The id of the person in the meeting. */
     user: string
-    meeting: Meeting
+    meeting?: Meeting
     /** Where the call goes now. The pane reads it when the person joins. */
     place: () => CallPlace
+    /** True: the only pane of the page. It uses the camera and the default texts. */
+    solo?: boolean
   }
 }
 
@@ -40,7 +42,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
   constructor(owner: Owner, args: DemoMeetingCallSignature['Args']) {
     super(owner, args)
     this.devices =
-      args.name === 'Ana'
+      args.solo || args.name === 'Ana'
         ? this.media.devices
         : testPatternDevices(args.name, COLORS[args.name] ?? GRAY)
     registerDestructor(this, () => this.#stop())
@@ -48,6 +50,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
 
   /** Each pane has its own names, so the two landmarks of the page differ. */
   get texts(): Partial<MeetingTexts> {
+    if (this.args.solo) return {}
     return {
       prejoinTitle: `Check the camera and the microphone of ${this.args.name}`,
       people: `The call of ${this.args.name}`,
