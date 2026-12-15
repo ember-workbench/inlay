@@ -94,3 +94,45 @@ export const PENCIL: IconNode = [
   ],
   ['path', { d: 'm15 5 4 4' }],
 ]
+export const OUTLINE: IconNode = [
+  ['path', { d: 'M21 12h-8' }],
+  ['path', { d: 'M21 6H8' }],
+  ['path', { d: 'M21 18h-8' }],
+  ['path', { d: 'M3 6v4c0 1.1.9 2 2 2h3' }],
+  ['path', { d: 'M3 10v6c0 1.1.9 2 2 2h3' }],
+]
+export const POLL: IconNode = [
+  ['path', { d: 'M3 3v16a2 2 0 0 0 2 2h16' }],
+  ['path', { d: 'M7 16h8' }],
+  ['path', { d: 'M7 11h12' }],
+  ['path', { d: 'M7 6h3' }],
+]
+export const FORM: IconNode = [
+  ['rect', { width: '8', height: '4', x: '8', y: '2', rx: '1' }],
+  ['path', { d: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2' }],
+  ['path', { d: 'M12 11h4' }],
+  ['path', { d: 'M12 16h4' }],
+  ['path', { d: 'M8 11h.01' }],
+  ['path', { d: 'M8 16h.01' }],
+]
+export const WHITEBOARD: IconNode = [
+  ['path', { d: 'M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z' }],
+  ['path', { d: 'M15 3v4a2 2 0 0 0 2 2h4' }],
+]
+export const CODE: IconNode = [
+  ['polyline', { points: '16 18 22 12 16 6' }],
+  ['polyline', { points: '8 6 2 12 8 18' }],
+]
+export const MAP: IconNode = [
+  [
+    'path',
+    {
+      d: 'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0',
+    },
+  ],
+  ['circle', { cx: '12', cy: '10', r: '3' }],
+]
+export const MEETING: IconNode = [
+  ['path', { d: 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5' }],
+  ['rect', { x: '2', y: '6', width: '14', height: '12', rx: '2' }],
+]

@@ -243,6 +243,7 @@ export const HeroBoardDemo = <template>
 
 function seedWhiteboard(handle: DocHandle): void {
   createDoc(handle, 'whiteboard')
+  handle.map(DEMO_MAP).set('title', 'Release ideas')
   const records = openDoc(handle, 'whiteboard')
   records.put({ id: 'n1', element: 'node', position: { x: 20, y: 40 }, data: { label: 'Idea' } })
   records.put({ id: 'n2', element: 'node', position: { x: 220, y: 40 }, data: { label: 'Plan' } })
@@ -293,7 +294,9 @@ class WhiteboardPane extends Component<PaneSignature> {
 
 export const WhiteboardDemo = <template>
   <DemoRoom @kind='whiteboard' @seed={{seedWhiteboard}} as |handle name|>
-    <WhiteboardPane @handle={{handle}} @label='Whiteboard of {{name}}' />
+    <AppWindow @app='Whiteboard' @handle={{handle}}>
+      <WhiteboardPane @handle={{handle}} @label='Whiteboard of {{name}}' />
+    </AppWindow>
   </DemoRoom>
 </template>
 
@@ -309,7 +312,10 @@ const STYLE: StyleSpecification = {
 const MODES = ['select', 'point', 'linestring', 'polygon']
 const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
 
-const seedMap = (handle: DocHandle) => createDoc(handle, 'map')
+function seedMap(handle: DocHandle): void {
+  createDoc(handle, 'map')
+  handle.map(DEMO_MAP).set('title', 'Offsite plan')
+}
 
 class MapPane extends Component<PaneSignature> {
   @tracked features: StoredFeature[]
@@ -335,7 +341,8 @@ class MapPane extends Component<PaneSignature> {
   isMode = (mode: string) => mode === this.mode
 
   <template>
-    <section aria-label={{@label}} class='demo-pane-map'>
+    {{! A group, not a section: the window of the app is the landmark with this name. }}
+    <div role='group' aria-label={{@label}} class='demo-pane-map'>
       <div role='toolbar' aria-label='Draw mode of {{@label}}' class='demo-pane-tools'>
         {{#each MODES as |mode|}}
           <Button
@@ -363,12 +370,14 @@ class MapPane extends Component<PaneSignature> {
           />
         </MeridianMap>
       </MapFollow>
-    </section>
+    </div>
   </template>
 }
 
 export const MapDemo = <template>
   <DemoRoom @kind='map' @seed={{seedMap}} as |handle name|>
-    <MapPane @handle={{handle}} @label='Map of {{name}}' />
+    <AppWindow @app='Map' @handle={{handle}}>
+      <MapPane @handle={{handle}} @label='Map of {{name}}' />
+    </AppWindow>
   </DemoRoom>
 </template>

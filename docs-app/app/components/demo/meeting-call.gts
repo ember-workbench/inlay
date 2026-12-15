@@ -82,6 +82,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
   <template>
     {{#if this.current}}
       <MeetingCall
+        class='demo-meeting-call'
         @call={{this.current.call}}
         @name={{@name}}
         @nameOf={{this.current.nameOf}}
@@ -93,6 +94,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
       />
     {{else if this.devices}}
       <MeetingPrejoin
+        class='demo-meeting-prejoin'
         @devices={{this.devices}}
         @name={{@name}}
         @onJoin={{this.join}}

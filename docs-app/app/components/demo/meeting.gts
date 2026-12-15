@@ -5,6 +5,8 @@ import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
 import { MeetingPanel } from '@inlay-ts/ember'
 import type { MeetingTexts } from '@inlay-ts/ember'
+import { DEMO_MAP } from '../../demos/room.ts'
+import AppWindow from './app-window.gts'
 import DemoMeetingCall from './meeting-call.gts'
 import DemoRoom from './room.gts'
 
@@ -29,6 +31,7 @@ const textsOf = (name: string): Partial<MeetingTexts> => ({ panel: `Meeting pane
 
 function seedMeeting(handle: DocHandle): void {
   createDoc(handle, 'meeting')
+  handle.map(DEMO_MAP).set('title', 'Weekly')
   const meeting = openDoc(handle, 'meeting')
   meeting.setup({ title: 'Weekly', tenant: 'demo', host: userOf('Ana') })
   meeting.addAgendaItem({ id: 'news', title: 'News' })
@@ -46,17 +49,24 @@ function seedMeeting(handle: DocHandle): void {
 
 export const MeetingDemo = <template>
   <DemoRoom @kind='meeting' @seed={{seedMeeting}} as |handle name place|>
-    <DemoMeetingCall
-      @name={{name}}
-      @user={{userOf name}}
-      @meeting={{meetingOf handle}}
-      @place={{place}}
-    />
-    <MeetingPanel
-      @meeting={{meetingOf handle}}
-      @user={{userOf name}}
-      @name={{name}}
-      @texts={{textsOf name}}
-    />
+    <AppWindow @app='Meeting' @handle={{handle}}>
+      <div class='demo-meeting'>
+        <div class='demo-meeting-stage'>
+          <DemoMeetingCall
+            @name={{name}}
+            @user={{userOf name}}
+            @meeting={{meetingOf handle}}
+            @place={{place}}
+          />
+        </div>
+        <MeetingPanel
+          class='demo-meeting-panel'
+          @meeting={{meetingOf handle}}
+          @user={{userOf name}}
+          @name={{name}}
+          @texts={{textsOf name}}
+        />
+      </div>
+    </AppWindow>
   </DemoRoom>
 </template>

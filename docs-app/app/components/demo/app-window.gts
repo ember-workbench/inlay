@@ -1,4 +1,4 @@
-// The window of an app in a demo pane: the frame of an office suite around each kind. The title
+// The window of an app in a demo pane: the frame of a web app around each kind. The title
 // bar has the app, the name of the file (a key of the document, so each person can rename it)
 // and the people in the document. The toolbar, the body and the status come from the pane.
 import Component from '@glimmer/component'
@@ -12,18 +12,48 @@ import { Icon, StatusBar, TitleBar, WindowFrame } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember/components/icon'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { DEMO_MAP } from '../../demos/room.ts'
-import { BOARD, DOCS, SHEETS, SLIDES } from './icons.ts'
+import {
+  BOARD,
+  CODE,
+  DOCS,
+  FORM,
+  MAP,
+  MEETING,
+  OUTLINE,
+  POLL,
+  SHEETS,
+  SLIDES,
+  WHITEBOARD,
+} from './icons.ts'
 import { initialOf, localUser, peopleOf } from './people.ts'
 import type { PeerUser } from '@inlay-ts/core'
 import './office.css'
 
-export type AppName = 'Docs' | 'Sheets' | 'Slides' | 'Board'
+export type AppName =
+  | 'Docs'
+  | 'Sheets'
+  | 'Slides'
+  | 'Board'
+  | 'Outline'
+  | 'Poll'
+  | 'Form'
+  | 'Whiteboard'
+  | 'Code'
+  | 'Map'
+  | 'Meeting'
 
 const ICONS: Record<AppName, IconNode> = {
   Docs: DOCS,
   Sheets: SHEETS,
   Slides: SLIDES,
   Board: BOARD,
+  Outline: OUTLINE,
+  Poll: POLL,
+  Form: FORM,
+  Whiteboard: WHITEBOARD,
+  Code: CODE,
+  Map: MAP,
+  Meeting: MEETING,
 }
 
 export interface AppWindowSignature {
@@ -111,7 +141,6 @@ export default class AppWindow extends Component<AppWindowSignature> {
           as |bar|
         >
           <bar.Leading>
-            <bar.TrafficLights />
             <span class='demo-window-app' aria-hidden='true'>
               <Icon @icon={{this.icon}} @size={{16}} />
             </span>

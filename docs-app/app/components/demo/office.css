@@ -249,8 +249,11 @@
   user-select: none;
 }
 
-/* The full screen room: the two windows fill the screen side by side. */
-.demo-room-expanded {
+/*
+ * The full screen room: the two windows fill the screen side by side. The selector has the two
+ * classes, so it wins over the grid of `.demo-room` in each load order of the two style files.
+ */
+.demo-room.demo-room-expanded {
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -497,4 +500,175 @@
 /* The sheet fills the body of its window. */
 .demo-window .inlay-sheet-pane {
   height: 100%;
+}
+
+/* The other apps: each one has the accent of its kind of product. */
+.demo-window[data-app='Outline'] {
+  --demo-app: oklch(0.52 0.1 185);
+}
+.demo-window[data-app='Poll'] {
+  --demo-app: oklch(0.5 0.2 275);
+}
+.demo-window[data-app='Form'] {
+  --demo-app: oklch(0.52 0.1 215);
+}
+.demo-window[data-app='Whiteboard'] {
+  --demo-app: oklch(0.6 0.14 75);
+}
+.demo-window[data-app='Code'] {
+  --demo-app: oklch(0.58 0.13 235);
+}
+.demo-window[data-app='Map'] {
+  --demo-app: oklch(0.55 0.13 160);
+}
+.demo-window[data-app='Meeting'] {
+  --demo-app: oklch(0.58 0.19 265);
+  height: 44rem;
+}
+
+/* The poll and the form: a card on a desk, with the accent of the app on its top edge. */
+.demo-poll-desk {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: 1.25rem;
+  background: var(--muted);
+}
+
+.demo-poll-stage,
+.demo-form-card {
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-top: 6px solid var(--demo-app);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px color-mix(in oklch, var(--foreground) 12%, transparent);
+}
+
+/* The code: the editor fills the window. */
+.demo-code {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.5rem;
+  background: var(--background);
+}
+
+.demo-code > section,
+.demo-code > section > div,
+.demo-code .cm-editor {
+  height: 100%;
+}
+
+.demo-code .cm-editor {
+  font-size: 0.8125rem;
+}
+
+/* The whiteboard: a canvas with dots that fills the window. */
+.demo-window .demo-pane-whiteboard {
+  height: 100%;
+  min-height: 20rem;
+  background-color: var(--muted);
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 22%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+/* The canvas of Spline is clear, so the dots show. */
+.demo-window .demo-pane-whiteboard .spline {
+  background: transparent;
+}
+
+/* The map fills the window, and the draw modes float above it. */
+.demo-window .demo-pane-map {
+  position: relative;
+  display: block;
+  height: 100%;
+}
+
+.demo-window .demo-pane-tools {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.25rem;
+  border-radius: var(--radius);
+  background: var(--popover);
+  box-shadow: 0 1px 4px color-mix(in oklch, var(--foreground) 20%, transparent);
+}
+
+.demo-window .demo-pane-tools button {
+  text-transform: capitalize;
+}
+
+.demo-window .demo-pane-canvas {
+  height: 100%;
+  min-height: 28rem;
+}
+
+/* The meeting: the call on a stage, and the panel under it or, in a wide window, beside it. */
+.demo-meeting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100%;
+  background: var(--background);
+  --inlay-meeting-radius: 0.75rem;
+  --inlay-meeting-accent: var(--demo-app);
+  --inlay-meeting-accent-foreground: white;
+}
+
+.demo-meeting-stage {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 0.5rem;
+  background: color-mix(in oklch, var(--foreground) 14%, var(--background));
+  --inlay-meeting-background: transparent;
+}
+
+.demo-meeting-prejoin {
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* The styles of the guide prose stay out of the title of the camera check. */
+.demo-room .demo-meeting .demo-meeting-prejoin h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.demo-meeting-panel {
+  align-content: start;
+  border-top: 1px solid var(--border);
+}
+
+/* The controls of the call: round buttons, and Leave in the colour of a hang-up button. */
+.demo-meeting-call > [role='group'] button {
+  height: 2.75rem;
+  padding-inline: 1.125rem;
+  border-radius: 999px;
+}
+
+.demo-meeting-call > [role='group'] > button:last-child {
+  border-color: transparent;
+  background: oklch(0.58 0.22 27);
+  color: white;
+}
+
+@container (min-width: 42rem) {
+  .demo-meeting {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+
+  .demo-meeting-panel {
+    border-top: 0;
+    border-inline-start: 1px solid var(--border);
+  }
 }
