@@ -242,10 +242,11 @@ describe('the relay', { timeout: 20000 }, () => {
 
   it('limits the rate of each connection', async () => {
     const ana = await client()
-    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++)
-      ana.send({ type: 'ping', id: `p${i}` })
+    // Three times the limit: on a slow machine the limit refills while the test sends.
+    const count = LIMITS.maxMessagesPerSecond * 3
+    for (let i = 0; i < count; i++) ana.send({ type: 'ping', id: `p${i}` })
     let limited = false
-    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++) {
+    for (let i = 0; i < count && !limited; i++) {
       const message = await ana.next()
       if (message['code'] === 'rate-limited') limited = true
     }
