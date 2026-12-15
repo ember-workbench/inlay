@@ -8,7 +8,7 @@ import { guidFor } from '@ember/object/internals'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { htmlSafe } from '@ember/template'
-import { Icon, StatusBar, TitleBar, WindowFrame } from '@ember-joinery/ember'
+import { Button, Icon, StatusBar, TitleBar, WindowFrame } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember/components/icon'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { DEMO_MAP } from '../../demos/room.ts'
@@ -41,6 +41,9 @@ export type AppName =
   | 'Code'
   | 'Map'
   | 'Meeting'
+
+/** The apps that are dark in each scheme, as a code editor and a call are. */
+const DARK_APPS: readonly AppName[] = ['Code', 'Meeting']
 
 const ICONS: Record<AppName, IconNode> = {
   Docs: DOCS,
@@ -94,6 +97,10 @@ export default class AppWindow extends Component<AppWindowSignature> {
     return ICONS[this.args.app]
   }
 
+  get dark(): boolean {
+    return DARK_APPS.includes(this.args.app)
+  }
+
   get title(): string {
     void this.changes
     const title = this.args.handle.map(DEMO_MAP).get('title')
@@ -121,12 +128,17 @@ export default class AppWindow extends Component<AppWindowSignature> {
     this.args.handle.map(DEMO_MAP).set('title', value)
   }
 
+  /** The room of the page hears this event: it starts a room, or copies the link of the room. */
+  share = (event: Event) => {
+    event.currentTarget?.dispatchEvent(new CustomEvent('demo-share', { bubbles: true }))
+  }
+
   /** The color of a person is a hex color (`peopleOf` checks it), so it is safe in a style. */
   colorOf = (person: PeerUser) => htmlSafe(`--demo-person: ${person.color}`)
 
   <template>
     <WindowFrame
-      class='demo-window'
+      class='demo-window {{if this.dark "dark"}}'
       @titleId={{this.titleId}}
       data-app={{@app}}
       data-test-demo-app-window
@@ -169,6 +181,7 @@ export default class AppWindow extends Component<AppWindowSignature> {
                 ><span class='demo-window-hidden'>{{person.name}}</span></li>
               {{/each}}
             </ul>
+            <Button class='demo-window-share' @size='sm' {{on 'click' this.share}}>Share</Button>
           </bar.Trailing>
           {{#if (has-block 'toolbar')}}
             <bar.Toolbar>

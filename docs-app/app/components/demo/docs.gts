@@ -5,6 +5,7 @@ import Component from '@glimmer/component'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
+import Comments from './comments.gts'
 import DemoRoom from './room.gts'
 import { FormatToolbar, RichText } from './rich-text.gts'
 import { bullets, heading, paragraph, RichTextState, writeRichText } from './rich-text-state.ts'
@@ -42,7 +43,7 @@ class DocsPane extends Component<{ Args: { handle: DocHandle; name: string } }> 
         <FormatToolbar @state={{this.text}} @label='Format of {{@name}}' />
       </:toolbar>
       <:default>
-        <div class='demo-docs-desk'>
+        <div class='demo-docs-desk demo-docs-with-comments'>
           <div class='demo-docs-page'>
             <RichText
               @state={{this.text}}
@@ -51,6 +52,7 @@ class DocsPane extends Component<{ Args: { handle: DocHandle; name: string } }> 
               @label='Document of {{@name}}'
             />
           </div>
+          <Comments @handle={{@handle}} @name={{@name}} />
         </div>
       </:default>
     </AppWindow>

@@ -33,7 +33,7 @@ const WINDOWS: Record<string, [app: string, file: string]> = {
   poll: ['Poll', 'Team lunch'],
   form: ['Form', 'Team lunch'],
   whiteboard: ['Whiteboard', 'Release ideas'],
-  code: ['Code', 'main.js'],
+  code: ['Code', 'inlay-demo'],
   map: ['Map', 'Offsite plan'],
   meeting: ['Meeting', 'Weekly'],
 }

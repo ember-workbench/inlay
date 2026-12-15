@@ -5,7 +5,7 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Alert, Button, Toggle } from '@ember-joinery/ember'
+import { Alert, Button, Icon, Toggle } from '@ember-joinery/ember'
 import type { Meeting, MeetingRequest } from '@inlay-ts/core'
 import type { CallLike, CallMediaTrack } from '../../call.ts'
 import {
@@ -18,6 +18,7 @@ import {
 } from '../../meeting.ts'
 import type { CallStatus, CallTile, MeetingDevices, MeetingTexts } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
+import { CAMERA, LEAVE, MICROPHONE, SCREEN, SPEAKER_VIEW } from '../../meeting-icons.ts'
 
 export interface MeetingCallSignature {
   Args: {
@@ -64,7 +65,7 @@ const STYLE = htmlSafe(
 
 const TILE_STYLE = htmlSafe(
   'position: relative; margin: 0; overflow: hidden; aspect-ratio: 16 / 9; ' +
-    'background: var(--muted); border-radius: var(--inlay-meeting-radius, var(--radius))',
+    'background: var(--inlay-meeting-tile, var(--muted)); border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
 
 const MEDIA_STYLE = htmlSafe('width: 100%; height: 100%; object-fit: contain; display: block')
@@ -93,6 +94,9 @@ const SMALL_TILES = htmlSafe(
  * leave. It shows a message when the call joins, reconnects or ends, and when the mesh is full
  * (more than 4 people: a later slice moves the meeting to LiveKit, DEC-4). It shows a request of
  * a host to mute the user; the server does not enforce the request yet (WI-B3).
+ *
+ * Each control has an icon and a label. The label is a `span` with the attribute
+ * `data-inlay-meeting-control-label`, so a host can hide it and show round icon buttons.
  *
  * The view does not start the call: the app publishes the tracks of the pre-join check and calls
  * `join()`. The livery is the livery of `<MeetingPrejoin>`.
@@ -404,7 +408,8 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
               data-test-inlay-meeting-control
               data-test-inlay-meeting-mute
             >
-              {{this.texts.mute}}
+              <Icon @icon={{MICROPHONE}} @size={{18}} data-test-inlay-meeting-control-icon />
+              <span data-inlay-meeting-control-label>{{this.texts.mute}}</span>
             </Toggle>
           {{/if}}
           {{#if this.hasCamera}}
@@ -415,7 +420,8 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
               data-test-inlay-meeting-control
               data-test-inlay-meeting-camera-off
             >
-              {{this.texts.cameraOff}}
+              <Icon @icon={{CAMERA}} @size={{18}} data-test-inlay-meeting-control-icon />
+              <span data-inlay-meeting-control-label>{{this.texts.cameraOff}}</span>
             </Toggle>
           {{/if}}
           {{#if this.canShare}}
@@ -426,7 +432,8 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
               data-test-inlay-meeting-control
               data-test-inlay-meeting-share
             >
-              {{this.texts.share}}
+              <Icon @icon={{SCREEN}} @size={{18}} data-test-inlay-meeting-control-icon />
+              <span data-inlay-meeting-control-label>{{this.texts.share}}</span>
             </Toggle>
           {{/if}}
           <Toggle
@@ -436,14 +443,16 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
             data-test-inlay-meeting-control
             data-test-inlay-meeting-layout
           >
-            {{this.texts.speakerView}}
+            <Icon @icon={{SPEAKER_VIEW}} @size={{18}} data-test-inlay-meeting-control-icon />
+            <span data-inlay-meeting-control-label>{{this.texts.speakerView}}</span>
           </Toggle>
           <Button
             data-test-inlay-meeting-control
             data-test-inlay-meeting-leave
             {{on 'click' this.leave}}
           >
-            {{this.texts.leave}}
+            <Icon @icon={{LEAVE}} @size={{18}} data-test-inlay-meeting-control-icon />
+            <span data-inlay-meeting-control-label>{{this.texts.leave}}</span>
           </Button>
         </div>
       {{/unless}}

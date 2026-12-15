@@ -218,6 +218,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       'Speaker view',
       'Leave',
     ])
+    await view.controlIcons.should.equal(5)
     await a11yAuditChecked()
   })
 

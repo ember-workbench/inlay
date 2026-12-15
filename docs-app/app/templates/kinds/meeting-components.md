@@ -198,6 +198,7 @@ look. Each has a Joinery token as its default:
 | `--inlay-meeting-radius`            | `--radius`              |
 | `--inlay-meeting-font`              | `inherit`               |
 | `--inlay-meeting-background`        | `--background`          |
+| `--inlay-meeting-tile`              | `--muted`               |
 | `--inlay-meeting-foreground`        | `--foreground`          |
 
 ```ts
