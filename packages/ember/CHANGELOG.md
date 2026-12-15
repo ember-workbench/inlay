@@ -1,5 +1,20 @@
 # @inlay-ts/ember
 
+## 0.4.0
+
+### Minor Changes
+
+- 1b33b99: `@inlay-ts/ember` now takes the types of the call from `@dovetail-ts/call` 2.3.0, an optional
+  peer dependency. `CallTrackKind`, `CallMediaTrack`, `CallRemoteTrack`, `CallLinkState` and
+  `CallPeerLike` are now aliases of `TrackKind`, `MediaTrackLike`, `RemoteTrack`, `LinkState` and
+  `CallPeer` of that package. The shapes did not change. `CallLike` did not change. Install
+  `@dovetail-ts/call` to use these types or a real call.
+
+### Patch Changes
+
+- @inlay-ts/core@0.4.0
+  - @inlay-ts/meridian@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
