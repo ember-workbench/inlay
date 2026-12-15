@@ -41,10 +41,10 @@
     "@inlay-ts/core": "workspace:*"
   },
   "devDependencies": {
-    "@dovetail-ts/crdt": "^2.0.0",
-    "@dovetail-ts/crdt-automerge": "^2.0.0",
-    "@dovetail-ts/crdt-loro": "^2.0.0",
-    "@dovetail-ts/crdt-yjs": "^2.0.0",
+    "@dovetail-ts/crdt": "^2.3.0",
+    "@dovetail-ts/crdt-automerge": "^2.3.0",
+    "@dovetail-ts/crdt-loro": "^2.3.0",
+    "@dovetail-ts/crdt-yjs": "^2.3.0",
     "@inlay-ts/formwright": "workspace:*",
     "@inlay-ts/lattice": "workspace:*",
     "@inlay-ts/spline": "workspace:*",

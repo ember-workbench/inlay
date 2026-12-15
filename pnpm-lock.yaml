@@ -107,24 +107,30 @@ importers:
       '@codemirror/view':
         specifier: ^6.44.2
         version: 6.44.2
+      '@dovetail-ts/call':
+        specifier: ^2.3.0
+        version: 2.3.0(@real-enums/core@2.3.1)
       '@dovetail-ts/core':
-        specifier: ^2.0.0
-        version: 2.0.0(@real-enums/core@2.3.1)
+        specifier: ^2.3.0
+        version: 2.3.0(@real-enums/core@2.3.1)
       '@dovetail-ts/crdt':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-loro':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-yjs':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
+      '@dovetail-ts/server':
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/tiptap':
-        specifier: 2.0.0
-        version: 2.0.0(@dovetail-ts/crdt-loro@2.0.0)(@dovetail-ts/crdt-yjs@2.0.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/extension-collaboration-caret@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)))(@tiptap/extension-collaboration@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(loro-crdt@1.20.0)(yjs@13.6.33)
+        specifier: 2.3.0
+        version: 2.3.0(@dovetail-ts/crdt-loro@2.3.0)(@dovetail-ts/crdt-yjs@2.3.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/extension-collaboration-caret@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)))(@tiptap/extension-collaboration@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(loro-crdt@1.20.0)(yjs@13.6.33)
       '@dovetail-ts/transport-ws':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@ember-formwright/ember':
         specifier: ^4.2.0
         version: 4.2.0(@babel/core@7.29.17(supports-color@7.2.0))(@glimmer/component@2.2.1)(@switchyard-ts/graph@0.8.0(@switchyard-ts/core@0.8.0(@real-enums/core@2.3.1)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.2))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))
@@ -375,17 +381,17 @@ importers:
         specifier: ^6.44.2
         version: 6.44.2
       '@dovetail-ts/crdt':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-automerge':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-loro':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-yjs':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@inlay-ts/conformance':
         specifier: workspace:*
         version: link:../conformance
@@ -403,17 +409,17 @@ importers:
         version: link:../core
     devDependencies:
       '@dovetail-ts/crdt':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-automerge':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-loro':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-yjs':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@inlay-ts/formwright':
         specifier: workspace:*
         version: link:../formwright
@@ -617,14 +623,14 @@ importers:
         specifier: ^6.44.2
         version: 6.44.2
       '@dovetail-ts/crdt':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-loro':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@dovetail-ts/crdt-yjs':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.3.0
+        version: 2.3.0
       '@ember-formwright/ember':
         specifier: ^4.2.0
         version: 4.2.0(@babel/core@7.29.17(supports-color@7.2.0))(@glimmer/component@2.2.1)(@switchyard-ts/graph@0.8.0(@switchyard-ts/core@0.8.0(@real-enums/core@2.3.1)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.2))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))
@@ -1579,36 +1585,24 @@ packages:
     resolution: {integrity: sha512-JeObGYpd5T+DQWWCxejsS6VemVgXPhm9XM0vTRsZgMgvtmQYaf1dVNlpgnHfQsERtWtQL1S74+g50Ckj0rBZHQ==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/core@2.0.0':
-    resolution: {integrity: sha512-ogHfyzVEmmBe3QtZFqE61MTBbBZcbWzSrXWe8tXVUO5WQP13GRkFR9kqRRWgfOLbwHY9JT6EjYXTICbCjWcjYg==}
-    engines: {node: '>=22.12.0'}
-
   '@dovetail-ts/core@2.3.0':
     resolution: {integrity: sha512-gSTd8NZCHzG72fXEdaMHARs/DNVWG93cZLDVHJgEw4mX+4i4gF77aIkLueHR6yyWgtGTMo6lBuTPCvCLP5HZBw==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/crdt-automerge@2.0.0':
-    resolution: {integrity: sha512-CnwHakOXdaxawFpMcukwPNeSeeFXBbWtUeJ5qLpHEKWp/39Fg1IQRON4k59JkAG5PeEn5p4AzkEkq0wma7Ec1w==}
+  '@dovetail-ts/crdt-automerge@2.3.0':
+    resolution: {integrity: sha512-yrtQ8N5nqfID/TH6xYslxGXq2BJBvT68kOU7ssNbrI3yoyJm7f6UeXqC/SZn9i61sZ39SBKEqANHD4x3+Rjo2w==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/crdt-loro@2.0.0':
-    resolution: {integrity: sha512-F8DXwOMsAkgq1LKj21KxJTbMyo/cGHh3UQPwjFj3lStRwgDfvBsYOKSCkC1UQFjdLDiElRcNydLJ+zSS2fHmWQ==}
+  '@dovetail-ts/crdt-loro@2.3.0':
+    resolution: {integrity: sha512-VTyZHmtyFVRZLf/FBkAnqcrpgxfg1ZHOxpqKz6rP7ceFW9oE18liWZMFOQzp7owvV8GBqLwkC36gYz/iU8wlQg==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/crdt-yjs@2.0.0':
-    resolution: {integrity: sha512-eRU0IlhdCD7q9iNPWvU+zLu9HuqTBpXw5luxobYVejBgQbRfJHop8t1HeS7l0vL7Knhm9/a5h7l5NKPC6dXtew==}
-    engines: {node: '>=22.12.0'}
-
-  '@dovetail-ts/crdt@2.0.0':
-    resolution: {integrity: sha512-9iz04wFu/s8MJQIU396rFkjisGsQXMCsuaxBjq+hj0wbx9AiKb+lWWvxFbZV/WnpGRGsPdjqQbCVjjXFeChsmg==}
+  '@dovetail-ts/crdt-yjs@2.3.0':
+    resolution: {integrity: sha512-T+kg9/stnMw1RPsrTu6tI9PZ4/mGr5MkdLBRlp7sQeRs4XDxr21kChUNlE5YjSl6lQRByPDOmQKSvvhYFKOmUw==}
     engines: {node: '>=22.12.0'}
 
   '@dovetail-ts/crdt@2.3.0':
     resolution: {integrity: sha512-SGjeJsz5GqPrNVeGK6DGGkQFM70Vjzp+LREFTIxNJuRgwSgwRreKGhhagIxlMCNzOn/cpfiFtzXeZ8BBln1yHw==}
-    engines: {node: '>=22.12.0'}
-
-  '@dovetail-ts/protocol@2.0.0':
-    resolution: {integrity: sha512-LlYFaLj9Ab9Wps50P+G967hg8fvdMPEOuWEn07snzC8G+W/aTw3EI5LISR6zY1kUocfSQBdGRYGSiQNY1rlbng==}
     engines: {node: '>=22.12.0'}
 
   '@dovetail-ts/protocol@2.3.0':
@@ -1619,12 +1613,12 @@ packages:
     resolution: {integrity: sha512-hepVjCKPkHApDn1Nd2xnxqFZl7U/YSL+g00Rc9jTTf6WGJXTTyBWlto5mxgW14zhScS7Xlucwe+g6RqrWMjo4A==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/tiptap@2.0.0':
-    resolution: {integrity: sha512-EBmbAxMwrvFjVkQcVw14xGA/1wtt0zQq0xlXnFQw3aAlVC6hrENpA7n/ciTeCrVpC7SgGBVWZl2nxVQRh7/2sw==}
+  '@dovetail-ts/tiptap@2.3.0':
+    resolution: {integrity: sha512-aPHWs7u/bZefjwYGfcKdMS2jGJSRePzxYp5Bbm/xqKxvaBOlKEGP+JsI7vhvYvF+87+0ansp1QYusGbLIXcZ/A==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
-      '@dovetail-ts/crdt-loro': 2.0.0
-      '@dovetail-ts/crdt-yjs': 2.0.0
+      '@dovetail-ts/crdt-loro': 2.3.0
+      '@dovetail-ts/crdt-yjs': 2.3.0
       '@tiptap/core': ^3.0.0
       '@tiptap/extension-collaboration': ^3.35.1
       '@tiptap/extension-collaboration-caret': ^3.35.1
@@ -1651,8 +1645,8 @@ packages:
       yjs:
         optional: true
 
-  '@dovetail-ts/transport-ws@2.0.0':
-    resolution: {integrity: sha512-KfAX3vGJT2SmK4hE9oZPOdMSU+fQ5JAGCJgEb6FxYjus2ViFBUplIsrw0zZP7hIUEm0rzm6cIRw6uKczoKAoQw==}
+  '@dovetail-ts/transport-ws@2.3.0':
+    resolution: {integrity: sha512-dL5TWCVvrrOx4+cuxVz9/bP1KoSfPYuUlN/U5cvtg65NBrq4A0oQ8acSd6YFxQtuUc7wtE4CCrV2LatkXzcEEg==}
     engines: {node: '>=22.12.0'}
 
   '@electric-sql/pglite@0.6.3':
@@ -9147,15 +9141,6 @@ snapshots:
     transitivePeerDependencies:
       - '@real-enums/core'
 
-  '@dovetail-ts/core@2.0.0(@real-enums/core@2.3.1)':
-    dependencies:
-      '@dovetail-ts/crdt': 2.0.0
-      '@dovetail-ts/protocol': 2.0.0
-      '@switchyard-ts/core': 0.8.0(@real-enums/core@2.3.1)
-      idb: 8.0.4
-    transitivePeerDependencies:
-      - '@real-enums/core'
-
   '@dovetail-ts/core@2.3.0(@real-enums/core@2.3.1)':
     dependencies:
       '@dovetail-ts/crdt': 2.3.0
@@ -9165,27 +9150,23 @@ snapshots:
     transitivePeerDependencies:
       - '@real-enums/core'
 
-  '@dovetail-ts/crdt-automerge@2.0.0':
+  '@dovetail-ts/crdt-automerge@2.3.0':
     dependencies:
       '@automerge/automerge': 3.5.0
-      '@dovetail-ts/crdt': 2.0.0
+      '@dovetail-ts/crdt': 2.3.0
 
-  '@dovetail-ts/crdt-loro@2.0.0':
+  '@dovetail-ts/crdt-loro@2.3.0':
     dependencies:
-      '@dovetail-ts/crdt': 2.0.0
+      '@dovetail-ts/crdt': 2.3.0
       loro-crdt: 1.20.0
 
-  '@dovetail-ts/crdt-yjs@2.0.0':
+  '@dovetail-ts/crdt-yjs@2.3.0':
     dependencies:
-      '@dovetail-ts/crdt': 2.0.0
+      '@dovetail-ts/crdt': 2.3.0
       y-protocols: 1.0.7(yjs@13.6.33)
       yjs: 13.6.33
 
-  '@dovetail-ts/crdt@2.0.0': {}
-
   '@dovetail-ts/crdt@2.3.0': {}
-
-  '@dovetail-ts/protocol@2.0.0': {}
 
   '@dovetail-ts/protocol@2.3.0': {}
 
@@ -9199,23 +9180,23 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@dovetail-ts/tiptap@2.0.0(@dovetail-ts/crdt-loro@2.0.0)(@dovetail-ts/crdt-yjs@2.0.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/extension-collaboration-caret@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)))(@tiptap/extension-collaboration@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(loro-crdt@1.20.0)(yjs@13.6.33)':
+  '@dovetail-ts/tiptap@2.3.0(@dovetail-ts/crdt-loro@2.3.0)(@dovetail-ts/crdt-yjs@2.3.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/extension-collaboration-caret@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)))(@tiptap/extension-collaboration@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(loro-crdt@1.20.0)(yjs@13.6.33)':
     dependencies:
-      '@dovetail-ts/crdt': 2.0.0
+      '@dovetail-ts/crdt': 2.3.0
       '@tiptap/core': 3.35.2(@tiptap/pm@3.35.2)
       '@tiptap/pm': 3.35.2
     optionalDependencies:
-      '@dovetail-ts/crdt-loro': 2.0.0
-      '@dovetail-ts/crdt-yjs': 2.0.0
+      '@dovetail-ts/crdt-loro': 2.3.0
+      '@dovetail-ts/crdt-yjs': 2.3.0
       '@tiptap/extension-collaboration': 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
       '@tiptap/extension-collaboration-caret': 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@tiptap/y-tiptap@3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
       '@tiptap/y-tiptap': 3.3.2(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.3)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       loro-crdt: 1.20.0
       yjs: 13.6.33
 
-  '@dovetail-ts/transport-ws@2.0.0':
+  '@dovetail-ts/transport-ws@2.3.0':
     dependencies:
-      '@dovetail-ts/protocol': 2.0.0
+      '@dovetail-ts/protocol': 2.3.0
 
   '@electric-sql/pglite@0.6.3': {}
 
