@@ -139,6 +139,12 @@ describe('the relay', { timeout: 20000 }, () => {
     assert.equal(await upgrade(GOOD, '/ws'), 101)
   })
 
+  it('answers 200 on the health check, with no Origin and no secret', async () => {
+    const health = await get('/healthz')
+    assert.equal(health.status, 200)
+    assert.equal(health.body, 'ok')
+  })
+
   it('runs the purge only with the cron secret', async () => {
     assert.equal((await get('/api/cron/purge')).status, 401)
     assert.equal((await get('/api/cron/purge', { Authorization: 'Bearer wrong' })).status, 401)

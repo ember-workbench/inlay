@@ -87,6 +87,26 @@ bus (Lumberyard ADR-0007).
   with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
   gate script is a shared file. `pnpm gate` type-checks the relay.
 
+## Railway (added on 2026-12-15, the owner asked for it)
+
+The relay can also run as one Node server, so that a call keeps its WebSocket. On Vercel, the
+function stops after 300 s, and a call then loses its signal path. The owner wants to try the
+call on Railway first. The Vercel relay and its domain do not change for now.
+
+- `src/start.ts` makes the pool, the tables, the `LISTEN` connection and the relay. The Vercel
+  entry (`api/index.ts`) and the Node server (`src/main.ts`) both use it.
+- `src/main.ts` listens on `PORT` (default 8080). On `SIGTERM` it closes the relay and the pool,
+  and it stops after 10 s at the latest.
+- `GET /healthz` gives 200 and `ok`. It needs no Origin and no secret, and it tells nothing
+  about the rooms.
+- `relay/Dockerfile` builds the server from the root of the repo with `node:24-slim`. It installs
+  only the packages of the relay. Railway uses it when the service has
+  `RAILWAY_DOCKERFILE_PATH=relay/Dockerfile`.
+- On Railway, `DATABASE_URL` and `DATABASE_LISTEN_URL` are the same URL, because Railway Postgres
+  has no pooler.
+- The demo pages use a different relay with `?relay=wss://<host>`. So a trial needs no change of
+  the domain.
+
 ## Consequences
 
 - The demos work across browsers with no account, and a room goes away after one day.
