@@ -5,11 +5,6 @@
   align-items: start;
 }
 
-.meet-modes {
-  display: flex;
-  gap: 0.25rem;
-}
-
 .meet-doc {
   display: grid;
   gap: 0.75rem;

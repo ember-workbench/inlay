@@ -104,7 +104,7 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await layout().self.waitFor('visible', { timeout: TIMEOUT })
     await layout().state.should.equal('grid')
-    await InlayHarness.at(ember(), role('button', { name: 'Workspace' }), [ROOM]).self.click()
+    await InlayHarness.at(ember(), role('radio', { name: 'Workspace' }), [ROOM]).self.click()
     await layout().state.should.equal('workspace')
     await DemoHarness.at(ember(), ROOM).link.should.match(/#room=[a-z0-9-]{36}&mode=workspace$/)
   })

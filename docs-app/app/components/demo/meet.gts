@@ -12,7 +12,7 @@ import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { service } from '@ember/service'
-import { Alert, Button, Input, Label } from '@ember-joinery/ember'
+import { Alert, Button, ButtonGroup, Empty, Input, Label, ToggleGroup } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting, MeetingDocument } from '@inlay-ts/core'
@@ -109,20 +109,6 @@ export default class MeetRoom extends Component {
     return this.shown ? [this.shown] : []
   }
 
-  get modes(): {
-    id: Mode
-    label: string
-    pressed: 'true' | 'false'
-    variant: 'default' | 'outline'
-  }[] {
-    return MODES.map(({ id, label }) => ({
-      id,
-      label,
-      pressed: id === this.mode ? 'true' : 'false',
-      variant: id === this.mode ? 'default' : 'outline',
-    }))
-  }
-
   /**
    * The layout of the call view when the person joins.
    * shortcut: the call view reads it only at the start, so a later change of mode keeps the
@@ -142,8 +128,10 @@ export default class MeetRoom extends Component {
     this.location.setHash(this.#hash(newRoomId(), this.mode))
   }
 
-  setMode = (mode: Mode) => {
-    if (this.room) this.location.setHash(this.#hash(this.room, mode))
+  /** The toggle group gives no value when a person presses the pressed mode: the mode stays. */
+  setMode = (value: string | undefined) => {
+    const mode = MODES.find(({ id }) => id === value)?.id
+    if (this.room && mode) this.location.setHash(this.#hash(this.room, mode))
   }
 
   setName = (name: string) => {
@@ -255,15 +243,19 @@ export default class MeetRoom extends Component {
           <Button @variant='outline' {{on 'click' this.copy}}>
             {{if this.copied 'Copied' 'Copy link'}}
           </Button>
-          <div class='meet-modes' role='group' aria-label='Mode'>
-            {{#each this.modes as |mode|}}
-              <Button
-                @variant={{mode.variant}}
-                aria-pressed={{mode.pressed}}
-                {{on 'click' (fn this.setMode mode.id)}}
-              >{{mode.label}}</Button>
+          <ToggleGroup
+            @type='single'
+            @variant='outline'
+            @spacing={{0}}
+            @value={{this.mode}}
+            @onValueChange={{this.setMode}}
+            aria-label='Mode'
+            as |g|
+          >
+            {{#each MODES as |mode|}}
+              <g.Item @value={{mode.id}}>{{mode.label}}</g.Item>
             {{/each}}
-          </div>
+          </ToggleGroup>
         </div>
         {{#if this.offline}}
           <Alert role='status' data-test-meet-offline as |a|>
@@ -275,14 +267,14 @@ export default class MeetRoom extends Component {
           <div class='meet-doc'>
             <h2>Workspace</h2>
             {{#if this.meeting}}
-              <div class='demo-room-controls'>
+              <ButtonGroup aria-label='New document'>
                 {{#each KINDS as |kind|}}
                   <Button @variant='outline' {{on 'click' (fn this.newDocument kind)}}>
                     New
                     {{kind.kind}}
                   </Button>
                 {{/each}}
-              </div>
+              </ButtonGroup>
             {{/if}}
             {{#each this.shownList as |shown|}}
               <h3>{{shown.document.title}}</h3>
@@ -292,7 +284,13 @@ export default class MeetRoom extends Component {
                 <SlidesPane @handle={{shown.handle}} @name={{this.name}} />
               {{/if}}
             {{else}}
-              <p>Make a document, or open a document of the meeting from the Documents tab.</p>
+              <Empty as |e|>
+                <e.Header>
+                  <e.Title>No document is open</e.Title>
+                  <e.Description>Make a document, or open a document of the meeting from the
+                    Documents tab.</e.Description>
+                </e.Header>
+              </Empty>
             {{/each}}
           </div>
           <div class='meet-call'>
@@ -318,10 +316,15 @@ export default class MeetRoom extends Component {
           {{/if}}
         </div>
       {{else}}
-        <p>Start a room, then send its link to the other people.</p>
-        <div class='demo-room-controls'>
-          <Button {{on 'click' this.start}}>Start a room</Button>
-        </div>
+        <Empty as |e|>
+          <e.Header>
+            <e.Title>No room yet</e.Title>
+            <e.Description>Start a room, then send its link to the other people.</e.Description>
+          </e.Header>
+          <e.Content>
+            <Button {{on 'click' this.start}}>Start a room</Button>
+          </e.Content>
+        </Empty>
       {{/each}}
     </section>
   </template>
