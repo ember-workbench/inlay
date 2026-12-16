@@ -540,6 +540,11 @@ body:has(.meet-page) {
   font-weight: 700;
 }
 
+/* The Chat control is light while the panel that it opened is open. */
+.meet-page .meet-controls .meet-chat[aria-pressed='true'] {
+  background: var(--foreground);
+}
+
 /* The name of an icon control stays for a screen reader. */
 .meet-controls button:not(.meet-leave) [data-jn-rail-label] {
   position: absolute;
@@ -806,6 +811,305 @@ body:has(.meet-page) {
 
   .meet-layout[data-state='workspace'] .meet-call > p {
     inset-inline-start: 5.5rem;
+  }
+}
+
+/* The modes are in the header. On a phone they are a row below it (see the narrow window). */
+.meet-modes {
+  display: contents;
+}
+
+/* A narrow window (a phone). The page is one column: the header, the modes, the people, the
+   document or the panel, the reactions, and the bar of controls at the end. The call takes all
+   the rows, as in the wide window, so the bar that it owns is the last row. */
+@media (max-width: 860px) {
+  .meet-header {
+    position: relative;
+    flex-wrap: nowrap;
+    gap: 0.625rem;
+    padding: 0 1rem;
+  }
+
+  .meet-header h1 {
+    gap: 0.625rem;
+    font-size: 0.9375rem;
+  }
+
+  .meet-title {
+    padding-inline-start: 0.625rem;
+  }
+
+  .meet-room-id,
+  .meet-wide {
+    display: none;
+  }
+
+  /* The copy control is an icon. Its name stays for a screen reader. */
+  .meet-page .meet-copy {
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+  }
+
+  .meet-copy-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .meet-modes {
+    display: block;
+    position: absolute;
+    z-index: 2;
+    inset-block-start: calc(100% + 0.5rem);
+    inset-inline: 1rem;
+  }
+
+  .meet-modes [role='tablist'] {
+    display: flex;
+    width: 100%;
+  }
+
+  .meet-modes [role='tab'] {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 2.25rem;
+  }
+
+  .meet-join {
+    padding: 1rem;
+  }
+
+  .meet-layout[data-view] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto auto auto;
+    /* The room of the modes. */
+    padding-block-start: 3.25rem;
+  }
+
+  /* An open panel has the free height, and the people are above it. */
+  .meet-layout[data-view]:has(> .meet-panel),
+  .meet-layout[data-state='workspace'] {
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  }
+
+  .meet-page .meet-layout[data-view] > .meet-call {
+    --inlay-meeting-padding: 0;
+    --inlay-meeting-gap: 0;
+    --inlay-meeting-background: transparent;
+    --inlay-meeting-tile-ratio: auto;
+    --inlay-meeting-tile-rows: minmax(0, 1fr);
+
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    min-height: 0;
+    padding-block-start: 0 !important;
+  }
+
+  .meet-call > [data-columns] {
+    grid-area: 1 / 1 / 2 / 2;
+    min-height: 0;
+    padding: 0.5rem 1rem;
+  }
+
+  /* Two people are one above the other: a phone is higher than it is wide. */
+  .meet-layout[data-view='grid']:not([data-state='workspace'])
+    .meet-call
+    > [data-columns]:has(> :nth-child(2):last-child) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .meet-layout[data-view='grid']:not([data-state='workspace']):has(> .meet-panel)
+    .meet-call
+    > [data-columns] {
+    height: min(30dvh, 14rem);
+  }
+
+  /* The large tile, with the other people in a strip below it. */
+  .meet-call > figure {
+    grid-area: 1 / 1 / 2 / 2;
+    min-height: 0;
+    margin: 0.5rem 1rem !important;
+  }
+
+  .meet-layout[data-view='speaker'] .meet-call > [data-columns] {
+    --inlay-meeting-strip-columns: repeat(3, minmax(0, 1fr));
+
+    grid-area: 2 / 1 / 3 / 2;
+    grid-auto-rows: 5.25rem;
+    padding-block-start: 0;
+  }
+
+  .meet-layout[data-view='speaker'] .meet-call > [data-columns]:empty {
+    padding: 0;
+  }
+
+  .meet-layout[data-view='speaker'] .meet-call > [data-columns] figure > span[aria-hidden] {
+    background: none;
+    font-size: 1.625rem !important;
+  }
+
+  .meet-layout[data-view='speaker']:has(> .meet-panel) .meet-call > figure {
+    aspect-ratio: 16 / 9 !important;
+  }
+
+  .meet-layout[data-view='speaker']:has(> .meet-panel) .meet-call > [data-columns] {
+    display: none !important;
+  }
+
+  /* The workspace: the people are a strip of small tiles above the document. */
+  .meet-layout[data-state='workspace'][data-view='grid'] .meet-call > [data-columns] {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-auto-rows: 3.75rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] figure > span[aria-hidden] {
+    width: auto;
+    background: none;
+    font-size: 1.125rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] figcaption {
+    inset: auto auto 0.1875rem 0.1875rem !important;
+    padding: 0.0625rem 0.3125rem !important;
+    font-size: 0.6875rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > figure {
+    aspect-ratio: 16 / 9 !important;
+  }
+
+  .meet-layout[data-state='workspace'] > .meet-doc {
+    position: relative;
+    z-index: 1;
+    grid-area: 3 / 1 / 4 / 2;
+    gap: 0.5rem;
+    min-height: 0;
+    padding: 0.25rem 1rem 0.75rem;
+    overflow: auto;
+    border-block-start: 1px solid var(--border);
+  }
+
+  .meet-layout[data-state='workspace']:has(> .meet-panel) > .meet-doc {
+    display: none;
+  }
+
+  .meet-layout > .meet-panel {
+    position: relative;
+    z-index: 1;
+    grid-area: 3 / 1 / 4 / 2;
+    padding: 0.5rem 1rem 0.75rem;
+    border-block-start: 1px solid var(--border);
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  /* The reactions have a row of their own, so they cover no name. */
+  .meet-layout > .meet-reactions,
+  .meet-layout[data-state='workspace'] > .meet-reactions {
+    position: relative;
+    inset: auto;
+    grid-area: 4 / 1 / 5 / 2;
+    justify-self: center;
+    margin-block: 0.25rem 0.5rem;
+    translate: none;
+    animation-name: meet-show;
+  }
+
+  /* The bar of controls: round controls in one row, and Leave at the end. */
+  .meet-call > [role='group'] {
+    grid-area: 5 / 1 / 6 / 2;
+    padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .meet-controls {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+
+  .meet-page .meet-controls button {
+    flex: none;
+    width: clamp(2.75rem, 12vw, 3rem);
+    height: clamp(2.75rem, 12vw, 3rem);
+    border-radius: 50%;
+  }
+
+  .meet-page .meet-controls .meet-chat[aria-pressed='false'] {
+    background: var(--meet-raised);
+  }
+
+  .meet-page .meet-controls .meet-leave {
+    width: 3.5rem;
+    margin: 0;
+    padding: 0;
+    border-radius: 1.5rem;
+  }
+
+  .meet-controls .meet-leave [data-jn-rail-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The start menu: two columns, with the icon beside the name. */
+  .meet-doc-empty {
+    margin: 0 auto;
+    padding-block: 0.5rem 0;
+  }
+
+  .meet-doc-empty h3 {
+    font-size: 1.375rem;
+  }
+
+  .meet-doc-empty p {
+    margin-block-end: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .meet-start {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .meet-start-kind {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.625rem;
+    padding: 0.5rem 0.625rem;
+  }
+
+  .meet-start-icon {
+    grid-row: 1 / 3;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: 0;
+  }
+
+  .meet-start-name {
+    align-self: end;
+    font-size: 0.9375rem;
+  }
+
+  .meet-start-hint {
+    align-self: start;
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+}
+
+@keyframes meet-show {
+  from {
+    opacity: 0;
   }
 }
 

@@ -24,7 +24,6 @@ import {
   Popover,
   RailButton,
   RailTabs,
-  ShellToolbarItems,
   Tabs,
 } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
@@ -92,6 +91,9 @@ const CAMERA: IconNode = [
   path('m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5'),
   rect({ x: 2, y: 6, width: 14, height: 12, rx: 2 }),
 ]
+/** The same width as the wide layout of the styles (`meet.css`). */
+const NARROW = window.matchMedia('(max-width: 860px)')
+
 const ICONS = {
   microphone: MICROPHONE,
   microphoneOff: [...MICROPHONE, SLASH],
@@ -215,6 +217,8 @@ export default class MeetRoom extends Component {
   @tracked clock = ''
   @tracked startOpen = false
   @tracked reactionsOpen = false
+  /** A narrow window (a phone): one column, and the panel opens and closes in each mode. */
+  @tracked narrow = NARROW.matches
 
   /** The id of the person in the call and in the meeting. Each browser has its own. */
   readonly user = crypto.randomUUID()
@@ -259,6 +263,9 @@ export default class MeetRoom extends Component {
     )
     // Esc is for the page, not for one element: the drawer has no focus when the tiles have it.
     window.addEventListener('keydown', this.keydown)
+    const narrow = () => (this.narrow = NARROW.matches)
+    NARROW.addEventListener('change', narrow)
+    registerDestructor(this, () => NARROW.removeEventListener('change', narrow))
     const tick = () => {
       this.clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
@@ -360,13 +367,22 @@ export default class MeetRoom extends Component {
     return this.m.matches(Mode.Grid)
   }
 
-  /** The panel is a drawer in the grid, and in view beside the call in the other modes. */
+  /** The panel opens and closes in the grid, and in each mode on a narrow window. */
+  get panelIsDrawer(): boolean {
+    return this.isGrid || this.narrow
+  }
+
+  get panelOpen(): boolean {
+    return this.m.matches(Panel.Open)
+  }
+
+  /** The panel is a drawer in the grid and on a phone. Else it is in view beside the call. */
   get panelInView(): boolean {
-    return this.m.hasMeeting && (!this.isGrid || this.m.matches(Panel.Open))
+    return this.m.hasMeeting && (!this.panelIsDrawer || this.panelOpen)
   }
 
   get canOpenPanel(): boolean {
-    return this.isGrid && this.m.hasMeeting
+    return this.panelIsDrawer && this.m.hasMeeting
   }
 
   get offline(): boolean {
@@ -484,7 +500,8 @@ export default class MeetRoom extends Component {
 
   toggleShare = () => (this.sharing ? this.m.stopShare() : this.m.shareScreen())
 
-  openChat = () => this.m.openPanel('chat')
+  /** The Chat control opens the panel on the chat, and closes an open panel. */
+  toggleChat = () => (this.panelOpen ? this.m.closePanel() : this.m.openPanel('chat'))
 
   toggleHand = () => {
     const { meeting, user } = this
@@ -802,13 +819,13 @@ export default class MeetRoom extends Component {
           {{#if this.inCall}}
             <span class='meet-people' data-test-meet-people>
               {{this.people}}
-              of 4 people
+              of 4<span class='meet-wide'> people</span>
             </span>
           {{/if}}
           {{! A person sees the modes and the link control only in the call. }}
           {{#if this.inCall}}
-            {{! In the rail of the iPhone Duo, floating on a phone, and here in place on a desktop. }}
-            <ShellToolbarItems>
+            {{! In the header on a desktop. On a phone the styles put them in a row below it. }}
+            <div class='meet-modes'>
               <RailTabs
                 @name='mode'
                 @label='Mode'
@@ -820,10 +837,10 @@ export default class MeetRoom extends Component {
                   <tabs.Tab @value={{mode.id}} @icon={{mode.icon}} @label={{mode.label}} />
                 {{/each}}
               </RailTabs>
-            </ShellToolbarItems>
+            </div>
             <Button class='meet-copy' {{on 'click' (send this.m 'copyLink')}}>
               <Icon @icon={{if this.copied ICONS.check ICONS.copy}} @size={{18}} />
-              {{this.copyLabel}}
+              <span class='meet-copy-label'>{{this.copyLabel}}</span>
             </Button>
           {{/if}}
         {{/if}}
@@ -971,77 +988,71 @@ export default class MeetRoom extends Component {
                       @marksOf={{this.marksOf}}
                     >
                       <:controls>
-                        {{! In the rail of the iPhone Duo, floating on a phone, and here on a desktop. }}
                         <div class='meet-controls'>
                           <time class='meet-clock' data-test-meet-clock>{{this.clock}}</time>
-                          <ShellToolbarItems>
-                            {{#if this.hasMicrophone}}
-                              <RailButton
-                                @icon={{if
-                                  this.microphoneMuted
-                                  ICONS.microphoneOff
-                                  ICONS.microphone
-                                }}
-                                @label='Mute'
-                                aria-label='Mute microphone'
-                                aria-pressed={{if this.microphoneMuted 'true' 'false'}}
-                                data-test-inlay-meeting-mute
-                                {{on 'click' this.toggleMicrophone}}
-                              />
-                            {{/if}}
-                            {{#if this.hasCamera}}
-                              <RailButton
-                                @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
-                                @label='Camera'
-                                aria-label='Turn off camera'
-                                aria-pressed={{if this.cameraOff 'true' 'false'}}
-                                data-test-inlay-meeting-camera-off
-                                {{on 'click' this.toggleCamera}}
-                              />
-                            {{/if}}
-                            {{#if this.canShare}}
-                              <RailButton
-                                @icon={{ICONS.share}}
-                                @label='Share'
-                                aria-label='Share screen'
-                                aria-pressed={{if this.sharing 'true' 'false'}}
-                                data-test-inlay-meeting-share
-                                {{on 'click' this.toggleShare}}
-                              />
-                            {{/if}}
-                            {{#if this.meeting}}
-                              <RailButton
-                                @icon={{ICONS.hand}}
-                                @label='Hand'
-                                aria-label='Raise hand'
-                                aria-pressed={{if this.handRaised 'true' 'false'}}
-                                data-test-meet-hand
-                                {{on 'click' this.toggleHand}}
-                              />
-                              <RailButton
-                                @icon={{ICONS.react}}
-                                @label='React'
-                                aria-expanded={{if this.reactionsOpen 'true' 'false'}}
-                                data-test-meet-react
-                                {{on 'click' this.toggleReactions}}
-                              />
-                            {{/if}}
-                            {{#if this.canOpenPanel}}
-                              <RailButton
-                                @icon={{ICONS.chat}}
-                                class='meet-chat'
-                                @label='Chat'
-                                {{on 'click' this.openChat}}
-                              />
-                            {{/if}}
+                          {{#if this.hasMicrophone}}
                             <RailButton
-                              class='meet-leave'
-                              @icon={{ICONS.leave}}
-                              @label='Leave'
-                              data-test-inlay-meeting-leave
-                              {{on 'click' (send this.m 'leave')}}
+                              @icon={{if this.microphoneMuted ICONS.microphoneOff ICONS.microphone}}
+                              @label='Mute'
+                              aria-label='Mute microphone'
+                              aria-pressed={{if this.microphoneMuted 'true' 'false'}}
+                              data-test-inlay-meeting-mute
+                              {{on 'click' this.toggleMicrophone}}
                             />
-                          </ShellToolbarItems>
+                          {{/if}}
+                          {{#if this.hasCamera}}
+                            <RailButton
+                              @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
+                              @label='Camera'
+                              aria-label='Turn off camera'
+                              aria-pressed={{if this.cameraOff 'true' 'false'}}
+                              data-test-inlay-meeting-camera-off
+                              {{on 'click' this.toggleCamera}}
+                            />
+                          {{/if}}
+                          {{#if this.canShare}}
+                            <RailButton
+                              @icon={{ICONS.share}}
+                              @label='Share'
+                              aria-label='Share screen'
+                              aria-pressed={{if this.sharing 'true' 'false'}}
+                              data-test-inlay-meeting-share
+                              {{on 'click' this.toggleShare}}
+                            />
+                          {{/if}}
+                          {{#if this.meeting}}
+                            <RailButton
+                              @icon={{ICONS.hand}}
+                              @label='Hand'
+                              aria-label='Raise hand'
+                              aria-pressed={{if this.handRaised 'true' 'false'}}
+                              data-test-meet-hand
+                              {{on 'click' this.toggleHand}}
+                            />
+                            <RailButton
+                              @icon={{ICONS.react}}
+                              @label='React'
+                              aria-expanded={{if this.reactionsOpen 'true' 'false'}}
+                              data-test-meet-react
+                              {{on 'click' this.toggleReactions}}
+                            />
+                          {{/if}}
+                          {{#if this.canOpenPanel}}
+                            <RailButton
+                              @icon={{ICONS.chat}}
+                              class='meet-chat'
+                              @label='Chat'
+                              aria-pressed={{if this.panelOpen 'true' 'false'}}
+                              {{on 'click' this.toggleChat}}
+                            />
+                          {{/if}}
+                          <RailButton
+                            class='meet-leave'
+                            @icon={{ICONS.leave}}
+                            @label='Leave'
+                            data-test-inlay-meeting-leave
+                            {{on 'click' (send this.m 'leave')}}
+                          />
                         </div>
                       </:controls>
                     </MeetingCall>
@@ -1134,7 +1145,7 @@ export default class MeetRoom extends Component {
                   {{#if this.panelInView}}
                     {{#if this.meeting}}
                       <div class='meet-panel'>
-                        {{#if this.isGrid}}
+                        {{#if this.panelIsDrawer}}
                           <Button
                             class='meet-panel-close'
                             @size='sm'
