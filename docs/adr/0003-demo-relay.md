@@ -136,6 +136,12 @@ The page has three modes, and the hash keeps the mode of each person (`&mode=sta
   room, with the name `d-<id>`. The relay keeps 16 documents in a room.
 - The page has the Inlay colours of the guide (the emerald of the gem), in the light and the dark
   scheme. `meet.css` gives the Joinery tokens the tokens of the guide.
+- The page is in the Joinery `AppShell` (Joinery 2.4.0), so it has the layout of the device. The
+  mode switch is a `RailTabs` in `ShellToolbarItems`: in place on a desktop, floating on a phone,
+  and in the rail of the strip on the iPhone Duo.
+- When a person joins with a camera or a microphone, the page calls `captureStarted` of the
+  shell, and `captureStopped` when the person leaves. The shell then gives the controls room for
+  the larger island. Joinery measured that room (52 px) only with the Duo open in landscape.
 - The host controls are client checks only (WI-B3). Send a room link only to people that you
   trust.
 - The call view reads its layout only at the start, and it draws its own controls. So a change

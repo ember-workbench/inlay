@@ -12,7 +12,18 @@ import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { service } from '@ember/service'
-import { Alert, Button, ButtonGroup, Empty, Input, Label, ToggleGroup } from '@ember-joinery/ember'
+import {
+  Alert,
+  AppShell,
+  Button,
+  ButtonGroup,
+  Empty,
+  Input,
+  Label,
+  RailTabs,
+  ShellToolbarItems,
+} from '@ember-joinery/ember'
+import type { IconNode } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting, MeetingDocument } from '@inlay-ts/core'
@@ -30,11 +41,24 @@ import '@ember-joinery/ember/themes/zinc.css'
 import '@ember-joinery/ember/joinery.css'
 import './demo.css'
 
-const MODES = [
-  { id: 'grid', label: 'Grid' },
-  { id: 'stage', label: 'Stage' },
-  { id: 'workspace', label: 'Workspace' },
-] as const
+/** A square of the icon grid of `lucide` (24 units), for the icons of the modes. */
+const box = (x: number, y: number, width: number, height: number) =>
+  ['rect', { x, y, width, height, rx: 1 }] as const
+
+// The rail of the iPhone Duo shows the icon of a tab only. Each icon is a drawing of its layout.
+const MODES: readonly { id: string; label: string; icon: IconNode }[] = [
+  {
+    id: 'grid',
+    label: 'Grid',
+    icon: [box(3, 3, 8, 8), box(13, 3, 8, 8), box(3, 13, 8, 8), box(13, 13, 8, 8)],
+  },
+  { id: 'stage', label: 'Stage', icon: [box(3, 3, 12, 18), box(17, 3, 4, 18)] },
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    icon: [box(3, 3, 12, 18), box(17, 3, 4, 8), box(17, 13, 4, 8)],
+  },
+]
 type Mode = (typeof MODES)[number]['id']
 
 /** The mode in the hash of the page (`#room=<id>&mode=stage`). Without one, the grid. */
@@ -134,8 +158,10 @@ export default class MeetRoom extends Component {
     if (this.room && mode) this.location.setHash(this.#hash(this.room, mode))
   }
 
-  setName = (name: string) => {
+  /** The shell gives the controls room for the larger island while the camera or the microphone is on. */
+  joined = (captureStarted: () => void, name: string, captures: boolean) => {
     this.name = name
+    if (captures) captureStarted()
   }
 
   copy = async () => {
@@ -233,99 +259,106 @@ export default class MeetRoom extends Component {
   }
 
   <template>
-    <section class='demo-room' aria-label='Meet room'>
-      {{#each this.rooms as |room|}}
-        <div class='demo-room-controls'>
-          <div class='demo-room-link'>
-            <Label for='meet-room-link'>Room link</Label>
-            <Input id='meet-room-link' readonly @value={{this.linkOf room}} />
-          </div>
-          <Button @variant='outline' {{on 'click' this.copy}}>
-            {{if this.copied 'Copied' 'Copy link'}}
-          </Button>
-          <ToggleGroup
-            @type='single'
-            @variant='outline'
-            @spacing={{0}}
-            @value={{this.mode}}
-            @onValueChange={{this.setMode}}
-            aria-label='Mode'
-            as |g|
-          >
-            {{#each MODES as |mode|}}
-              <g.Item @value={{mode.id}}>{{mode.label}}</g.Item>
-            {{/each}}
-          </ToggleGroup>
-        </div>
-        {{#if this.offline}}
-          <Alert role='status' data-test-meet-offline as |a|>
-            <a.Description>The relay did not give the meeting of this room. The call can still
-              connect, but the page has no chat and no documents.</a.Description>
-          </Alert>
-        {{/if}}
-        <div class='meet-layout' data-test-meet-layout data-state={{this.mode}}>
-          <div class='meet-doc'>
-            <h2>Workspace</h2>
-            {{#if this.meeting}}
-              <ButtonGroup aria-label='New document'>
-                {{#each KINDS as |kind|}}
-                  <Button @variant='outline' {{on 'click' (fn this.newDocument kind)}}>
-                    New
-                    {{kind.kind}}
-                  </Button>
-                {{/each}}
-              </ButtonGroup>
-            {{/if}}
-            {{#each this.shownList as |shown|}}
-              <h3>{{shown.document.title}}</h3>
-              {{#if shown.board}}
-                <BoardAppPane @handle={{shown.handle}} @name={{this.name}} />
-              {{else}}
-                <SlidesPane @handle={{shown.handle}} @name={{this.name}} />
-              {{/if}}
-            {{else}}
-              <Empty as |e|>
-                <e.Header>
-                  <e.Title>No document is open</e.Title>
-                  <e.Description>Make a document, or open a document of the meeting from the
-                    Documents tab.</e.Description>
-                </e.Header>
-              </Empty>
-            {{/each}}
-          </div>
-          <div class='meet-call'>
-            <DemoMeetingCall
-              @name='Guest'
-              @user={{this.user}}
-              @place={{this.place}}
-              @solo={{true}}
-              @meeting={{this.meeting}}
-              @layout={{this.callLayout}}
-              @onJoined={{this.setName}}
-            />
-          </div>
-          {{#if this.meeting}}
-            <div class='meet-panel'>
-              <MeetingPanel
-                @meeting={{this.meeting}}
-                @user={{this.user}}
-                @name={{this.name}}
-                @onOpenDocument={{this.openDocument}}
-              />
+    <AppShell @name='meet' data-test-meet-shell as |shell|>
+      <shell.Header class='meet-header'><h1>Inlay Meet</h1></shell.Header>
+      <shell.Main class='meet-main'>
+        <section class='demo-room' aria-label='Meet room'>
+          {{#each this.rooms as |room|}}
+            <div class='demo-room-controls'>
+              <div class='demo-room-link'>
+                <Label for='meet-room-link'>Room link</Label>
+                <Input id='meet-room-link' readonly @value={{this.linkOf room}} />
+              </div>
+              <Button @variant='outline' {{on 'click' this.copy}}>
+                {{if this.copied 'Copied' 'Copy link'}}
+              </Button>
+              {{! In the rail of the iPhone Duo, floating on a phone, and here in place on a desktop. }}
+              <ShellToolbarItems>
+                <RailTabs
+                  @name='mode'
+                  @label='Mode'
+                  @value={{this.mode}}
+                  @onValueChange={{this.setMode}}
+                  as |tabs|
+                >
+                  {{#each MODES as |mode|}}
+                    <tabs.Tab @value={{mode.id}} @icon={{mode.icon}} @label={{mode.label}} />
+                  {{/each}}
+                </RailTabs>
+              </ShellToolbarItems>
             </div>
-          {{/if}}
-        </div>
-      {{else}}
-        <Empty as |e|>
-          <e.Header>
-            <e.Title>No room yet</e.Title>
-            <e.Description>Start a room, then send its link to the other people.</e.Description>
-          </e.Header>
-          <e.Content>
-            <Button {{on 'click' this.start}}>Start a room</Button>
-          </e.Content>
-        </Empty>
-      {{/each}}
-    </section>
+            {{#if this.offline}}
+              <Alert role='status' data-test-meet-offline as |a|>
+                <a.Description>The relay did not give the meeting of this room. The call can still
+                  connect, but the page has no chat and no documents.</a.Description>
+              </Alert>
+            {{/if}}
+            <div class='meet-layout' data-test-meet-layout data-state={{this.mode}}>
+              <div class='meet-doc'>
+                <h2>Workspace</h2>
+                {{#if this.meeting}}
+                  <ButtonGroup aria-label='New document'>
+                    {{#each KINDS as |kind|}}
+                      <Button @variant='outline' {{on 'click' (fn this.newDocument kind)}}>
+                        New
+                        {{kind.kind}}
+                      </Button>
+                    {{/each}}
+                  </ButtonGroup>
+                {{/if}}
+                {{#each this.shownList as |shown|}}
+                  <h3>{{shown.document.title}}</h3>
+                  {{#if shown.board}}
+                    <BoardAppPane @handle={{shown.handle}} @name={{this.name}} />
+                  {{else}}
+                    <SlidesPane @handle={{shown.handle}} @name={{this.name}} />
+                  {{/if}}
+                {{else}}
+                  <Empty as |e|>
+                    <e.Header>
+                      <e.Title>No document is open</e.Title>
+                      <e.Description>Make a document, or open a document of the meeting from the
+                        Documents tab.</e.Description>
+                    </e.Header>
+                  </Empty>
+                {{/each}}
+              </div>
+              <div class='meet-call'>
+                <DemoMeetingCall
+                  @name='Guest'
+                  @user={{this.user}}
+                  @place={{this.place}}
+                  @solo={{true}}
+                  @meeting={{this.meeting}}
+                  @layout={{this.callLayout}}
+                  @onJoined={{fn this.joined shell.captureStarted}}
+                  @onLeft={{shell.captureStopped}}
+                />
+              </div>
+              {{#if this.meeting}}
+                <div class='meet-panel'>
+                  <MeetingPanel
+                    @meeting={{this.meeting}}
+                    @user={{this.user}}
+                    @name={{this.name}}
+                    @onOpenDocument={{this.openDocument}}
+                  />
+                </div>
+              {{/if}}
+            </div>
+          {{else}}
+            <Empty as |e|>
+              <e.Header>
+                <e.Title>No room yet</e.Title>
+                <e.Description>Start a room, then send its link to the other people.</e.Description>
+              </e.Header>
+              <e.Content>
+                <Button {{on 'click' this.start}}>Start a room</Button>
+              </e.Content>
+            </Empty>
+          {{/each}}
+        </section>
+      </shell.Main>
+    </AppShell>
   </template>
 }

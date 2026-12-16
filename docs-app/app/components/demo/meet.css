@@ -66,9 +66,26 @@ body:has(.meet-page) {
 
 /* The page sets its own colours: it does not depend on the colour that it inherits. */
 .meet-page {
-  min-height: 100vh;
   background: var(--background);
   color: var(--foreground);
+}
+
+.meet-header,
+.meet-main {
+  padding-inline: 1rem;
+}
+
+.meet-header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.meet-main {
+  padding-block: 1rem;
+}
+
+.meet-main .demo-room {
+  margin: 0;
 }
 
 /* Joinery draws a tab that is not chosen at 60% of the foreground. With the Inlay foreground on

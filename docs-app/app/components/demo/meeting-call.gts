@@ -30,8 +30,13 @@ export interface DemoMeetingCallSignature {
     solo?: boolean
     /** The layout of the call view at the start. */
     layout?: 'grid' | 'speaker'
-    /** Called with the name of the person when the person joins. */
-    onJoined?: (name: string) => void
+    /**
+     * Called when the person joins, with the name of the person and whether the call has a
+     * camera or a microphone of this person.
+     */
+    onJoined?: (name: string, captures: boolean) => void
+    /** Called when the person leaves the call. */
+    onLeft?: () => void
   }
 }
 
@@ -71,11 +76,12 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
     current.call.mute('video', !choice.camera)
     current.call.join()
     this.current = current
-    this.args.onJoined?.(choice.name)
+    this.args.onJoined?.(choice.name, this.#tracks.length > 0)
   }
 
   leave = () => {
     this.#stop()
+    this.args.onLeft?.()
   }
 
   #tracks: MediaStreamTrack[] = []
