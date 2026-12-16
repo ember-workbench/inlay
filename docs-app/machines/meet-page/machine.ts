@@ -51,13 +51,24 @@ export class Mode extends State {
   static Workspace = Mode.of('workspace')
 }
 
-/** The drawer of the meeting panel in the grid mode. In the other modes the panel is in view. */
+/** The meeting panel. The Chat control opens and closes it in each mode. */
 export class Panel extends State {
   declare private readonly brand: never
-  /** The grid has all the room. */
+  /** The call has all the room. */
   static Closed = Panel.of('closed')
-  /** The panel is a drawer on the tiles, on the chat or on the people. */
+  /** The panel shows beside the call. In a narrow window it is a sheet above the controls. */
   static Open = Panel.of('open')
+}
+
+/** The menu that is open on the page. One menu is open at a time, and each one closes the same way. */
+export class Menu extends State {
+  declare private readonly brand: never
+  /** No menu is open. */
+  static Closed = Menu.of('closed')
+  /** The reactions show at the React control. */
+  static Reactions = Menu.of('reactions')
+  /** The kinds of document show at the New document control. */
+  static Start = Menu.of('start')
 }
 
 /** A host presents a document of the meeting. */
@@ -164,6 +175,7 @@ export class MeetMachine extends Machine<{
   meeting: MeetingDoc
   mode: Mode
   panel: Panel
+  menu: Menu
   presenter: Presenter
   screen: Screen
   microphone: Microphone
@@ -176,6 +188,7 @@ export class MeetMachine extends Machine<{
   @region(MeetingDoc) declare meeting: MeetingDoc
   @region(Mode) declare mode: Mode
   @region(Panel) declare panel: Panel
+  @region(Menu) declare menu: Menu
   @region(Presenter) declare presenter: Presenter
   @region(Screen) declare screen: Screen
   @region(Microphone) declare microphone: Microphone
@@ -192,6 +205,10 @@ export class MeetMachine extends Machine<{
   documentKind = 'board'
   /** The tab that the drawer shows. */
   panelTab: PanelTab = 'chat'
+  /** The stage or the workspace started, and the panel did not open for it yet. */
+  panelAuto = false
+  /** The window is narrow (a phone): the panel is a sheet, and it opens only on a click. */
+  narrow = false
   /** The name of the host who presents, or null. */
   presenterName: string | null = null
   /** The title of the document that the host presents. */
@@ -236,9 +253,24 @@ export class MeetMachine extends Machine<{
     return this.matches(Mode.Grid)
   }
 
-  /** The drawer is not the top layer, so Esc can close the notice of the presenter. */
+  /** No drawer and no menu is the top layer, so Esc can close the notice of the presenter. */
   get noDrawer(): boolean {
-    return !(this.matches(Panel.Open) && this.matches(Mode.Grid))
+    return this.menuClosed && !(this.matches(Panel.Open) && this.matches(Mode.Grid))
+  }
+
+  /** No menu is open. */
+  get menuClosed(): boolean {
+    return this.matches(Menu.Closed)
+  }
+
+  /** The stage or the workspace started in a wide window, where the panel shows beside the call. */
+  get panelWanted(): boolean {
+    return this.panelAuto && this.hasMeeting && !this.narrow && !this.isGrid
+  }
+
+  /** The page makes a document now. */
+  get makesDocument(): boolean {
+    return this.matches(Document.Opening)
   }
 
   /** The page is not in the workspace, so it cannot follow a presenter. */
@@ -513,25 +545,112 @@ export class MeetMachine extends Machine<{
     this.panelTab = tab
   }
 
-  /** The person closes the drawer. */
+  /** The person closes the panel. */
   @transition({ from: Panel.Open, to: Panel.Closed })
-  closePanel() {}
+  closePanel() {
+    this.panelAuto = false
+  }
+
+  /** The Chat control opens the panel on the chat, and closes an open panel. It needs the meeting. */
+  @transition({ from: Panel.Closed, to: Panel.Open, guard: (m: MeetMachine) => m.hasMeeting })
+  @transition({ from: Panel.Open, to: Panel.Closed })
+  toggleChat() {
+    this.panelTab = 'chat'
+    this.panelAuto = false
+  }
+
+  /** The stage and the workspace have the panel beside the call, so each one asks for it. */
+  @onEntry(Mode.Stage)
+  @onEntry(Mode.Workspace)
+  wantPanel() {
+    this.panelAuto = true
+  }
+
+  /** The stage or the workspace started in a wide window: the panel opens beside the call. */
+  @always({ from: Panel.Closed, to: Panel.Open, guard: (m: MeetMachine) => m.panelWanted })
+  showPanelBesideCall() {
+    this.panelAuto = false
+  }
+
+  /** The window became narrow or wide. In a narrow window the panel opens only on a click. */
+  @transition({ from: [Panel.Closed, Panel.Open] })
+  windowResized(narrow: boolean) {
+    this.narrow = narrow
+    // A wide window keeps the request of the mode: the meeting can come after the first size.
+    if (narrow) this.panelAuto = false
+  }
 
   /** The relay gave no meeting, so the drawer has nothing to show. */
   @always({ from: Panel.Open, to: Panel.Closed, guard: (m: MeetMachine) => m.panelLocked })
   closeLockedPanel() {}
 
   /**
-   * Esc closes the top layer only: the drawer of the grid, or the notice of the presenter when no
-   * drawer is open. Esc never leaves the call and never changes the mode.
+   * Esc closes the top layer only: an open menu, then the drawer of the grid, then the notice of
+   * the presenter. Esc never leaves the call and never changes the mode.
    */
-  @transition({ from: Panel.Open, to: Panel.Closed, guard: (m: MeetMachine) => m.isGrid })
+  @transition({ from: [Menu.Reactions, Menu.Start], to: Menu.Closed })
+  @transition({
+    from: Panel.Open,
+    to: Panel.Closed,
+    guard: (m: MeetMachine) => m.isGrid && m.menuClosed,
+  })
   @transition({
     from: Presenter.Offered,
     to: Presenter.None,
     guard: (m: MeetMachine) => m.noDrawer,
   })
   pressEscape() {}
+
+  // ------------------------------------------------------------------ the menus, the hand
+
+  /** The React control opens the reactions, and closes them when they are open. */
+  @transition({
+    from: [Menu.Closed, Menu.Start],
+    to: Menu.Reactions,
+    guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
+  })
+  @transition({ from: Menu.Reactions, to: Menu.Closed })
+  toggleReactions() {}
+
+  /** The New document control opens the kinds of document, and closes them when they are open. */
+  @transition({
+    from: [Menu.Closed, Menu.Reactions],
+    to: Menu.Start,
+    guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
+  })
+  @transition({ from: Menu.Start, to: Menu.Closed })
+  toggleStart() {}
+
+  /** A click out of the open menu closes it. Each menu of the page closes this way. */
+  @transition({ from: [Menu.Reactions, Menu.Start], to: Menu.Closed })
+  closeMenu() {}
+
+  /** The person chooses a reaction. The meeting shows it to each person, and the menu closes. */
+  @transition({ from: Menu.Reactions, to: Menu.Closed })
+  react(reaction: string) {
+    this.emit(this.sendReaction, { reaction })
+  }
+
+  /** The page makes the document that the person chose, so the start menu has no more work. */
+  @always({ from: Menu.Start, to: Menu.Closed, guard: (m: MeetMachine) => m.makesDocument })
+  closeStartMenu() {}
+
+  /** The person is out of the call, where the page has no menu. */
+  @always({
+    from: [Menu.Reactions, Menu.Start],
+    to: Menu.Closed,
+    guard: (m: MeetMachine) => !m.inCall,
+  })
+  closeMenuOutOfCall() {}
+
+  /** The Hand control raises the hand of the person in the meeting, or lowers a raised hand. */
+  @transition({
+    from: [Page.Joining, Page.Connected, Page.Reconnecting],
+    guard: (m: MeetMachine) => m.hasMeeting,
+  })
+  toggleHand() {
+    this.emit(this.flipHand)
+  }
 
   // ------------------------------------------------------------------ the workspace
 
@@ -656,6 +775,8 @@ export class MeetMachine extends Machine<{
   askScreen() {}
   stopScreen() {}
   saveMode() {}
+  sendReaction() {}
+  flipHand() {}
   createDocument() {}
   loadDocument() {}
   writeLink() {}

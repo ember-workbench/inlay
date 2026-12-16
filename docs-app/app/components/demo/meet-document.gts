@@ -9,6 +9,7 @@ import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc } from '@inlay-ts/core'
 import type { Kind } from '@inlay-ts/core'
 import { DEMO_MAP } from '../../demos/room.ts'
+import { DocsPane, seedDocs } from './docs.gts'
 import { BOARD, SHEETS, SLIDES } from './icons.ts'
 import { BoardAppPane, MapPane, WhiteboardPane, seedMap, seedWhiteboard } from './rich.gts'
 import { seedSheet } from './sheet.gts'
@@ -51,6 +52,13 @@ const POLL: IconNode = [
   path('M7 11h12'),
   path('M7 6h3'),
 ]
+const TEXT: IconNode = [
+  path('M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'),
+  path('M14 2v4a2 2 0 0 0 2 2h4'),
+  path('M10 9H8'),
+  path('M16 13H8'),
+  path('M16 17H8'),
+]
 const FORM: IconNode = [
   path('m3 17 2 2 4-4'),
   path('m3 7 2 2 4-4'),
@@ -71,6 +79,16 @@ export interface MeetKind {
 }
 
 export const MEET_KINDS: readonly MeetKind[] = [
+  {
+    id: 'text',
+    title: 'Doc',
+    hint: 'Text with headings',
+    icon: TEXT,
+    seed: handle => {
+      createDoc(handle, 'text')
+      seedDocs(handle)
+    },
+  },
   {
     id: 'board',
     title: 'Board',
@@ -129,7 +147,9 @@ const is = (kind: string, id: Kind) => kind === id
 /** The document of `handle`, in the pane of its kind. */
 export const MeetDocument = <template>
   <div class='meet-document' data-test-meet-document data-kind={{@kind}}>
-    {{#if (is @kind 'board')}}
+    {{#if (is @kind 'text')}}
+      <DocsPane @handle={{@handle}} @name={{@name}} />
+    {{else if (is @kind 'board')}}
       <BoardAppPane @handle={{@handle}} @name={{@name}} />
     {{else if (is @kind 'slides')}}
       <SlidesPane @handle={{@handle}} @name={{@name}} />

@@ -1,6 +1,6 @@
 // Meet page: the words and the wiring that the model does not carry.
 import { defineDesign } from '@switchyard-ts/cli/design'
-import { MeetMachine, Mode, Page, Panel, Screen } from './machine'
+import { MeetMachine, Menu, Mode, Page, Panel, Screen } from './machine'
 
 /** The steps that bring a person with a link into the call, with the meeting, a camera and a microphone. */
 const INTO_THE_CALL = [
@@ -31,6 +31,12 @@ export default defineDesign<MeetMachine>({
       change:
         'One event, newDocument, makes a document of each kind. It replaces newBoard and newSlides.',
     },
+    {
+      date: '2026-12-16',
+      author: 'Inlay',
+      change:
+        'The Chat control opens and closes the panel in each mode. One Menu region has the reactions and the start menu, so each menu closes the same way. The reactions and the hand are events.',
+    },
   ],
   machine: MeetMachine,
   links: [{ label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' }],
@@ -60,9 +66,18 @@ export default defineDesign<MeetMachine>({
       showGrid: { say: 'A click on the Grid mode' },
       showStage: { say: 'A click on the Stage mode' },
       showWorkspace: { say: 'A click on the Workspace mode' },
-      openPanel: { say: 'A click on Chat or on People, in the grid mode', args: ['chat'] },
-      closePanel: { say: 'A click on Close, in the drawer' },
+      openPanel: { say: 'A click on a tab control of the panel', args: ['chat'] },
+      toggleChat: { say: 'A click on Chat, in each mode' },
+      closePanel: { say: 'A click on Close, in the panel' },
       pressEscape: { say: 'The Esc key' },
+      windowResized: { say: 'The window became narrow (a phone)', args: [true] },
+    },
+    'The menus and the hand': {
+      toggleReactions: { say: 'A click on React' },
+      react: { say: 'A click on a reaction', args: ['clap'] },
+      toggleStart: { say: 'A click on New document' },
+      closeMenu: { say: 'A click out of the open menu' },
+      toggleHand: { say: 'A click on Hand' },
     },
     'The workspace': {
       newDocument: { say: 'A click on a kind of document, in the start menu', args: ['board'] },
@@ -119,8 +134,13 @@ export default defineDesign<MeetMachine>({
       'The page asks the browser for a screen and publishes it. It sends screenGranted or screenRefused.',
     stopScreen: 'The page stops the screen track and takes it out of the call.',
     saveMode: 'The page writes the mode into its link, so the link keeps the mode.',
+    sendReaction:
+      'The page writes the reaction of the person into the meeting. Each person sees it go up the screen for some seconds.',
+    flipHand: 'The page raises the hand of the person in the meeting, or lowers a raised hand.',
+    wantPanel:
+      'The entry of the stage and of the workspace: it records that the panel must open beside the call.',
     createDocument:
-      'The page makes a board or a set of slides in the meeting and opens it on the relay. It sends documentOpened or documentFailed.',
+      'The page makes a document of the kind in the meeting and opens it on the relay. It sends documentOpened or documentFailed.',
     loadDocument:
       'The page opens the document on the relay. It sends documentOpened or documentFailed.',
     writeLink: 'The page writes the link into the clipboard. It sends linkCopied or copyFailed.',
@@ -150,11 +170,17 @@ export default defineDesign<MeetMachine>({
     Panel: m =>
       m.panelLocked
         ? 'Locked: the relay gave no meeting'
-        : m.matches(Mode.Grid)
-          ? m.matches(Panel.Open)
-            ? `A drawer on the ${m.panelTab} tab`
-            : 'Closed'
-          : 'In view, beside the call',
+        : m.matches(Panel.Open)
+          ? m.narrow
+            ? 'A sheet above the controls'
+            : 'Open, beside the call'
+          : 'Closed',
+    Menu: m =>
+      m.matches(Menu.Reactions)
+        ? 'The reactions, at the React control'
+        : m.matches(Menu.Start)
+          ? 'The kinds of document, at the New document control'
+          : 'No menu',
     Presenter: m =>
       m.presenterName ? `${m.presenterName} presents ${m.presentedTitle}` : 'Nobody presents',
   },
@@ -372,6 +398,101 @@ export default defineDesign<MeetMachine>({
           send: 'showWorkspace',
           expect: { mode: 'workspace', page: 'connected' },
         },
+      ],
+    },
+    {
+      name: 'The Chat control, the menus and the hand',
+      steps: [
+        ...INTO_THE_CALL,
+        {
+          say: 'Click Chat. The panel opens beside the call.',
+          send: 'toggleChat',
+          expect: { panel: 'open', mode: 'grid' },
+        },
+        {
+          say: 'Click Chat again. The panel closes.',
+          send: 'toggleChat',
+          expect: { panel: 'closed' },
+        },
+        {
+          say: 'Click the Stage mode. In a wide window the panel opens beside the call.',
+          send: 'showStage',
+          expect: { mode: 'stage', panel: 'open' },
+          emits: ['saveMode'],
+        },
+        {
+          say: 'Click Chat. The panel closes, and the stage has all the room.',
+          send: 'toggleChat',
+          expect: { panel: 'closed', mode: 'stage' },
+        },
+        {
+          say: 'Click React. The menu of the reactions opens.',
+          send: 'toggleReactions',
+          expect: { menu: 'reactions' },
+        },
+        {
+          say: 'Click a reaction. The meeting gets it, and the menu closes.',
+          send: 'react',
+          args: ['clap'],
+          expect: { menu: 'closed' },
+          emits: ['sendReaction'],
+        },
+        { say: 'Click React again.', send: 'toggleReactions', expect: { menu: 'reactions' } },
+        {
+          say: 'Click out of the menu. The menu closes, and nothing else changes.',
+          send: 'closeMenu',
+          expect: { menu: 'closed', panel: 'closed' },
+        },
+        { say: 'Click Chat. The panel opens.', send: 'toggleChat', expect: { panel: 'open' } },
+        {
+          say: 'Click the Workspace mode, then New document. The start menu opens.',
+          send: 'showWorkspace',
+          expect: { mode: 'workspace', panel: 'open' },
+        },
+        { say: 'Click New document.', send: 'toggleStart', expect: { menu: 'start' } },
+        {
+          say: 'Press Esc. Only the menu closes: it is the top layer.',
+          send: 'pressEscape',
+          expect: { menu: 'closed', panel: 'open' },
+        },
+        { say: 'Click New document again.', send: 'toggleStart', expect: { menu: 'start' } },
+        {
+          say: 'Click React. One menu is open at a time.',
+          send: 'toggleReactions',
+          expect: { menu: 'reactions' },
+        },
+        { say: 'Click New document.', send: 'toggleStart', expect: { menu: 'start' } },
+        {
+          say: 'Click Document. The page makes the document, and the menu closes.',
+          send: 'newDocument',
+          args: ['text'],
+          expect: { document: 'opening', menu: 'closed' },
+          emits: ['createDocument'],
+        },
+        {
+          say: 'Click Hand. The meeting gets the raised hand.',
+          send: 'toggleHand',
+          expect: { page: 'connected' },
+          emits: ['flipHand'],
+        },
+        {
+          say: 'The window becomes narrow, and the person closes the panel.',
+          send: 'windowResized',
+          args: [true],
+          expect: { panel: 'open' },
+        },
+        { say: 'Click Chat.', send: 'toggleChat', expect: { panel: 'closed' } },
+        {
+          say: 'Click the Stage mode. In a narrow window the panel stays closed.',
+          send: 'showStage',
+          expect: { mode: 'stage', panel: 'closed' },
+        },
+        {
+          say: 'Click React, then Leave. A menu does not stay open out of the call.',
+          send: 'toggleReactions',
+          expect: { menu: 'reactions' },
+        },
+        { say: 'Click Leave.', send: 'leave', expect: { page: 'left', menu: 'closed' } },
       ],
     },
     {

@@ -55,7 +55,11 @@ module('Guide | slides', function (hooks) {
     // #region chart
     const chart = toMermaid(toGraph(FollowMachine))
     // #endregion
-    const block = /```mermaid\n([\s\S]*?)\n```/.exec(PAGE)?.[1] ?? ''
+    // The page adds a name for a screen reader (`accTitle`). The other lines are the chart.
+    const block = (/```mermaid\n([\s\S]*?)\n```/.exec(PAGE)?.[1] ?? '').replace(
+      /^ *accTitle:.*\n/m,
+      '',
+    )
     await render(
       <template>
         <pre data-test-chart>{{chart}}</pre>

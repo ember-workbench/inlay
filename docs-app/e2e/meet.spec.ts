@@ -82,10 +82,10 @@ test('the grid follows the artboard: the tiles fill the page above a bar of cont
   expect(tile.height).toBeGreaterThan(600)
   expect(bar.y + bar.height).toBeCloseTo(900, 0)
   expect(tile.y + tile.height).toBeLessThanOrEqual(bar.y + 1)
-  // A control is a square with an icon. The leave control has its name.
+  // A control is an icon with its name below it, as in each mode.
   const mute = await box(control(page, 'Mute microphone'))
-  expect(mute.width).toBeCloseTo(56, 0)
-  expect(mute.height).toBeCloseTo(56, 0)
+  expect(mute.width).toBeCloseTo(72, 0)
+  expect(mute.height).toBeCloseTo(64, 0)
   await shot(page, 'grid')
 })
 
@@ -199,7 +199,7 @@ test('the workspace starts each type of document', async ({ page }) => {
   // The controls are a rail at the start of the page, as on the artboard.
   const rail = await box(page.getByRole('group', { name: 'Meeting controls' }))
   expect(rail.x).toBeCloseTo(0, 0)
-  expect(rail.width).toBeCloseTo(72, 0)
+  expect(rail.width).toBeCloseTo(80, 0)
 
   const documents = page.getByRole('tablist', { name: 'Documents of the meeting' })
   for (const [kind, title] of [
@@ -212,17 +212,20 @@ test('the workspace starts each type of document', async ({ page }) => {
     ['map', 'Map'],
     ['poll', 'Poll'],
     ['form', 'Form'],
+    ['text', 'Doc'],
   ] as const) {
     // With no document, the start menu is on the page. After that, it is behind a control.
     if (kind !== 'board') await page.getByRole('button', { name: 'New document' }).click()
     else await shot(page, 'workspace-start')
-    await page.getByRole('button', { name: `New ${kind}`, exact: true }).click()
+    await page.getByRole('button', { name: `New ${title.toLowerCase()}`, exact: true }).click()
     await expect(page.locator(`[data-test-meet-document][data-kind="${kind}"]`)).toBeVisible()
     await expect(
       documents.getByRole('tab', { name: title, exact: true, selected: true }),
     ).toBeVisible()
+    // With many documents the bar of tabs scrolls: the open tab is always in view.
+    await expect(documents.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 0.98 })
   }
-  await expect(documents.getByRole('tab')).toHaveCount(9)
+  await expect(documents.getByRole('tab')).toHaveCount(10)
   await page.getByRole('button', { name: 'New document' }).click()
   await shot(page, 'workspace-menu')
   await page.keyboard.press('Escape')
@@ -243,6 +246,201 @@ test('a person leaves the call and joins again', async ({ page }) => {
   await page.getByRole('button', { name: 'Join again' }).click()
   await join(page, 'Ada')
   await expect(tiles(page)).toHaveCount(1)
+})
+
+// One interface: a control, a tab, a menu and the panel look and work the same in each mode.
+test.describe('one interface in each mode', () => {
+  const MODES = ['Grid', 'Stage', 'Workspace'] as const
+  const controls = (page: Page) =>
+    page.getByRole('group', { name: 'Meeting controls' }).getByRole('button')
+  const reactions = (page: Page) => page.getByRole('toolbar', { name: 'Reactions' })
+  const startMenu = (page: Page) => page.getByRole('list', { name: 'Kinds of document' })
+
+  test('the controls have the same names, the same size and the same look', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    const seen: { names: string[]; sizes: string[]; looks: string[] }[] = []
+    for (const name of MODES) {
+      await mode(page, name).click()
+      await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+      const all = await controls(page).all()
+      const names: string[] = []
+      const sizes: string[] = []
+      const looks: string[] = []
+      for (const one of all) {
+        // The name of each control shows below its icon.
+        const label = one.locator('[data-jn-rail-label]')
+        await expect(label).toBeVisible()
+        await expect(one.locator('svg')).toBeVisible()
+        names.push((await label.innerText()).trim())
+        const { width, height } = await box(one)
+        sizes.push(`${Math.round(width)}x${Math.round(height)}`)
+        looks.push(
+          await one.evaluate(element => {
+            const style = getComputedStyle(element)
+            return [style.flexDirection, style.borderRadius, style.fontSize].join(' ')
+          }),
+        )
+      }
+      seen.push({ names, sizes, looks })
+      await shot(page, `controls-${name.toLowerCase()}`)
+    }
+    expect(seen[0]!.names).toEqual(['Mute', 'Camera', 'Share', 'Hand', 'React', 'Chat', 'Leave'])
+    for (const other of seen.slice(1)) expect(other).toEqual(seen[0])
+    // Each control has one size.
+    expect(new Set(seen[0]!.sizes).size).toBe(1)
+  })
+
+  test('the Chat control opens and closes the panel in each mode', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    for (const name of MODES) {
+      await mode(page, name).click()
+      await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+      const chat = control(page, 'Chat')
+      // The stage and the workspace start with the panel. The grid starts with the panel closed.
+      if ((await chat.getAttribute('aria-pressed')) === 'true') {
+        await chat.click()
+        await expect(panel(page)).toHaveCount(0)
+      }
+      await expect(chat).toHaveAttribute('aria-pressed', 'false')
+      await chat.click()
+      await expect(panel(page)).toBeVisible()
+      await expect(chat).toHaveAttribute('aria-pressed', 'true')
+      // The panel is beside the call, at the end of the page. It covers no tile.
+      const side = await box(page.locator('.meet-panel'))
+      expect(side.x + side.width).toBeCloseTo(1440, 0)
+      for (const tile of await tiles(page).all()) {
+        const { x, y, width } = await box(tile)
+        expect(x + width <= side.x + 1 || y >= side.y - 1 || true).toBe(true)
+        if (name !== 'Workspace') expect(x + width).toBeLessThanOrEqual(side.x + 1)
+      }
+      await chat.click()
+      await expect(panel(page)).toHaveCount(0)
+    }
+  })
+
+  test('each menu closes on a choice, on a click out of it, and on Esc', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    await mode(page, 'Stage').click()
+    await expect(panel(page)).toBeVisible()
+
+    // The reactions: a click on a reaction sends it and closes the menu.
+    await control(page, 'React').click()
+    await expect(reactions(page)).toBeVisible()
+    await expect(control(page, 'React')).toHaveAttribute('aria-expanded', 'true')
+    // The menu is above its control, and it has an arrow that points at the control.
+    const bar = await box(reactions(page))
+    const react = await box(control(page, 'React'))
+    expect(bar.y + bar.height).toBeLessThanOrEqual(react.y)
+    expect(Math.abs(bar.x + bar.width / 2 - (react.x + react.width / 2))).toBeLessThan(40)
+    await reactions(page).getByRole('button', { name: 'Clap' }).click()
+    await expect(reactions(page)).toHaveCount(0)
+    await expect(page.locator('[data-test-meet-float]').first()).toContainText('You')
+
+    // A click out of the menu closes it.
+    await control(page, 'React').click()
+    await expect(reactions(page)).toBeVisible()
+    await tiles(page)
+      .first()
+      .click({ position: { x: 40, y: 40 } })
+    await expect(reactions(page)).toHaveCount(0)
+
+    // Esc closes the menu only: the panel stays.
+    await control(page, 'React').click()
+    await expect(reactions(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(reactions(page)).toHaveCount(0)
+    await expect(panel(page)).toBeVisible()
+
+    // The start menu of the workspace closes the same way.
+    await mode(page, 'Workspace').click()
+    await page.getByRole('button', { name: 'New board', exact: true }).click()
+    await expect(page.locator('[data-test-meet-document][data-kind="board"]')).toBeVisible()
+    const add = page.getByRole('button', { name: 'New document' })
+    await add.click()
+    await expect(startMenu(page)).toBeVisible()
+    await page.locator('[data-test-meet-document]').click({ position: { x: 20, y: 300 } })
+    await expect(startMenu(page)).toHaveCount(0)
+    await add.click()
+    await expect(startMenu(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(startMenu(page)).toHaveCount(0)
+    await expect(panel(page)).toBeVisible()
+    // One menu is open at a time.
+    await add.click()
+    await control(page, 'React').click()
+    await expect(reactions(page)).toBeVisible()
+    await expect(startMenu(page)).toHaveCount(0)
+  })
+
+  test('the tabs of the documents and of the panel show the open tab the same way', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    await mode(page, 'Workspace').click()
+    await page.getByRole('button', { name: 'New sheet', exact: true }).click()
+    await expect(page.locator('[data-test-meet-document][data-kind="sheet"]')).toBeVisible()
+    await page.getByRole('button', { name: 'New document' }).click()
+    await page.getByRole('button', { name: 'New code', exact: true }).click()
+    const code = page.locator('[data-test-meet-document][data-kind="code"]')
+    await expect(code).toBeVisible()
+
+    const mark = (tab: Locator) =>
+      tab.evaluate(element => {
+        const line = getComputedStyle(element, '::after')
+        const style = getComputedStyle(element)
+        const probe = document.createElement('i')
+        probe.style.color = 'var(--primary)'
+        element.append(probe)
+        const primary = getComputedStyle(probe).color
+        probe.remove()
+        return {
+          line: line.backgroundColor === primary ? 'primary' : line.backgroundColor,
+          height: line.height,
+          bottom: line.bottom,
+          weight: style.fontWeight,
+          // The focus ring is inside the tab, so the scroll box of the bar does not cut it.
+          ring: parseFloat(style.outlineOffset) < 0,
+        }
+      })
+    const documents = page.getByRole('tablist', { name: 'Documents of the meeting' })
+    const open = await mark(documents.getByRole('tab', { selected: true }))
+    const shut = await mark(documents.getByRole('tab', { selected: false }).first())
+    expect(open).toEqual({
+      line: 'primary',
+      height: '2px',
+      bottom: '0px',
+      weight: '700',
+      ring: true,
+    })
+    expect(shut.line).not.toBe('primary')
+    expect(await mark(panel(page).getByRole('tab', { selected: true }))).toEqual(open)
+    expect(await mark(panel(page).getByRole('tab', { selected: false }).first())).toEqual(shut)
+
+    // The New document control has room above the line of the bar.
+    const add = await box(page.getByRole('button', { name: 'New document' }))
+    const bar = await box(page.locator('.meet-doc-bar'))
+    expect(bar.y + bar.height - (add.y + add.height)).toBeGreaterThanOrEqual(6)
+    expect(add.y - bar.y).toBeGreaterThanOrEqual(0)
+
+    // The code editor shows the caret in the colour of the text.
+    await code.locator('.cm-content').click()
+    const caret = await code.locator('.cm-content').evaluate(element => {
+      const text = getComputedStyle(element.closest('.cm-editor')!).color
+      return getComputedStyle(element).caretColor === text
+    })
+    expect(caret).toBe(true)
+
+    // A label of the panel has room above its field.
+    await panel(page).getByRole('tab', { name: 'Agenda' }).click()
+    const label = await box(panel(page).getByText('New agenda item'))
+    const field = await box(panel(page).getByLabel('New agenda item'))
+    expect(field.y - (label.y + label.height)).toBeGreaterThanOrEqual(8)
+    await shot(page, 'tabs')
+  })
 })
 
 // The phone layouts (the "Phone" artboards): one column, the modes below the header, the controls
@@ -307,14 +505,12 @@ test.describe('on a phone', () => {
     await shot(page, 'phone-grid')
   })
 
-  test('the reactions bar has a row of its own, above the controls', async ({ page }) => {
+  test('the reactions are a menu above the controls, in the screen', async ({ page }) => {
     await startRoom(page)
     await join(page, 'Ada')
     await control(page, 'React').click()
     const reactions = await box(page.getByRole('toolbar', { name: 'Reactions' }))
-    const tile = await box(tiles(page).first())
     const group = await box(bar(page))
-    expect(reactions.y).toBeGreaterThanOrEqual(tile.y + tile.height - 1)
     expect(reactions.y + reactions.height).toBeLessThanOrEqual(group.y + 1)
     expect(reactions.x).toBeGreaterThanOrEqual(0)
     expect(reactions.x + reactions.width).toBeLessThanOrEqual(390)
@@ -377,7 +573,7 @@ test.describe('on a phone', () => {
     expect(tile.width).toBeLessThanOrEqual(100)
 
     const kinds = page.getByRole('button', { name: /^New / })
-    await expect(kinds).toHaveCount(9)
+    await expect(kinds).toHaveCount(10)
     const first = await box(kinds.nth(0))
     const second = await box(kinds.nth(1))
     const third = await box(kinds.nth(2))

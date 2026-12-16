@@ -631,7 +631,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{else}}
             <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noAgenda}}</p>
           {{/if}}
-          <form style='display: grid; gap: 0.375rem' {{on 'submit' this.addItem}}>
+          <form style='display: grid; gap: 0.5rem' {{on 'submit' this.addItem}}>
             <Label for={{this.fieldId 'item'}}>{{this.texts.newItem}}</Label>
             <div style='display: flex; gap: 0.5rem'>
               <Input

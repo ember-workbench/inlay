@@ -108,8 +108,19 @@
   border-left-color: var(--foreground);
 }
 
+/* The editor of the meet page uses the caret of the browser. The base theme makes it black. */
+[data-test-meet-document] .cm-editor .cm-content {
+  caret-color: var(--foreground);
+}
+
 .demo-room-panes .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
-.demo-room-panes .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+.demo-room-panes .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+[data-test-meet-document] .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+[data-test-meet-document]
+  .cm-editor.cm-focused
+  > .cm-scroller
+  > .cm-selectionLayer
+  .cm-selectionBackground {
   background: color-mix(in oklch, var(--ring) 45%, transparent);
 }
 

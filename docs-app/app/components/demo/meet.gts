@@ -27,6 +27,7 @@ import {
   Tabs,
 } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
+import { modifier } from 'ember-modifier'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting, MeetingDocument, ReactionId } from '@inlay-ts/core'
@@ -54,6 +55,7 @@ import {
   Link,
   MeetMachine,
   MeetingDoc,
+  Menu,
   Microphone,
   Mode,
   MuteRequest,
@@ -194,6 +196,17 @@ const MEETING_DOC = 'meeting'
 /** The texts of the join screen of this page. */
 const JOIN_TEXTS = { prejoinTitle: 'Ready to join?' }
 
+/** Scrolls a bar of tabs so its open tab is in view. `_open` makes it run again for a new tab. */
+const showOpenTab = modifier((bar: HTMLElement, [_open]: [string]) => {
+  // The tabs mark the open tab after this render, so wait for the next frame.
+  const frame = requestAnimationFrame(() =>
+    bar
+      .querySelector("[role='tab'][aria-selected='true']")
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+  )
+  return () => cancelAnimationFrame(frame)
+})
+
 export default class MeetRoom extends Component {
   @service('demo-location') declare location: DemoLocationService
   @service('demo-media') declare media: DemoMediaService
@@ -215,9 +228,7 @@ export default class MeetRoom extends Component {
   @tracked private meetingChanges = 0
   /** The time on the clock of the bar, as `10:42`. */
   @tracked clock = ''
-  @tracked startOpen = false
-  @tracked reactionsOpen = false
-  /** A narrow window (a phone): one column, and the panel opens and closes in each mode. */
+  /** A narrow window (a phone): one column, and the panel is a sheet above the controls. */
   @tracked narrow = NARROW.matches
 
   /** The id of the person in the call and in the meeting. Each browser has its own. */
@@ -246,7 +257,7 @@ export default class MeetRoom extends Component {
     // render.
     void Promise.resolve().then(() => this.#start())
     registerDestructor(this, () => {
-      window.removeEventListener('keydown', this.keydown)
+      window.removeEventListener('keydown', this.keydown, true)
       this.#leaveCall()
       this.#close()
     })
@@ -262,8 +273,13 @@ export default class MeetRoom extends Component {
       this.location.onHashChange(() => this.#read()),
     )
     // Esc is for the page, not for one element: the drawer has no focus when the tiles have it.
-    window.addEventListener('keydown', this.keydown)
-    const narrow = () => (this.narrow = NARROW.matches)
+    // The page gets the key first, so the machine closes the top layer and nothing else.
+    window.addEventListener('keydown', this.keydown, true)
+    const narrow = () => {
+      this.narrow = NARROW.matches
+      this.m.windowResized(NARROW.matches)
+    }
+    narrow()
     NARROW.addEventListener('change', narrow)
     registerDestructor(this, () => NARROW.removeEventListener('change', narrow))
     const tick = () => {
@@ -367,22 +383,30 @@ export default class MeetRoom extends Component {
     return this.m.matches(Mode.Grid)
   }
 
-  /** The panel opens and closes in the grid, and in each mode on a narrow window. */
-  get panelIsDrawer(): boolean {
-    return this.isGrid || this.narrow
-  }
-
   get panelOpen(): boolean {
     return this.m.matches(Panel.Open)
   }
 
-  /** The panel is a drawer in the grid and on a phone. Else it is in view beside the call. */
+  /** The Chat control opens and closes the panel, in each mode. */
   get panelInView(): boolean {
-    return this.m.hasMeeting && (!this.panelIsDrawer || this.panelOpen)
+    return this.m.hasMeeting && this.panelOpen
   }
 
-  get canOpenPanel(): boolean {
-    return this.panelIsDrawer && this.m.hasMeeting
+  get hasMeeting(): boolean {
+    return this.m.hasMeeting
+  }
+
+  /** The reactions open above the bar of controls, and beside the rail of the workspace. */
+  get reactionsSide(): 'top' | 'right' {
+    return this.m.matches(Mode.Workspace) && !this.narrow ? 'right' : 'top'
+  }
+
+  get reactionsOpen(): boolean {
+    return this.m.matches(Menu.Reactions)
+  }
+
+  get startOpen(): boolean {
+    return this.m.matches(Menu.Start)
   }
 
   get offline(): boolean {
@@ -500,31 +524,18 @@ export default class MeetRoom extends Component {
 
   toggleShare = () => (this.sharing ? this.m.stopShare() : this.m.shareScreen())
 
-  /** The Chat control opens the panel on the chat, and closes an open panel. */
-  toggleChat = () => (this.panelOpen ? this.m.closePanel() : this.m.openPanel('chat'))
+  react = (reaction: ReactionId) => this.m.react(reaction)
 
-  toggleHand = () => {
-    const { meeting, user } = this
-    if (!meeting) return
-    if (meeting.hasHand(user)) meeting.lowerHand(user)
-    else meeting.raiseHand({ user, name: this.m.name, at: Date.now() })
-  }
-
-  /** Shows a reaction on the tile of the person for 10 seconds. */
-  react = (reaction: ReactionId) => {
-    const { meeting, user } = this
-    if (!meeting) return
-    const at = Date.now()
-    meeting.react({ user, name: this.m.name, reaction, at })
-    setTimeout(() => {
-      // A newer reaction of the person stays.
-      if (meeting.reactions(at).some(shown => shown.user === user && shown.at === at))
-        meeting.clearReaction(user)
-    }, REACTION_MS)
-  }
-
-  toggleReactions = () => {
-    this.reactionsOpen = !this.reactionsOpen
+  /**
+   * A menu of the page tells the machine that its control, a press out of it or Esc changed it.
+   * Each menu uses this, so each one opens and closes the same way.
+   */
+  setMenu = (menu: 'reactions' | 'start', open: boolean) => {
+    const shown = menu === 'reactions' ? this.reactionsOpen : this.startOpen
+    if (open === shown) return
+    if (!open) this.m.closeMenu()
+    else if (menu === 'reactions') this.m.toggleReactions()
+    else this.m.toggleStart()
   }
 
   /** The reactions that show now. Each one goes up the screen with the name of its person. */
@@ -539,14 +550,7 @@ export default class MeetRoom extends Component {
     }))
   }
 
-  setStartOpen = (open: boolean) => {
-    this.startOpen = open
-  }
-
-  startDocument = (kind: string) => {
-    this.startOpen = false
-    this.m.newDocument(kind)
-  }
+  startDocument = (kind: string) => this.m.newDocument(kind)
 
   /** A tab of the workspace opens its document. */
   chooseDocument = (id: string) => {
@@ -555,9 +559,7 @@ export default class MeetRoom extends Component {
   }
 
   keydown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
-    this.reactionsOpen = false
-    this.m.pressEscape()
+    if (event.key === 'Escape') this.m.pressEscape()
   }
 
   /** The panel opens a document of the meeting, also while the person follows a presenter. */
@@ -583,6 +585,8 @@ export default class MeetRoom extends Component {
       m.on(m.saveMode, ({ mode }) => {
         if (this.room && typeof mode === 'string') this.location.setHash(hashOf(this.room, mode))
       }),
+      m.on(m.sendReaction, ({ reaction }) => this.#sendReaction(reaction)),
+      m.on(m.flipHand, () => this.#flipHand()),
       m.on(m.createDocument, ({ kind }) => void this.#createDocument(String(kind))),
       m.on(m.loadDocument, () => void this.#loadDocument()),
       m.on(m.writeLink, () => void this.#writeLink()),
@@ -692,6 +696,28 @@ export default class MeetRoom extends Component {
     if (this.#screen) this.current?.call.unpublish('screen')
     this.#screen?.stop()
     this.#screen = undefined
+  }
+
+  /** Raises the hand of the person in the meeting, or lowers a raised hand. */
+  #flipHand(): void {
+    const { meeting, user } = this
+    if (!meeting) return
+    if (meeting.hasHand(user)) meeting.lowerHand(user)
+    else meeting.raiseHand({ user, name: this.m.name, at: Date.now() })
+  }
+
+  /** Shows a reaction on the tile of the person for 10 seconds. */
+  #sendReaction(chosen: unknown): void {
+    const { meeting, user } = this
+    const reaction = REACTIONS.find(id => id === chosen)
+    if (!meeting || !reaction) return
+    const at = Date.now()
+    meeting.react({ user, name: this.m.name, reaction, at })
+    setTimeout(() => {
+      // A newer reaction of the person stays.
+      if (meeting.reactions(at).some(shown => shown.user === user && shown.at === at))
+        meeting.clearReaction(user)
+    }, REACTION_MS)
   }
 
   async #writeLink(): Promise<void> {
@@ -922,6 +948,7 @@ export default class MeetRoom extends Component {
                 data-test-meet-layout
                 data-state={{this.mode}}
                 data-view={{if this.inCall this.callLayout}}
+                data-panel={{if this.panelInView 'open'}}
                 data-spotlight={{if this.spotlight 'true'}}
               >
                 {{#if this.atCheck}}
@@ -1027,23 +1054,45 @@ export default class MeetRoom extends Component {
                               aria-label='Raise hand'
                               aria-pressed={{if this.handRaised 'true' 'false'}}
                               data-test-meet-hand
-                              {{on 'click' this.toggleHand}}
+                              {{on 'click' (send this.m 'toggleHand')}}
                             />
-                            <RailButton
-                              @icon={{ICONS.react}}
-                              @label='React'
-                              aria-expanded={{if this.reactionsOpen 'true' 'false'}}
-                              data-test-meet-react
-                              {{on 'click' this.toggleReactions}}
-                            />
+                            <Popover
+                              @open={{this.reactionsOpen}}
+                              @onOpenChange={{fn this.setMenu 'reactions'}}
+                              as |p|
+                            >
+                              <RailButton
+                                @icon={{ICONS.react}}
+                                @label='React'
+                                data-test-meet-react
+                                {{p.trigger}}
+                              />
+                              <p.Content
+                                class='meet-menu meet-reactions-menu'
+                                @side={{this.reactionsSide}}
+                                @sideOffset={{12}}
+                              >
+                                <div class='meet-reactions' role='toolbar' aria-label='Reactions'>
+                                  {{#each REACTION_ITEMS as |reaction|}}
+                                    <button
+                                      type='button'
+                                      aria-label={{reaction.label}}
+                                      title={{reaction.label}}
+                                      {{on 'click' (fn this.react reaction.id)}}
+                                    ><span aria-hidden='true'>{{reaction.symbol}}</span></button>
+                                  {{/each}}
+                                </div>
+                                <p.Arrow class='meet-menu-arrow' />
+                              </p.Content>
+                            </Popover>
                           {{/if}}
-                          {{#if this.canOpenPanel}}
+                          {{#if this.hasMeeting}}
                             <RailButton
                               @icon={{ICONS.chat}}
                               class='meet-chat'
                               @label='Chat'
                               aria-pressed={{if this.panelOpen 'true' 'false'}}
-                              {{on 'click' this.toggleChat}}
+                              {{on 'click' (send this.m 'toggleChat')}}
                             />
                           {{/if}}
                           <RailButton
@@ -1068,18 +1117,6 @@ export default class MeetRoom extends Component {
                         </span>
                       {{/each}}
                     </div>
-                    {{#if this.reactionsOpen}}
-                      <div class='meet-reactions' role='toolbar' aria-label='Reactions'>
-                        {{#each REACTION_ITEMS as |reaction|}}
-                          <button
-                            type='button'
-                            aria-label={{reaction.label}}
-                            title={{reaction.label}}
-                            {{on 'click' (fn this.react reaction.id)}}
-                          ><span aria-hidden='true'>{{reaction.symbol}}</span></button>
-                        {{/each}}
-                      </div>
-                    {{/if}}
                   {{/if}}
                   <div class='meet-doc'>
                     <h2 class='meet-sr'>Workspace</h2>
@@ -1093,6 +1130,7 @@ export default class MeetRoom extends Component {
                       <div class='meet-doc-bar'>
                         <Tabs
                           class='meet-doc-tabs'
+                          {{showOpenTab this.shownId}}
                           @value={{this.shownId}}
                           @onValueChange={{this.chooseDocument}}
                           as |t|
@@ -1108,7 +1146,7 @@ export default class MeetRoom extends Component {
                         </Tabs>
                         <Popover
                           @open={{this.startOpen}}
-                          @onOpenChange={{this.setStartOpen}}
+                          @onOpenChange={{fn this.setMenu 'start'}}
                           as |p|
                         >
                           <Button
@@ -1119,8 +1157,13 @@ export default class MeetRoom extends Component {
                             title='New document'
                             {{p.trigger}}
                           ><Icon @icon={{PLUS}} @size={{20}} /></Button>
-                          <p.Content class='meet-start-menu' @align='end'>
+                          <p.Content
+                            class='meet-menu meet-start-menu'
+                            @align='end'
+                            @sideOffset={{12}}
+                          >
                             <MeetStart @onStart={{this.startDocument}} />
+                            <p.Arrow class='meet-menu-arrow' />
                           </p.Content>
                         </Popover>
                       </div>
@@ -1145,7 +1188,7 @@ export default class MeetRoom extends Component {
                   {{#if this.panelInView}}
                     {{#if this.meeting}}
                       <div class='meet-panel'>
-                        {{#if this.panelIsDrawer}}
+                        {{#if this.narrow}}
                           <Button
                             class='meet-panel-close'
                             @size='sm'

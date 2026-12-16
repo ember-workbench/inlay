@@ -271,13 +271,23 @@
       </button>
       <button type="button" class="sd-btn mp-leave" data-send="leave">Leave</button>
       <span class="mp-grow"></span>
-      <span class="mp-row" data-when="mode.grid">
-        <button type="button" class="sd-btn" data-send="openPanel" data-args='["chat"]'>
-          Chat
-        </button>
-        <button type="button" class="sd-btn" data-send="openPanel" data-args='["people"]'>
-          People
-        </button>
+      <span class="mp-row">
+        <button type="button" class="sd-btn" data-send="toggleHand">Hand</button>
+        <button type="button" class="sd-btn" data-send="toggleReactions">React</button>
+        <span class="mp-row" data-when="menu.reactions">
+          <button type="button" class="sd-btn small" data-send="react" data-args='["clap"]'>
+            Clap
+          </button>
+          <button type="button" class="sd-btn small" data-send="closeMenu">Click out</button>
+        </span>
+        <button type="button" class="sd-btn" data-send="toggleChat">Chat</button>
+        <button type="button" class="sd-btn" data-send="toggleStart">New document</button>
+        <span class="mp-row" data-when="menu.start">
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["text"]'>
+            Doc
+          </button>
+          <button type="button" class="sd-btn small" data-send="closeMenu">Click out</button>
+        </span>
       </span>
     </div>
   </section>

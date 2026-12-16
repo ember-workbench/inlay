@@ -236,7 +236,7 @@ module('Acceptance | the meet page', function (hooks) {
     await call().cameraOff.should.be.true()
   })
 
-  test('in the grid mode the panel is a drawer, and Esc closes it but keeps the call', async function () {
+  test('in the grid mode the Chat control opens the panel, and Esc closes it but keeps the call', async function () {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
     await join()
@@ -259,6 +259,11 @@ module('Acceptance | the meet page', function (hooks) {
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await layout().state.should.equal('stage')
     await a11yAudit()
+    // The Chat control closes and opens the panel here too, as in each mode.
+    await button('Chat').self.click()
+    await panel().should.be.absent()
+    await button('Chat').self.click()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
   })
 
   test('the workspace mode makes a board of the meeting and shows it', async function () {

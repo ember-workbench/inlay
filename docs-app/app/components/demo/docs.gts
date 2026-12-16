@@ -11,7 +11,7 @@ import { bullets, heading, paragraph, RichTextState, writeRichText } from './ric
 
 const DOCS_ENGINES = ['yjs'] as const
 
-function seedDocs(handle: DocHandle): void {
+export function seedDocs(handle: DocHandle): void {
   handle.map(DEMO_MAP).set('title', 'Team plan')
   writeRichText(handle, 'default', {
     type: 'doc',
@@ -28,7 +28,7 @@ function seedDocs(handle: DocHandle): void {
   })
 }
 
-class DocsPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
+export class DocsPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
   readonly text = new RichTextState()
 
   get status(): string {
