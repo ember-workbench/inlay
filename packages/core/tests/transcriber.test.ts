@@ -67,10 +67,13 @@ function fakes() {
   let opened: (() => void) | undefined
   let received: ((data: unknown) => void) | undefined
   let recorded: ((data: Blob) => void) | undefined
+  let ended: (() => void) | undefined
   const socket = {
     closed: false,
     onOpen: (run: () => void) => void (opened = run),
     onMessage: (run: (data: unknown) => void) => void (received = run),
+    onClose: (run: () => void) => void (ended = run),
+    drop: () => ended?.(),
     send: (data: unknown) => void sent.push(data),
     close() {
       this.closed = true
@@ -115,11 +118,59 @@ describe('the remote transcriber', () => {
     expect(recorder.state).toBe('idle')
   })
 
-  it('needs a ws or wss address', () => {
-    expect(() => remoteTranscriber({ engine: 'remote' })).toThrow(/url/)
-    expect(() =>
-      remoteTranscriber({ engine: 'remote', options: { url: 'https://host/stt' } }),
-    ).toThrow(/url/)
+  it('needs a wss address, or a ws address of this computer', () => {
+    const made = (url?: string) => () =>
+      remoteTranscriber({ engine: 'remote', options: { url } }, fakes().deps)
+    expect(made()).toThrow(/url/)
+    expect(made('https://host/stt')).toThrow(/url/)
+    expect(made('not an address')).toThrow(/url/)
+    // An address with no encryption sends the microphone in clear text.
+    expect(made('ws://host/stt')).toThrow(/wss/)
+    expect(made('ws://localhost:8080/stt')).not.toThrow()
+    expect(made('ws://127.0.0.1:8080/stt')).not.toThrow()
+    expect(made('wss://host/stt')).not.toThrow()
+  })
+
+  it('stops the recorder and says the end when the server closes the socket', () => {
+    const { socket, recorder, deps } = fakes()
+    let ends = 0
+    const transcriber = remoteTranscriber(
+      { engine: 'remote', options: { url: 'wss://host/stt' } },
+      deps,
+    )
+    transcriber.start(
+      track,
+      () => {},
+      () => ends++,
+    )
+    socket.open()
+    socket.drop()
+    expect(recorder.state).toBe('stopped')
+    expect(ends).toBe(1)
+    // A close after `stop` is the close of the engine itself.
+    transcriber.start(
+      track,
+      () => {},
+      () => ends++,
+    )
+    transcriber.stop()
+    socket.drop()
+    expect(ends).toBe(1)
+  })
+
+  it('opens no socket when the browser cannot record the track', () => {
+    const { urls, deps } = fakes()
+    const transcriber = remoteTranscriber(
+      { engine: 'remote', options: { url: 'wss://host/stt' } },
+      {
+        ...deps,
+        recorder: () => {
+          throw new Error('no recorder')
+        },
+      },
+    )
+    expect(() => transcriber.start(track, () => {})).toThrow(/no recorder/)
+    expect(urls).toEqual([])
   })
 
   it('says the language and the audio type first, then sends each piece of audio', () => {
@@ -140,7 +191,7 @@ describe('the remote transcriber', () => {
   it('gives each text of the server, and ignores a message that is not a text', () => {
     const { socket, deps } = fakes()
     const texts: TranscriptText[] = []
-    remoteTranscriber({ engine: 'remote', options: { url: 'ws://host/stt' } }, deps).start(
+    remoteTranscriber({ engine: 'remote', options: { url: 'wss://host/stt' } }, deps).start(
       track,
       text => texts.push(text),
     )

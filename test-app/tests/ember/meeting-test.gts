@@ -54,6 +54,14 @@ const engineLog = () => InlayHarness.at(ember(), testId('engine'))
 /** The lines of the transcript of the meeting, as the test shows them next to the call. */
 const spoken = () => InlayHarness.at(ember(), testId('spoken'))
 
+/** The configuration of the host app, which the app can change in a call. */
+class HostApp {
+  @tracked transcription: TranscriptionConfig | undefined
+  constructor(transcription: TranscriptionConfig | undefined) {
+    this.transcription = transcription
+  }
+}
+
 const logOf = (engine: FakeTranscriber | undefined) => (engine?.log ?? []).join(' ')
 
 let n = 0
@@ -199,7 +207,8 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const { meeting, transcription, engine } = options
+    const { meeting, engine } = options
+    const host = new HostApp(options.transcription)
     const said = new Log()
     const line = ({ user, name, text }: { user: string; name: string; text: string }) =>
       text.length > 40 ? `${user} ${text.length}` : `${user} ${name}: ${text}`
@@ -215,7 +224,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @meeting={{meeting}}
           @user="ana"
           @onLeave={{left}}
-          @transcription={{transcription}}
+          @transcription={{host.transcription}}
           @now={{now}}
           @newId={{newId}}
         />
@@ -224,7 +233,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
         <p data-test-spoken>{{lines said.lines}}</p>
       </template>,
     )
-    return { view: new MeetingCallHarness(ember()), devices }
+    return { view: new MeetingCallHarness(ember()), devices, host }
   }
 
   /** A call of Ana with Ben and Chi, with a camera and a microphone. */
@@ -531,6 +540,38 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       await view.transcribing.should.equal(
         'The meeting writes a transcript of your words. The audio goes to a service outside the meeting.',
       )
+    } finally {
+      engine.remove()
+    }
+  })
+
+  test('stops the engine when the host app takes the configuration away, or the engine ends', async function () {
+    const engine = new FakeTranscriber('fake')
+    try {
+      const meeting = memoryMeeting()
+      meeting.setTranscribing('ana', true)
+      const transcription = { engine: 'fake' }
+      const call = threePeople()
+      const { view, host } = await show(call, { meeting, transcription, engine })
+      await engineLog().text.should.equal('start')
+      // A person says no to the transcript of the own words, and the app removes the engine.
+      host.transcription = undefined
+      await settled()
+      await engineLog().text.should.equal('start stop')
+      await view.transcribing.should.be.null()
+      host.transcription = { engine: 'fake' }
+      await settled()
+      await engineLog().text.should.equal('start stop start')
+      // A new microphone: the engine must hear the new track.
+      call.replace('audio', fakeAudio())
+      await settled()
+      await engineLog().text.should.equal('start stop start stop start')
+      // The server of the engine closes the connection.
+      engine.end()
+      await settled()
+      await engineLog().text.should.equal('start stop start stop start stop')
+      await view.transcribing.should.be.null()
+      await view.message.should.equal('The transcript of your words did not start.')
     } finally {
       engine.remove()
     }

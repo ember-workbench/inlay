@@ -229,6 +229,10 @@ service. The protocol has three parts:
 3. The server sends text frames: `{"text":"Hello","final":true}`. `final` is `false` for a text
    that can change.
 
+The address must be `wss:`. A `ws:` address sends the microphone in clear text, so the engine
+accepts it only for `localhost`. When the server closes the connection, the engine stops the
+recorder, and the call view says that the transcript did not start.
+
 **The privacy guard.** The meetings plan lets no data of a meeting go to a third party. So an
 engine that sends the audio to a third party starts only when the configuration has
 `allowThirdParty: true`. Without it, the call view says that the transcript did not start. If
@@ -262,6 +266,9 @@ const remove = registerTranscriber('acme-speech', {
   }),
 })
 ```
+
+`start` gets a third argument, `onEnd`. Call it when your engine ends by itself, for example
+after an error of its server. The call view then stops the engine and tells the user.
 
 Then the configuration names it:
 

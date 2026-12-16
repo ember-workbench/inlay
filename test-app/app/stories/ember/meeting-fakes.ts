@@ -235,7 +235,7 @@ export class FakeCall implements CallLike {
 
 /**
  * A transcriber in memory, registered as the engine `id`. `say` gives a text, as an engine does
- * for the words of the user. `log` has `start` and `stop`. `remove` takes the engine out of the
+ * for the words of the user. `end` is an error of the engine. `log` has `start` and `stop`. `remove` takes the engine out of the
  * registry.
  */
 export class FakeTranscriber {
@@ -244,14 +244,16 @@ export class FakeTranscriber {
   // A render can start the engine, and a render must not read a tracked field before it writes it.
   #log: string[] = []
   #onText: ((text: TranscriptText) => void) | undefined
+  #onEnd: (() => void) | undefined
 
   constructor(id: string, audio: AudioPlace = 'device') {
     this.remove = registerTranscriber(id, {
       audio,
       create: () => ({
-        start: (_track, onText) => {
+        start: (_track, onText, onEnd) => {
           this.#add('start')
           this.#onText = onText
+          this.#onEnd = onEnd
         },
         stop: () => {
           this.#add('stop')
@@ -264,6 +266,11 @@ export class FakeTranscriber {
   #add(entry: string): void {
     this.#log.push(entry)
     this.log = [...this.#log]
+  }
+
+  /** The engine ends with an error, as when a server closes the connection. */
+  end(): void {
+    this.#onEnd?.()
   }
 
   say(text: string, final = true): void {

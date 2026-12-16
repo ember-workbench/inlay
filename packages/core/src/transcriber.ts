@@ -16,9 +16,13 @@ export interface TranscriptText {
   final: boolean
 }
 
-/** The port. `start` gets the microphone track of the user; `stop` ends the work. */
+/**
+ * The port. `start` gets the microphone track of the user; `stop` ends the work. The engine
+ * calls `onEnd` when it ends by itself after `start`, for example when its server closes the
+ * connection. It has stopped then, and it gives no more text.
+ */
 export interface Transcriber {
-  start(track: MediaStreamTrack, onText: (text: TranscriptText) => void): void
+  start(track: MediaStreamTrack, onText: (text: TranscriptText) => void, onEnd?: () => void): void
   stop(): void
 }
 
@@ -94,6 +98,8 @@ export function createTranscriber(config: TranscriptionConfig): Transcriber {
 export interface RemoteSocket {
   onOpen(run: () => void): void
   onMessage(run: (data: unknown) => void): void
+  /** The socket closed: the server refused it, closed it, or the network failed. */
+  onClose(run: () => void): void
   send(data: string | Blob): void
   close(): void
 }
@@ -121,6 +127,7 @@ const browserDeps: RemoteDeps = {
     return {
       onOpen: run => socket.addEventListener('open', () => run()),
       onMessage: run => socket.addEventListener('message', event => run(event.data)),
+      onClose: run => socket.addEventListener('close', () => run()),
       send: data => socket.send(data),
       close: () => socket.close(),
     }
@@ -151,23 +158,51 @@ function textOf(data: unknown): TranscriptText | undefined {
   return { text, final: final === true }
 }
 
-/** The remote engine. `options.url` is the `ws:` or `wss:` address of the server of the host. */
+/** The hosts of this computer. A browser lets a page use `ws:` to them. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** The address of the server, or an error. `ws:` sends the microphone in clear text. */
+function remoteUrl(config: TranscriptionConfig): string {
+  const url = config.options?.['url']
+  const address = typeof url === 'string' && URL.canParse(url) ? new URL(url) : undefined
+  const safe =
+    address?.protocol === 'wss:' ||
+    (address?.protocol === 'ws:' && LOCAL_HOSTS.has(address.hostname))
+  if (typeof url !== 'string' || !safe) {
+    throw new Error(
+      'The remote transcriber needs options.url, a wss: address. A ws: address is only for localhost.',
+    )
+  }
+  return url
+}
+
+/** The remote engine. `options.url` is the `wss:` address of the server of the host. */
 export function remoteTranscriber(
   config: TranscriptionConfig,
   deps: RemoteDeps = browserDeps,
 ): Transcriber {
-  const url = config.options?.['url']
-  if (typeof url !== 'string' || !/^wss?:\/\//.test(url)) {
-    throw new Error('The remote transcriber needs options.url, a ws: or wss: address.')
-  }
+  const url = remoteUrl(config)
   let socket: RemoteSocket | undefined
   let recorder: RemoteRecorder | undefined
   // A `MediaRecorder` that did not start throws on `stop`.
   let recording = false
+  const stop = () => {
+    const open = socket
+    const audio = recording ? recorder : undefined
+    socket = undefined
+    recorder = undefined
+    recording = false
+    try {
+      audio?.stop()
+    } finally {
+      open?.close()
+    }
+  }
   return {
-    start(track, onText) {
-      const open = deps.socket(url)
+    start(track, onText, onEnd) {
+      // The recorder is first: if the browser cannot record the track, no socket opens.
       const audio = deps.recorder(track)
+      const open = deps.socket(url)
       socket = open
       recorder = audio
       // A frame after `stop` is of no use: the check is on the socket of this start.
@@ -187,14 +222,14 @@ export function remoteTranscriber(
         const text = live() ? textOf(data) : undefined
         if (text) onText(text)
       })
+      // Without this, the recorder continues to hear the microphone for a server that is gone.
+      open.onClose(() => {
+        if (!live()) return
+        stop()
+        onEnd?.()
+      })
     },
-    stop() {
-      if (recording) recorder?.stop()
-      recording = false
-      socket?.close()
-      socket = undefined
-      recorder = undefined
-    },
+    stop,
   }
 }
 

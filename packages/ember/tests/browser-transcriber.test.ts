@@ -12,6 +12,7 @@ class FakeRecognition implements SpeechRecognitionLike {
   interimResults = false
   onresult: SpeechRecognitionLike['onresult'] = null
   onend: SpeechRecognitionLike['onend'] = null
+  onerror: SpeechRecognitionLike['onerror'] = null
   starts = 0
   stopped = false
 
@@ -82,6 +83,28 @@ describe('the browser transcriber', () => {
     expect(recognition.starts).toBe(2)
     recognition.hear(0, [['Late', true]])
     expect(texts).toEqual([])
+  })
+
+  it('starts again after a silence, and stops for good after an other error', () => {
+    FakeRecognition.made = []
+    let ends = 0
+    const transcriber = browserTranscriber({ engine: 'browser' }, FakeRecognition)
+    transcriber.start(
+      track,
+      () => {},
+      () => ends++,
+    )
+    const recognition = FakeRecognition.made[0]!
+    recognition.onerror?.({ error: 'no-speech' })
+    recognition.onend?.()
+    expect(recognition.starts).toBe(2)
+    expect(ends).toBe(0)
+    // The user refused the microphone: a new start gives the same error, without end.
+    recognition.onerror?.({ error: 'not-allowed' })
+    recognition.onend?.()
+    expect(recognition.starts).toBe(2)
+    expect(recognition.stopped).toBe(true)
+    expect(ends).toBe(1)
   })
 
   it('says when the browser has no speech recognition', () => {
