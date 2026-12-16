@@ -72,6 +72,19 @@ const CLOSED_DUO = {
   finePointer: false,
 }
 
+/** A desktop: a wide window with a mouse. The controls of the page are then in place. */
+const DESKTOP = {
+  ...CLOSED_DUO,
+  installed: false,
+  outerWidth: 1440,
+  outerHeight: 900,
+  innerWidth: 1440,
+  innerHeight: 900,
+  screenWidth: 1440,
+  screenHeight: 900,
+  finePointer: true,
+}
+
 /** Puts the page on a device, or on the real window again: the flag that Joinery reads. */
 function setPosture(input: typeof CLOSED_DUO | undefined) {
   const global = globalThis as Record<string, unknown>
@@ -93,6 +106,24 @@ const shell = () => MeetShellHarness.at(ember(), testId('meet-shell'))
 const ROOM_HASH = '#room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'
 const layout = () => InlayHarness.at(ember(), testId('meet-layout'), [ROOM])
 const panel = () => MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), [ROOM])
+const prejoin = () => MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), [ROOM])
+const call = () => MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
+const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
+const offline = () => InlayHarness.at(ember(), testId('meet-offline'), [ROOM])
+
+/** The relay gives no document. */
+class NoDocs extends Service {
+  open() {
+    return Promise.resolve(null)
+  }
+}
+
+/** Checks the camera and joins the call of the room. The relay is dead, so the call stays in `joining`. */
+async function join() {
+  await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+  await prejoin().join()
+  await call().self.waitFor('visible', { timeout: TIMEOUT })
+}
 
 module('Acceptance | the meet page', function (hooks) {
   setupApplicationTest(hooks)
@@ -101,6 +132,8 @@ module('Acceptance | the meet page', function (hooks) {
     this.owner.register('service:demo-location', MeetLocation)
     this.owner.register('service:demo-media', FakeMedia)
     this.owner.register('service:meet-docs', FakeDocs)
+    // A test browser on a CI runner has no mouse, so Joinery takes it for a phone.
+    setPosture(DESKTOP)
   })
 
   hooks.afterEach(() => setPosture(undefined))
@@ -109,16 +142,15 @@ module('Acceptance | the meet page', function (hooks) {
     setPosture(CLOSED_DUO)
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
-    const prejoin = MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), [ROOM])
-    await prejoin.self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await shell().railTop.should.equal('174px')
-    await prejoin.join()
-    const call = MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
-    await call.self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().join()
+    await call().self.waitFor('visible', { timeout: TIMEOUT })
     // the camera is on, so the system makes the island larger
     await shell().railTop.should.equal('226px')
-    await call.leave()
-    await prejoin.self.waitFor('visible', { timeout: TIMEOUT })
+    // the controls of the call are in the rail, not in the call view
+    await button('Leave').self.click()
+    await button('Join again').self.waitFor('visible', { timeout: TIMEOUT })
     await shell().railTop.should.equal('174px')
     await a11yAudit()
   })
@@ -135,19 +167,31 @@ module('Acceptance | the meet page', function (hooks) {
     await a11yAudit()
   })
 
-  test('a person with the link checks the camera, joins the call and leaves it', async function () {
+  test('a person joins the call, leaves to the "You left" screen and joins again', async function () {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
-    const prejoin = MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), [ROOM])
-    await prejoin.self.waitFor('visible', { timeout: TIMEOUT })
-    await prejoin.join()
-    const call = MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
-    await call.self.waitFor('visible', { timeout: TIMEOUT })
-    // The fake devices have no screen share.
-    await call.canShare.should.be.false()
-    await call.leave()
-    await prejoin.self.waitFor('visible', { timeout: TIMEOUT })
-    await call.should.be.absent()
+    await join()
+    // The fake devices have a camera, no microphone and no screen share.
+    await call().controls.should.deep.equal(['Turn off camera', 'Chat', 'Leave'])
+    await call().toggleCamera()
+    await call().cameraOff.should.be.true()
+    await call().leave()
+    await button('Join again').self.waitFor('visible', { timeout: TIMEOUT })
+    await call().should.be.absent()
+    await prejoin().should.be.absent()
+    await a11yAudit()
+    await button('Join again').self.click()
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+  })
+
+  test('a person who left starts a new room', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await join()
+    await call().leave()
+    await button('Start a new room').self.click()
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await DemoHarness.at(ember(), ROOM).link.should.not.contain('3f0c2a4e')
   })
 
   test('a room starts in the grid mode, and the link keeps the mode that a person chooses', async function () {
@@ -156,30 +200,71 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await layout().self.waitFor('visible', { timeout: TIMEOUT })
     await layout().state.should.equal('grid')
-    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' }), [ROOM]).self.click()
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
     await layout().state.should.equal('workspace')
     await DemoHarness.at(ember(), ROOM).link.should.match(/#room=[a-z0-9-]{36}&mode=workspace$/)
   })
 
-  test('the stage mode shows the meeting panel, and a person writes in the chat', async function () {
-    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=stage`)
+  test('a change of mode keeps the call', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
-    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await join()
+    await call().toggleCamera()
+    await InlayHarness.at(ember(), role('tab', { name: 'Stage' })).self.click()
     await layout().state.should.equal('stage')
+    await call().cameraOff.should.be.true()
+    await InlayHarness.at(ember(), role('tab', { name: 'Grid' })).self.click()
+    await layout().state.should.equal('grid')
+    await call().cameraOff.should.be.true()
+  })
+
+  test('in the grid mode the panel is a drawer, and Esc closes it but keeps the call', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await join()
+    await panel().should.be.absent()
+    await button('Chat').self.click()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await panel().send('Hello')
     await panel().messages.should.deep.equal(['Guest: Hello'])
+    await a11yAudit()
+    await panel().self.press('Escape')
+    await panel().should.be.absent()
+    await call().self.waitFor('visible', { timeout: TIMEOUT })
+    await layout().state.should.equal('grid')
+  })
+
+  test('the stage mode shows the meeting panel beside the call', async function () {
+    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=stage`)
+    await visit('/meet')
+    await join()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await layout().state.should.equal('stage')
     await a11yAudit()
   })
 
   test('the workspace mode makes a board of the meeting and shows it', async function () {
     this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=workspace`)
     await visit('/meet')
+    await join()
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
-    await InlayHarness.at(ember(), role('button', { name: 'New board' }), [ROOM]).self.click()
-    const newCard = InlayHarness.at(ember(), role('button', { name: 'New card' }), [ROOM])
-    await newCard.self.waitFor('visible', { timeout: TIMEOUT })
+    await button('New board').self.click()
+    await button('New card').self.waitFor('visible', { timeout: TIMEOUT })
     await panel().open('Documents')
     await panel().documents.should.deep.equal(['Board'])
+    await a11yAudit()
+  })
+
+  test('with no meeting from the relay, the call works and the workspace is locked', async function () {
+    this.owner.register('service:meet-docs', NoDocs)
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await offline().self.waitFor('visible', { timeout: TIMEOUT })
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
+    await layout().state.should.equal('grid')
+    await join()
+    await button('Chat').should.be.absent()
+    await button('Retry').self.waitFor('visible', { timeout: TIMEOUT })
     await a11yAudit()
   })
 })

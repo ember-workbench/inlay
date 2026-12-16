@@ -5,7 +5,17 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Alert, Button, Input, Label, NativeSelect, Spinner, Toggle } from '@ember-joinery/ember'
+import {
+  Alert,
+  Button,
+  Icon,
+  Input,
+  Label,
+  NativeSelect,
+  Spinner,
+  Toggle,
+} from '@ember-joinery/ember'
+import type { IconNode } from '@ember-joinery/ember'
 import { deviceOptions, meetingTexts } from '../../meeting.ts'
 import type { DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
@@ -37,22 +47,75 @@ export interface MeetingPrejoinSignature {
     texts?: Partial<MeetingTexts> | undefined
   }
   Element: HTMLElement
+  Blocks: {
+    /** More content of the host below the Join button, for example a note or the link. */
+    default: []
+  }
 }
 
 type Status = 'asking' | 'ready' | 'blocked'
 
+/** The preview and the form are side by side on a wide view, and in one column on a narrow one. */
 const STYLE = htmlSafe(
-  'display: grid; gap: 1rem; padding: 1rem; max-width: 40rem; ' +
+  'display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3rem; ' +
+    'padding: 1rem; margin-inline: auto; width: 100%; box-sizing: border-box; max-width: var(--inlay-meeting-prejoin-width, 75rem); ' +
     'font-family: var(--inlay-meeting-font, inherit); ' +
     'background: var(--inlay-meeting-background, var(--background)); ' +
     'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
 
-const VIDEO_STYLE = htmlSafe(
-  'width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--muted); ' +
+const PREVIEW_STYLE = htmlSafe(
+  'position: relative; flex: 1 1 30rem; max-width: 47.5rem; min-width: 0; aspect-ratio: 16 / 9; ' +
+    'display: grid; place-items: center; overflow: hidden; margin: 0; ' +
+    'background: var(--inlay-meeting-tile-background, var(--muted)); ' +
+    'border: var(--inlay-meeting-tile-border, 1px solid var(--border)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
+
+const VIDEO_STYLE = htmlSafe(
+  'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block',
+)
+
+/** The switches are round buttons on the preview. */
+const SWITCHES_STYLE = htmlSafe(
+  'position: absolute; inset-inline: 0; bottom: 1rem; display: flex; justify-content: center; ' +
+    'gap: 0.75rem',
+)
+const SWITCH_ON = htmlSafe(
+  'width: 3.5rem; height: 3.5rem; padding: 0; border-radius: 50%; ' +
+    'background: var(--foreground); color: var(--background); border: 1px solid var(--foreground)',
+)
+const SWITCH_OFF = htmlSafe(
+  'width: 3.5rem; height: 3.5rem; padding: 0; border-radius: 50%; ' +
+    'background: var(--background); color: var(--foreground); border: 1px solid var(--border)',
+)
+
+const FORM_STYLE = htmlSafe(
+  'flex: 1 1 20rem; max-width: 25rem; min-width: 0; display: grid; gap: 1.25rem',
+)
+const FIELD_STYLE = htmlSafe('display: grid; gap: 0.375rem')
+const CONTROL_STYLE = htmlSafe('width: 100%; height: 3rem; font-size: 1rem')
+const JOIN_STYLE = htmlSafe(
+  'width: 100%; height: 3.5rem; font-size: 1.0625rem; font-weight: 700; ' +
+    'background: var(--inlay-meeting-accent, var(--primary)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
+
+// The shapes of the `lucide` icons, drawn here: the package does not depend on `lucide`.
+const SLASH = ['path', { d: 'M2 2l20 20' }] as const
+const MICROPHONE: IconNode = [
+  ['path', { d: 'M12 19v3' }],
+  ['path', { d: 'M19 10v2a7 7 0 0 1-14 0v-2' }],
+  ['rect', { x: 9, y: 2, width: 6, height: 13, rx: 3 }],
+]
+const CAMERA: IconNode = [
+  ['path', { d: 'm16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5' }],
+  ['rect', { x: 2, y: 6, width: 14, height: 12, rx: 2 }],
+]
+const MICROPHONE_OFF: IconNode = [...MICROPHONE, SLASH]
+const CAMERA_OFF: IconNode = [...CAMERA, SLASH]
 
 /**
  * The check before a person joins a meeting (WI-B2): a preview of the camera, a picker for the
@@ -225,118 +288,74 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       style={{STYLE}}
       ...attributes
     >
-      <h2 id='{{this.id}}-title' style='margin: 0; font-size: 1.25rem; font-weight: 600'>
-        {{this.texts.prejoinTitle}}
-      </h2>
-
-      {{#if this.asking}}
-        <p
-          data-test-inlay-meeting-message
-          role='status'
-          style='display: flex; align-items: center; gap: 0.5rem; margin: 0'
-        >
-          <Spinner @label={{this.texts.asking}} />
-          <span aria-hidden='true'>{{this.texts.asking}}</span>
-        </p>
-      {{/if}}
-      {{#if this.blocked}}
-        <Alert data-test-inlay-meeting-message role='status' as |a|>
-          <a.Description>{{this.texts.blocked}}</a.Description>
-        </Alert>
-      {{/if}}
-
-      {{#if this.preview}}
-        <video
-          data-test-inlay-meeting-preview
-          data-track={{this.preview.id}}
-          aria-label={{this.texts.preview}}
-          autoplay
-          muted
-          playsinline
-          style={{VIDEO_STYLE}}
-          {{playTrack this.preview}}
-        ></video>
-      {{else if this.video}}
-        <p
-          style='display: grid; place-items: center; margin: 0; aspect-ratio: 16 / 9; background: var(--muted); color: var(--foreground); border-radius: var(--inlay-meeting-radius, var(--radius))'
-        >
-          {{this.texts.cameraIsOff}}
-        </p>
-      {{/if}}
-
-      <form style='display: grid; gap: 0.75rem' {{on 'submit' this.join}}>
-        {{#if this.video}}
-          <div style='display: grid; gap: 0.375rem'>
-            <Label for={{this.fieldId 'camera'}}>{{this.texts.camera}}</Label>
-            <NativeSelect
-              id={{this.fieldId 'camera'}}
-              data-test-inlay-meeting-camera
-              @value={{this.cameraId}}
-              @onValueChange={{this.chooseCamera}}
-              as |s|
-            >
-              {{#each this.cameras key='id' as |camera|}}
-                <s.Option @value={{camera.id}} data-test-inlay-meeting-camera-option>
-                  {{camera.label}}
-                </s.Option>
-              {{/each}}
-            </NativeSelect>
-          </div>
-        {{/if}}
-        {{#if this.audio}}
-          <div style='display: grid; gap: 0.375rem'>
-            <Label for={{this.fieldId 'microphone'}}>{{this.texts.microphone}}</Label>
-            <NativeSelect
-              id={{this.fieldId 'microphone'}}
-              data-test-inlay-meeting-microphone
-              @value={{this.microphoneId}}
-              @onValueChange={{this.chooseMicrophone}}
-              as |s|
-            >
-              {{#each this.microphones key='id' as |microphone|}}
-                <s.Option @value={{microphone.id}} data-test-inlay-meeting-microphone-option>
-                  {{microphone.label}}
-                </s.Option>
-              {{/each}}
-            </NativeSelect>
-          </div>
-        {{/if}}
-
-        {{#if this.audio}}
-          <div style='display: flex; flex-wrap: wrap; gap: 0.5rem'>
-            <Toggle
-              @variant='outline'
-              @pressed={{if this.microphoneOn false true}}
-              @onPressedChange={{this.setMicrophoneMuted}}
-              data-test-inlay-meeting-mute
-            >
-              {{this.texts.mute}}
-            </Toggle>
-            {{#if this.video}}
+      {{#if this.video}}
+        <figure style={{PREVIEW_STYLE}}>
+          {{#if this.preview}}
+            <video
+              data-test-inlay-meeting-preview
+              data-track={{this.preview.id}}
+              aria-label={{this.texts.preview}}
+              autoplay
+              muted
+              playsinline
+              style={{VIDEO_STYLE}}
+              {{playTrack this.preview}}
+            ></video>
+          {{else}}
+            <p style='margin: 0'>{{this.texts.cameraIsOff}}</p>
+          {{/if}}
+          <div style={{SWITCHES_STYLE}}>
+            {{#if this.audio}}
               <Toggle
                 @variant='outline'
-                @pressed={{if this.cameraOn false true}}
-                @onPressedChange={{this.setCameraOff}}
-                data-test-inlay-meeting-camera-off
+                @pressed={{if this.microphoneOn false true}}
+                @onPressedChange={{this.setMicrophoneMuted}}
+                aria-label={{this.texts.mute}}
+                data-test-inlay-meeting-mute
+                style={{if this.microphoneOn SWITCH_ON SWITCH_OFF}}
               >
-                {{this.texts.cameraOff}}
+                <Icon @icon={{if this.microphoneOn MICROPHONE MICROPHONE_OFF}} @size={{22}} />
               </Toggle>
             {{/if}}
-          </div>
-        {{else if this.video}}
-          <div>
             <Toggle
               @variant='outline'
               @pressed={{if this.cameraOn false true}}
               @onPressedChange={{this.setCameraOff}}
+              aria-label={{this.texts.cameraOff}}
               data-test-inlay-meeting-camera-off
+              style={{if this.cameraOn SWITCH_ON SWITCH_OFF}}
             >
-              {{this.texts.cameraOff}}
+              <Icon @icon={{if this.cameraOn CAMERA CAMERA_OFF}} @size={{22}} />
             </Toggle>
           </div>
+        </figure>
+      {{/if}}
+
+      <form style={{FORM_STYLE}} {{on 'submit' this.join}}>
+        <h2
+          id='{{this.id}}-title'
+          style='margin: 0; font-size: 2rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15'
+        >
+          {{this.texts.prejoinTitle}}
+        </h2>
+
+        {{#if this.asking}}
+          <p
+            data-test-inlay-meeting-message
+            role='status'
+            style='display: flex; align-items: center; gap: 0.5rem; margin: 0'
+          >
+            <Spinner @label={{this.texts.asking}} />
+            <span aria-hidden='true'>{{this.texts.asking}}</span>
+          </p>
+        {{/if}}
+        {{#if this.blocked}}
+          <Alert data-test-inlay-meeting-message role='status' as |a|>
+            <a.Description>{{this.texts.blocked}}</a.Description>
+          </Alert>
         {{/if}}
 
-        <div style='display: grid; gap: 0.375rem'>
+        <div style={{FIELD_STYLE}}>
           <Label for={{this.fieldId 'name'}}>{{this.texts.yourName}}</Label>
           <Input
             id={{this.fieldId 'name'}}
@@ -344,6 +363,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
             autocomplete='name'
             aria-invalid={{if this.nameMissing 'true'}}
             aria-describedby={{this.nameProblemId}}
+            style={{CONTROL_STYLE}}
             @value={{this.name}}
             @onValueChange={{this.setName}}
           />
@@ -357,17 +377,66 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
             </p>
           {{/if}}
         </div>
+        {{#if this.video}}
+          <div style={{FIELD_STYLE}}>
+            <Label for={{this.fieldId 'camera'}}>{{this.texts.camera}}</Label>
+            <NativeSelect
+              id={{this.fieldId 'camera'}}
+              data-test-inlay-meeting-camera
+              style={{CONTROL_STYLE}}
+              @value={{this.cameraId}}
+              @onValueChange={{this.chooseCamera}}
+              as |s|
+            >
+              {{#each this.cameras key='id' as |camera|}}
+                <s.Option @value={{camera.id}} data-test-inlay-meeting-camera-option>
+                  {{camera.label}}
+                </s.Option>
+              {{/each}}
+            </NativeSelect>
+          </div>
+        {{/if}}
+        {{#if this.audio}}
+          <div style={{FIELD_STYLE}}>
+            <Label for={{this.fieldId 'microphone'}}>{{this.texts.microphone}}</Label>
+            <NativeSelect
+              id={{this.fieldId 'microphone'}}
+              data-test-inlay-meeting-microphone
+              style={{CONTROL_STYLE}}
+              @value={{this.microphoneId}}
+              @onValueChange={{this.chooseMicrophone}}
+              as |s|
+            >
+              {{#each this.microphones key='id' as |microphone|}}
+                <s.Option @value={{microphone.id}} data-test-inlay-meeting-microphone-option>
+                  {{microphone.label}}
+                </s.Option>
+              {{/each}}
+            </NativeSelect>
+          </div>
+          {{#unless this.video}}
+            <div>
+              <Toggle
+                @variant='outline'
+                @pressed={{if this.microphoneOn false true}}
+                @onPressedChange={{this.setMicrophoneMuted}}
+                data-test-inlay-meeting-mute
+              >
+                {{this.texts.mute}}
+              </Toggle>
+            </div>
+          {{/unless}}
+        {{/if}}
 
-        <div>
-          <Button
-            type='submit'
-            data-test-inlay-meeting-join
-            disabled={{this.asking}}
-            style='background: var(--inlay-meeting-accent, var(--primary)); color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); border-radius: var(--inlay-meeting-radius, var(--radius))'
-          >
-            {{this.texts.join}}
-          </Button>
-        </div>
+        <Button
+          type='submit'
+          data-test-inlay-meeting-join
+          disabled={{this.asking}}
+          style={{JOIN_STYLE}}
+        >
+          {{this.texts.join}}
+        </Button>
+        {{yield}}
       </form>
     </section>
   </template>

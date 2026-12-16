@@ -33,14 +33,40 @@ export interface MeetingCallSignature {
     meeting?: Meeting | undefined
     /** The id of the user in the meeting. */
     user?: string | undefined
-    /** The layout at the start: `grid` (the default) or `speaker`. */
+    /**
+     * The layout: `grid` (the default) or `speaker`. The view follows each change of it. The
+     * layout control of the person wins until the next change.
+     */
     layout?: 'grid' | 'speaker' | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
     texts?: Partial<MeetingTexts> | undefined
   }
+  Blocks: {
+    /** The controls of the host, in place of the standard controls. */
+    controls?: [controls: MeetingCallControls]
+  }
   Element: HTMLElement
+}
+
+/** What the `controls` block gets: the state of each control, and what changes it. */
+export interface MeetingCallControls {
+  readonly texts: MeetingTexts
+  /** False when the call has no microphone of the user. */
+  readonly hasMicrophone: boolean
+  readonly microphoneMuted: boolean
+  readonly hasCamera: boolean
+  readonly cameraOff: boolean
+  /** False when the devices cannot share a screen. */
+  readonly canShare: boolean
+  readonly sharing: boolean
+  readonly speakerView: boolean
+  toggleMicrophone: () => void
+  toggleCamera: () => void
+  toggleShare: () => void
+  toggleSpeakerView: () => void
+  leave: () => void
 }
 
 /** One tile, as the view shows it. */
@@ -55,7 +81,8 @@ interface TileView {
 }
 
 const STYLE = htmlSafe(
-  'display: grid; gap: 0.75rem; padding: 0.75rem; ' +
+  'display: grid; gap: var(--inlay-meeting-gap, 0.75rem); ' +
+    'padding: var(--inlay-meeting-padding, 0.75rem); ' +
     'font-family: var(--inlay-meeting-font, inherit); ' +
     'background: var(--inlay-meeting-background, var(--background)); ' +
     'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
@@ -63,11 +90,18 @@ const STYLE = htmlSafe(
 )
 
 const TILE_STYLE = htmlSafe(
-  'position: relative; margin: 0; overflow: hidden; aspect-ratio: 16 / 9; ' +
-    'background: var(--muted); border-radius: var(--inlay-meeting-radius, var(--radius))',
+  'position: relative; margin: 0; overflow: hidden; min-width: 0; min-height: 0; ' +
+    'aspect-ratio: var(--inlay-meeting-tile-ratio, 16 / 9); ' +
+    'background: var(--inlay-meeting-tile-background, var(--muted)); ' +
+    'border: var(--inlay-meeting-tile-border, 0); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
 
-const MEDIA_STYLE = htmlSafe('width: 100%; height: 100%; object-fit: contain; display: block')
+// The video does not set the size of its tile: the tile has its own ratio, or the size of the host.
+const MEDIA_STYLE = htmlSafe(
+  'position: absolute; inset: 0; width: 100%; height: 100%; display: block; ' +
+    'object-fit: var(--inlay-meeting-video-fit, contain)',
+)
 
 const CAPTION_STYLE = htmlSafe(
   'position: absolute; inset-inline-start: 0.5rem; bottom: 0.5rem; padding: 0.125rem 0.5rem; ' +
@@ -80,11 +114,22 @@ const INITIALS_STYLE = htmlSafe(
     'color: var(--foreground)',
 )
 
-const GRID = htmlSafe(
-  'display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr))',
-)
+/** The columns of a grid of `count` tiles on a wide screen: as many columns as rows, or one more. */
+const columnsOf = (count: number) => Math.max(1, Math.ceil(Math.sqrt(count)))
+
+/**
+ * A grid of at most `columns` columns. A narrow view has fewer: no tile is narrower than 10rem,
+ * or than the view.
+ */
+const gridStyle = (columns: number) =>
+  htmlSafe(
+    'display: grid; gap: 0.5rem; grid-auto-rows: var(--inlay-meeting-tile-rows, auto); ' +
+      'grid-template-columns: repeat(auto-fit, minmax(' +
+      `min(100%, max(10rem, calc((100% - ${columns - 1} * 0.5rem) / ${columns}))), 1fr))`,
+  )
 const SMALL_TILES = htmlSafe(
-  'display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr))',
+  'display: grid; gap: 0.5rem; grid-template-columns: ' +
+    'var(--inlay-meeting-strip-columns, repeat(auto-fill, minmax(8rem, 1fr)))',
 )
 
 /**
@@ -95,25 +140,39 @@ const SMALL_TILES = htmlSafe(
  * a host to mute the user; the server does not enforce the request yet (WI-B3).
  *
  * The view does not start the call: the app publishes the tracks of the pre-join check and calls
- * `join()`. The livery is the livery of `<MeetingPrejoin>`.
+ * `join()`. The livery is the livery of `<MeetingPrejoin>`, and these properties for a host with
+ * its own layout: `--inlay-meeting-gap` and `--inlay-meeting-padding` of the view;
+ * `--inlay-meeting-tile-ratio`, `--inlay-meeting-tile-background` and `--inlay-meeting-tile-border`
+ * of a tile; `--inlay-meeting-tile-rows` (the `grid-auto-rows` of the grid);
+ * `--inlay-meeting-strip-columns` (the columns of the small tiles of the speaker view); and
+ * `--inlay-meeting-video-fit` (the `object-fit` of a video).
  */
-export default class MeetingCall extends Component<MeetingCallSignature> {
+export default class MeetingCall
+  extends Component<MeetingCallSignature>
+  implements MeetingCallControls
+{
   readonly id = guidFor(this)
 
   /** Changes at each change of the call or the meeting, so the getters read them again. */
   @tracked private changes = 0
-  @tracked speakerView = false
+  /** The layout that the person chose with the control, and the `@layout` at that time. */
+  @tracked private chosen: { speaker: boolean; under: string | undefined } | undefined
   @tracked shareFailed = false
   /** The screen track that this view started. */
   #screen: MediaStreamTrack | undefined
 
   constructor(owner: Owner, args: MeetingCallSignature['Args']) {
     super(owner, args)
-    this.speakerView = args.layout === 'speaker'
     const bump = () => this.changes++
     registerDestructor(this, args.call.subscribe(bump))
     if (args.meeting) registerDestructor(this, args.meeting.onChange(bump))
     registerDestructor(this, () => this.#screen?.stop())
+  }
+
+  get speakerView(): boolean {
+    const { layout } = this.args
+    const chosen = this.chosen
+    return chosen && chosen.under === layout ? chosen.speaker : layout === 'speaker'
   }
 
   get texts(): MeetingTexts {
@@ -214,8 +273,13 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
     return meeting.requestsFor(user).findLast(request => request.type === 'mute')
   }
 
+  /** The largest count of columns of the tiles. The small tiles of the speaker view are 0. */
+  get columns(): number {
+    return this.speakerView ? 0 : columnsOf(this.others.length)
+  }
+
   get layoutStyle() {
-    return this.speakerView ? SMALL_TILES : GRID
+    return this.speakerView ? SMALL_TILES : gridStyle(this.columns)
   }
 
   #view(tile: CallTile): TileView {
@@ -243,7 +307,12 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
 
   setMicrophoneMuted = (muted: boolean) => this.args.call.mute('audio', muted)
   setCameraOff = (off: boolean) => this.args.call.mute('video', off)
-  setSpeakerView = (on: boolean) => (this.speakerView = on)
+  setSpeakerView = (on: boolean) => (this.chosen = { speaker: on, under: this.args.layout })
+
+  toggleMicrophone = () => this.setMicrophoneMuted(!this.microphoneMuted)
+  toggleCamera = () => this.setCameraOff(!this.cameraOff)
+  toggleShare = () => void this.setSharing(!this.sharing)
+  toggleSpeakerView = () => this.setSpeakerView(!this.speakerView)
 
   setSharing = async (on: boolean) => {
     this.shareFailed = false
@@ -355,7 +424,7 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
           </figure>
         {{/if}}
 
-        <div style={{this.layoutStyle}}>
+        <div data-test-inlay-meeting-tiles data-columns={{this.columns}} style={{this.layoutStyle}}>
           {{#each this.others key='id' as |tile|}}
             <figure
               data-test-inlay-meeting-tile
@@ -394,57 +463,62 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
         <div
           role='group'
           aria-label={{this.texts.controls}}
+          data-test-inlay-meeting-controls
           style='display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center'
         >
-          {{#if this.hasMicrophone}}
+          {{#if (has-block 'controls')}}
+            {{yield this to='controls'}}
+          {{else}}
+            {{#if this.hasMicrophone}}
+              <Toggle
+                @variant='outline'
+                @pressed={{this.microphoneMuted}}
+                @onPressedChange={{this.setMicrophoneMuted}}
+                data-test-inlay-meeting-control
+                data-test-inlay-meeting-mute
+              >
+                {{this.texts.mute}}
+              </Toggle>
+            {{/if}}
+            {{#if this.hasCamera}}
+              <Toggle
+                @variant='outline'
+                @pressed={{this.cameraOff}}
+                @onPressedChange={{this.setCameraOff}}
+                data-test-inlay-meeting-control
+                data-test-inlay-meeting-camera-off
+              >
+                {{this.texts.cameraOff}}
+              </Toggle>
+            {{/if}}
+            {{#if this.canShare}}
+              <Toggle
+                @variant='outline'
+                @pressed={{this.sharing}}
+                @onPressedChange={{this.setSharing}}
+                data-test-inlay-meeting-control
+                data-test-inlay-meeting-share
+              >
+                {{this.texts.share}}
+              </Toggle>
+            {{/if}}
             <Toggle
               @variant='outline'
-              @pressed={{this.microphoneMuted}}
-              @onPressedChange={{this.setMicrophoneMuted}}
+              @pressed={{this.speakerView}}
+              @onPressedChange={{this.setSpeakerView}}
               data-test-inlay-meeting-control
-              data-test-inlay-meeting-mute
+              data-test-inlay-meeting-layout
             >
-              {{this.texts.mute}}
+              {{this.texts.speakerView}}
             </Toggle>
-          {{/if}}
-          {{#if this.hasCamera}}
-            <Toggle
-              @variant='outline'
-              @pressed={{this.cameraOff}}
-              @onPressedChange={{this.setCameraOff}}
+            <Button
               data-test-inlay-meeting-control
-              data-test-inlay-meeting-camera-off
+              data-test-inlay-meeting-leave
+              {{on 'click' this.leave}}
             >
-              {{this.texts.cameraOff}}
-            </Toggle>
+              {{this.texts.leave}}
+            </Button>
           {{/if}}
-          {{#if this.canShare}}
-            <Toggle
-              @variant='outline'
-              @pressed={{this.sharing}}
-              @onPressedChange={{this.setSharing}}
-              data-test-inlay-meeting-control
-              data-test-inlay-meeting-share
-            >
-              {{this.texts.share}}
-            </Toggle>
-          {{/if}}
-          <Toggle
-            @variant='outline'
-            @pressed={{this.speakerView}}
-            @onPressedChange={{this.setSpeakerView}}
-            data-test-inlay-meeting-control
-            data-test-inlay-meeting-layout
-          >
-            {{this.texts.speakerView}}
-          </Toggle>
-          <Button
-            data-test-inlay-meeting-control
-            data-test-inlay-meeting-leave
-            {{on 'click' this.leave}}
-          >
-            {{this.texts.leave}}
-          </Button>
         </div>
       {{/unless}}
     </section>

@@ -131,6 +131,11 @@ export class MeetingCallHarness extends InlayHarness {
     })
   }
 
+  /** The largest count of columns of the tiles: it grows with the count of people. */
+  async columns(): Promise<number> {
+    return Number(await this.elementBy(testId('inlay-meeting-tiles')).attribute('data-columns'))
+  }
+
   /** The name of the large tile of the speaker view, or null in the grid view. */
   async speaker(): Promise<string | null> {
     const tile = this.elementBy(testId('inlay-meeting-speaker'))

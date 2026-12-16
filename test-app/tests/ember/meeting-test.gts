@@ -1,6 +1,7 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render, settled } from '@ember/test-helpers'
+import { on } from '@ember/modifier'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -219,6 +220,87 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       'Leave',
     ])
     await a11yAuditChecked()
+  })
+
+  test('the grid has more columns when the call has more people', async function () {
+    const call = new FakeCall()
+    call.join()
+    await render(
+      <template><MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} /></template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.columns.should.equal(1)
+    call.addPeer('ben')
+    await settled()
+    await view.columns.should.equal(2)
+    call.addPeer('chi')
+    call.addPeer('dan')
+    await settled()
+    await view.columns.should.equal(2)
+    call.addPeer('eve')
+    await settled()
+    await view.columns.should.equal(3)
+  })
+
+  test('the view follows a change of @layout after the start', async function () {
+    class State {
+      @tracked layout: 'grid' | 'speaker' = 'grid'
+    }
+    const state = new State()
+    const call = threePeople()
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @layout={{state.layout}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.speaker.should.be.null()
+    state.layout = 'speaker'
+    await settled()
+    await view.speaker.should.equal('Ben Okafor')
+    // the control of the person wins while the host keeps the layout
+    await view.toggleSpeakerView()
+    await view.speaker.should.be.null()
+  })
+
+  test('a host gives its own controls in the controls block', async function () {
+    const call = threePeople()
+    const out = new Log()
+    const left = () => out.add('left')
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @onLeave={{left}}>
+          <:controls as |controls|>
+            <button
+              type="button"
+              aria-pressed={{if controls.microphoneMuted "true" "false"}}
+              data-test-inlay-meeting-mute
+              {{on "click" controls.toggleMicrophone}}
+            >Mic</button>
+            <button
+              type="button"
+              aria-pressed={{if controls.cameraOff "true" "false"}}
+              data-test-inlay-meeting-camera-off
+              {{on "click" controls.toggleCamera}}
+            >Cam</button>
+            <button
+              type="button"
+              data-test-inlay-meeting-leave
+              {{on "click" controls.leave}}
+            >Go</button>
+          </:controls>
+        </MeetingCall>
+        <p data-test-log>{{lines call.log out.lines}}</p>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.controls.should.deep.equal(['Mic', 'Cam', 'Go'])
+    await view.toggleMicrophone()
+    await view.microphoneMuted.should.be.true()
+    await view.toggleCamera()
+    await view.cameraOff.should.be.true()
+    await view.leave()
+    await log().text.should.equal('mute audio | mute video | leave | left')
   })
 
   test('mutes the microphone and turns off the camera, and Tab goes through the controls (FR-B5)', async function () {
