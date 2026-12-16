@@ -22,11 +22,15 @@ export interface SpeechRecognitionLike {
       }) => void)
     | null
   onend: (() => void) | null
+  onerror: ((event: { readonly error: string }) => void) | null
   start(): void
   stop(): void
 }
 
 type Recognition = new () => SpeechRecognitionLike
+
+/** The errors after which the recognition can start again: a silence, and its own stop. */
+const PASSING_ERRORS = new Set(['no-speech', 'aborted'])
 
 /** `SpeechRecognition` of this browser, or undefined. Safari has it with a prefix. */
 function browserRecognition(): Recognition | undefined {
@@ -49,7 +53,7 @@ export function browserTranscriber(
   if (!Recognition) throw new Error('This browser has no speech recognition.')
   let recognition: SpeechRecognitionLike | undefined
   return {
-    start(_track, onText) {
+    start(_track, onText, onEnd) {
       const heard = new Recognition()
       recognition = heard
       const live = () => recognition === heard
@@ -63,6 +67,14 @@ export function browserTranscriber(
           const text = result?.[0]?.transcript.trim()
           if (result && text) onText({ text, final: result.isFinal })
         }
+      }
+      // An other error comes back on each start (no permission, no microphone, no network), so
+      // a new start is a loop with no end.
+      heard.onerror = event => {
+        if (!live() || PASSING_ERRORS.has(event.error)) return
+        recognition = undefined
+        heard.stop()
+        onEnd?.()
       }
       // The browser ends the recognition after a silence.
       heard.onend = () => {

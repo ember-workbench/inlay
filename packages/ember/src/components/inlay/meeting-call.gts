@@ -227,25 +227,30 @@ export default class MeetingCall
   @tracked transcriptFailed = false
   /** The screen track that this view started. */
   #screen: MediaStreamTrack | undefined
+  // The state of the transcriber is in plain fields: the constructor starts the engine, and it
+  // must not read a tracked field before it writes it.
   #transcriber: Transcriber | undefined
-  /** The engine did not start. The constructor must not read a tracked field before it writes it. */
-  #failed = false
+  /** The configuration and the track of the engine that runs. */
+  #heardWith: { config: TranscriptionConfig; track: MediaStreamTrack } | undefined
+  /** The configuration of the engine that did not start, or that ended. */
+  #failedWith: TranscriptionConfig | undefined
+  #call: CallLike
 
   constructor(owner: Owner, args: MeetingCallSignature['Args']) {
     super(owner, args)
-    const { call } = args
+    // The host app can take the view away in a change of the call. Then `this.args.call` is
+    // undefined, so the transcriber uses the call of the constructor.
+    this.#call = args.call
     const bump = () => {
       this.changes++
-      // The host app can take the view away in a change of the call. Then `this.args.call` is
-      // undefined, so the transcriber uses the call of the constructor.
-      this.#syncTranscriber(call)
+      this.#syncTranscriber()
     }
     registerDestructor(this, args.call.subscribe(bump))
     if (args.meeting) registerDestructor(this, args.meeting.onChange(bump))
     registerDestructor(this, () => this.#screen?.stop())
-    registerDestructor(this, () => this.#transcriber?.stop())
+    registerDestructor(this, () => this.#stopTranscriber())
     ensureBrowserTranscriber()
-    this.#syncTranscriber(call)
+    this.#syncTranscriber()
   }
 
   get speakerView(): boolean {
@@ -406,7 +411,9 @@ export default class MeetingCall
   }
 
   /** Starts or stops the transcriber, so it runs only while the meeting can have the words. */
-  #syncTranscriber(call: CallLike) {
+  #syncTranscriber() {
+    if (isDestroying(this)) return
+    const call = this.#call
     const { meeting, user, transcription } = this.args
     const track = call.local('audio')
     const wanted =
@@ -414,38 +421,66 @@ export default class MeetingCall
       user !== undefined &&
       meeting?.transcribing() === true &&
       callStatus(call) === 'connected' &&
-      !call.muted('audio')
-    if (!wanted || !(track instanceof MediaStreamTrack)) {
-      if (this.#transcriber) {
-        this.#transcriber.stop()
-        this.#transcriber = undefined
-        this.transcribingTo = undefined
-      }
-      // The next start tries the engine again.
-      if (!wanted && this.#failed) {
-        this.#failed = false
-        this.transcriptFailed = false
-      }
-      return
+      !call.muted('audio') &&
+      track instanceof MediaStreamTrack
+    // A new configuration or a new microphone needs a new engine.
+    const heardWith = this.#heardWith
+    const same = heardWith?.config === transcription && heardWith?.track === track
+    if (this.#transcriber && !(wanted && same)) this.#stopTranscriber()
+    // The next start, or an other configuration, tries the engine again.
+    if (this.#failedWith && !(wanted && this.#failedWith === transcription)) {
+      this.#failedWith = undefined
+      this.transcriptFailed = false
     }
-    if (this.#transcriber || this.#failed) return
+    if (!wanted || this.#transcriber || this.#failedWith) return
+    const fail = () => {
+      this.#stopTranscriber()
+      this.#failedWith = transcription
+      this.transcriptFailed = true
+    }
     try {
       const transcriber = createTranscriber(transcription)
-      transcriber.start(track, text => this.#heard(text))
       this.#transcriber = transcriber
+      this.#heardWith = { config: transcription, track }
+      transcriber.start(
+        track,
+        text => this.#heard(transcriber, text),
+        () => {
+          if (this.#transcriber === transcriber) fail()
+        },
+      )
       this.transcribingTo = transcriberAudio(transcription)
     } catch {
       // An unknown engine, the privacy guard, or a browser with no engine.
-      this.#failed = true
-      this.transcriptFailed = true
+      fail()
     }
   }
 
+  #stopTranscriber() {
+    const transcriber = this.#transcriber
+    if (!transcriber) return
+    this.#transcriber = undefined
+    this.#heardWith = undefined
+    this.transcribingTo = undefined
+    transcriber.stop()
+  }
+
+  /**
+   * The template calls this with each argument that can start or stop the engine, so a change
+   * of the host app has its effect at once. The work is after the render, because it writes
+   * tracked fields.
+   */
+  watchTranscription = (...watched: unknown[]) => {
+    void watched
+    queueMicrotask(() => this.#syncTranscriber())
+  }
+
   /** Writes a final text as lines of the transcript. A long text is more than one line. */
-  #heard(heard: TranscriptText) {
+  #heard(from: Transcriber, heard: TranscriptText) {
     const { meeting, user, name } = this.args
     const text = heard.text.trim()
-    if (!heard.final || text === '' || !meeting?.transcribing() || user === undefined) return
+    if (from !== this.#transcriber || !heard.final || text === '') return
+    if (!meeting?.transcribing() || user === undefined) return
     const at = (this.args.now ?? Date.now)()
     const newId = this.args.newId ?? (() => crypto.randomUUID())
     for (let start = 0; start < text.length; start += TRANSCRIPT_LIMIT) {
@@ -525,6 +560,7 @@ export default class MeetingCall
         {{/if}}
       {{/if}}
 
+      {{this.watchTranscription @transcription @user @meeting}}
       {{#if this.transcribingText}}
         <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
           {{this.transcribingText}}
