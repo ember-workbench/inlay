@@ -30,7 +30,7 @@
     "@dovetail-ts/tiptap": "2.3.0",
     "@dovetail-ts/transport-ws": "^2.3.0",
     "@ember-formwright/ember": "^4.2.0",
-    "@ember-joinery/ember": "^1.0.1",
+    "@ember-joinery/ember": "^2.4.0",
     "@ember-lattice/editing": "^1.4.0",
     "@ember-lattice/ember": "^1.4.0",
     "@ember-lattice/formula-ironcalc": "^1.4.0",

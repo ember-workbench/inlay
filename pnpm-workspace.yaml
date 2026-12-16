@@ -33,6 +33,8 @@ minimumReleaseAgeExclude:
   - '@ember-lattice/formula-ironcalc@1.2.0 || 1.4.0'
   - '@dovetail-ts/call@2.3.0'
   - '@dovetail-ts/tiptap@2.3.0'
+  - '@ember-joinery/ember@2.4.0'
+  - '@ember-joinery/primitives@2.4.0'
 
 # The ember-source pin for an Ember version run goes directly under `overrides:`. Keep
 # `overrides:` a top-level key with nothing on its line.
