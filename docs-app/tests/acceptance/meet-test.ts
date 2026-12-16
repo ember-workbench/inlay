@@ -11,6 +11,9 @@ import {
   MeetingPrejoinHarness,
 } from '@inlay-ts/test-support'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
+import type { DocHandle } from '@dovetail-ts/crdt'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { MeetingPanelHarness } from '@inlay-ts/test-support'
 
 const TIMEOUT = 15000
 
@@ -44,7 +47,20 @@ class FakeMedia extends Service {
   }
 }
 
+/** The documents of the room, in memory: one document for each name, with no relay. */
+class FakeDocs extends Service {
+  #handles = new Map<string, DocHandle>()
+  open(_url: string, _room: string, doc: string) {
+    const handle = this.#handles.get(doc) ?? yjsEngine().create()
+    this.#handles.set(doc, handle)
+    return Promise.resolve({ handle, stop: () => {} })
+  }
+}
+
 const ROOM = role('region', { name: 'Meet room' })
+const ROOM_HASH = '#room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'
+const layout = () => InlayHarness.at(ember(), testId('meet-layout'), [ROOM])
+const panel = () => MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), [ROOM])
 
 module('Acceptance | the meet page', function (hooks) {
   setupApplicationTest(hooks)
@@ -52,6 +68,7 @@ module('Acceptance | the meet page', function (hooks) {
   hooks.beforeEach(function () {
     this.owner.register('service:demo-location', MeetLocation)
     this.owner.register('service:demo-media', FakeMedia)
+    this.owner.register('service:meet-docs', FakeDocs)
   })
 
   test('a person starts a room and gets its link, with no guide chrome', async function () {
@@ -67,7 +84,7 @@ module('Acceptance | the meet page', function (hooks) {
   })
 
   test('a person with the link checks the camera, joins the call and leaves it', async function () {
-    this.owner.lookup('service:demo-location').setHash('#room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c')
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
     const prejoin = MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), [ROOM])
     await prejoin.self.waitFor('visible', { timeout: TIMEOUT })
@@ -79,5 +96,38 @@ module('Acceptance | the meet page', function (hooks) {
     await call.leave()
     await prejoin.self.waitFor('visible', { timeout: TIMEOUT })
     await call.should.be.absent()
+  })
+
+  test('a room starts in the grid mode, and the link keeps the mode that a person chooses', async function () {
+    const location = this.owner.lookup('service:demo-location')
+    location.setHash(ROOM_HASH)
+    await visit('/meet')
+    await layout().self.waitFor('visible', { timeout: TIMEOUT })
+    await layout().state.should.equal('grid')
+    await InlayHarness.at(ember(), role('button', { name: 'Workspace' }), [ROOM]).self.click()
+    await layout().state.should.equal('workspace')
+    await DemoHarness.at(ember(), ROOM).link.should.match(/#room=[a-z0-9-]{36}&mode=workspace$/)
+  })
+
+  test('the stage mode shows the meeting panel, and a person writes in the chat', async function () {
+    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=stage`)
+    await visit('/meet')
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await layout().state.should.equal('stage')
+    await panel().send('Hello')
+    await panel().messages.should.deep.equal(['Guest: Hello'])
+    await a11yAudit()
+  })
+
+  test('the workspace mode makes a board of the meeting and shows it', async function () {
+    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=workspace`)
+    await visit('/meet')
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await InlayHarness.at(ember(), role('button', { name: 'New board' }), [ROOM]).self.click()
+    const newCard = InlayHarness.at(ember(), role('button', { name: 'New card' }), [ROOM])
+    await newCard.self.waitFor('visible', { timeout: TIMEOUT })
+    await panel().open('Documents')
+    await panel().documents.should.deep.equal(['Board'])
+    await a11yAudit()
   })
 })

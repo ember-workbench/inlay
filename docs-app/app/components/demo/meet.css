@@ -1,0 +1,86 @@
+/* The modes of the meet page. One layout keeps the call, so a change of mode does not end it. */
+.meet-layout {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.meet-modes {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.meet-doc {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* Grid: the call only. */
+.meet-layout[data-state='grid'] > .meet-doc,
+.meet-layout[data-state='grid'] > .meet-panel,
+.meet-layout[data-state='stage'] > .meet-doc {
+  display: none;
+}
+
+/* Stage: the call, with the panel beside it. Workspace: the document, with the call and the
+   panel in a column. */
+@media (min-width: 861px) {
+  .meet-layout[data-state='stage'],
+  .meet-layout[data-state='workspace'] {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+
+  /* The call keeps its own height, so the panel is directly below it. */
+  .meet-layout[data-state='workspace'] {
+    grid-template-rows: auto 1fr;
+  }
+
+  .meet-layout[data-state='workspace'] > .meet-doc {
+    grid-row: 1 / span 2;
+  }
+
+  .meet-layout[data-state='workspace'] > .meet-call,
+  .meet-layout[data-state='workspace'] > .meet-panel {
+    grid-column: 2;
+  }
+}
+
+/* The Throughline livery: the night navy, cream text, a green action and square corners. It is
+   the same in the light and the dark scheme. */
+body:has(.meet-page) {
+  --background: #06132f;
+  --foreground: #f4f1ea;
+  --card: #0a1e48;
+  --card-foreground: #f4f1ea;
+  --popover: #0a1e48;
+  --popover-foreground: #f4f1ea;
+  --primary: #5cc23c;
+  --primary-foreground: #0c1a3c;
+  --secondary: #122b5e;
+  --secondary-foreground: #f4f1ea;
+  --muted: #0a1e48;
+  --muted-foreground: #c9cddb;
+  --accent: #122b5e;
+  --accent-foreground: #f4f1ea;
+  --destructive: #ff9878;
+  --border: #1c3a76;
+  --input: #4b5878;
+  --ring: #ffcf70;
+  --radius: 0;
+  --inlay-meeting-radius: 0;
+  font-family: Archivo, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* The page sets its own colours: it does not depend on the colour that it inherits. */
+.meet-page {
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.meet-page h1 {
+  font-stretch: 62%;
+  font-weight: 800;
+  letter-spacing: -0.012em;
+}

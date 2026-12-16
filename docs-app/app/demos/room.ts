@@ -147,7 +147,7 @@ function synced(session: DocSession): Promise<boolean> {
 }
 
 /** Connects one pane to the room of the relay. */
-function connect(url: string, room: string, doc: string, handle: DocHandle) {
+export function connectPane(url: string, room: string, doc: string, handle: DocHandle) {
   const connection = new Connection({
     transport: () => new WebSocketTransport({ url: `${url}/ws` }),
   })
@@ -176,7 +176,7 @@ export async function connectRoom(
   left: DocHandle,
   right: DocHandle,
 ): Promise<PaneLink | null> {
-  const panes = [connect(url, room, doc, left), connect(url, room, doc, right)]
+  const panes = [connectPane(url, room, doc, left), connectPane(url, room, doc, right)]
   const stop = () => panes.forEach(pane => pane.stop())
   const ready = await Promise.all(panes.map(pane => pane.ready))
   if (ready.every(Boolean)) return { stop }

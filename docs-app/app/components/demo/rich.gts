@@ -86,7 +86,7 @@ class BoardPane extends Component<PaneSignature> {
  * panel that edits the card that has the focus. Each person sees the cards that the other people
  * select, with the colour and the initial of the person.
  */
-class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
+export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
   readonly map: RecordMap
   readonly cards: Board
   @tracked items: Card[]

@@ -123,6 +123,24 @@ and joins a call. One person uses each browser.
 - Railway has no public UDP, so a TURN server stays outside Railway (`INLAY_ICE_SERVERS`).
   Without one, a call between two networks can fail.
 
+### The modes of the meet page (added on 2026-12-16, the owner asked for it)
+
+The page has three modes, and the hash keeps the mode of each person (`&mode=stage`).
+
+- `grid`: the call. `stage`: the call and the meeting panel. `workspace`: a document of the
+  meeting, with the call and the panel in a column.
+- The page now has a `meeting` document of the room, so it has the chat, the hands, the agenda
+  and the documents. The first person in the room writes the meeting and is the host. This
+  replaces the earlier line "It has no document".
+- A person makes a board or a deck of slides in the workspace. Each one is a document of the
+  room, with the name `d-<id>`. The relay keeps 16 documents in a room.
+- The page has the Throughline livery: Joinery tokens and the Archivo font, in
+  `docs-app/app/components/demo/meet.css`. The font comes from Google Fonts.
+- The host controls are client checks only (WI-B3). Send a room link only to people that you
+  trust.
+- The call view reads its layout only at the start, and it draws its own controls. So a change
+  of mode after the person joins keeps the layout of the call.
+
 ## Consequences
 
 - The demos work across browsers with no account, and a room goes away after one day.

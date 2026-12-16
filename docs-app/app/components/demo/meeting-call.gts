@@ -28,6 +28,10 @@ export interface DemoMeetingCallSignature {
     place: () => CallPlace
     /** True: the only pane of the page. It uses the camera and the default texts. */
     solo?: boolean
+    /** The layout of the call view at the start. */
+    layout?: 'grid' | 'speaker'
+    /** Called with the name of the person when the person joins. */
+    onJoined?: (name: string) => void
   }
 }
 
@@ -67,6 +71,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
     current.call.mute('video', !choice.camera)
     current.call.join()
     this.current = current
+    this.args.onJoined?.(choice.name)
   }
 
   leave = () => {
@@ -89,6 +94,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
         @name={{@name}}
         @nameOf={{this.current.nameOf}}
         @devices={{this.devices}}
+        @layout={{@layout}}
         @meeting={{@meeting}}
         @user={{@user}}
         @onLeave={{this.leave}}
