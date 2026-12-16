@@ -41,30 +41,27 @@
   }
 }
 
-/* The Throughline livery: the night navy, cream text, a green action and square corners. It is
-   the same in the light and the dark scheme. */
+/* The Inlay colours: the Joinery tokens take the tokens of the guide (styles/app.css), so the
+   page has the emerald of the Inlay gem in the light and the dark scheme. */
 body:has(.meet-page) {
-  --background: #06132f;
-  --foreground: #f4f1ea;
-  --card: #0a1e48;
-  --card-foreground: #f4f1ea;
-  --popover: #0a1e48;
-  --popover-foreground: #f4f1ea;
-  --primary: #5cc23c;
-  --primary-foreground: #0c1a3c;
-  --secondary: #122b5e;
-  --secondary-foreground: #f4f1ea;
-  --muted: #0a1e48;
-  --muted-foreground: #c9cddb;
-  --accent: #122b5e;
-  --accent-foreground: #f4f1ea;
-  --destructive: #ff9878;
-  --border: #1c3a76;
-  --input: #4b5878;
-  --ring: #ffcf70;
-  --radius: 0;
-  --inlay-meeting-radius: 0;
-  font-family: Archivo, 'Helvetica Neue', Arial, sans-serif;
+  --background: var(--g-bg);
+  --foreground: var(--g-fg);
+  --card: var(--g-surface);
+  --card-foreground: var(--g-fg);
+  --popover: var(--g-surface);
+  --popover-foreground: var(--g-fg);
+  --primary: var(--g-accent);
+  --primary-foreground: var(--g-bg);
+  --secondary: var(--g-surface);
+  --secondary-foreground: var(--g-fg);
+  --muted: var(--g-surface);
+  --muted-foreground: var(--g-muted);
+  --accent: var(--g-surface);
+  --accent-foreground: var(--g-fg);
+  --destructive: var(--g-coral);
+  --border: var(--g-border);
+  --input: var(--g-border);
+  --ring: var(--g-accent);
 }
 
 /* The page sets its own colours: it does not depend on the colour that it inherits. */
@@ -74,8 +71,8 @@ body:has(.meet-page) {
   color: var(--foreground);
 }
 
-.meet-page h1 {
-  font-stretch: 62%;
-  font-weight: 800;
-  letter-spacing: -0.012em;
+/* Joinery draws a tab that is not chosen at 60% of the foreground. With the Inlay foreground on
+   the Inlay surface, that text has too little contrast, so it takes the muted text colour. */
+.meet-page .jn-tabs-trigger[data-state='inactive'] {
+  color: var(--muted-foreground);
 }

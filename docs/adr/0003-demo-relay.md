@@ -134,8 +134,8 @@ The page has three modes, and the hash keeps the mode of each person (`&mode=sta
   replaces the earlier line "It has no document".
 - A person makes a board or a deck of slides in the workspace. Each one is a document of the
   room, with the name `d-<id>`. The relay keeps 16 documents in a room.
-- The page has the Throughline livery: Joinery tokens and the Archivo font, in
-  `docs-app/app/components/demo/meet.css`. The font comes from Google Fonts.
+- The page has the Inlay colours of the guide (the emerald of the gem), in the light and the dark
+  scheme. `meet.css` gives the Joinery tokens the tokens of the guide.
 - The host controls are client checks only (WI-B3). Send a room link only to people that you
   trust.
 - The call view reads its layout only at the start, and it draws its own controls. So a change
