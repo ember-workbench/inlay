@@ -86,6 +86,12 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return (await video.count()) === 0 ? null : video.attribute('data-track')
   }
 
+  /** True when the preview shows the camera as a mirror does. */
+  async previewMirrored(): Promise<boolean> {
+    const video = this.elementBy(testId('inlay-meeting-preview'))
+    return (await video.attribute('data-mirrored')) === 'true'
+  }
+
   /** True when the microphone is muted. */
   async microphoneMuted(): Promise<boolean> {
     return pressed(this.elementBy(testId('inlay-meeting-mute')))
@@ -134,6 +140,16 @@ export class MeetingCallHarness extends InlayHarness {
       const name = oneLine((await tile.attribute('aria-label')) ?? '')
       return `${name}: ${(await tile.attribute('data-show')) ?? ''}`
     })
+  }
+
+  /** The name of each tile that shows its video as a mirror does: the own camera only. */
+  async mirrored(): Promise<string[]> {
+    const tiles = await this.elementBy(testId('inlay-meeting-tile')).map(async tile =>
+      (await tile.attribute('data-mirrored')) === 'true'
+        ? oneLine((await tile.attribute('aria-label')) ?? '')
+        : null,
+    )
+    return tiles.filter(name => name !== null)
   }
 
   /** The name of each mark that the host put on a tile, in the order of the tiles. */

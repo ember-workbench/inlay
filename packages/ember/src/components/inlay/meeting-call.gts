@@ -91,6 +91,8 @@ interface TileView {
   track: CallMediaTrack | undefined
   initials: string
   local: boolean
+  /** True for the own camera: the user sees it as a mirror does. The sent video does not change. */
+  mirrored: boolean
 }
 
 const STYLE = htmlSafe(
@@ -115,6 +117,8 @@ const MEDIA_STYLE = htmlSafe(
   'position: absolute; inset: 0; width: 100%; height: 100%; display: block; ' +
     'object-fit: var(--inlay-meeting-video-fit, contain)',
 )
+
+const MIRRORED_STYLE = htmlSafe(`${MEDIA_STYLE.toString()}; transform: scaleX(-1)`)
 
 const CAPTION_STYLE = htmlSafe(
   'position: absolute; inset-inline-start: 0.5rem; bottom: 0.5rem; padding: 0.125rem 0.5rem; ' +
@@ -331,6 +335,7 @@ export default class MeetingCall
         track: tile.screen,
         initials: initials(tile.name),
         local: tile.local,
+        mirrored: false,
       }
     }
     return {
@@ -341,6 +346,7 @@ export default class MeetingCall
       track: tile.video,
       initials: initials(tile.name),
       local: tile.local,
+      mirrored: tile.local && tile.video !== undefined,
     }
   }
 
@@ -442,6 +448,7 @@ export default class MeetingCall
             data-test-inlay-meeting-tile
             data-test-inlay-meeting-speaker
             data-show={{this.speaker.show}}
+            data-mirrored={{if this.speaker.mirrored 'true'}}
             aria-label={{this.speaker.label}}
             style={{TILE_STYLE}}
           >
@@ -451,7 +458,7 @@ export default class MeetingCall
                 muted
                 playsinline
                 aria-hidden='true'
-                style={{MEDIA_STYLE}}
+                style={{if this.speaker.mirrored MIRRORED_STYLE MEDIA_STYLE}}
                 {{playTrack this.speaker.track}}
               ></video>
             {{else}}
@@ -469,6 +476,7 @@ export default class MeetingCall
             <figure
               data-test-inlay-meeting-tile
               data-show={{tile.show}}
+              data-mirrored={{if tile.mirrored 'true'}}
               aria-label={{tile.label}}
               style={{TILE_STYLE}}
             >
@@ -478,7 +486,7 @@ export default class MeetingCall
                   muted
                   playsinline
                   aria-hidden='true'
-                  style={{MEDIA_STYLE}}
+                  style={{if tile.mirrored MIRRORED_STYLE MEDIA_STYLE}}
                   {{playTrack tile.track}}
                 ></video>
               {{else}}

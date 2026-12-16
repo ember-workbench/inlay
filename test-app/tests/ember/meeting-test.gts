@@ -74,6 +74,7 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.microphones.should.deep.equal(['Built-in microphone', 'Headset'])
     await check.camera.should.equal('Front camera')
     await check.previewTrack.should.not.be.null()
+    await check.previewMirrored.should.be.true()
     await log().text.should.contain('video default')
     await a11yAuditChecked()
   })
@@ -221,6 +222,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       'Ben Okafor: video',
       'Chi Nguyen: initials',
     ])
+    await view.mirrored.should.deep.equal(['Ana Lima (you)'])
     await view.audio.should.deep.equal(['ben', 'chi'])
     await view.speaker.should.be.null()
     await view.controls.should.deep.equal([
@@ -365,6 +367,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.toggleShare()
     await view.sharing.should.be.true()
     await view.tileMedia.should.contain('Ana Lima (you) shares the screen: screen')
+    await view.mirrored.should.deep.equal([])
     await view.toggleShare()
     await view.sharing.should.be.false()
     await log().text.should.equal('publish screen | unpublish screen')

@@ -64,8 +64,10 @@ const PREVIEW_STYLE = htmlSafe(
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
 
+// The preview is the own camera, so the user sees it as a mirror does.
 const VIDEO_STYLE = htmlSafe(
-  'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block',
+  'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; ' +
+    'transform: scaleX(-1)',
 )
 
 /** The switches are round buttons on the preview. */
@@ -321,6 +323,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
             <video
               data-test-inlay-meeting-preview
               data-track={{this.preview.id}}
+              data-mirrored='true'
               aria-label={{this.texts.preview}}
               autoplay
               muted
