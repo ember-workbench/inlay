@@ -39,6 +39,8 @@ export type {
 } from './components/inlay/meeting-call.gts'
 export { default as MeetingPanel } from './components/inlay/meeting-panel.gts'
 export type { MeetingPanelSignature, MeetingPanelTab } from './components/inlay/meeting-panel.gts'
+export { browserTranscriber, ensureBrowserTranscriber } from './browser-transcriber.ts'
+export type { SpeechRecognitionLike } from './browser-transcriber.ts'
 export {
   callStatus,
   callTiles,

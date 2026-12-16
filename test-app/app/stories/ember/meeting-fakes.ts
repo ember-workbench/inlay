@@ -2,8 +2,8 @@
 // A camera is a canvas stream with a colour and a name. A microphone is the stream of a silent
 // Web Audio node. The call is a `CallLike` in memory.
 import { tracked } from '@glimmer/tracking'
-import { Meeting, MemoryMap } from '@inlay-ts/core'
-import type { RecordMap } from '@inlay-ts/core'
+import { Meeting, MemoryMap, registerTranscriber } from '@inlay-ts/core'
+import type { AudioPlace, RecordMap, TranscriptText } from '@inlay-ts/core'
 import type {
   CallLike,
   CallMediaTrack,
@@ -230,6 +230,44 @@ export class FakeCall implements CallLike {
 
   #emit() {
     for (const listener of [...this.#listeners]) listener()
+  }
+}
+
+/**
+ * A transcriber in memory, registered as the engine `id`. `say` gives a text, as an engine does
+ * for the words of the user. `log` has `start` and `stop`. `remove` takes the engine out of the
+ * registry.
+ */
+export class FakeTranscriber {
+  @tracked log: string[] = []
+  readonly remove: () => void
+  // A render can start the engine, and a render must not read a tracked field before it writes it.
+  #log: string[] = []
+  #onText: ((text: TranscriptText) => void) | undefined
+
+  constructor(id: string, audio: AudioPlace = 'device') {
+    this.remove = registerTranscriber(id, {
+      audio,
+      create: () => ({
+        start: (_track, onText) => {
+          this.#add('start')
+          this.#onText = onText
+        },
+        stop: () => {
+          this.#add('stop')
+          this.#onText = undefined
+        },
+      }),
+    })
+  }
+
+  #add(entry: string): void {
+    this.#log.push(entry)
+    this.log = [...this.#log]
+  }
+
+  say(text: string, final = true): void {
+    this.#onText?.({ text, final })
   }
 }
 

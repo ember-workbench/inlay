@@ -1,7 +1,8 @@
 // Meetings (Track B of the meetings plan, ADR 0006). A meeting is a set of maps in one document:
-// the title and the tenant, the agenda, the chat, the raised hands, the reactions, the documents
-// that are open in the meeting, the presenter, the roles and the requests of the hosts. Media is never in the
-// document: the call carries it.
+// the title and the tenant, the agenda, the chat, the transcript, the raised hands, the
+// reactions, the documents that are open in the meeting, the presenter, the roles and the
+// requests of the hosts. Media is never in the document: the call carries it. The transcript is
+// text that a transcriber of each person makes from the microphone of that person.
 //
 // The host checks here are client checks only, as for a poll. A client can write any value into
 // the document. The server enforces the host controls in work item WI-B3, not here.
@@ -21,6 +22,7 @@ export const MEETING_MAPS = Object.freeze({
   info: 'meeting:info',
   agenda: 'meeting:agenda',
   chat: 'meeting:chat',
+  transcript: 'meeting:transcript',
   hands: 'meeting:hands',
   reactions: 'meeting:reactions',
   documents: 'meeting:documents',
@@ -31,6 +33,9 @@ export const MEETING_MAPS = Object.freeze({
 
 /** The most characters in one chat message. */
 export const CHAT_LIMIT = 2000
+
+/** The most characters in one line of the transcript. */
+export const TRANSCRIPT_LIMIT = 2000
 
 /** The time in ms that a reader shows a reaction. */
 export const REACTION_MS = 10_000
@@ -78,6 +83,9 @@ export interface ChatMessage {
   /** Milliseconds since 1970, from the clock of the writer. */
   at: number
 }
+
+/** One sentence of one person in the transcript. It has the fields of a chat message. */
+export type TranscriptLine = ChatMessage
 
 export interface RaisedHand {
   user: string
@@ -143,6 +151,39 @@ const byTime =
   (a: T, b: T) =>
     a.at - b.at || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
 
+/** The values of `map` that are text records (a chat message, a line), in the order of time. */
+function textRecords(map: RecordMap): ChatMessage[] {
+  return map
+    .entries()
+    .flatMap(([key, value]) => {
+      const fields = objectOf(value)
+      if (!fields) return []
+      const { id, user, name, text, at } = fields
+      if (id !== key || !str(user) || !str(name) || !str(text) || !num(at)) return []
+      return [{ id, user, name, text, at }]
+    })
+    .sort(byTime(record => record.id))
+}
+
+/** Writes a text record. Throws for an empty text, a text over `limit`, or an id that exists. */
+function addTextRecord(
+  map: RecordMap,
+  record: ChatMessage,
+  limit: number,
+  noun: string,
+  origin: unknown,
+): void {
+  if (record.text.trim() === '') throw new Error(`A ${noun} cannot be empty.`)
+  if (record.text.length > limit) {
+    throw new Error(`A ${noun} has a limit of ${limit} characters.`)
+  }
+  if (map.get(record.id) !== undefined) {
+    throw new Error(`A ${noun} with the id "${record.id}" exists.`)
+  }
+  const { id, user, name, text, at } = record
+  map.set(id, { id, user, name, text, at }, origin)
+}
+
 const isReaction = (value: unknown): value is ReactionId =>
   (REACTIONS as readonly unknown[]).includes(value)
 
@@ -157,6 +198,7 @@ export class Meeting {
   readonly infoMap: RecordMap
   readonly agendaRecords: Records
   readonly chatMap: RecordMap
+  readonly transcriptMap: RecordMap
   readonly handsMap: RecordMap
   readonly reactionsMap: RecordMap
   readonly documentRecords: Records
@@ -168,6 +210,7 @@ export class Meeting {
     this.infoMap = handle.map(MEETING_MAPS.info)
     this.agendaRecords = new Records(handle.map(MEETING_MAPS.agenda))
     this.chatMap = handle.map(MEETING_MAPS.chat)
+    this.transcriptMap = handle.map(MEETING_MAPS.transcript)
     this.handsMap = handle.map(MEETING_MAPS.hands)
     this.reactionsMap = handle.map(MEETING_MAPS.reactions)
     this.documentRecords = new Records(handle.map(MEETING_MAPS.documents))
@@ -225,29 +268,40 @@ export class Meeting {
   // The chat: one key for each message, in the order of time, then of id.
 
   messages(): ChatMessage[] {
-    return this.chatMap
-      .entries()
-      .flatMap(([key, value]) => {
-        const fields = objectOf(value)
-        if (!fields) return []
-        const { id, user, name, text, at } = fields
-        if (id !== key || !str(user) || !str(name) || !str(text) || !num(at)) return []
-        return [{ id, user, name, text, at }]
-      })
-      .sort(byTime(message => message.id))
+    return textRecords(this.chatMap)
   }
 
   /** Adds a message. Throws for an empty message, or for a message over `CHAT_LIMIT`. */
   say(message: ChatMessage, origin?: unknown): void {
-    if (message.text.trim() === '') throw new Error('A chat message cannot be empty.')
-    if (message.text.length > CHAT_LIMIT) {
-      throw new Error(`A chat message has a limit of ${CHAT_LIMIT} characters.`)
-    }
-    if (this.chatMap.get(message.id) !== undefined) {
-      throw new Error(`A message with the id "${message.id}" exists.`)
-    }
-    const { id, user, name, text, at } = message
-    this.chatMap.set(id, { id, user, name, text, at }, origin)
+    addTextRecord(this.chatMap, message, CHAT_LIMIT, 'chat message', origin)
+  }
+
+  // The transcript: one key for each line, in the order of time, then of id. The key
+  // `transcribing` of `meeting:info` is the switch. Each person sees it, so each person knows
+  // that the meeting writes the words down.
+
+  /** True while the meeting writes a transcript. */
+  transcribing(): boolean {
+    return this.infoMap.get('transcribing') === true
+  }
+
+  /** Turns the transcript on or off. Only a host or a co-host can (a client check, see WI-B3). */
+  setTranscribing(by: string, on: boolean, origin?: unknown): void {
+    if (!this.isHost(by)) throw new Error('Only a host or a co-host can change the transcript.')
+    this.infoMap.set('transcribing', on, origin)
+  }
+
+  transcript(): TranscriptLine[] {
+    return textRecords(this.transcriptMap)
+  }
+
+  /**
+   * Adds a line of one person. Throws while the transcript is off, for an empty line, or for a
+   * line over `TRANSCRIPT_LIMIT`. The lines stay when the transcript goes off.
+   */
+  addLine(line: TranscriptLine, origin?: unknown): void {
+    if (!this.transcribing()) throw new Error('The transcript is off.')
+    addTextRecord(this.transcriptMap, line, TRANSCRIPT_LIMIT, 'transcript line', origin)
   }
 
   // Raised hands: the key is the user id, so each user has one hand.
@@ -441,6 +495,7 @@ export class Meeting {
       this.infoMap,
       this.agendaRecords.map,
       this.chatMap,
+      this.transcriptMap,
       this.handsMap,
       this.reactionsMap,
       this.documentRecords.map,

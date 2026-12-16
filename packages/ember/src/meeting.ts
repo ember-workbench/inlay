@@ -70,6 +70,11 @@ export interface MeetingTexts {
   muteRequest: string
   muteNow: string
   dismiss: string
+  // The transcript of the words of the user (WI-B15). One text for each place of the audio.
+  transcribingDevice: string
+  transcribingHost: string
+  transcribingThirdParty: string
+  transcriptFailed: string
   // The side panel.
   panel: string
   chat: string
@@ -89,6 +94,16 @@ export interface MeetingTexts {
   ownMessageName: string
   messageProblem: string
   send: string
+  // The transcript (WI-B15).
+  transcript: string
+  transcriptLog: string
+  noTranscript: string
+  /** The notice on each tab. Also said in the live region. */
+  transcriptOn: string
+  /** Said in the live region. */
+  transcriptOff: string
+  writeTranscript: string
+  copyTranscript: string
   raiseHand: string
   handsList: string
   noHands: string
@@ -165,6 +180,13 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   muteRequest: 'A host asks you to mute your microphone.',
   muteNow: 'Mute',
   dismiss: 'Dismiss',
+  transcribingDevice:
+    'The meeting writes a transcript of your words. The audio stays on this device.',
+  transcribingHost:
+    'The meeting writes a transcript of your words. The audio goes to the server of the meeting.',
+  transcribingThirdParty:
+    'The meeting writes a transcript of your words. The audio goes to a service outside the meeting.',
+  transcriptFailed: 'The transcript of your words did not start.',
   panel: 'Meeting panel',
   chat: 'Chat',
   hands: 'Hands',
@@ -179,6 +201,13 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   ownMessageName: '',
   messageProblem: 'Type a message of no more than 2000 characters.',
   send: 'Send',
+  transcript: 'Transcript',
+  transcriptLog: 'Lines of the transcript',
+  noTranscript: 'The transcript has no lines.',
+  transcriptOn: 'This meeting writes a transcript.',
+  transcriptOff: 'The transcript is off.',
+  writeTranscript: 'Write a transcript',
+  copyTranscript: 'Copy the transcript',
   raiseHand: 'Raise hand',
   handsList: 'Raised hands',
   noHands: 'No raised hands.',

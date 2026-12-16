@@ -1,7 +1,7 @@
 # Meeting
 
-A meeting document keeps the shared parts of a call: the agenda, the chat, the raised hands, the
-reactions, the documents of the meeting, the roles and the requests of the hosts. The call
+A meeting document keeps the shared parts of a call: the agenda, the chat, the transcript, the
+raised hands, the reactions, the documents of the meeting, the roles and the requests of the hosts. The call
 carries the audio, the video and the screen. **Media is never in the document.**
 
 **This kind is a preview.** It is on the meeting branch, not in a release on npm. ADR 0006
@@ -48,6 +48,25 @@ meeting.messages() // [{ id: 'm1', user: 'ana', name: 'Ana Lima', text: 'Hello',
 
 The order is the time `at` of the writer, then the id. So two messages at the same time keep one
 order on each peer. A peer with a wrong clock puts its messages in a wrong place.
+
+## The transcript
+
+The transcript keeps one key for each line: a sentence of one person, as plain text. A line has
+the fields of a chat message, and a limit of 2000 characters (`TRANSCRIPT_LIMIT`). A host or a
+co-host turns the transcript on. `addLine` throws while it is off:
+
+```ts
+meeting.setTranscribing('ana', true)
+meeting.addLine({ id: 'l1', user: 'ana', name: 'Ana Lima', text: 'Hello all.', at: 1500 })
+meeting.transcript() // [{ id: 'l1', user: 'ana', name: 'Ana Lima', text: 'Hello all.', at: 1500 }]
+```
+
+`transcribing()` is the switch. It is in the document, so each person sees that the meeting
+writes the words down. The lines stay when the transcript goes off. The switch is a client
+check, as each host control is (WI-B3).
+
+The document has the text only. A transcriber makes the text from the microphone of each
+person: see [Meeting components](meeting-components.md).
 
 ## Raised hands
 

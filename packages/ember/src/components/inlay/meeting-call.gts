@@ -7,7 +7,16 @@ import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
 import { Alert, Button, Toggle } from '@ember-joinery/ember'
-import type { Meeting, MeetingRequest } from '@inlay-ts/core'
+import { createTranscriber, transcriberAudio, TRANSCRIPT_LIMIT } from '@inlay-ts/core'
+import type {
+  AudioPlace,
+  Meeting,
+  MeetingRequest,
+  Transcriber,
+  TranscriptionConfig,
+  TranscriptText,
+} from '@inlay-ts/core'
+import { ensureBrowserTranscriber } from '../../browser-transcriber.ts'
 import type { CallLike, CallMediaTrack } from '../../call.ts'
 import {
   callStatus,
@@ -48,6 +57,16 @@ export interface MeetingCallSignature {
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
     texts?: Partial<MeetingTexts> | undefined
+    /**
+     * The transcription of the host app (WI-B15): the engine and its options. With it, the view
+     * writes the words of the user into the transcript of `@meeting` while a host has the
+     * transcript on. It needs `@meeting` and `@user`. Without it, the view starts no engine.
+     */
+    transcription?: TranscriptionConfig | undefined
+    /** The clock, for the time of a line. `Date.now` without it. */
+    now?: (() => number) | undefined
+    /** Makes the id of a line. `crypto.randomUUID` without it. */
+    newId?: (() => string) | undefined
   }
   Blocks: {
     /** The controls of the host, in place of the standard controls. */
@@ -179,6 +198,11 @@ const TileMarks = <template>
  * (more than 4 people: a later slice moves the meeting to LiveKit, DEC-4). It shows a request of
  * a host to mute the user; the server does not enforce the request yet (WI-B3).
  *
+ * With `@transcription`, the view runs the transcriber of the host app on the microphone of the
+ * user while a host has the transcript of the meeting on, the call is connected and the
+ * microphone is not muted. It tells the user where the audio goes. Each final text becomes a
+ * line of the transcript.
+ *
  * The view does not start the call: the app publishes the tracks of the pre-join check and calls
  * `join()`. The livery is the livery of `<MeetingPrejoin>`, and these properties for a host with
  * its own layout: `--inlay-meeting-gap` and `--inlay-meeting-padding` of the view;
@@ -198,15 +222,30 @@ export default class MeetingCall
   /** The layout that the person chose with the control, and the `@layout` at that time. */
   @tracked private chosen: { speaker: boolean; under: string | undefined } | undefined
   @tracked shareFailed = false
+  /** Where the audio of the user goes while the transcriber runs, or undefined. */
+  @tracked transcribingTo: AudioPlace | undefined
+  @tracked transcriptFailed = false
   /** The screen track that this view started. */
   #screen: MediaStreamTrack | undefined
+  #transcriber: Transcriber | undefined
+  /** The engine did not start. The constructor must not read a tracked field before it writes it. */
+  #failed = false
 
   constructor(owner: Owner, args: MeetingCallSignature['Args']) {
     super(owner, args)
-    const bump = () => this.changes++
+    const { call } = args
+    const bump = () => {
+      this.changes++
+      // The host app can take the view away in a change of the call. Then `this.args.call` is
+      // undefined, so the transcriber uses the call of the constructor.
+      this.#syncTranscriber(call)
+    }
     registerDestructor(this, args.call.subscribe(bump))
     if (args.meeting) registerDestructor(this, args.meeting.onChange(bump))
     registerDestructor(this, () => this.#screen?.stop())
+    registerDestructor(this, () => this.#transcriber?.stop())
+    ensureBrowserTranscriber()
+    this.#syncTranscriber(call)
   }
 
   get speakerView(): boolean {
@@ -293,12 +332,28 @@ export default class MeetingCall
       case 'left':
         return this.texts.left
       default:
-        return this.shareFailed ? this.texts.shareFailed : null
+        if (this.shareFailed) return this.texts.shareFailed
+        return this.transcriptFailed ? this.texts.transcriptFailed : null
     }
   }
 
   get messageIsAlert(): boolean {
-    return this.status === 'full' || (this.status === 'connected' && this.shareFailed)
+    const failed = this.shareFailed || this.transcriptFailed
+    return this.status === 'full' || (this.status === 'connected' && failed)
+  }
+
+  /** The text that tells the user that the words go into the transcript, or undefined. */
+  get transcribingText(): string | undefined {
+    switch (this.transcribingTo) {
+      case 'device':
+        return this.texts.transcribingDevice
+      case 'host':
+        return this.texts.transcribingHost
+      case 'third-party':
+        return this.texts.transcribingThirdParty
+      default:
+        return undefined
+    }
   }
 
   get ended(): boolean {
@@ -347,6 +402,55 @@ export default class MeetingCall
       initials: initials(tile.name),
       local: tile.local,
       mirrored: tile.local && tile.video !== undefined,
+    }
+  }
+
+  /** Starts or stops the transcriber, so it runs only while the meeting can have the words. */
+  #syncTranscriber(call: CallLike) {
+    const { meeting, user, transcription } = this.args
+    const track = call.local('audio')
+    const wanted =
+      transcription !== undefined &&
+      user !== undefined &&
+      meeting?.transcribing() === true &&
+      callStatus(call) === 'connected' &&
+      !call.muted('audio')
+    if (!wanted || !(track instanceof MediaStreamTrack)) {
+      if (this.#transcriber) {
+        this.#transcriber.stop()
+        this.#transcriber = undefined
+        this.transcribingTo = undefined
+      }
+      // The next start tries the engine again.
+      if (!wanted && this.#failed) {
+        this.#failed = false
+        this.transcriptFailed = false
+      }
+      return
+    }
+    if (this.#transcriber || this.#failed) return
+    try {
+      const transcriber = createTranscriber(transcription)
+      transcriber.start(track, text => this.#heard(text))
+      this.#transcriber = transcriber
+      this.transcribingTo = transcriberAudio(transcription)
+    } catch {
+      // An unknown engine, the privacy guard, or a browser with no engine.
+      this.#failed = true
+      this.transcriptFailed = true
+    }
+  }
+
+  /** Writes a final text as lines of the transcript. A long text is more than one line. */
+  #heard(heard: TranscriptText) {
+    const { meeting, user, name } = this.args
+    const text = heard.text.trim()
+    if (!heard.final || text === '' || !meeting?.transcribing() || user === undefined) return
+    const at = (this.args.now ?? Date.now)()
+    const newId = this.args.newId ?? (() => crypto.randomUUID())
+    for (let start = 0; start < text.length; start += TRANSCRIPT_LIMIT) {
+      const part = text.slice(start, start + TRANSCRIPT_LIMIT)
+      if (part.trim() !== '') meeting.addLine({ id: newId(), user, name, text: part, at })
     }
   }
 
@@ -419,6 +523,12 @@ export default class MeetingCall
         {{else}}
           <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
         {{/if}}
+      {{/if}}
+
+      {{#if this.transcribingText}}
+        <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
+          {{this.transcribingText}}
+        </p>
       {{/if}}
 
       {{#if this.muteRequest}}
