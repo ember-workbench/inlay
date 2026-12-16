@@ -13,7 +13,7 @@ import type { PaneLink } from '../../app/demos/room.ts'
 
 /** The location of the page: a room on a relay. */
 class TestLocation extends Service {
-  search = '?relay=ws://relay.test'
+  search = '?relay=ws://localhost:1'
   hash = '#room=stalled-room&engine=yjs'
   href = `https://ember-workbench.dev/inlay/demos/x${this.hash}`
   setHash(hash: string) {
@@ -28,7 +28,7 @@ const seed = (handle: DocHandle) => createDoc(handle, 'poll')
 
 /** A page with no room. "Start a room" sets the hash and tells the room, as the browser does. */
 class StartLocation extends Service {
-  search = '?relay=ws://relay.test'
+  search = '?relay=ws://localhost:1'
   hash = ''
   href = 'https://ember-workbench.dev/inlay/demos/x'
   #listener: (() => void) | null = null
