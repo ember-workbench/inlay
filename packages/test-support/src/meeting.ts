@@ -244,6 +244,11 @@ export class MeetingCallHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-leave')).click()
   }
 
+  /** The text that says that the words of the user go into the transcript, or null. */
+  async transcribing(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcribing')))
+  }
+
   /** The text of the mute request of a host, or null. */
   async muteRequest(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-mute-request-text')))
@@ -260,8 +265,9 @@ export class MeetingCallHarness extends InlayHarness {
 }
 
 /**
- * `<Inlay::MeetingPanel>`: the side panel of a meeting: chat, hands, reactions, agenda and
- * documents. `state()` is the open tab: `chat`, `hands`, `reactions`, `agenda` or `documents`.
+ * `<Inlay::MeetingPanel>`: the side panel of a meeting: chat, hands, reactions, agenda,
+ * documents and transcript. `state()` is the open tab: `chat`, `hands`, `reactions`, `agenda`,
+ * `documents` or `transcript`.
  */
 @Harness({ host: testId('inlay-meeting-panel') })
 export class MeetingPanelHarness extends InlayHarness {
@@ -342,6 +348,35 @@ export class MeetingPanelHarness extends InlayHarness {
   /** The problem text of the message field, or null. */
   async messageProblem(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-chat-problem')))
+  }
+
+  // The transcript (WI-B15).
+
+  /** The text that says that the meeting writes a transcript, or null when it is off. */
+  async transcriptNotice(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-notice')))
+  }
+
+  /** Each line of the transcript as `name: text`. */
+  async transcript(): Promise<string[]> {
+    const names = await this.elementBy(testId('inlay-meeting-transcript-name')).texts()
+    const texts = await this.elementBy(testId('inlay-meeting-transcript-text')).texts()
+    return names.map((name, index) => `${oneLine(name)}: ${oneLine(texts[index] ?? '')}`)
+  }
+
+  /** True when the user has the switch of the transcript: a host or a co-host. */
+  async canSetTranscript(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-meeting-transcript-switch')).count()) > 0
+  }
+
+  /** Turns the transcript on or off, as a host. */
+  async toggleTranscript(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-transcript-switch')).click()
+  }
+
+  /** Copies the transcript as text. */
+  async copyTranscript(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-transcript-copy')).click()
   }
 
   // Hands.

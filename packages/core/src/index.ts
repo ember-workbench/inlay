@@ -3,7 +3,15 @@
 export { CapabilityError, createDoc, KIND_VERSION, KindError, KINDS, META, openDoc } from './kinds'
 export type { Kind, KindHandle, KindModels } from './kinds'
 export type { JsonObject, JsonValue, RecordMap } from './map'
-export { CHAT_LIMIT, Meeting, MEETING_MAPS, REACTION_MS, REACTIONS, REQUEST_TYPES } from './meeting'
+export {
+  CHAT_LIMIT,
+  Meeting,
+  MEETING_MAPS,
+  REACTION_MS,
+  REACTIONS,
+  REQUEST_TYPES,
+  TRANSCRIPT_LIMIT,
+} from './meeting'
 export type {
   AgendaItem,
   ChatMessage,
@@ -17,6 +25,7 @@ export type {
   RaisedHand,
   Reaction,
   ReactionId,
+  TranscriptLine,
 } from './meeting'
 export { MemoryAwareness, MemoryMap } from './memory'
 export { Poll } from './poll'
@@ -26,4 +35,21 @@ export type { Peer, PeerUser, PresenceAwareness, Selection } from './presence'
 export { compareRanks, isRank, rankBetween } from './rank'
 export { slideField } from './slides'
 export { Records, records } from './records'
+export {
+  createTranscriber,
+  registerTranscriber,
+  remoteTranscriber,
+  transcriberAudio,
+  TRANSCRIBERS,
+} from './transcriber'
+export type {
+  AudioPlace,
+  RemoteDeps,
+  RemoteRecorder,
+  RemoteSocket,
+  Transcriber,
+  TranscriberAdapter,
+  TranscriptionConfig,
+  TranscriptText,
+} from './transcriber'
 export type { DocRecord, NewRecord, Place } from './records'

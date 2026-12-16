@@ -7,7 +7,7 @@ import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
 import type { MeetingTexts, PrejoinChoice } from '@inlay-ts/ember'
-import type { Meeting, MeetingDocument } from '@inlay-ts/core'
+import type { Meeting, MeetingDocument, TranscriptionConfig } from '@inlay-ts/core'
 import {
   InlayHarness,
   MeetingCallHarness,
@@ -17,6 +17,7 @@ import {
 import {
   fakeAudio,
   FakeCall,
+  FakeTranscriber,
   FakeDevices,
   fakeVideo,
   memoryMeeting,
@@ -46,6 +47,14 @@ const choiceLine = (choice: PrejoinChoice) =>
     `camera ${choice.camera ? 'on' : 'off'} ${choice.cameraId ?? '-'} ${choice.video ? 'track' : 'no track'}`,
     `microphone ${choice.microphone ? 'on' : 'off'} ${choice.microphoneId ?? '-'} ${choice.audio ? 'track' : 'no track'}`,
   ].join(', ')
+
+/** The `start` and `stop` of the fake engine, as the test shows them next to the call. */
+const engineLog = () => InlayHarness.at(ember(), testId('engine'))
+
+/** The lines of the transcript of the meeting, as the test shows them next to the call. */
+const spoken = () => InlayHarness.at(ember(), testId('spoken'))
+
+const logOf = (engine: FakeTranscriber | undefined) => (engine?.log ?? []).join(' ')
 
 let n = 0
 const newId = () => `id-${++n}`
@@ -178,11 +187,23 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
   setupRenderingTest(hooks)
   hooks.afterEach(() => stopFakeMedia())
 
-  async function show(call: FakeCall, options: { meeting?: Meeting; share?: boolean } = {}) {
+  async function show(
+    call: FakeCall,
+    options: {
+      meeting?: Meeting
+      share?: boolean
+      transcription?: TranscriptionConfig
+      engine?: FakeTranscriber
+    } = {},
+  ) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const meeting = options.meeting
+    const { meeting, transcription, engine } = options
+    const said = new Log()
+    const line = ({ user, name, text }: { user: string; name: string; text: string }) =>
+      text.length > 40 ? `${user} ${text.length}` : `${user} ${name}: ${text}`
+    meeting?.onChange(() => (said.lines = meeting.transcript().map(line)))
     const shareDevices = options.share === false ? undefined : devices
     await render(
       <template>
@@ -194,8 +215,13 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @meeting={{meeting}}
           @user="ana"
           @onLeave={{left}}
+          @transcription={{transcription}}
+          @now={{now}}
+          @newId={{newId}}
         />
         <p data-test-log>{{lines call.log out.lines}}</p>
+        <p data-test-engine>{{logOf engine}}</p>
+        <p data-test-spoken>{{lines said.lines}}</p>
       </template>,
     )
     return { view: new MeetingCallHarness(ember()), devices }
@@ -430,12 +456,100 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.dismissMuteRequest()
     await view.muteRequest.should.be.null()
   })
+
+  test('writes the words of the user into the transcript while a host has it on (WI-B15)', async function () {
+    const engine = new FakeTranscriber('fake')
+    try {
+      const meeting = memoryMeeting()
+      const transcription = { engine: 'fake' }
+      const { view } = await show(threePeople(), { meeting, transcription, engine })
+      await view.transcribing.should.be.null()
+      await engineLog().text.should.equal('')
+      meeting.setTranscribing('ana', true)
+      await settled()
+      await engineLog().text.should.equal('start')
+      await view.transcribing.should.equal(
+        'The meeting writes a transcript of your words. The audio stays on this device.',
+      )
+      await a11yAuditChecked()
+      // A text that can change is not a line.
+      engine.say('Hello', false)
+      engine.say('Hello all')
+      await settled()
+      await spoken().text.should.equal('ana Ana Lima: Hello all')
+      // A muted microphone has no words: the engine stops, and starts again after.
+      await view.toggleMicrophone()
+      await engineLog().text.should.equal('start stop')
+      await view.transcribing.should.be.null()
+      await view.toggleMicrophone()
+      await engineLog().text.should.equal('start stop start')
+      meeting.setTranscribing('ana', false)
+      await settled()
+      await engineLog().text.should.equal('start stop start stop')
+    } finally {
+      engine.remove()
+    }
+  })
+
+  test('cuts a long text into lines of the limit, and stops the engine when the user leaves', async function () {
+    const engine = new FakeTranscriber('fake')
+    try {
+      const meeting = memoryMeeting()
+      meeting.setTranscribing('ana', true)
+      const transcription = { engine: 'fake' }
+      const { view } = await show(threePeople(), { meeting, transcription, engine })
+      await engineLog().text.should.equal('start')
+      engine.say('x'.repeat(4500))
+      await settled()
+      await spoken().text.should.equal('ana 2000 | ana 2000 | ana 500')
+      await view.leave()
+      await engineLog().text.should.equal('start stop')
+    } finally {
+      engine.remove()
+    }
+  })
+
+  test('starts an engine that sends the audio to a third party only when the configuration permits it', async function () {
+    const engine = new FakeTranscriber('fake-cloud', 'third-party')
+    try {
+      const meeting = memoryMeeting()
+      meeting.setTranscribing('ana', true)
+      const { view } = await show(threePeople(), {
+        meeting,
+        engine,
+        transcription: { engine: 'fake-cloud' },
+      })
+      await engineLog().text.should.equal('')
+      await view.transcribing.should.be.null()
+      await view.message.should.equal('The transcript of your words did not start.')
+      await show(threePeople(), {
+        meeting,
+        engine,
+        transcription: { engine: 'fake-cloud', allowThirdParty: true },
+      })
+      await engineLog().text.should.equal('start')
+      await view.transcribing.should.equal(
+        'The meeting writes a transcript of your words. The audio goes to a service outside the meeting.',
+      )
+    } finally {
+      engine.remove()
+    }
+  })
+
+  test('starts no engine with no transcription configuration', async function () {
+    const meeting = memoryMeeting()
+    meeting.setTranscribing('ana', true)
+    const { view } = await show(threePeople(), { meeting })
+    await view.transcribing.should.be.null()
+    await view.message.should.be.null()
+  })
 })
 
 module('Ember | <Inlay::MeetingPanel>', function (hooks) {
   setupRenderingTest(hooks)
 
   async function show(meeting: Meeting, user = 'ana', name = 'Ana Lima') {
+    const out = new Log()
     await render(
       <template>
         <MeetingPanel
@@ -444,7 +558,9 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
           @name={{name}}
           @now={{now}}
           @newId={{newId}}
+          @onCopyTranscript={{out.add}}
         />
+        <p data-test-log>{{lines out.lines}}</p>
       </template>,
     )
     return new MeetingPanelHarness(ember())
@@ -454,7 +570,14 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     const meeting = memoryMeeting()
     const panel = await show(meeting)
     await panel.state.should.equal('chat')
-    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
+    await panel.tabs.should.deep.equal([
+      'Chat',
+      'Hands',
+      'Reactions',
+      'Agenda',
+      'Documents',
+      'Transcript',
+    ])
     await panel.empty.should.equal('No messages yet.')
     await a11yAuditChecked()
     await panel.send('Hello')
@@ -520,6 +643,49 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     )
     const panel = new MeetingPanelHarness(ember())
     await panel.messages.should.deep.equal(['You: Hello', 'Ben Okafor: Hi'])
+  })
+
+  test('a host turns the transcript on, and each line shows with its speaker (WI-B15)', async function () {
+    const meeting = memoryMeeting()
+    const panel = await show(meeting)
+    await panel.transcriptNotice.should.be.null()
+    await panel.open('Transcript')
+    await panel.state.should.equal('transcript')
+    await panel.empty.should.equal('The transcript has no lines.')
+    await panel.toggleTranscript()
+    await panel.transcriptNotice.should.equal('This meeting writes a transcript.')
+    meeting.addLine({
+      id: 'l2',
+      user: 'ben',
+      name: 'Ben Okafor',
+      text: 'Hi <b>Ana</b>',
+      at: NOW + 2,
+    })
+    meeting.addLine({ id: 'l1', user: 'ana', name: 'Ana Lima', text: 'Hello all', at: NOW + 1 })
+    await settled()
+    await panel.transcript.should.deep.equal(['Ana Lima: Hello all', 'Ben Okafor: Hi <b>Ana</b>'])
+    await a11yAuditChecked()
+    await panel.copyTranscript()
+    await log().text.should.equal('Ana Lima: Hello all\nBen Okafor: Hi <b>Ana</b>')
+    await panel.toggleTranscript()
+    await panel.transcriptNotice.should.be.null()
+    // The lines stay after the transcript goes off.
+    await panel.transcript.should.deep.equal(['Ana Lima: Hello all', 'Ben Okafor: Hi <b>Ana</b>'])
+  })
+
+  test('a guest sees the transcript and its notice on each tab, with no switch', async function () {
+    const meeting = memoryMeeting()
+    const panel = await show(meeting, 'ben', 'Ben Okafor')
+    await panel.open('Transcript')
+    await panel.canSetTranscript.should.be.false()
+    meeting.setTranscribing('ana', true)
+    await settled()
+    await panel.announcement.should.equal('This meeting writes a transcript.')
+    await panel.open('Chat')
+    await panel.transcriptNotice.should.equal('This meeting writes a transcript.')
+    meeting.setTranscribing('ana', false)
+    await settled()
+    await panel.announcement.should.equal('The transcript is off.')
   })
 
   test('raises and lowers the hand, and says each new hand', async function () {

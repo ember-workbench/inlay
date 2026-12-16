@@ -81,6 +81,23 @@ npm, so Inlay cannot depend on it yet.
   follows (added on 2026-12-14). The host app shows the document beside the call.
 - WI-B5: LiveKit. WI-B8: the theme file and the emails. No recording.
 
+## The transcript (added on 2026-12-16, the owner asked for it)
+
+- The meeting has a ninth map, `meeting:transcript`: one key for each line, with the fields of a
+  chat message. The key `transcribing` of `meeting:info` is the switch. A host or a co-host
+  turns it on (a client check, as each host control).
+- Each person runs a transcriber on the own microphone, and the call view writes each final
+  text as a line. So a line has its speaker, and no server must hear the call (the call is a
+  mesh).
+- The engine is configuration of the host app: `{ engine, language, allowThirdParty, options }`.
+  `@inlay-ts/core` has the port, the registry and the `remote` engine (a WebSocket to a server
+  of the host). `@inlay-ts/ember` has the `browser` engine.
+- Each engine says where the audio goes. An engine that sends it to a third party starts only
+  with `allowThirdParty`, because the plan keeps the data of a meeting on the servers of the
+  host.
+- A text that can change is not in the document, so the document gets one record for each
+  sentence.
+
 ## Alternatives
 
 - **One record map for all parts, with a `type` field.** One map is simpler to open, but a hand
@@ -88,6 +105,10 @@ npm, so Inlay cannot depend on it yet.
   rule simple.
 - **Reactions as messages that each peer deletes after 10 s.** A delete of a different user's
   key can remove a newer reaction of that user after a merge. Refused.
+- **A server that hears the call and writes the transcript.** It needs a media server, which the
+  mesh does not have. A later slice with LiveKit (WI-B5) can write the same records.
+- **One fixed engine.** No engine fits each host: the browser engine sends the audio to a third
+  party, and an engine on the device needs a large model. Refused: the host app chooses.
 - **Chat with a fractional rank.** A message never moves, so the time of the writer is the order.
 
 ## Consequences
