@@ -822,7 +822,7 @@ export default class MeetRoom extends Component {
               </RailTabs>
             </ShellToolbarItems>
             <Button class='meet-copy' {{on 'click' (send this.m 'copyLink')}}>
-              <Icon @icon={{ICONS.link}} @size={{20}} />
+              <Icon @icon={{if this.copied ICONS.check ICONS.copy}} @size={{18}} />
               {{this.copyLabel}}
             </Button>
           {{/if}}

@@ -173,6 +173,11 @@ test('the stage follows the artboard: the panel is at the side, above a bar with
   // Each control of the stage shows a short name.
   await expect(control(page, 'Mute microphone')).toHaveText('Mute')
   await expect(control(page, 'Raise hand')).toHaveText('Hand')
+  // The icons are the same in each mode: Leave shows its icon here as in the rail of the workspace,
+  // and the two copy controls of the page use one icon.
+  await expect(control(page, 'Leave').locator('svg')).toBeVisible()
+  const copyIcon = (await page.locator('.meet-copy svg').innerHTML()).replace(/\s+/g, ' ')
+  expect(copyIcon).toContain('<rect')
 
   // The tabs of the panel are in one row, and the message field is at the end of the panel.
   const tabs = panel(page).getByRole('tab')

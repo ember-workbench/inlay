@@ -722,10 +722,6 @@ body:has(.meet-page) {
     font-size: 0.9375rem;
   }
 
-  .meet-layout[data-state='stage'] .meet-leave svg {
-    display: none;
-  }
-
   /* The workspace: the controls are a rail, the document has the page, and the people and the
      panel are at the side. */
   .meet-layout[data-state='workspace'] {
