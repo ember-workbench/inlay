@@ -176,7 +176,7 @@ convergence test.
 **Repo layout.** It is the same as Meridian and Spline:
 
 - pnpm monorepo
-- `CLAUDE.md`
+- `AGENTS.md`
 - `release-kit.json`
 - `workbench-footer.json`
 - `.skillsaw/config.json`

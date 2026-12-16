@@ -1,9 +1,9 @@
 # Rules for every Inlay agent
 
-Each agent that works on Inlay (local or in the cloud) follows these rules. `CLAUDE.md` has the
+Each agent that works on Inlay (local or in the cloud) follows these rules. `AGENTS.md` has the
 full list of shared files that an agent must not edit.
 
-- Read `CLAUDE.md`, `docs/plan.md`, `docs/gate.md`, `docs/adr/` and `docs/prd/` in your worktree
+- Read `AGENTS.md`, `docs/plan.md`, `docs/gate.md`, `docs/adr/` and `docs/prd/` in your worktree
   first.
 - Write all prose (comments, docs, READMEs, commit messages) in ASD-STE100 Simplified Technical
   English. Run `npx @skillsaw/cli prose check` on each ADR and PRD that you change.

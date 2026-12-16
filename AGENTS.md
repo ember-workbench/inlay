@@ -4,6 +4,10 @@ The plan and its work items: [docs/plan.md](docs/plan.md). The decisions are in
 [docs/adr/](docs/adr/). The PRD is in [docs/prd/](docs/prd/). Change a decision only with the
 maintainer's agreement, and record the change in the plan and in an ADR.
 
+## Skillsaw
+
+When working in this repository, use the Skillsaw skills that apply to your task.
+
 ## The gate
 
 Use Node 24. The default Node 22 of this machine stops ESLint with `ERR_REQUIRE_CYCLE_MODULE`.
