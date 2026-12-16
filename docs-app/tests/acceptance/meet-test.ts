@@ -266,6 +266,21 @@ module('Acceptance | the meet page', function (hooks) {
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
   })
 
+  test('the panel has the transcript, and the notice shows while it is on', async function () {
+    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=stage`)
+    await visit('/meet')
+    await join()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await panel().tabs.should.deep.equal(['Chat', 'Hands', 'Agenda', 'Docs', 'Transcript'])
+    await panel().open('Transcript')
+    await panel().empty.should.equal('The transcript has no lines.')
+    await panel().toggleTranscript()
+    await panel().transcriptNotice.should.equal('This meeting writes a transcript.')
+    await a11yAudit()
+    await panel().toggleTranscript()
+    await panel().transcriptNotice.should.be.null()
+  })
+
   test('the workspace mode makes a board of the meeting and shows it', async function () {
     this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=workspace`)
     await visit('/meet')
@@ -273,7 +288,7 @@ module('Acceptance | the meet page', function (hooks) {
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await button('New board').self.click()
     await button('New card').self.waitFor('visible', { timeout: TIMEOUT })
-    await panel().open('Documents')
+    await panel().open('Docs')
     await panel().documents.should.deep.equal(['Board'])
     await a11yAudit()
   })

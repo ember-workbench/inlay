@@ -57,13 +57,7 @@ export interface MeetingPanelSignature {
 }
 
 /** A tab of the panel. */
-export type MeetingPanelTab =
-  | 'chat'
-  | 'hands'
-  | 'reactions'
-  | 'agenda'
-  | 'documents'
-  | 'transcript'
+export type MeetingPanelTab = 'chat' | 'hands' | 'reactions' | 'agenda' | 'documents' | 'transcript'
 type Tab = MeetingPanelTab
 
 const TABS: readonly Tab[] = ['chat', 'hands', 'reactions', 'agenda', 'documents', 'transcript']
@@ -126,6 +120,13 @@ const FIELD_STYLE = htmlSafe('flex: 1; min-width: 0')
 
 /** The controls of the transcript have the height of the composer of the chat. */
 const TRANSCRIPT_CONTROL_STYLE = htmlSafe('flex: 1; min-width: 0; height: 2.75rem')
+/** The switch while the transcript is on: the accent colour, as the send button of the chat. */
+const TRANSCRIPT_ON_STYLE = htmlSafe(
+  'flex: 1; min-width: 0; height: 2.75rem; font-weight: 700; ' +
+    'background: var(--inlay-meeting-accent, var(--primary)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
 /** The notice of the transcript: a dot in the accent colour, and a quiet text. */
 const NOTICE_STYLE = htmlSafe(
   'display: flex; align-items: center; gap: 0.5rem; margin: 0; ' +
@@ -793,7 +794,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                 @variant='outline'
                 @pressed={{this.transcribing}}
                 @onPressedChange={{this.setTranscribing}}
-                style={{TRANSCRIPT_CONTROL_STYLE}}
+                style={{if this.transcribing TRANSCRIPT_ON_STYLE TRANSCRIPT_CONTROL_STYLE}}
                 data-test-inlay-meeting-transcript-switch
               >
                 {{this.texts.writeTranscript}}

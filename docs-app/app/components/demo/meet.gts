@@ -178,10 +178,22 @@ const hashOf = (room: string, mode: string): string =>
   mode === 'grid' ? `#room=${room}` : `#room=${room}&mode=${mode}`
 
 /** The tabs of the panel. The reactions are a control of the call, in each mode. */
-const PANEL_TABS: readonly MeetingPanelTab[] = ['chat', 'hands', 'agenda', 'documents']
+const PANEL_TABS: readonly MeetingPanelTab[] = [
+  'chat',
+  'hands',
+  'agenda',
+  'documents',
+  'transcript',
+]
+
+/**
+ * The transcript of this page uses the speech recognition of the browser. The browser sends the
+ * audio to its vendor, so the page permits a third party, and the call tells each person.
+ */
+const TRANSCRIPTION = { engine: 'browser', allowThirdParty: true }
 
 /** The texts of the panel of this page. */
-const PANEL_TEXTS = { ownMessageName: 'You' }
+const PANEL_TEXTS = { ownMessageName: 'You', documents: 'Docs' }
 
 const TEXTS = meetingTexts(undefined)
 /** The reactions of the menu of the React control. */
@@ -1053,6 +1065,9 @@ export default class MeetRoom extends Component {
                       @nameOf={{current.nameOf}}
                       @layout={{this.callLayout}}
                       @marksOf={{this.marksOf}}
+                      @meeting={{this.meeting}}
+                      @user={{this.user}}
+                      @transcription={{TRANSCRIPTION}}
                     >
                       <:controls>
                         <div class='meet-controls'>
