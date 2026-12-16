@@ -41,11 +41,18 @@ export interface MeetingPanelSignature {
      * follows. Without it, the panel has no open button and no follow control.
      */
     onOpenDocument?: ((document: MeetingDocument) => void) | undefined
+    /**
+     * The tabs of the panel, in order. All five without it. A host that has the hand and the
+     * reactions in its own controls can leave the `reactions` tab out.
+     */
+    tabs?: readonly MeetingPanelTab[] | undefined
   }
   Element: HTMLElement
 }
 
-type Tab = 'chat' | 'hands' | 'reactions' | 'agenda' | 'documents'
+/** A tab of the panel. */
+export type MeetingPanelTab = 'chat' | 'hands' | 'reactions' | 'agenda' | 'documents'
+type Tab = MeetingPanelTab
 
 const TABS: readonly Tab[] = ['chat', 'hands', 'reactions', 'agenda', 'documents']
 const isTab = (value: string): value is Tab => (TABS as readonly string[]).includes(value)
@@ -56,26 +63,58 @@ const VISUALLY_HIDDEN = htmlSafe(
     'clip: rect(0 0 0 0); white-space: nowrap; border: 0',
 )
 
+// The panel is a column. When the host gives it a height, the open tab takes the free height, so
+// the message field of the chat is at the end of the panel.
 const STYLE = htmlSafe(
-  'position: relative; display: grid; gap: 0.75rem; padding: 0.75rem; min-width: 0; ' +
+  'position: relative; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; ' +
+    'min-height: 0; padding: var(--inlay-meeting-padding, 0.75rem); ' +
     'max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; ' +
     'font-family: var(--inlay-meeting-font, inherit); ' +
     'background: var(--inlay-meeting-background, var(--background)); ' +
     'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
-
-/** The tabs wrap to a second line on a narrow screen. */
-const TAB_LIST_STYLE = htmlSafe('flex-wrap: wrap; height: auto; max-width: 100%')
-
-/** A tab gets the height of its text, so a second line of tabs stays inside the tab list. */
-const TAB_STYLE = htmlSafe('flex: 1 1 auto; height: auto')
-
+const TABS_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0',
+)
+/** The tabs are one row with a line under the open tab. Each tab has the same width. */
+const TAB_LIST_STYLE = htmlSafe(
+  'display: flex; width: 100%; max-width: 100%; height: auto; gap: 0; padding: 0; ' +
+    'border-bottom: 1px solid var(--border)',
+)
+const TAB_STYLE = htmlSafe(
+  'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem',
+)
+/** The open tab: a column that takes the free height of the panel. */
+const CONTENT_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0',
+)
+/** The part of a tab that scrolls: the messages of the chat. */
+const SCROLL_STYLE = htmlSafe('flex: 1; min-height: 0; overflow: auto')
+const MESSAGES_STYLE = htmlSafe('display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none')
+const MESSAGE_STYLE = htmlSafe('display: grid; gap: 0.125rem')
+const NAME_STYLE = htmlSafe(
+  'font-size: 0.8125rem; font-weight: 700; color: var(--muted-foreground)',
+)
+const OWN_NAME_STYLE = htmlSafe(
+  'font-size: 0.8125rem; font-weight: 700; color: var(--inlay-meeting-accent, var(--primary))',
+)
+const TEXT_STYLE = htmlSafe('white-space: pre-wrap; font-size: 0.9375rem; line-height: 1.4')
+const COMPOSER_FIELD_STYLE = htmlSafe(
+  'flex: 1; min-width: 0; height: 2.75rem; font-size: 0.9375rem',
+)
+const SEND_STYLE = htmlSafe(
+  'height: 2.75rem; padding-inline: 1rem; font-weight: 700; ' +
+    'background: var(--inlay-meeting-accent, var(--primary)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
 /** A field in a row with a button: it gets the free width, and shrinks on a narrow screen. */
 const FIELD_STYLE = htmlSafe('flex: 1; min-width: 0')
 
 const LIST_STYLE = htmlSafe('display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none')
 const EMPTY_STYLE = htmlSafe('margin: 0; color: var(--muted-foreground)')
+const EMPTY_FILL_STYLE = htmlSafe('flex: 1; margin: 0; color: var(--muted-foreground)')
 const ACCENT_STYLE = htmlSafe(
   'background: var(--inlay-meeting-accent, var(--primary)); ' +
     'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
@@ -138,9 +177,25 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     return (this.args.now ?? Date.now)()
   }
 
-  get messages(): ChatMessage[] {
+  get messages(): (ChatMessage & { mine: boolean })[] {
     void this.changes
-    return this.args.meeting.messages()
+    const { meeting, user } = this.args
+    const own = this.texts.ownMessageName
+    return meeting.messages().map(message => {
+      const mine = message.user === user
+      return { ...message, mine, name: mine && own ? own : message.name }
+    })
+  }
+
+  /** The tabs that the panel shows. */
+  get tabs(): { id: Tab; label: string }[] {
+    const texts = this.texts
+    const hands = this.hands.length
+    return (this.args.tabs ?? TABS).map(id => ({
+      id,
+      // The hands tab says how many hands are up.
+      label: id === 'hands' && hands > 0 ? `${texts.hands} ${hands}` : texts[id],
+    }))
   }
 
   get hands(): RaisedHand[] {
@@ -413,44 +468,59 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </div>
       {{/if}}
-      <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} as |t|>
-        <t.List style={{TAB_LIST_STYLE}}>
-          <t.Trigger style={{TAB_STYLE}} @value='chat'>{{this.texts.chat}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='hands'>{{this.texts.hands}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='reactions'>{{this.texts.reactions}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='agenda'>{{this.texts.agenda}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='documents'>{{this.texts.documents}}</t.Trigger>
+      <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} style={{TABS_STYLE}} as |t|>
+        <t.List @variant='line' style={{TAB_LIST_STYLE}}>
+          {{#each this.tabs key='id' as |tab|}}
+            <t.Trigger style={{TAB_STYLE}} @value={{tab.id}}>{{tab.label}}</t.Trigger>
+          {{/each}}
         </t.List>
 
-        <t.Content @value='chat' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='chat' style={{CONTENT_STYLE}}>
           {{#if this.messages.length}}
-            <div role='log' aria-label={{this.texts.chatLog}}>
-              <ol style={{LIST_STYLE}}>
+            <div role='log' aria-label={{this.texts.chatLog}} style={{SCROLL_STYLE}}>
+              <ol style={{MESSAGES_STYLE}}>
                 {{#each this.messages key='id' as |message|}}
-                  <li data-test-inlay-meeting-chat-message>
-                    <span style='font-weight: 600'>{{message.name}}:</span>
-                    <span style='white-space: pre-wrap'>{{message.text}}</span>
+                  <li
+                    data-test-inlay-meeting-chat-message
+                    data-mine={{if message.mine 'true' 'false'}}
+                    style={{MESSAGE_STYLE}}
+                  >
+                    <span
+                      data-test-inlay-meeting-chat-name
+                      style={{if message.mine OWN_NAME_STYLE NAME_STYLE}}
+                    >{{message.name}}</span>
+                    <span
+                      data-test-inlay-meeting-chat-text
+                      style={{TEXT_STYLE}}
+                    >{{message.text}}</span>
                   </li>
                 {{/each}}
               </ol>
             </div>
           {{else}}
-            <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noMessages}}</p>
+            <p
+              data-test-inlay-meeting-empty
+              style={{EMPTY_FILL_STYLE}}
+            >{{this.texts.noMessages}}</p>
           {{/if}}
           <form style='display: grid; gap: 0.375rem' {{on 'submit' this.send}}>
-            <Label for={{this.fieldId 'message'}}>{{this.texts.message}}</Label>
+            <Label
+              for={{this.fieldId 'message'}}
+              style={{VISUALLY_HIDDEN}}
+            >{{this.texts.message}}</Label>
             <div style='display: flex; gap: 0.5rem'>
               <Input
                 id={{this.fieldId 'message'}}
                 data-test-inlay-meeting-chat-input
-                style={{FIELD_STYLE}}
+                style={{COMPOSER_FIELD_STYLE}}
                 autocomplete='off'
+                placeholder={{this.texts.writeMessage}}
                 aria-invalid={{if this.draftProblem 'true'}}
                 aria-describedby={{this.draftProblemId}}
                 @value={{this.draft}}
                 @onValueChange={{this.setDraft}}
               />
-              <Button type='submit' data-test-inlay-meeting-chat-send style={{ACCENT_STYLE}}>
+              <Button type='submit' data-test-inlay-meeting-chat-send style={{SEND_STYLE}}>
                 {{this.texts.send}}
               </Button>
             </div>
@@ -466,7 +536,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           </form>
         </t.Content>
 
-        <t.Content @value='hands' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='hands' style='display: grid; align-content: start; gap: 0.75rem'>
           <div>
             <Toggle
               @variant='outline'
@@ -488,7 +558,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </t.Content>
 
-        <t.Content @value='reactions' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='reactions' style='display: grid; align-content: start; gap: 0.75rem'>
           <div style='display: flex; flex-wrap: wrap; gap: 0.375rem'>
             {{#each this.reactionButtons key='id' as |reaction|}}
               <Button
@@ -516,7 +586,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </t.Content>
 
-        <t.Content @value='agenda' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='agenda' style='display: grid; align-content: start; gap: 0.75rem'>
           {{#if this.agenda.length}}
             <ol aria-label={{this.texts.agendaList}} style={{LIST_STYLE}}>
               {{#each this.agenda key='id' as |item|}}
@@ -579,7 +649,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           </form>
         </t.Content>
 
-        <t.Content @value='documents' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='documents' style='display: grid; align-content: start; gap: 0.75rem'>
           {{#if this.documents.length}}
             <ul aria-label={{this.texts.documentsList}} style={{LIST_STYLE}}>
               {{#each this.documents key='document.id' as |item|}}

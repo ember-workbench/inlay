@@ -5,6 +5,7 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
+import type { TOC } from '@ember/component/template-only'
 import { Alert, Button, Toggle } from '@ember-joinery/ember'
 import type { Meeting, MeetingRequest } from '@inlay-ts/core'
 import type { CallLike, CallMediaTrack } from '../../call.ts'
@@ -38,6 +39,11 @@ export interface MeetingCallSignature {
      * layout control of the person wins until the next change.
      */
     layout?: 'grid' | 'speaker' | undefined
+    /**
+     * The marks of a tile, for example a raised hand: a symbol and its name. The id is `local`
+     * for the user, else the peer id. The view shows them at the top of the tile.
+     */
+    marksOf?: ((id: string) => readonly MeetingCallMark[] | undefined) | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
@@ -69,8 +75,15 @@ export interface MeetingCallControls {
   leave: () => void
 }
 
+/** A mark of a host on a tile. The symbol is decoration: a screen reader says the label. */
+export interface MeetingCallMark {
+  symbol: string
+  label: string
+}
+
 /** One tile, as the view shows it. */
 interface TileView {
+  marks: readonly MeetingCallMark[]
   id: string
   label: string
   /** What the tile shows: `screen`, `video` or `initials`. */
@@ -109,6 +122,14 @@ const CAPTION_STYLE = htmlSafe(
     'border-radius: var(--radius)',
 )
 
+const MARKS_STYLE = htmlSafe(
+  'position: absolute; inset-inline-end: 0.5rem; top: 0.5rem; display: flex; gap: 0.25rem',
+)
+const MARK_STYLE = htmlSafe(
+  'display: grid; place-items: center; min-width: 2rem; height: 2rem; font-size: 1.125rem; ' +
+    'background: var(--background); border-radius: var(--radius)',
+)
+
 const INITIALS_STYLE = htmlSafe(
   'display: grid; place-items: center; height: 100%; font-size: 2rem; font-weight: 600; ' +
     'color: var(--foreground)',
@@ -131,6 +152,21 @@ const SMALL_TILES = htmlSafe(
   'display: grid; gap: 0.5rem; grid-template-columns: ' +
     'var(--inlay-meeting-strip-columns, repeat(auto-fill, minmax(8rem, 1fr)))',
 )
+
+const TileMarks = <template>
+  {{#if @marks.length}}
+    <span style={{MARKS_STYLE}}>
+      {{#each @marks as |mark|}}
+        <span
+          data-test-inlay-meeting-tile-mark
+          role='img'
+          aria-label={{mark.label}}
+          style={{MARK_STYLE}}
+        >{{mark.symbol}}</span>
+      {{/each}}
+    </span>
+  {{/if}}
+</template> satisfies TOC<{ Args: { marks: readonly MeetingCallMark[] } }>
 
 /**
  * The call view of a meeting (WI-B2): a tile for each person, in a grid or in the speaker view,
@@ -285,8 +321,10 @@ export default class MeetingCall
   #view(tile: CallTile): TileView {
     const texts = this.texts
     const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
+    const marks = this.args.marksOf?.(tile.id) ?? []
     if (tile.screen) {
       return {
+        marks,
         id: tile.id,
         label: fillText(texts.sharing, { name: tile.local ? name : tile.name }),
         show: 'screen',
@@ -296,6 +334,7 @@ export default class MeetingCall
       }
     }
     return {
+      marks,
       id: tile.id,
       label: name,
       show: tile.video ? 'video' : 'initials',
@@ -421,6 +460,7 @@ export default class MeetingCall
             <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
               {{this.speaker.label}}
             </figcaption>
+            <TileMarks @marks={{this.speaker.marks}} />
           </figure>
         {{/if}}
 
@@ -447,6 +487,7 @@ export default class MeetingCall
               <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
                 {{tile.label}}
               </figcaption>
+              <TileMarks @marks={{tile.marks}} />
             </figure>
           {{/each}}
         </div>

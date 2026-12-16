@@ -2,7 +2,7 @@ import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
 import { visit } from '@ember/test-helpers'
 import Service from '@ember/service'
-import { role, testId } from '@harnessed-ts/core'
+import { label, role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import {
   DemoHarness,
@@ -108,6 +108,7 @@ const layout = () => InlayHarness.at(ember(), testId('meet-layout'), [ROOM])
 const panel = () => MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), [ROOM])
 const prejoin = () => MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), [ROOM])
 const call = () => MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
+const meetingId = () => InlayHarness.at(ember(), label('Meeting ID'))
 const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
 const offline = () => InlayHarness.at(ember(), testId('meet-offline'), [ROOM])
 
@@ -160,9 +161,10 @@ module('Acceptance | the meet page', function (hooks) {
     const room = DemoHarness.at(ember(), ROOM)
     await room.self.waitFor('visible', { timeout: TIMEOUT })
     await room.start()
-    await room.link.should.match(
-      /^https:\/\/meet\.inlay\.ember-workbench\.dev\/meet#room=[a-z0-9-]{36}$/,
-    )
+    // The field shows the id of the meeting only. The copy control gives the full link.
+    await meetingId().self.waitFor('visible', { timeout: TIMEOUT })
+    const id = await meetingId().self.inputValue()
+    if (!/^[a-z0-9-]{36}$/.test(id)) throw new Error(`The field is not a meeting id: ${id}`)
     await InlayHarness.at(ember(), role('navigation', { name: 'Guide' })).should.be.absent()
     await a11yAudit()
   })
@@ -172,7 +174,7 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await join()
     // The fake devices have a camera, no microphone and no screen share.
-    await call().controls.should.deep.equal(['Turn off camera', 'Chat', 'Leave'])
+    await call().controls.should.deep.equal(['Camera', 'Hand', 'React', 'Chat', 'Leave'])
     await call().toggleCamera()
     await call().cameraOff.should.be.true()
     await call().leave()
@@ -184,14 +186,15 @@ module('Acceptance | the meet page', function (hooks) {
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
   })
 
-  test('a person who left starts a new room', async function () {
+  test('a person who left starts a new room', async function (assert) {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
     await join()
     await call().leave()
     await button('Start a new room').self.click()
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
-    await DemoHarness.at(ember(), ROOM).link.should.not.contain('3f0c2a4e')
+    const id = await meetingId().self.inputValue()
+    assert.false(id.includes('3f0c2a4e'), 'the new room has a new id')
   })
 
   test('a room starts in the grid mode, and the link keeps the mode that a person chooses', async function () {
@@ -200,9 +203,24 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await layout().self.waitFor('visible', { timeout: TIMEOUT })
     await layout().state.should.equal('grid')
+    await join()
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
     await layout().state.should.equal('workspace')
-    await DemoHarness.at(ember(), ROOM).link.should.match(/#room=[a-z0-9-]{36}&mode=workspace$/)
+    await layout().self.waitFor('visible', { timeout: TIMEOUT })
+    if (!/^#room=[a-z0-9-]{36}&mode=workspace$/.test(location.hash))
+      throw new Error(`The hash has no workspace mode: ${location.hash}`)
+  })
+
+  test('before the call, the page has no modes, and the room link has a copy control', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).should.be.absent()
+    await button('Copy link').self.waitFor('visible', { timeout: TIMEOUT })
+    await join()
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.waitFor('visible', {
+      timeout: TIMEOUT,
+    })
   })
 
   test('a change of mode keeps the call', async function () {
@@ -226,7 +244,7 @@ module('Acceptance | the meet page', function (hooks) {
     await button('Chat').self.click()
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await panel().send('Hello')
-    await panel().messages.should.deep.equal(['Guest: Hello'])
+    await panel().messages.should.deep.equal(['You: Hello'])
     await a11yAudit()
     await panel().self.press('Escape')
     await panel().should.be.absent()
@@ -260,9 +278,9 @@ module('Acceptance | the meet page', function (hooks) {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
     await offline().self.waitFor('visible', { timeout: TIMEOUT })
+    await join()
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
     await layout().state.should.equal('grid')
-    await join()
     await button('Chat').should.be.absent()
     await button('Retry').self.waitFor('visible', { timeout: TIMEOUT })
     await a11yAudit()

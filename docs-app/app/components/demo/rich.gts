@@ -41,7 +41,7 @@ const laneLabel = (lane: string) => LABELS[lane] ?? lane
 const statusOf = (card: Card) => String(card['status'])
 const titleOf = (card: Card) => String(card['title'])
 
-function seedBoard(handle: DocHandle): void {
+export function seedBoard(handle: DocHandle): void {
   createDoc(handle, 'board')
   handle.map(DEMO_MAP).set('title', 'Release board')
   const cards = board(openDoc(handle, 'board'), { lane: 'status' })
@@ -241,7 +241,7 @@ export const HeroBoardDemo = <template>
   </DemoRoom>
 </template>
 
-function seedWhiteboard(handle: DocHandle): void {
+export function seedWhiteboard(handle: DocHandle): void {
   createDoc(handle, 'whiteboard')
   const records = openDoc(handle, 'whiteboard')
   records.put({ id: 'n1', element: 'node', position: { x: 20, y: 40 }, data: { label: 'Idea' } })
@@ -249,7 +249,7 @@ function seedWhiteboard(handle: DocHandle): void {
   records.put({ id: 'e1', element: 'edge', source: 'n1', target: 'n2' })
 }
 
-class WhiteboardPane extends Component<PaneSignature> {
+export class WhiteboardPane extends Component<PaneSignature> {
   readonly sync: SplineSync
   @tracked nodes: FlowNode[]
   @tracked edges: FlowEdge[]
@@ -309,9 +309,9 @@ const STYLE: StyleSpecification = {
 const MODES = ['select', 'point', 'linestring', 'polygon']
 const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
 
-const seedMap = (handle: DocHandle) => createDoc(handle, 'map')
+export const seedMap = (handle: DocHandle) => createDoc(handle, 'map')
 
-class MapPane extends Component<PaneSignature> {
+export class MapPane extends Component<PaneSignature> {
   @tracked features: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync

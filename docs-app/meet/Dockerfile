@@ -10,6 +10,8 @@ RUN pnpm install --frozen-lockfile
 ARG VITE_INLAY_RELAY
 ENV VITE_INLAY_RELAY=$VITE_INLAY_RELAY
 RUN pnpm build && pnpm --filter docs-app exec vite build --outDir dist-meet --emptyOutDir
+# A shared room link shows as a meeting, not as the guide.
+RUN node docs-app/meet/head.mjs docs-app/dist-meet/index.html
 
 FROM caddy:2-alpine
 COPY docs-app/meet/Caddyfile /etc/caddy/Caddyfile

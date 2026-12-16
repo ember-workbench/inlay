@@ -23,7 +23,15 @@ export default defineDesign<MeetMachine>({
     'The meet page of Inlay: the room, the join screen, the call, the three modes, the call controls, the panel and the document of the workspace. The page sends the clicks. The call, the relay and the browser send each result as an event.',
   status: 'Draft',
   owner: 'Inlay',
-  changelog: [{ date: '2026-12-16', author: 'Inlay', change: 'First draft.' }],
+  changelog: [
+    { date: '2026-12-16', author: 'Inlay', change: 'First draft.' },
+    {
+      date: '2026-12-16',
+      author: 'Inlay',
+      change:
+        'One event, newDocument, makes a document of each kind. It replaces newBoard and newSlides.',
+    },
+  ],
   machine: MeetMachine,
   links: [{ label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' }],
   inputs: {},
@@ -57,8 +65,7 @@ export default defineDesign<MeetMachine>({
       pressEscape: { say: 'The Esc key' },
     },
     'The workspace': {
-      newBoard: { say: 'A click on New board' },
-      newSlides: { say: 'A click on New slides' },
+      newDocument: { say: 'A click on a kind of document, in the start menu', args: ['board'] },
       openDocument: { say: 'A click on Open, in the Documents tab', args: ['Roadmap'] },
       follow: { say: 'A click on Follow, in the notice of the presenter' },
       unfollow: { say: 'A click on Stop follow' },
@@ -244,8 +251,9 @@ export default defineDesign<MeetMachine>({
           emits: ['saveMode'],
         },
         {
-          say: 'Click New board. The page makes the board in the meeting.',
-          send: 'newBoard',
+          say: 'Click Board in the start menu. The page makes the board in the meeting.',
+          send: 'newDocument',
+          args: ['board'],
           expect: { document: 'opening' },
           emits: ['createDocument'],
         },

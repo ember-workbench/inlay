@@ -46,6 +46,8 @@ export interface MeetingTexts {
   cameraIsOff: string
   asking: string
   blocked: string
+  /** The control in the place of the preview, when the browser gave no camera. */
+  askAgain: string
   join: string
   // The call view.
   people: string
@@ -81,6 +83,10 @@ export interface MeetingTexts {
   handRaised: string
   noMessages: string
   message: string
+  /** The text in the empty message field. */
+  writeMessage: string
+  /** The name on the own messages of the user, for example `You`. Empty: the name of the user. */
+  ownMessageName: string
   messageProblem: string
   send: string
   raiseHand: string
@@ -139,6 +145,7 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   cameraIsOff: 'Your camera is off.',
   asking: 'Asking for the camera and the microphone.',
   blocked: 'The browser gives no camera or microphone. You can join without them.',
+  askAgain: 'Turn on the camera and the microphone',
   join: 'Join now',
   people: 'People in the meeting',
   controls: 'Meeting controls',
@@ -168,6 +175,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   handRaised: '{name} raised a hand.',
   noMessages: 'No messages yet.',
   message: 'Message',
+  writeMessage: 'Write a message',
+  ownMessageName: '',
   messageProblem: 'Type a message of no more than 2000 characters.',
   send: 'Send',
   raiseHand: 'Raise hand',

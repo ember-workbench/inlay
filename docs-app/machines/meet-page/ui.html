@@ -184,8 +184,43 @@
         <div class="mp-row">
           <b>Workspace</b>
           <span class="mp-grow"></span>
-          <button type="button" class="sd-btn small" data-send="newBoard">New board</button>
-          <button type="button" class="sd-btn small" data-send="newSlides">New slides</button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["board"]'>
+            Board
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["slides"]'>
+            Slides
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["sheet"]'>
+            Sheet
+          </button>
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="newDocument"
+            data-args='["outline"]'
+          >
+            Outline
+          </button>
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="newDocument"
+            data-args='["whiteboard"]'
+          >
+            Whiteboard
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["code"]'>
+            Code
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["map"]'>
+            Map
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["poll"]'>
+            Poll
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["form"]'>
+            Form
+          </button>
         </div>
         <p class="mp-muted" data-when="document.none">
           No document is open. Make a document, or open one from the Documents tab.

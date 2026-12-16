@@ -27,6 +27,11 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-message')))
   }
 
+  /** Clicks the place of the preview, which asks the browser for the camera again. */
+  async askAgain(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-ask-again')).click()
+  }
+
   /** Types `name` in the name field. */
   async fillName(name: string): Promise<void> {
     await this.elementBy(testId('inlay-meeting-name')).fill(name)
@@ -129,6 +134,16 @@ export class MeetingCallHarness extends InlayHarness {
       const name = oneLine((await tile.attribute('aria-label')) ?? '')
       return `${name}: ${(await tile.attribute('data-show')) ?? ''}`
     })
+  }
+
+  /** The name of each mark that the host put on a tile, in the order of the tiles. */
+  async marks(): Promise<string[]> {
+    const marks = this.elementBy(testId('inlay-meeting-tile-mark'))
+    const count = await marks.count()
+    const names: string[] = []
+    for (let index = 0; index < count; index++)
+      names.push((await marks.nth(index).attribute('aria-label')) ?? '')
+    return names
   }
 
   /** The largest count of columns of the tiles: it grows with the count of people. */
@@ -282,7 +297,9 @@ export class MeetingPanelHarness extends InlayHarness {
 
   /** Each message as `name: text`. */
   async messages(): Promise<string[]> {
-    return (await this.elementBy(testId('inlay-meeting-chat-message')).texts()).map(oneLine)
+    const names = await this.elementBy(testId('inlay-meeting-chat-name')).texts()
+    const texts = await this.elementBy(testId('inlay-meeting-chat-text')).texts()
+    return names.map((name, index) => `${oneLine(name)}: ${oneLine(texts[index] ?? '')}`)
   }
 
   /** Types `text` in the message field. */

@@ -189,7 +189,7 @@ export class MeetMachine extends Machine<{
   /** The count of people in the call, with this person. */
   people = 1
   /** The kind of document that the person makes. */
-  documentKind: 'board' | 'slides' = 'board'
+  documentKind = 'board'
   /** The tab that the drawer shows. */
   panelTab: PanelTab = 'chat'
   /** The name of the host who presents, or null. */
@@ -535,26 +535,18 @@ export class MeetMachine extends Machine<{
 
   // ------------------------------------------------------------------ the workspace
 
-  /** The person makes a board in the meeting. It needs the meeting. */
+  /**
+   * The person makes a document of a kind in the meeting, from the start menu of the workspace.
+   * It needs the meeting.
+   */
   @transition({
     from: [Document.None, Document.Open, Document.Failed],
     to: Document.Opening,
     guard: (m: MeetMachine) => m.hasMeeting,
   })
-  newBoard() {
-    this.documentKind = 'board'
-    this.emit(this.createDocument)
-  }
-
-  /** The person makes a set of slides in the meeting. It needs the meeting. */
-  @transition({
-    from: [Document.None, Document.Open, Document.Failed],
-    to: Document.Opening,
-    guard: (m: MeetMachine) => m.hasMeeting,
-  })
-  newSlides() {
-    this.documentKind = 'slides'
-    this.emit(this.createDocument)
+  newDocument(kind: string) {
+    this.documentKind = kind
+    this.emit(this.createDocument, { kind })
   }
 
   /** The person opens a document of the meeting from the Documents tab. */

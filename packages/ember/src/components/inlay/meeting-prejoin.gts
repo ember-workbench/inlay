@@ -5,16 +5,7 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import {
-  Alert,
-  Button,
-  Icon,
-  Input,
-  Label,
-  NativeSelect,
-  Spinner,
-  Toggle,
-} from '@ember-joinery/ember'
+import { Button, Icon, Input, Label, NativeSelect, Spinner, Toggle } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
 import { deviceOptions, meetingTexts } from '../../meeting.ts'
 import type { DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
@@ -78,6 +69,22 @@ const VIDEO_STYLE = htmlSafe(
 )
 
 /** The switches are round buttons on the preview. */
+// The place of the preview has the box of the preview, with a dashed border.
+const PLACE =
+  'flex: 1 1 28rem; max-width: 47.5rem; aspect-ratio: 16 / 9; display: grid; ' +
+  'place-content: center; justify-items: center; gap: 0.75rem; padding: 1rem; margin: 0; ' +
+  'font: inherit; font-weight: 600; ' +
+  'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
+  'background: var(--inlay-meeting-tile-background, var(--muted)); ' +
+  'border: 2px dashed var(--border); ' +
+  'border-radius: var(--inlay-meeting-radius, var(--radius))'
+const PLACEHOLDER_STYLE = htmlSafe(`${PLACE}; cursor: pointer`)
+/** The icon and the spinner have one box, so the texts under it do not move. */
+const SLOT_STYLE = htmlSafe('display: grid; place-items: center; width: 2.5rem; height: 2.5rem')
+const NOTE = 'max-width: 24rem; font-size: 0.875rem; font-weight: 400; text-align: center'
+const NOTE_STYLE = htmlSafe(NOTE)
+const NOTE_HIDDEN_STYLE = htmlSafe(`${NOTE}; visibility: hidden`)
+
 const SWITCHES_STYLE = htmlSafe(
   'position: absolute; inset-inline: 0; bottom: 1rem; display: flex; justify-content: center; ' +
     'gap: 0.75rem',
@@ -142,6 +149,9 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   @tracked microphoneOn = true
   @tracked name: string
   @tracked nameMissing = false
+  /** True while the browser answers a second request for the camera. */
+  @tracked askingAgain = false
+  #again = false
   #joined = false
 
   constructor(owner: Owner, args: MeetingPrejoinSignature['Args']) {
@@ -174,6 +184,23 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   }
 
   fieldId = (field: string) => `${this.id}-${field}`
+
+  /** Asks the browser for the camera and the microphone again, after it gave none. */
+  askAgain = async () => {
+    if (!this.blocked || this.#again) return
+    this.#again = true
+    // A fast answer shows no spinner, so the control does not flash.
+    const timer = setTimeout(() => (this.askingAgain = true), 300)
+    await this.start()
+    clearTimeout(timer)
+    this.#again = false
+    if (!isDestroying(this)) this.askingAgain = false
+  }
+
+  /** True while the place of the preview shows the spinner. */
+  get waiting(): boolean {
+    return this.asking || this.askingAgain
+  }
 
   async start() {
     const { devices } = this.args
@@ -329,6 +356,36 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
             </Toggle>
           </div>
         </figure>
+      {{else}}
+        {{! No preview: its place is one control for each state, so its texts do not move. The
+            control asks the browser again when the browser gave no camera. }}
+        <button
+          type='button'
+          data-test-inlay-meeting-ask-again
+          aria-busy={{if this.waiting 'true'}}
+          aria-disabled={{if this.asking 'true'}}
+          style={{PLACEHOLDER_STYLE}}
+          {{on 'click' this.askAgain}}
+        >
+          <span style={{SLOT_STYLE}}>
+            {{#if this.waiting}}
+              <Spinner @label={{this.texts.asking}} />
+            {{else}}
+              <Icon @icon={{CAMERA_OFF}} @size={{40}} />
+            {{/if}}
+          </span>
+          {{#if this.asking}}
+            <span data-test-inlay-meeting-message role='status'>{{this.texts.asking}}</span>
+            <span aria-hidden='true' style={{NOTE_HIDDEN_STYLE}}>{{this.texts.blocked}}</span>
+          {{else}}
+            <span>{{this.texts.askAgain}}</span>
+            <span
+              data-test-inlay-meeting-message
+              role='status'
+              style={{NOTE_STYLE}}
+            >{{this.texts.blocked}}</span>
+          {{/if}}
+        </button>
       {{/if}}
 
       <form style={{FORM_STYLE}} {{on 'submit' this.join}}>
@@ -338,22 +395,6 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
         >
           {{this.texts.prejoinTitle}}
         </h2>
-
-        {{#if this.asking}}
-          <p
-            data-test-inlay-meeting-message
-            role='status'
-            style='display: flex; align-items: center; gap: 0.5rem; margin: 0'
-          >
-            <Spinner @label={{this.texts.asking}} />
-            <span aria-hidden='true'>{{this.texts.asking}}</span>
-          </p>
-        {{/if}}
-        {{#if this.blocked}}
-          <Alert data-test-inlay-meeting-message role='status' as |a|>
-            <a.Description>{{this.texts.blocked}}</a.Description>
-          </Alert>
-        {{/if}}
 
         <div style={{FIELD_STYLE}}>
           <Label for={{this.fieldId 'name'}}>{{this.texts.yourName}}</Label>

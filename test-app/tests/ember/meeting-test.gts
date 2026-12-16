@@ -130,6 +130,17 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await log().text.should.contain('join Ben Okafor')
   })
 
+  test('with no camera, a click on the place of the preview asks the browser again', async function () {
+    const devices = new FakeDevices()
+    devices.blocked = true
+    const check = await show(devices)
+    await check.state.should.equal('blocked')
+    devices.blocked = false
+    await check.askAgain()
+    await check.state.should.equal('ready')
+    await check.previewTrack.should.not.equal(null)
+  })
+
   test('says when the browser gives no devices, and joins without them', async function () {
     const devices = new FakeDevices()
     devices.blocked = true
@@ -240,6 +251,22 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     call.addPeer('eve')
     await settled()
     await view.columns.should.equal(3)
+  })
+
+  test('a host puts marks on the tile of a person', async function () {
+    const call = new FakeCall()
+    call.join()
+    call.addPeer('ben')
+    const marks = (id: string) =>
+      id === 'ben' ? [{ symbol: '✋', label: 'Hand raised' }] : undefined
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @marksOf={{marks}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.marks.should.deep.equal(['Hand raised'])
+    await a11yAuditChecked()
   })
 
   test('the view follows a change of @layout after the start', async function () {
@@ -461,6 +488,35 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     await panel.messageProblem.should.equal('Type a message of no more than 2000 characters.')
     await panel.messages.should.deep.equal([])
     await a11yAuditChecked()
+  })
+
+  test('a host chooses the tabs, and the hands tab says how many hands are up', async function () {
+    const meeting = memoryMeeting()
+    const tabs = ['chat', 'hands', 'agenda'] as const
+    await render(
+      <template>
+        <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @tabs={{tabs}} />
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Agenda'])
+    meeting.raiseHand({ user: 'ben', name: 'Ben Okafor', at: NOW })
+    await settled()
+    await panel.tabs.should.deep.equal(['Chat', 'Hands 1', 'Agenda'])
+  })
+
+  test('a host gives a name for the own messages of the user', async function () {
+    const meeting = memoryMeeting()
+    const texts = { ownMessageName: 'You' }
+    meeting.say({ id: 'm1', user: 'ana', name: 'Ana Lima', text: 'Hello', at: NOW })
+    meeting.say({ id: 'm2', user: 'ben', name: 'Ben Okafor', text: 'Hi', at: NOW + 1 })
+    await render(
+      <template>
+        <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @texts={{texts}} />
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.messages.should.deep.equal(['You: Hello', 'Ben Okafor: Hi'])
   })
 
   test('raises and lowers the hand, and says each new hand', async function () {
