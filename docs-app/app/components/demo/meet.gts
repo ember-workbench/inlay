@@ -101,6 +101,7 @@ const CAMERA: IconNode = [
 const NARROW = window.matchMedia('(max-width: 860px)')
 
 const ICONS = {
+  chevronDown: [path('m6 9 6 6 6-6')],
   microphone: MICROPHONE,
   microphoneOff: [...MICROPHONE, SLASH],
   camera: CAMERA,
@@ -1307,10 +1308,13 @@ export default class MeetRoom extends Component {
                         {{#if this.narrow}}
                           <Button
                             class='meet-panel-close'
-                            @size='sm'
-                            @variant='outline'
+                            @size='icon'
+                            @variant='ghost'
+                            aria-label='Close the panel'
                             {{on 'click' (send this.m 'closePanel')}}
-                          >Close the panel</Button>
+                          >
+                            <Icon @icon={{ICONS.chevronDown}} @size={{18}} />
+                          </Button>
                         {{/if}}
                         <MeetingPanel
                           @meeting={{this.meeting}}

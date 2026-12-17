@@ -909,6 +909,17 @@ test.describe('the transcript', () => {
       expect(label.y).toBeGreaterThanOrEqual(tile.y)
       expect(label.y + label.height).toBeLessThanOrEqual(tile.y + tile.height)
       expect(label.x + label.width).toBeLessThanOrEqual(390)
+      // Artboard TP: the control that closes the panel is an icon at the end of the row of tabs.
+      const close = await box(page.getByRole('button', { name: 'Close the panel' }))
+      expect(close.width).toBeGreaterThanOrEqual(44)
+      expect(close.width).toBeLessThanOrEqual(48)
+      expect(close.x).toBeGreaterThanOrEqual(last.x + last.width)
+      expect(close.x + close.width).toBeLessThanOrEqual(390)
+      expect(close.y + close.height / 2).toBeGreaterThan(first.y)
+      expect(close.y + close.height / 2).toBeLessThan(first.y + first.height)
+      // Artboard TP: the switch that is on has the accent colour, as on a wide window.
+      // The colour changes with a transition, so the check waits for the end of it.
+      await expect(onSwitch(page)).toHaveCSS('background-color', await colour(names(page).first()))
       await shot(page, 'transcript-phone')
     })
   })
