@@ -1,0 +1,1286 @@
+import Component from '@glimmer/component'
+import { tracked } from '@glimmer/tracking'
+import { fn } from '@ember/helper'
+import { on } from '@ember/modifier'
+import { guidFor } from '@ember/object/internals'
+import { htmlSafe } from '@ember/template'
+import type { SafeString } from '@ember/template'
+import type Owner from '@ember/owner'
+import { Button, Checkbox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
+import { CONTRAST_LIMIT, contrast, themeFile } from '@inlay-ts/core'
+import type { Kind, Meeting } from '@inlay-ts/core'
+import { initials } from '../../meeting.ts'
+import {
+  dropRoles,
+  LIVERY_FONTS,
+  LIVERY_RADII,
+  liveryFont,
+  kindLabel,
+  openRoom,
+  SAMPLE_DROPS,
+  SETUP_KINDS,
+  SETUP_LENGTHS,
+  SETUP_ZONES,
+  SetupDraft,
+  setupWhen,
+  textsFromDefault,
+} from '../../setup.ts'
+import type {
+  LibraryDocument,
+  LiveryColour,
+  MeetingPreset,
+  SampleDrop,
+  SetupAgent,
+  SetupEntry,
+} from '../../setup.ts'
+
+export interface MeetingSetupSignature {
+  Args: {
+    /** The draft that the form and the interview write. A new, empty draft without it. */
+    draft?: SetupDraft | undefined
+    /**
+     * The interview agent, for example `ScriptedSetupAgent`. Without it, the page has no
+     * interview and no mode switch: the host fills the form by hand.
+     */
+    agent?: SetupAgent | undefined
+    /** The Inlay documents that the meeting can link. */
+    library?: readonly LibraryDocument[] | undefined
+    /** The name of the host, as the preview shows it. */
+    hostName?: string | undefined
+    /** The heading level of "Set up the meeting": 1 (the default) for a page of its own. */
+    level?: number | undefined
+    /** `agent` (the default) shows the interview; `hand` shows the form only. */
+    mode?: 'agent' | 'hand' | undefined
+    /** The id of the sample drop that shows as selected at the start. */
+    sample?: string | undefined
+    /** The address of the logo of the tenant. The logo slot shows "Logo" without it. */
+    logo?: string | undefined
+    /** The meeting that "Open the room" writes. */
+    meeting?: Meeting | undefined
+    /** The id of the host, for `Meeting.setup`. */
+    user?: string | undefined
+    /** Makes a new, empty Inlay document, and gives its id. */
+    createDocument?:
+      ((kind: Exclude<Kind, 'meeting'>, title: string) => Promise<string>) | undefined
+    /** Makes the id of each record. `crypto.randomUUID` without it. */
+    newId?: (() => string) | undefined
+    /** Called after "Open the room" wrote the meeting, with the preset. */
+    onOpenRoom?: ((preset: MeetingPreset) => void) | undefined
+    /** Called by "Save the draft", with the preset. */
+    onSaveDraft?: ((preset: MeetingPreset) => void) | undefined
+  }
+  Element: HTMLElement
+}
+
+const css = (text: string): SafeString => htmlSafe(text)
+
+// The colours of the setup page, as Joinery tokens in the scope of the page, and two of its own.
+const PAGE = css(
+  '--background: #f4f7f8; --foreground: #172026; --card: #ffffff; --card-foreground: #172026; ' +
+    '--primary: #047857; --primary-foreground: #ffffff; --muted: #f4f7f8; ' +
+    '--muted-foreground: #51606a; --accent: #e6f2ee; --accent-foreground: #047857; ' +
+    '--border: #dfe6ea; --input: #b9c6cc; --ring: #047857; --radius: 8px; ' +
+    'min-height: 100vh; background: var(--background); color: var(--foreground); ' +
+    "font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; " +
+    'font-size: 15px; line-height: 1.5',
+)
+const HEADER = css(
+  'display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 32px; ' +
+    'background: var(--card); border-bottom: 1px solid var(--border)',
+)
+const CARD = css(
+  'display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--card); ' +
+    'border: 1px solid var(--border); border-radius: 12px',
+)
+const H2 = css('margin: 0; font-size: 17px; font-weight: 700')
+const H3 = css('margin: 0; font-size: 13px; font-weight: 600')
+const HINT = css('margin: 2px 0 0; font-size: 13.5px; color: var(--muted-foreground)')
+const SMALL = css('font-size: 13px; color: var(--muted-foreground)')
+const LABEL = css('font-size: 13px; font-weight: 600')
+const FIELD = css('display: flex; flex-direction: column; gap: 4px')
+const CONTROL = css(
+  'width: 100%; height: auto; min-height: 44px; padding: 0 10px; border: 1px solid var(--input); ' +
+    'border-radius: 8px; background: var(--card); font-size: 15px; box-shadow: none',
+)
+const SELECT = css(`${CONTROL.toString()}; padding-right: 32px`)
+const TEXT_CONTROL = css(
+  'flex: 1; min-width: 0; height: auto; min-height: 44px; padding: 0 12px; ' +
+    'border: 1px solid var(--input); border-radius: 8px; background: var(--card); ' +
+    'font-size: 15px; box-shadow: none',
+)
+const COMPOSER = css(
+  `${TEXT_CONTROL.toString()}; height: 44px; padding: 10px 12px; line-height: 22px; ` +
+    'resize: none; field-sizing: fixed; overflow: hidden',
+)
+const PRIMARY = css(
+  'height: auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; ' +
+    'background: var(--primary); color: var(--primary-foreground); font-size: 15px; ' +
+    'font-weight: 600; box-shadow: none',
+)
+const SECONDARY = css(
+  'height: auto; min-height: 44px; padding: 0 14px; border: 1px solid var(--primary); ' +
+    'border-radius: 8px; background: var(--card); color: var(--primary); font-size: 15px; ' +
+    'font-weight: 600; box-shadow: none',
+)
+const ROW = css(
+  'display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; ' +
+    'border: 1px solid var(--border); border-radius: 8px',
+)
+const REMOVE = css(
+  'width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; ' +
+    'color: var(--muted-foreground); box-shadow: none',
+)
+const PILL = 'padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600'
+const AGENT = css('margin: 0; padding: 10px 12px; background: var(--muted); border-radius: 10px')
+const PERSON = css(
+  'margin: 0; padding: 10px 12px; background: var(--accent); border-radius: 10px; ' +
+    'text-align: left; white-space: pre-line',
+)
+const LIST = css(
+  'margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px',
+)
+const HIDDEN = css(
+  'position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)',
+)
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
+const SMALL_END = css('margin-left: auto; font-size: 13px; color: var(--muted-foreground)')
+const NAME_CONTROL = css(`${TEXT_CONTROL.toString()}; font-size: 16px`)
+const DOC_CONTROL = css(`${TEXT_CONTROL.toString()}; flex: 1 1 140px`)
+const DROP_CODE = css(`font: 13px ${MONO}`)
+const DROP_CODE_SOFT = css(`font: 13px ${MONO}; color: var(--muted-foreground)`)
+const PASTE = css(
+  `${CONTROL.toString()}; flex: 1 1 160px; width: auto; min-width: 0; font-family: ${MONO}; font-size: 13.5px`,
+)
+const SWATCH = css(
+  'width: 52px; height: 44px; padding: 2px; border: 1px solid var(--input); border-radius: 8px; ' +
+    'background: var(--card); cursor: pointer; box-shadow: none',
+)
+const RESET = css(
+  'margin-left: auto; height: auto; min-height: 44px; padding: 0 12px; ' +
+    'border: 1px solid var(--border); border-radius: 8px; background: var(--card); ' +
+    'color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none',
+)
+const PRE = css(
+  'margin: 0; padding: 12px 14px; overflow-x: auto; background: #f6f8f9; ' +
+    `border: 1px solid var(--border); border-radius: 8px; font: 12.5px/1.7 ${MONO}`,
+)
+
+const GOOD = { bg: '#e6f4ec', fg: '#116139' }
+const WARN = { bg: '#fbf1dd', fg: '#8a4b0f' }
+const BAD = { bg: '#fbeae8', fg: '#a11f15' }
+
+/**
+ * The meeting setup page: an interview with an agent, a form, and a preview of the room of the
+ * guest with the theme file. The interview and the form write the same draft. "Open the room"
+ * writes the title, the time, the agenda with minutes and the documents into `@meeting` before
+ * the first person joins.
+ *
+ * The interview is a port (`SetupAgent`). The scripted agent drives the five questions with no
+ * model and no network.
+ */
+export default class MeetingSetup extends Component<MeetingSetupSignature> {
+  readonly id = guidFor(this)
+  readonly draft: SetupDraft
+
+  @tracked mode: 'agent' | 'hand'
+  @tracked composer = ''
+  @tracked paste = ''
+  @tracked itemDraft = ''
+  @tracked docDraft = ''
+  @tracked docKind: Exclude<Kind, 'meeting'> = 'board'
+  @tracked status: 'draft' | 'opening' | 'open' = 'draft'
+
+  constructor(owner: Owner, args: MeetingSetupSignature['Args']) {
+    super(owner, args)
+    this.draft = args.draft ?? new SetupDraft()
+    if (args.sample !== undefined) this.draft.sample = args.sample
+    this.mode = args.agent ? (args.mode ?? 'agent') : 'hand'
+  }
+
+  /** The agent, or undefined when the page works by hand only. */
+  get agent(): SetupAgent | undefined {
+    return this.args.agent
+  }
+
+  get hasAgent(): boolean {
+    return this.args.agent !== undefined
+  }
+
+  get level(): string {
+    return String(this.args.level ?? 1)
+  }
+
+  get withAgent(): boolean {
+    return this.hasAgent && this.mode === 'agent'
+  }
+
+  get segments() {
+    const look = (on: boolean) =>
+      css(
+        'min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; font: inherit; ' +
+          'font-weight: 600; color: var(--foreground); cursor: pointer; ' +
+          (on
+            ? 'background: #ffffff; box-shadow: 0 1px 2px rgb(23 32 38 / 0.18)'
+            : 'background: transparent; box-shadow: none'),
+      )
+    return { agent: look(this.withAgent), hand: look(!this.withAgent) }
+  }
+
+  setMode = (mode: 'agent' | 'hand') => (this.mode = mode)
+
+  fieldId = (field: string) => `${this.id}-${field}`
+
+  get hostName(): string {
+    return this.args.hostName ?? 'Ana Lima'
+  }
+
+  get hostInitials(): string {
+    return initials(this.hostName)
+  }
+
+  get title(): string {
+    return this.draft.name
+  }
+
+  get livery() {
+    return this.draft.livery
+  }
+
+  // The interview.
+
+  get progress(): string {
+    const agent = this.agent
+    return agent ? `${agent.answered} of ${agent.questions} answered` : ''
+  }
+
+  get entries(): readonly SetupEntry[] {
+    return this.agent?.transcript ?? []
+  }
+
+  isFrom = (entry: SetupEntry, from: SetupEntry['from']) => entry.from === from
+
+  get samples() {
+    return SAMPLE_DROPS.map(sample => {
+      const on = sample.id === this.draft.sample
+      return {
+        sample,
+        on,
+        chips: sample.colours.length ? sample.colours : ['#ffffff'],
+        style: css(
+          'display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; ' +
+            'border-radius: 8px; background: var(--card); text-align: left; cursor: pointer; ' +
+            `width: 100%; font: inherit; color: inherit; border: 2px solid ${on ? 'var(--primary)' : 'var(--border)'}`,
+        ),
+      }
+    })
+  }
+
+  chip = (hex: string) =>
+    css(
+      'width: 20px; height: 20px; margin-right: -4px; border-radius: 50%; border: 2px solid #ffffff; ' +
+        `box-shadow: 0 0 0 1px var(--input); background: ${hex}`,
+    )
+
+  pickSample = async (sample: SampleDrop) => {
+    if (this.agent) await this.agent.drop(sample.colours, this.draft, sample.livery)
+    else this.draft.dropColours(sample.colours, sample.livery)
+    this.draft.sample = sample.id
+  }
+
+  setComposer = (value: string) => (this.composer = value)
+
+  /** Enter sends the answer; Shift and Enter makes a new line, for a list. */
+  sendOnEnter = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' || event.shiftKey) return
+    void this.send(event)
+  }
+
+  send = async (event: Event) => {
+    event.preventDefault()
+    const text = this.composer
+    this.composer = ''
+    await this.agent?.answer(text, this.draft)
+  }
+
+  // The form.
+
+  setName = (value: string) => this.draft.setName(value)
+  setDate = (value: string) => this.draft.setDate(value)
+  setStart = (value: string) => this.draft.setStart(value)
+  setLength = (value: string) => this.draft.setMinutes(Number(value))
+  setZone = (value: string) => this.draft.setZone(value)
+
+  get lengths() {
+    const list = SETUP_LENGTHS.includes(this.draft.minutes)
+      ? SETUP_LENGTHS
+      : [...SETUP_LENGTHS, this.draft.minutes].sort((a, b) => a - b)
+    return list.map(minutes => ({ value: String(minutes), label: `${minutes} minutes` }))
+  }
+
+  get zones() {
+    return SETUP_ZONES.some(zone => zone.zone === this.draft.zone)
+      ? SETUP_ZONES
+      : [...SETUP_ZONES, { zone: this.draft.zone, label: this.draft.zone, short: this.draft.zone }]
+  }
+
+  get lengthValue(): string {
+    return String(this.draft.minutes)
+  }
+
+  get agenda() {
+    return this.draft.agenda.map((item, index) => ({
+      ...item,
+      n: index + 1,
+      removeLabel: `Remove ${item.title}`,
+    }))
+  }
+
+  get fit() {
+    const { state, minutes } = this.draft.fit
+    const look = state === 'fits' ? GOOD : state === 'over' ? BAD : WARN
+    const text =
+      state === 'fits'
+        ? 'Fits'
+        : state === 'over'
+          ? `Over by ${minutes} min`
+          : `${minutes} min free`
+    return { state, text, style: css(`${PILL}; background: ${look.bg}; color: ${look.fg}`) }
+  }
+
+  setItemDraft = (value: string) => (this.itemDraft = value)
+
+  addItem = (event: Event) => {
+    event.preventDefault()
+    if (this.itemDraft.trim() === '') return
+    this.draft.addAgendaItem(this.itemDraft)
+    this.itemDraft = ''
+  }
+
+  removeItem = (id: string) => this.draft.removeAgendaItem(id)
+
+  get documents() {
+    return this.draft.documents.map(document => ({
+      ...document,
+      label: kindLabel(document.kind),
+      from: document.source === 'linked' ? 'Linked' : 'New',
+      removeLabel: `Remove ${document.title}`,
+    }))
+  }
+
+  readonly kinds = SETUP_KINDS
+
+  setDocKind = (value: string) => {
+    const kind = SETUP_KINDS.find(entry => entry.kind === value)?.kind
+    if (kind) this.docKind = kind
+  }
+
+  setDocDraft = (value: string) => (this.docDraft = value)
+
+  addDocument = (event: Event) => {
+    event.preventDefault()
+    if (this.docDraft.trim() === '') return
+    this.draft.newDocument(this.docKind, this.docDraft)
+    this.docDraft = ''
+  }
+
+  removeDocument = (id: string) => this.draft.removeDocument(id)
+
+  // The livery card.
+
+  get tokens() {
+    const tokens: { key: LiveryColour; label: string }[] = [
+      { key: 'accent', label: 'Accent' },
+      { key: 'accentForeground', label: 'Text on accent' },
+      { key: 'background', label: 'Background' },
+      { key: 'foreground', label: 'Text' },
+      { key: 'tile', label: 'Video tile' },
+    ]
+    return tokens.map(token => ({
+      ...token,
+      id: this.fieldId(`colour-${token.key}`),
+      value: this.livery[token.key],
+    }))
+  }
+
+  setColour = (key: LiveryColour, value: string) => this.draft.setColour(key, value)
+  setBrand = (value: string) => this.draft.setBrand(value)
+  setRadius = (value: string) => this.draft.setRadius(value)
+  setFont = (value: string) => this.draft.setFont(value)
+  resetLivery = () => this.draft.resetLivery()
+  setPaste = (value: string) => (this.paste = value)
+
+  usePaste = (event: Event) => {
+    event.preventDefault()
+    if (this.draft.pasteColours(this.paste)) this.paste = ''
+  }
+
+  readonly fonts = LIVERY_FONTS
+
+  get radiusOptions(): readonly { value: string; label: string }[] {
+    return LIVERY_RADII.some(radius => radius.value === this.livery.radius)
+      ? LIVERY_RADII
+      : [...LIVERY_RADII, { value: this.livery.radius, label: this.livery.radius }]
+  }
+
+  get fontKey(): string {
+    return liveryFont(this.livery).key
+  }
+
+  get textsLine(): string {
+    const { fromDefault, total } = textsFromDefault(this.livery.texts)
+    return `English, ${fromDefault} of ${total} from the default catalog`
+  }
+
+  get checks() {
+    const { accent, accentForeground, background, foreground } = this.livery
+    const check = (label: string, a: string, b: string) => {
+      const ratio = contrast(a, b)
+      const passes = ratio >= CONTRAST_LIMIT
+      const look = passes ? GOOD : BAD
+      return {
+        passes,
+        text: `${label} ${ratio.toFixed(1)}:1 ${passes ? 'passes' : 'fails'}`,
+        style: css(
+          'padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; ' +
+            `background: ${look.bg}; color: ${look.fg}`,
+        ),
+      }
+    }
+    return [
+      check('Text on accent', accentForeground, accent),
+      check('Text on background', foreground, background),
+    ]
+  }
+
+  get drops() {
+    return dropRoles(this.draft.roles).map(drop => ({
+      ...drop,
+      style: css(
+        `width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--input); background: ${drop.hex}`,
+      ),
+    }))
+  }
+
+  // The preview of the guest.
+
+  get previewStyle(): SafeString {
+    const l = this.livery
+    return css(
+      `--inlay-meeting-accent: ${l.accent}; --inlay-meeting-accent-foreground: ${l.accentForeground}; ` +
+        `--inlay-meeting-background: ${l.background}; --inlay-meeting-foreground: ${l.foreground}; ` +
+        `--inlay-meeting-tile: ${l.tile}; --inlay-meeting-radius: ${l.radius}; ` +
+        `--inlay-meeting-font: ${liveryFont(l).css}; ` +
+        '--line: color-mix(in srgb, var(--inlay-meeting-foreground) 22%, var(--inlay-meeting-background)); ' +
+        '--soft: color-mix(in srgb, var(--inlay-meeting-foreground) 72%, var(--inlay-meeting-background)); ' +
+        'display: flex; flex-direction: column; gap: 14px; padding: 20px; ' +
+        'border: 1px solid var(--line); background: var(--inlay-meeting-background); ' +
+        'color: var(--inlay-meeting-foreground); font-family: var(--inlay-meeting-font); ' +
+        'border-radius: var(--inlay-meeting-radius)',
+    )
+  }
+
+  get when(): string {
+    const d = this.draft
+    return setupWhen(d.date, d.start, d.minutes, d.zone)
+  }
+
+  get tab(): string {
+    return `Browser tab: ${this.title} · ${this.livery.brand}`
+  }
+
+  get themeFile(): string {
+    return themeFile(this.livery)
+  }
+
+  get themeLines() {
+    return this.themeFile
+      .split('\n')
+      .filter(line => line !== '')
+      .map(line => {
+        const declaration = /^(\s*)(--[\w-]+)(: .*)$/.exec(line)
+        return declaration
+          ? {
+              kind: 'declaration',
+              indent: declaration[1],
+              name: declaration[2],
+              rest: declaration[3],
+            }
+          : { kind: line.startsWith('/*') ? 'comment' : 'plain', text: line }
+      })
+  }
+
+  isKind = (line: { kind: string }, kind: string) => line.kind === kind
+
+  // The header.
+
+  get opened(): boolean {
+    return this.status === 'open'
+  }
+
+  get opening(): boolean {
+    return this.status === 'opening'
+  }
+
+  saveDraft = () => this.args.onSaveDraft?.(this.draft.preset())
+
+  openTheRoom = async () => {
+    const preset = this.draft.preset()
+    const { meeting, createDocument, newId } = this.args
+    if (meeting) {
+      this.status = 'opening'
+      await openRoom(meeting, preset, {
+        host: this.args.user ?? 'host',
+        createDocument: createDocument ?? (() => Promise.reject(new Error('No document store.'))),
+        newId,
+      })
+    }
+    this.status = 'open'
+    this.args.onOpenRoom?.(preset)
+  }
+
+  <template>
+    <div
+      data-test-inlay-meeting-setup
+      data-state={{this.status}}
+      data-mode={{this.mode}}
+      style={{PAGE}}
+      ...attributes
+    >
+      {{! The wrapper of a Joinery select is as wide as its select; in a field it takes the width. }}
+      <style>
+        [data-inlay-setup-wide] > .jn-native-select-wrapper {
+          width: 100%;
+        }
+      </style>
+      <header style={{HEADER}}>
+        <div style='display: flex; align-items: center; gap: 10px'>
+          <svg width='30' height='30' viewBox='0 0 64 64' role='img' aria-label='Inlay'>
+            <defs><linearGradient id='{{this.id}}-lg' x1='0' y1='0' x2='1' y2='1'><stop
+                  offset='0'
+                  stop-color='#10b981'
+                /><stop offset='1' stop-color='#065f46' /></linearGradient></defs>
+            <rect width='64' height='64' rx='14' fill='url(#{{this.id}}-lg)' />
+            <path
+              d='M14 14H50a4 4 0 0 1 4 4V46a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM32 17.6 17.6 32 32 46.4 46.4 32Z'
+              fill='#ffffff'
+              fill-rule='evenodd'
+            />
+            <rect
+              x='-8.5'
+              y='-8.5'
+              width='17'
+              height='17'
+              rx='2.4'
+              fill='#f59e0b'
+              transform='translate(32 32) rotate(45)'
+            />
+          </svg>
+          <span style='font-weight: 700; font-size: 18px; letter-spacing: -0.01em'>Inlay</span>
+          <span
+            style='padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
+          >Meets</span>
+        </div>
+        <nav
+          aria-label='Breadcrumb'
+          style='display: flex; gap: 8px; color: var(--muted-foreground); font-size: 14px'
+        >
+          <span style='color: var(--primary)'>Meetings</span>
+          <span aria-hidden='true'>/</span>
+          <span data-test-inlay-setup-crumb style='color: var(--foreground); font-weight: 600'>
+            {{this.title}}
+          </span>
+        </nav>
+        <div style='margin-left: auto; display: flex; align-items: center; gap: 10px'>
+          <span
+            data-test-inlay-setup-status
+            style='padding: 2px 10px; border-radius: 999px; background: #fbf1dd; color: #8a4b0f; font-size: 12.5px; font-weight: 600'
+          >{{if this.opened 'Open' 'Draft'}}</span>
+          <Button
+            @variant='outline'
+            data-test-inlay-setup-save
+            style='height: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none'
+            {{on 'click' this.saveDraft}}
+          >Save the draft</Button>
+          <Button
+            data-test-inlay-setup-open
+            disabled={{this.opening}}
+            style='height: auto; min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 15px; font-weight: 600; box-shadow: none'
+            {{on 'click' this.openTheRoom}}
+          >Open the room</Button>
+        </div>
+      </header>
+
+      <div
+        data-test-inlay-setup-body
+        style='max-width: 1500px; margin: 0 auto; padding: 28px 32px 48px'
+      >
+        <div
+          role='heading'
+          aria-level={{this.level}}
+          data-test-inlay-setup-heading
+          style='margin: 0; font-size: 30px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em'
+        >
+          Set up the meeting
+        </div>
+        <p style='margin: 6px 0 16px; max-width: 70ch; color: var(--muted-foreground)'>
+          Type in the form, or let the agent ask. Both write the same meeting. The guest opens a
+          room that already has the name, the time, the agenda, the documents and your colours.
+        </p>
+        {{#if this.hasAgent}}
+          <div
+            role='group'
+            aria-label='How to set up the meeting'
+            data-test-inlay-setup-mode={{this.mode}}
+            style='display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 20px; background: #e1e8ec; border-radius: 10px'
+          >
+            <button
+              type='button'
+              aria-pressed={{if this.withAgent 'true' 'false'}}
+              style={{this.segments.agent}}
+              {{on 'click' (fn this.setMode 'agent')}}
+            >With the agent</button>
+            <button
+              type='button'
+              aria-pressed={{if this.withAgent 'false' 'true'}}
+              style={{this.segments.hand}}
+              {{on 'click' (fn this.setMode 'hand')}}
+            >By hand</button>
+          </div>
+        {{/if}}
+
+        <div style='display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start'>
+
+          {{#if this.withAgent}}
+            <section
+              data-test-inlay-setup-interview
+              aria-labelledby='{{this.id}}-int'
+              style='flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
+            >
+              <div style='display: flex; align-items: center; gap: 10px'>
+                <h2 id='{{this.id}}-int' style={{H2}}>Interview</h2>
+                <span
+                  style='padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
+                >Agent</span>
+                <span data-test-inlay-setup-progress style={{SMALL_END}}>
+                  {{this.progress}}
+                </span>
+              </div>
+
+              {{#each this.entries key='id' as |entry|}}
+                {{#if (this.isFrom entry 'agent')}}
+                  <p data-test-inlay-setup-agent style={{AGENT}}>{{entry.text}}</p>
+                {{else if (this.isFrom entry 'person')}}
+                  <div style='align-self: flex-end; max-width: 88%; text-align: right'>
+                    <p data-test-inlay-setup-answer style={{PERSON}}>{{entry.text}}</p>
+                    {{#if entry.filled}}
+                      <span
+                        data-test-inlay-setup-filled
+                        style='font-size: 12.5px; color: var(--muted-foreground)'
+                      >
+                        {{entry.filled}}
+                      </span>
+                    {{/if}}
+                  </div>
+                {{else}}
+                  <div
+                    style='display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px dashed var(--input); border-radius: 10px'
+                  >
+                    <span style={{SMALL}}>Sample drops. Select one to see what the agent does with
+                      it.</span>
+                    {{#each this.samples key='sample.id' as |item|}}
+                      <button
+                        type='button'
+                        data-test-inlay-setup-sample={{item.sample.id}}
+                        aria-pressed={{if item.on 'true' 'false'}}
+                        style={{item.style}}
+                        {{on 'click' (fn this.pickSample item.sample)}}
+                      >
+                        <span aria-hidden='true' style='display: flex'>
+                          {{#each item.chips as |hex|}}
+                            <span style={{this.chip hex}}></span>
+                          {{/each}}
+                        </span>
+                        <span
+                          style='margin-left: 6px; font-weight: 600'
+                        >{{item.sample.label}}</span>
+                        <span style={{SMALL_END}}>{{item.sample.kind}}</span>
+                      </button>
+                    {{/each}}
+                  </div>
+                {{/if}}
+              {{/each}}
+
+              <form style='display: flex; gap: 8px; margin-top: 4px' {{on 'submit' this.send}}>
+                <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Answer the agent</label>
+                <Textarea
+                  id={{this.fieldId 'composer'}}
+                  data-test-inlay-setup-composer
+                  rows='1'
+                  autocomplete='off'
+                  placeholder='Answer, or ask for a change'
+                  style={{COMPOSER}}
+                  @value={{this.composer}}
+                  @onValueChange={{this.setComposer}}
+                  {{on 'keydown' this.sendOnEnter}}
+                />
+                <Button type='submit' data-test-inlay-setup-send style={{PRIMARY}}>Send</Button>
+              </form>
+            </section>
+          {{/if}}
+
+          <div
+            style='flex: 1.15 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 20px'
+          >
+            <section data-test-inlay-setup-form aria-labelledby='{{this.id}}-meet' style={{CARD}}>
+              <div>
+                <h2 id='{{this.id}}-meet' style={{H2}}>This meeting</h2>
+                <p style={{HINT}}>These go into the meeting document before the first person joins.</p>
+              </div>
+              <div style={{FIELD}}>
+                <label for={{this.fieldId 'name'}} style={{LABEL}}>Name</label>
+                <Input
+                  id={{this.fieldId 'name'}}
+                  data-test-inlay-setup-name
+                  type='text'
+                  style={{NAME_CONTROL}}
+                  @value={{this.draft.name}}
+                  @onValueChange={{this.setName}}
+                />
+              </div>
+              <div
+                style='display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px'
+              >
+                <div style={{FIELD}}>
+                  <label for={{this.fieldId 'date'}} style={{LABEL}}>Date</label>
+                  <Input
+                    id={{this.fieldId 'date'}}
+                    data-test-inlay-setup-date
+                    type='date'
+                    style={{CONTROL}}
+                    @value={{this.draft.date}}
+                    @onValueChange={{this.setDate}}
+                  />
+                </div>
+                <div style={{FIELD}}>
+                  <label for={{this.fieldId 'start'}} style={{LABEL}}>Start</label>
+                  <Input
+                    id={{this.fieldId 'start'}}
+                    data-test-inlay-setup-start
+                    type='time'
+                    style={{CONTROL}}
+                    @value={{this.draft.start}}
+                    @onValueChange={{this.setStart}}
+                  />
+                </div>
+                <div data-inlay-setup-wide style={{FIELD}}>
+                  <label for={{this.fieldId 'length'}} style={{LABEL}}>Length</label>
+                  <NativeSelect
+                    id={{this.fieldId 'length'}}
+                    data-test-inlay-setup-length
+                    style={{SELECT}}
+                    @value={{this.lengthValue}}
+                    @onValueChange={{this.setLength}}
+                    as |s|
+                  >
+                    {{#each this.lengths key='value' as |length|}}
+                      <s.Option
+                        @value={{length.value}}
+                        data-test-inlay-setup-length-option
+                      >{{length.label}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+                <div data-inlay-setup-wide style={{FIELD}}>
+                  <label for={{this.fieldId 'zone'}} style={{LABEL}}>Time zone</label>
+                  <NativeSelect
+                    id={{this.fieldId 'zone'}}
+                    data-test-inlay-setup-zone
+                    style={{SELECT}}
+                    @value={{this.draft.zone}}
+                    @onValueChange={{this.setZone}}
+                    as |s|
+                  >
+                    {{#each this.zones key='zone' as |zone|}}
+                      <s.Option
+                        @value={{zone.zone}}
+                        data-test-inlay-setup-zone-option
+                      >{{zone.label}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+              </div>
+
+              <div style='display: flex; flex-direction: column; gap: 8px'>
+                <div style='display: flex; align-items: baseline; gap: 10px'>
+                  <h3 style={{H3}}>Agenda</h3>
+                  <span data-test-inlay-setup-total style={{SMALL_END}}>
+                    {{this.draft.total}}
+                    of
+                    {{this.draft.minutes}}
+                    min
+                  </span>
+                  <span
+                    data-test-inlay-setup-fit
+                    data-fit={{this.fit.state}}
+                    style={{this.fit.style}}
+                  >
+                    {{this.fit.text}}
+                  </span>
+                </div>
+                <ol style={{LIST}}>
+                  {{#each this.agenda key='id' as |item|}}
+                    <li data-test-inlay-setup-item style={{ROW}}>
+                      <span
+                        style='width: 18px; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums'
+                      >{{item.n}}</span>
+                      <span data-test-inlay-setup-item-title style='flex: 1; min-width: 0'>
+                        {{item.title}}
+                      </span>
+                      <span
+                        data-test-inlay-setup-item-minutes
+                        style='color: var(--muted-foreground); font-size: 13.5px; white-space: nowrap'
+                      >{{item.minutes}} min</span>
+                      <Button
+                        @variant='ghost'
+                        aria-label={{item.removeLabel}}
+                        data-test-inlay-setup-item-remove
+                        style={{REMOVE}}
+                        {{on 'click' (fn this.removeItem item.id)}}
+                      ><svg
+                          width='16'
+                          height='16'
+                          viewBox='0 0 16 16'
+                          fill='none'
+                          stroke='currentColor'
+                          stroke-width='1.75'
+                          stroke-linecap='round'
+                          aria-hidden='true'
+                        ><path d='M4 4l8 8M12 4l-8 8' /></svg></Button>
+                    </li>
+                  {{/each}}
+                </ol>
+                <form style='display: flex; gap: 8px' {{on 'submit' this.addItem}}>
+                  <label for={{this.fieldId 'item'}} style={{HIDDEN}}>New agenda item</label>
+                  <Input
+                    id={{this.fieldId 'item'}}
+                    data-test-inlay-setup-item-input
+                    type='text'
+                    autocomplete='off'
+                    placeholder='Add an item'
+                    style={{TEXT_CONTROL}}
+                    @value={{this.itemDraft}}
+                    @onValueChange={{this.setItemDraft}}
+                  />
+                  <Button type='submit' data-test-inlay-setup-item-add style={{SECONDARY}}>
+                    Add, 5 min
+                  </Button>
+                </form>
+              </div>
+
+              <div
+                style='display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border)'
+              >
+                <div style='display: flex; align-items: baseline; gap: 10px'>
+                  <h3 style={{H3}}>Documents</h3>
+                  <span style={{SMALL_END}}>Open beside the call, for each person</span>
+                </div>
+                <ul style={{LIST}}>
+                  {{#each this.documents key='id' as |document|}}
+                    <li data-test-inlay-setup-document style={{ROW}}>
+                      <span
+                        data-test-inlay-setup-document-kind
+                        style='width: 62px; flex: 0 0 auto; padding: 1px 0; border-radius: 6px; background: var(--muted); color: var(--muted-foreground); font-size: 12.5px; font-weight: 600; text-align: center'
+                      >{{document.label}}</span>
+                      <span data-test-inlay-setup-document-title style='flex: 1; min-width: 0'>
+                        {{document.title}}
+                      </span>
+                      <span
+                        data-test-inlay-setup-document-from
+                        style='color: var(--muted-foreground); font-size: 13.5px; white-space: nowrap'
+                      >{{document.from}}</span>
+                      <Button
+                        @variant='ghost'
+                        aria-label={{document.removeLabel}}
+                        data-test-inlay-setup-document-remove
+                        style={{REMOVE}}
+                        {{on 'click' (fn this.removeDocument document.id)}}
+                      ><svg
+                          width='16'
+                          height='16'
+                          viewBox='0 0 16 16'
+                          fill='none'
+                          stroke='currentColor'
+                          stroke-width='1.75'
+                          stroke-linecap='round'
+                          aria-hidden='true'
+                        ><path d='M4 4l8 8M12 4l-8 8' /></svg></Button>
+                    </li>
+                  {{/each}}
+                </ul>
+                <form
+                  style='display: flex; flex-wrap: wrap; gap: 8px'
+                  {{on 'submit' this.addDocument}}
+                >
+                  <label for={{this.fieldId 'kind'}} style={{HIDDEN}}>Kind of the new document</label>
+                  <NativeSelect
+                    id={{this.fieldId 'kind'}}
+                    data-test-inlay-setup-document-kind-input
+                    style={{SELECT}}
+                    @value={{this.docKind}}
+                    @onValueChange={{this.setDocKind}}
+                    as |s|
+                  >
+                    {{#each this.kinds key='kind' as |kind|}}
+                      <s.Option @value={{kind.kind}}>{{kind.label}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                  <label for={{this.fieldId 'doc'}} style={{HIDDEN}}>Title of the new document</label>
+                  <Input
+                    id={{this.fieldId 'doc'}}
+                    data-test-inlay-setup-document-input
+                    type='text'
+                    autocomplete='off'
+                    placeholder='Title of a new document'
+                    style={{DOC_CONTROL}}
+                    @value={{this.docDraft}}
+                    @onValueChange={{this.setDocDraft}}
+                  />
+                  <Button type='submit' data-test-inlay-setup-document-add style={{SECONDARY}}>
+                    Add
+                  </Button>
+                </form>
+              </div>
+            </section>
+
+            <section data-test-inlay-setup-livery aria-labelledby='{{this.id}}-liv' style={{CARD}}>
+              <div style='display: flex; gap: 14px; align-items: flex-start'>
+                <div style='flex: 1; min-width: 0'>
+                  <h2 id='{{this.id}}-liv' style={{H2}}>Livery</h2>
+                  <p style={{HINT}}>One theme for each deployment. Each meeting of
+                    {{this.livery.brand}}
+                    uses it.</p>
+                </div>
+                <div
+                  data-test-inlay-setup-logo
+                  style='width: 72px; height: 72px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 8px; background: var(--muted); color: var(--muted-foreground); font-size: 12.5px; overflow: hidden'
+                >
+                  {{#if @logo}}
+                    <img
+                      src={{@logo}}
+                      alt='The logo of {{this.livery.brand}}'
+                      style='max-width: 100%; max-height: 100%; object-fit: contain'
+                    />
+                  {{else}}
+                    Logo
+                  {{/if}}
+                </div>
+              </div>
+              <div style={{FIELD}}>
+                <label for={{this.fieldId 'brand'}} style={{LABEL}}>Brand name</label>
+                <Input
+                  id={{this.fieldId 'brand'}}
+                  data-test-inlay-setup-brand-input
+                  type='text'
+                  autocomplete='off'
+                  style={{CONTROL}}
+                  @value={{this.livery.brand}}
+                  @onValueChange={{this.setBrand}}
+                />
+              </div>
+              <form style={{FIELD}} {{on 'submit' this.usePaste}}>
+                <label for={{this.fieldId 'paste'}} style={{LABEL}}>Paste hex codes</label>
+                <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+                  <Input
+                    id={{this.fieldId 'paste'}}
+                    data-test-inlay-setup-paste
+                    type='text'
+                    autocomplete='off'
+                    placeholder='#1e3a5f, #b7791f, #fbf8f3'
+                    aria-describedby='{{this.id}}-paste-hint'
+                    style={{PASTE}}
+                    @value={{this.paste}}
+                    @onValueChange={{this.setPaste}}
+                  />
+                  <Button type='submit' data-test-inlay-setup-paste-use style={{SECONDARY}}>
+                    Use these
+                  </Button>
+                </div>
+                <span id='{{this.id}}-paste-hint' style={{SMALL}}>The page gives each colour a role.
+                  Then change each one below.</span>
+              </form>
+              <div
+                style='display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px'
+              >
+                {{#each this.tokens key='key' as |token|}}
+                  <div
+                    data-test-inlay-setup-token
+                    style='display: flex; flex-direction: column; gap: 4px'
+                  >
+                    <label for={{token.id}} style={{LABEL}}>{{token.label}}</label>
+                    <div style='display: flex; align-items: center; gap: 8px'>
+                      <Input
+                        id={{token.id}}
+                        data-test-inlay-setup-colour={{token.key}}
+                        type='color'
+                        style={{SWATCH}}
+                        @value={{token.value}}
+                        @onValueChange={{fn this.setColour token.key}}
+                      />
+                      <code
+                        data-test-inlay-setup-token-value
+                        style={{DROP_CODE_SOFT}}
+                      >{{token.value}}</code>
+                    </div>
+                  </div>
+                {{/each}}
+              </div>
+              <div
+                style='display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px'
+              >
+                <div data-inlay-setup-wide style={{FIELD}}>
+                  <label for={{this.fieldId 'radius'}} style={{LABEL}}>Corners</label>
+                  <NativeSelect
+                    id={{this.fieldId 'radius'}}
+                    data-test-inlay-setup-corners
+                    style={{SELECT}}
+                    @value={{this.livery.radius}}
+                    @onValueChange={{this.setRadius}}
+                    as |s|
+                  >
+                    {{#each this.radiusOptions key='value' as |radius|}}
+                      <s.Option
+                        @value={{radius.value}}
+                        data-test-inlay-setup-corners-option
+                      >{{radius.label}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+                <div data-inlay-setup-wide style={{FIELD}}>
+                  <label for={{this.fieldId 'font'}} style={{LABEL}}>Font</label>
+                  <NativeSelect
+                    id={{this.fieldId 'font'}}
+                    data-test-inlay-setup-font
+                    style={{SELECT}}
+                    @value={{this.fontKey}}
+                    @onValueChange={{this.setFont}}
+                    as |s|
+                  >
+                    {{#each this.fonts key='key' as |font|}}
+                      <s.Option
+                        @value={{font.key}}
+                        data-test-inlay-setup-font-option
+                      >{{font.name}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+              </div>
+              <div
+                style='display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px'
+              >
+                <span style='color: var(--muted-foreground)'>Texts</span>
+                <span data-test-inlay-setup-texts>{{this.textsLine}}</span>
+                <Button
+                  @variant='outline'
+                  data-test-inlay-setup-reset
+                  style={{RESET}}
+                  {{on 'click' this.resetLivery}}
+                >Reset to the default</Button>
+              </div>
+              <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+                {{#each this.checks as |check|}}
+                  <span
+                    data-test-inlay-setup-check
+                    data-passes={{if check.passes 'true' 'false'}}
+                    style={{check.style}}
+                  >{{check.text}}</span>
+                {{/each}}
+              </div>
+              {{#if this.drops.length}}
+                <div
+                  style='display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border)'
+                >
+                  <h3 style={{H3}}>The colours you gave, and where each went</h3>
+                  {{#each this.drops as |drop|}}
+                    <div
+                      data-test-inlay-setup-drop
+                      style='display: flex; align-items: center; gap: 10px; font-size: 14px'
+                    >
+                      <span style={{drop.style}}></span>
+                      <code style={{DROP_CODE}}>{{drop.hex}}</code>
+                      <span style='color: var(--muted-foreground)'>{{drop.role}}</span>
+                    </div>
+                  {{/each}}
+                </div>
+              {{/if}}
+            </section>
+          </div>
+
+          <div
+            style='flex: 1.3 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 20px'
+          >
+            <section
+              data-test-inlay-setup-preview
+              aria-labelledby='{{this.id}}-prev'
+              style='display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
+            >
+              <div style='display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px'>
+                <h2 id='{{this.id}}-prev' style={{H2}}>What the guest sees</h2>
+                <span data-test-inlay-setup-tab style={{SMALL}}>{{this.tab}}</span>
+              </div>
+
+              <div data-test-inlay-setup-room style={{this.previewStyle}}>
+                <div style='display: flex; align-items: center; gap: 10px'>
+                  <span
+                    aria-hidden='true'
+                    style='width: 30px; height: 30px; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--inlay-meeting-accent); color: var(--inlay-meeting-accent-foreground); border-radius: var(--inlay-meeting-radius)'
+                  >{{this.livery.mark}}</span>
+                  <span
+                    data-test-inlay-setup-brand
+                    style='font-weight: 700'
+                  >{{this.livery.brand}}</span>
+                </div>
+                <div>
+                  <div
+                    data-test-inlay-setup-room-title
+                    style='font-size: 24px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere'
+                  >{{this.title}}</div>
+                  <div
+                    data-test-inlay-setup-when
+                    style='margin-top: 4px; font-size: 14.5px; color: var(--soft)'
+                  >{{this.when}}</div>
+                </div>
+                <div
+                  style='display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--inlay-meeting-tile); border-radius: var(--inlay-meeting-radius)'
+                >
+                  <span
+                    style='width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; font-size: 24px; font-weight: 700; background: var(--inlay-meeting-accent); color: var(--inlay-meeting-accent-foreground)'
+                  >{{this.hostInitials}}</span>
+                </div>
+                <div style='display: flex; flex-wrap: wrap; gap: 8px; align-items: center'>
+                  <span
+                    aria-hidden='true'
+                    style='width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--inlay-meeting-radius)'
+                  ><svg
+                      width='18'
+                      height='18'
+                      viewBox='0 0 24 24'
+                      fill='none'
+                      stroke='currentColor'
+                      stroke-width='2'
+                      stroke-linecap='round'
+                    ><rect x='9' y='3' width='6' height='11' rx='3' /><path
+                        d='M5 11a7 7 0 0 0 14 0M12 18v3'
+                      /></svg></span>
+                  <span
+                    aria-hidden='true'
+                    style='width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--inlay-meeting-radius)'
+                  ><svg
+                      width='18'
+                      height='18'
+                      viewBox='0 0 24 24'
+                      fill='none'
+                      stroke='currentColor'
+                      stroke-width='2'
+                      stroke-linecap='round'
+                      stroke-linejoin='round'
+                    ><rect x='3' y='6' width='12' height='12' rx='2' /><path
+                        d='M15 10l6-3v10l-6-3'
+                      /></svg></span>
+                  <span
+                    style='flex: 1 1 120px; min-height: 44px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--inlay-meeting-radius)'
+                  >{{this.hostName}}</span>
+                  <span
+                    aria-hidden='true'
+                    style='min-height: 44px; display: flex; align-items: center; padding: 0 22px; font-weight: 700; background: var(--inlay-meeting-accent); color: var(--inlay-meeting-accent-foreground); border-radius: var(--inlay-meeting-radius)'
+                  >Join</span>
+                </div>
+                <div style='padding-top: 12px; border-top: 1px solid var(--line)'>
+                  <div style='display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px'>
+                    <span style='font-weight: 700'>Agenda</span>
+                    <span
+                      data-test-inlay-setup-room-agenda
+                      style='font-size: 13.5px; color: var(--soft)'
+                    >
+                      {{this.agenda.length}}
+                      items ·
+                      {{this.draft.total}}
+                      min
+                    </span>
+                  </div>
+                  {{#each this.agenda key='id' as |item|}}
+                    <div
+                      data-test-inlay-setup-room-item
+                      style='display: flex; align-items: center; gap: 10px; padding: 5px 0'
+                    >
+                      <Checkbox
+                        disabled
+                        aria-label={{item.title}}
+                        style='width: 16px; height: 16px; border-color: var(--line)'
+                      />
+                      <span style='flex: 1; min-width: 0'>{{item.title}}</span>
+                      <span style='font-size: 13.5px; white-space: nowrap; color: var(--soft)'>
+                        {{item.minutes}}
+                        min
+                      </span>
+                    </div>
+                  {{/each}}
+                </div>
+                {{#if this.documents.length}}
+                  <div style='padding-top: 12px; border-top: 1px solid var(--line)'>
+                    <div style='display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px'>
+                      <span style='font-weight: 700'>Documents</span>
+                      <span style='font-size: 13.5px; color: var(--soft)'>
+                        {{this.documents.length}}
+                        ready to open
+                      </span>
+                    </div>
+                    {{#each this.documents key='id' as |document|}}
+                      <div
+                        data-test-inlay-setup-room-document
+                        style='display: flex; align-items: center; gap: 10px; padding: 5px 0'
+                      >
+                        <span style='flex: 1; min-width: 0'>{{document.title}}</span>
+                        <span style='font-size: 13.5px; white-space: nowrap; color: var(--soft)'>
+                          {{document.label}}
+                        </span>
+                      </div>
+                    {{/each}}
+                  </div>
+                {{/if}}
+              </div>
+            </section>
+
+            <section
+              data-test-inlay-setup-theme
+              aria-labelledby='{{this.id}}-file'
+              style='display: flex; flex-direction: column; gap: 10px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
+            >
+              <div>
+                <h2 id='{{this.id}}-file' style={{H2}}>The theme file</h2>
+                <p style={{HINT}}>The page writes this file. The meeting components read it. No
+                  fork.</p>
+              </div>
+              <pre data-test-inlay-setup-theme-file style={{PRE}}>{{#each
+                  this.themeLines
+                  as |line|
+                }}{{#if (this.isKind line 'declaration')}}<span
+                      data-test-inlay-setup-theme-line
+                      style='display: block'
+                    >{{line.indent}}<span
+                        style='color: var(--primary)'
+                      >{{line.name}}</span>{{line.rest}}</span>{{else if
+                    (this.isKind line 'comment')
+                  }}<span
+                      data-test-inlay-setup-theme-line
+                      style='display: block; color: var(--muted-foreground)'
+                    >{{line.text}}</span>{{else}}<span
+                      data-test-inlay-setup-theme-line
+                      style='display: block'
+                    >{{line.text}}</span>{{/if}}{{/each}}</pre>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+}

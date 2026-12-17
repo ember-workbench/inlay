@@ -131,6 +131,16 @@ export class MeetingPrejoinHarness extends InlayHarness {
   async pressOnName(key: string): Promise<void> {
     await this.elementBy(testId('inlay-meeting-name')).press(key)
   }
+
+  /** The title of the meeting above the check, or null without a meeting. */
+  async meetingTitle(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-title')))
+  }
+
+  /** The time of the meeting above the check, or null. */
+  async meetingWhen(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-when')))
+  }
 }
 
 /**
@@ -516,5 +526,45 @@ export class MeetingPanelHarness extends InlayHarness {
   /** Starts or stops to follow the presenter. */
   async toggleFollow(): Promise<void> {
     await this.elementBy(testId('inlay-meeting-follow')).click()
+  }
+
+  /** For example `4 items · 45 min`, or null when no item has minutes. */
+  async agendaSummary(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-agenda-summary')))
+  }
+
+  /** The minutes of each agenda item that has minutes, for example `10 min`. */
+  async agendaMinutes(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-agenda-minutes')).texts()).map(oneLine)
+  }
+
+  /** The title of the item with the mark "Now": the first item that is not done. */
+  async currentItem(): Promise<string | null> {
+    const items = this.elementBy(testId('inlay-meeting-agenda-item'))
+    const current = await items.map(item => item.attribute('data-current'))
+    const titles = (await this.elementBy(testId('inlay-meeting-agenda-title')).texts()).map(oneLine)
+    return titles[current.indexOf('true')] ?? null
+  }
+}
+
+/** `<Inlay::MeetingHeader>`: the top of a room, with the brand, the title and the time. */
+@Harness({ host: testId('inlay-meeting-header') })
+export class MeetingHeaderHarness extends InlayHarness {
+  async brand(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-brand')))
+  }
+
+  async title(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-title')))
+  }
+
+  /** For example `Thursday 14 January · 10:00 to 10:45 AM Eastern`. */
+  async when(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-when')))
+  }
+
+  /** For example `32 min left`, or null before and after the meeting. */
+  async left(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-left')))
   }
 }

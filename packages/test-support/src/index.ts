@@ -4,7 +4,13 @@ export type { Paint, Tone } from './paint'
 export { PresenceRingHarness } from './presence-ring'
 export { OutlineHarness, OutlineItemHarness } from './outline'
 export { PollHarness } from './poll'
-export { MeetingCallHarness, MeetingPanelHarness, MeetingPrejoinHarness } from './meeting'
+export {
+  MeetingCallHarness,
+  MeetingHeaderHarness,
+  MeetingPanelHarness,
+  MeetingPrejoinHarness,
+} from './meeting'
+export { MeetingSetupHarness } from './meeting-setup'
 export { SlidesHarness } from './slides'
 export { CodeHarness } from './code'
 export { MapHarness } from './map'

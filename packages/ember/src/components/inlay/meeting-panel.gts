@@ -43,6 +43,8 @@ export interface MeetingPanelSignature {
      * follows. Without it, the panel has no open button and no follow control.
      */
     onOpenDocument?: ((document: MeetingDocument) => void) | undefined
+    /** The tab at the start: `chat` (the default), `hands`, `reactions`, `agenda` or `documents`. */
+    tab?: string | undefined
     /**
      * The tabs of the panel, in order. All six without it. A host that has the hand and the
      * reactions in its own controls can leave the `reactions` tab out.
@@ -110,8 +112,12 @@ const TAB_ROW_STYLE = htmlSafe(
 const TAB_LIST_STYLE = htmlSafe(
   'display: flex; flex: 1; min-width: 0; height: auto; gap: 0; padding: 0',
 )
+// Joinery gives a tab that is not open 60% of the text colour. On the background of a livery
+// that can be under 4.5:1, so each tab has 78% of the text colour of the livery.
 const TAB_STYLE = htmlSafe(
-  'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem',
+  'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem; ' +
+    'color: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, ' +
+    'var(--inlay-meeting-background, var(--background)))',
 )
 /** The open tab: a column that takes the free height of the panel. */
 const CONTENT_STYLE = htmlSafe(
@@ -163,6 +169,36 @@ const NOTICE_DOT_STYLE = htmlSafe(
 
 const LIST_STYLE = htmlSafe('display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none')
 const EMPTY_STYLE = htmlSafe('margin: 0; color: var(--muted-foreground)')
+/** A line in the colours of the livery. */
+const LINE =
+  'color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 22%, ' +
+  'var(--inlay-meeting-background, var(--background)))'
+const ROW =
+  'display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; ' +
+  'border-radius: var(--inlay-meeting-radius, var(--radius)); '
+const ROW_STYLE = htmlSafe(`${ROW}border: 1px solid ${LINE}`)
+const CURRENT_ROW = htmlSafe(`${ROW}border: 2px solid var(--inlay-meeting-accent, var(--primary))`)
+const DONE_ROW = htmlSafe(
+  `${ROW}border: 1px solid ${LINE}; ` +
+    'color: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, var(--inlay-meeting-background, var(--background)))',
+)
+/** Soft text in the colours of the livery. */
+const SUMMARY_STYLE = htmlSafe(
+  'margin: 0; font-size: 0.875rem; color: color-mix(in srgb, ' +
+    'var(--inlay-meeting-foreground, var(--foreground)) 78%, ' +
+    'var(--inlay-meeting-background, var(--background)))',
+)
+const TITLE_STYLE = htmlSafe('flex: 1; min-width: 0; font-weight: 400')
+const CURRENT_TITLE = htmlSafe('flex: 1; min-width: 0; font-weight: 700')
+const DONE_TITLE = htmlSafe(
+  'flex: 1; min-width: 0; font-weight: 400; text-decoration: line-through',
+)
+const CURRENT_STYLE = htmlSafe(
+  'padding: 1px 8px; font-size: 0.8125rem; ' +
+    'background: var(--inlay-meeting-accent, var(--primary)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
 const EMPTY_FILL_STYLE = htmlSafe('flex: 1; margin: 0; color: var(--muted-foreground)')
 const ACCENT_STYLE = htmlSafe(
   'background: var(--inlay-meeting-accent, var(--primary)); ' +
@@ -205,6 +241,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
   constructor(owner: Owner, args: MeetingPanelSignature['Args']) {
     super(owner, args)
+    if (args.tab !== undefined && isTab(args.tab)) this.tab = args.tab
     this.#seenMessages = new Set(args.meeting.messages().map(message => message.id))
     this.#seenHands = new Set(args.meeting.hands().map(hand => hand.user))
     this.#seenPresentation = presentationKey(args.meeting)
@@ -324,8 +361,16 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     void this.changes
     const texts = this.texts
     const items = this.args.meeting.agendaItems()
+    const current = items.find(item => !item.done)?.id
     return items.map((item: AgendaItem, index) => ({
       ...item,
+      current: item.id === current,
+      rowStyle: item.id === current ? CURRENT_ROW : item.done ? DONE_ROW : ROW_STYLE,
+      titleStyle: item.id === current ? CURRENT_TITLE : item.done ? DONE_TITLE : TITLE_STYLE,
+      minutesLabel:
+        item.minutes === undefined
+          ? undefined
+          : fillText(texts.itemMinutes, { minutes: String(item.minutes) }),
       inputId: `${this.id}-item-${item.id}`,
       removeLabel: fillText(texts.removeItem, { title: item.title }),
       upLabel: fillText(texts.moveUp, { title: item.title }),
@@ -335,6 +380,18 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       before: items[index - 1]?.id,
       after: items[index + 1]?.id,
     }))
+  }
+
+  /** For example `4 items · 45 min`, or undefined when no item has minutes. */
+  get agendaSummary(): string | undefined {
+    void this.changes
+    const items = this.args.meeting.agendaItems()
+    if (!items.some(item => item.minutes !== undefined)) return undefined
+    const minutes = items.reduce((sum, item) => sum + (item.minutes ?? 0), 0)
+    return fillText(this.texts.agendaSummary, {
+      count: String(items.length),
+      minutes: String(minutes),
+    })
   }
 
   get documents() {
@@ -705,13 +762,19 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
         </t.Content>
 
         <t.Content @value='agenda' style='display: grid; align-content: start; gap: 0.75rem'>
+          {{#if this.agendaSummary}}
+            <p data-test-inlay-meeting-agenda-summary style={{SUMMARY_STYLE}}>
+              {{this.agendaSummary}}
+            </p>
+          {{/if}}
           {{#if this.agenda.length}}
             <ol aria-label={{this.texts.agendaList}} style={{LIST_STYLE}}>
               {{#each this.agenda key='id' as |item|}}
                 <li
                   data-test-inlay-meeting-agenda-item
                   data-done={{if item.done 'true' 'false'}}
-                  style='display: flex; align-items: center; gap: 0.5rem'
+                  data-current={{if item.current 'true' 'false'}}
+                  style={{item.rowStyle}}
                 >
                   <Checkbox
                     id={{item.inputId}}
@@ -721,8 +784,19 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                   <Label
                     for={{item.inputId}}
                     data-test-inlay-meeting-agenda-title
-                    style='flex: 1; min-width: 0'
+                    style={{item.titleStyle}}
                   >{{item.title}}</Label>
+                  {{#if item.current}}
+                    <span data-test-inlay-meeting-agenda-current style={{CURRENT_STYLE}}>
+                      {{this.texts.current}}
+                    </span>
+                  {{/if}}
+                  {{#if item.minutesLabel}}
+                    <span
+                      data-test-inlay-meeting-agenda-minutes
+                      style='font-size: 0.875rem; white-space: nowrap'
+                    >{{item.minutesLabel}}</span>
+                  {{/if}}
                   <Button
                     @variant='ghost'
                     @size='icon-sm'

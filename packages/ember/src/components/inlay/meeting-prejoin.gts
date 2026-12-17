@@ -17,6 +17,8 @@ import {
 } from '../../meeting.ts'
 import type { CameraQuality, DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
+import { roomWhen } from '../../setup.ts'
+import type { Meeting } from '@inlay-ts/core'
 
 /** What a person chose in the pre-join check. The app publishes the tracks and joins the call. */
 export interface PrejoinChoice {
@@ -45,6 +47,8 @@ export interface MeetingPrejoinSignature {
     name?: string | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
     texts?: Partial<MeetingTexts> | undefined
+    /** The meeting. With it, the check shows its title and its time (2026-12-17). */
+    meeting?: Meeting | undefined
   }
   Element: HTMLElement
   Blocks: {
@@ -168,11 +172,15 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   /** True while the browser answers a second request for the camera. */
   @tracked askingAgain = false
   #again = false
+  /** Changes at each change of the meeting, so the getters read it again. */
+  @tracked private changes = 0
   #joined = false
 
   constructor(owner: Owner, args: MeetingPrejoinSignature['Args']) {
     super(owner, args)
     this.name = args.name ?? ''
+    const stop = args.meeting?.onChange(() => this.changes++)
+    if (stop) registerDestructor(this, stop)
     registerDestructor(this, () => {
       if (!this.#joined) for (const track of [this.video, this.audio]) track?.stop()
     })
@@ -181,6 +189,13 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
 
   get texts(): MeetingTexts {
     return meetingTexts(this.args.texts)
+  }
+
+  /** The title and the time of the meeting, or undefined without a meeting. */
+  get meetingInfo(): { title: string; when: string } | undefined {
+    void this.changes
+    const info = this.args.meeting?.info()
+    return info ? { title: info.title, when: roomWhen(info) } : undefined
   }
 
   get asking(): boolean {
@@ -341,6 +356,20 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       style={{STYLE}}
       ...attributes
     >
+      {{#if this.meetingInfo}}
+        <div data-test-inlay-meeting-prejoin-meeting>
+          <p
+            data-test-inlay-meeting-prejoin-title
+            style='margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere'
+          >{{this.meetingInfo.title}}</p>
+          {{#if this.meetingInfo.when}}
+            <p
+              data-test-inlay-meeting-prejoin-when
+              style='margin: 0.25rem 0 0; color: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, var(--inlay-meeting-background, var(--background)))'
+            >{{this.meetingInfo.when}}</p>
+          {{/if}}
+        </div>
+      {{/if}}
       {{#if this.video}}
         <figure style={{PREVIEW_STYLE}}>
           {{#if this.preview}}

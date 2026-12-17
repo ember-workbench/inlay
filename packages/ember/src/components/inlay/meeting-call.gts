@@ -54,6 +54,11 @@ export interface MeetingCallSignature {
     /** The id of the user in the meeting. */
     user?: string | undefined
     /**
+     * True: the view takes the height of its container, and the tiles of the grid share it
+     * (a room page). False (the default): each tile is 16 by 9.
+     */
+    fill?: boolean | undefined
+    /**
      * The layout: `grid` (the default) or `speaker`. The view follows each change of it. The
      * layout control of the person wins until the next change.
      */
@@ -155,9 +160,10 @@ const MEDIA_STYLE = htmlSafe(
 const MIRRORED_STYLE = htmlSafe(`${MEDIA_STYLE.toString()}; transform: scaleX(-1)`)
 
 const CAPTION_STYLE = htmlSafe(
-  'position: absolute; inset-inline-start: 0.5rem; bottom: 0.5rem; padding: 0.125rem 0.5rem; ' +
-    'font-size: 0.875rem; background: var(--background); color: var(--foreground); ' +
-    'border-radius: var(--radius)',
+  'position: absolute; inset-inline-start: 0.75rem; bottom: 0.625rem; padding: 0.125rem 0.625rem; ' +
+    'font-size: 0.875rem; background: var(--inlay-meeting-background, var(--background)); ' +
+    'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
 
 const MARKS_STYLE = htmlSafe(
@@ -168,9 +174,12 @@ const MARK_STYLE = htmlSafe(
     'background: var(--background); border-radius: var(--radius)',
 )
 
+/** The initials of a person with no video: a circle in the accent colour of the livery. */
 const INITIALS_STYLE = htmlSafe(
-  'display: grid; place-items: center; height: 100%; font-size: 2rem; font-weight: 600; ' +
-    'color: var(--foreground)',
+  'position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; display: grid; ' +
+    'place-items: center; border-radius: 50%; font-size: 28px; font-weight: 700; ' +
+    'background: var(--inlay-meeting-accent, var(--muted-foreground)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--background))',
 )
 
 /** The columns of a grid of `count` tiles on a wide screen: as many columns as rows, or one more. */
@@ -186,6 +195,16 @@ const gridStyle = (columns: number) =>
       'grid-template-columns: repeat(auto-fit, minmax(' +
       `min(100%, max(10rem, calc((100% - ${columns - 1} * 0.5rem) / ${columns}))), 1fr))`,
   )
+/** The grid of a view that fills its container: the rows share the height. */
+const fillGridStyle = (columns: number) =>
+  htmlSafe(
+    `${gridStyle(columns).toString()}; flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr)`,
+  )
+const FILL_STYLE = htmlSafe(
+  `${STYLE.toString()}; display: flex; flex-direction: column; height: 100%; ` +
+    'box-sizing: border-box; padding: 0; gap: 1rem',
+)
+const FILL_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}; aspect-ratio: auto; min-height: 0`)
 const SMALL_TILES = htmlSafe(
   'display: grid; gap: 0.5rem; grid-template-columns: ' +
     'var(--inlay-meeting-strip-columns, repeat(auto-fill, minmax(8rem, 1fr)))',
@@ -402,7 +421,16 @@ export default class MeetingCall
   }
 
   get layoutStyle() {
-    return this.speakerView ? SMALL_TILES : gridStyle(this.columns)
+    if (this.speakerView) return SMALL_TILES
+    return this.args.fill ? fillGridStyle(this.columns) : gridStyle(this.columns)
+  }
+
+  get rootStyle() {
+    return this.args.fill ? FILL_STYLE : STYLE
+  }
+
+  get tileStyle() {
+    return this.args.fill && !this.speakerView ? FILL_TILE_STYLE : TILE_STYLE
   }
 
   #view(tile: CallTile): TileView {
@@ -616,7 +644,7 @@ export default class MeetingCall
       data-test-inlay-meeting-call
       data-state={{this.status}}
       aria-label={{this.texts.people}}
-      style={{STYLE}}
+      style={{this.rootStyle}}
       ...attributes
     >
       {{#if this.message}}
@@ -693,7 +721,7 @@ export default class MeetingCall
               data-show={{tile.show}}
               data-mirrored={{if tile.mirrored 'true'}}
               aria-label={{tile.label}}
-              style={{TILE_STYLE}}
+              style={{this.tileStyle}}
             >
               {{#if tile.track}}
                 <video

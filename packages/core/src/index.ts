@@ -18,6 +18,7 @@ export type {
   MeetingDocument,
   MeetingHandle,
   MeetingInfo,
+  MeetingTime,
   MeetingRequest,
   MeetingRequestType,
   MeetingRole,
@@ -61,3 +62,17 @@ export type {
   TranscriptText,
 } from './transcriber'
 export type { DocRecord, NewRecord, Place } from './records'
+export {
+  colourRoles,
+  CONTRAST_LIMIT,
+  contrast,
+  DEFAULT_LIVERY,
+  hexColour,
+  luminance,
+  mixColours,
+  proposeLivery,
+  tenantOf,
+  themeFile,
+  themeVariables,
+} from './livery'
+export type { Livery, LiveryDrop, LiveryProposal } from './livery'

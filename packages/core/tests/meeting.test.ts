@@ -369,3 +369,84 @@ describe('changes', () => {
     expect(changes).toBe(3)
   })
 })
+
+describe('the time of a meeting (2026-12-17)', () => {
+  it('keeps the start, the length in minutes and the time zone of the setup', () => {
+    const meeting = createDoc(memoryHandle(), 'meeting')
+    meeting.setup({
+      title: 'Q1 planning',
+      tenant: 'acme-legal',
+      host: 'ana',
+      start: '2027-01-14T10:00',
+      minutes: 45,
+      zone: 'America/New_York',
+    })
+    expect(meeting.info()).toEqual({
+      title: 'Q1 planning',
+      tenant: 'acme-legal',
+      start: '2027-01-14T10:00',
+      minutes: 45,
+      zone: 'America/New_York',
+    })
+  })
+
+  it('changes the time with setTime', () => {
+    const meeting = weekly()
+    meeting.setTime({ start: '2027-02-01T09:30', minutes: 30, zone: 'America/Denver' })
+    expect(meeting.info()).toMatchObject({ start: '2027-02-01T09:30', minutes: 30 })
+    expect(meeting.info().zone).toBe('America/Denver')
+  })
+
+  it('reads an old document with no time as before', () => {
+    expect(weekly().info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+  })
+
+  it('ignores a time, a length or a zone that is not valid', () => {
+    const meeting = weekly()
+    meeting.infoMap.set('start', 'Thursday')
+    meeting.infoMap.set('minutes', -5)
+    meeting.infoMap.set('zone', 4)
+    expect(meeting.info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+  })
+
+  it('refuses to write a time that is not valid', () => {
+    const meeting = weekly()
+    expect(() => meeting.setTime({ start: '14 Jan', minutes: 45, zone: 'UTC' })).toThrow(/start/)
+    expect(() => meeting.setTime({ start: '2027-01-14T10:00', minutes: 0, zone: 'UTC' })).toThrow(
+      /minutes/,
+    )
+    expect(() => meeting.setTime({ start: '2027-01-14T10:00', minutes: 45, zone: ' ' })).toThrow(
+      /zone/,
+    )
+  })
+})
+
+describe('the minutes of an agenda item (2026-12-17)', () => {
+  it('keeps the minutes of an item, and changes or removes them', () => {
+    const meeting = weekly()
+    meeting.addAgendaItem({ id: 'a', title: 'Review', minutes: 10 })
+    meeting.addAgendaItem({ id: 'b', title: 'Next steps' })
+    expect(meeting.agendaItems().map(({ title, minutes }) => [title, minutes])).toEqual([
+      ['Review', 10],
+      ['Next steps', undefined],
+    ])
+    meeting.setAgendaMinutes('b', 5)
+    meeting.setAgendaMinutes('a', null)
+    expect(meeting.agendaItems().map(item => item.minutes)).toEqual([undefined, 5])
+  })
+
+  it('reads an old item with no minutes, and ignores minutes that are not valid', () => {
+    const meeting = weekly()
+    meeting.addAgendaItem({ id: 'a', title: 'News' })
+    meeting.agendaRecords.patch('a', { minutes: 'ten' })
+    expect(meeting.agendaItems()).toEqual([
+      { id: 'a', rank: meeting.agendaItems()[0]!.rank, title: 'News', done: false },
+    ])
+  })
+
+  it('refuses minutes that are not a whole number over 0', () => {
+    expect(() => weekly().addAgendaItem({ id: 'a', title: 'News', minutes: 2.5 })).toThrow(
+      /minutes/,
+    )
+  })
+})

@@ -126,6 +126,43 @@ export function meetingSuite(engine: () => DocEngine): void {
       expect(openDoc(ben, 'meeting').presentation()).toBeNull()
     })
 
+    it('converge on the time and the minutes of the agenda (2026-12-17)', () => {
+      const [ana, ben, chi] = three()
+      // The document of three() has no time and no minutes: an old document still reads.
+      expect(openDoc(ben, 'meeting').info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+      expect(openDoc(ben, 'meeting').agendaItems()[0]?.minutes).toBeUndefined()
+      openDoc(ana, 'meeting').setTime({
+        start: '2027-01-14T10:00',
+        minutes: 45,
+        zone: 'America/New_York',
+      })
+      openDoc(ben, 'meeting').setAgendaMinutes('news', 10)
+      openDoc(chi, 'meeting').addAgendaItem({ id: 'next', title: 'Next steps', minutes: 5 })
+      syncAll([ana, ben, chi])
+      const shown = [ana, ben, chi].map(handle => {
+        const meeting = openDoc(handle, 'meeting')
+        return {
+          info: meeting.info(),
+          agenda: meeting.agendaItems().map(({ id, minutes }) => ({ id, minutes })),
+        }
+      })
+      expect(shown[0]).toEqual({
+        info: {
+          title: 'Weekly',
+          tenant: 'acme',
+          start: '2027-01-14T10:00',
+          minutes: 45,
+          zone: 'America/New_York',
+        },
+        agenda: [
+          { id: 'news', minutes: 10 },
+          { id: 'next', minutes: 5 },
+        ],
+      })
+      expect(shown[1]).toEqual(shown[0])
+      expect(shown[2]).toEqual(shown[0])
+    })
+
     it('keep the lines of the transcript of three offline peers in one order', () => {
       const [ana, ben, chi] = three()
       openDoc(ana, 'meeting').setTranscribing('ana', true)
