@@ -1,6 +1,6 @@
 # Sheet demo
 
-Two people edit one Lattice sheet. IronCalc computes the formulas in a worker. Each pane is one person: Ana has the first pane, and Ben has the second pane.
+Two people edit one Lattice sheet, as in an office suite. IronCalc computes the formulas in a worker. Each pane is one person: Ana has the first window, and Ben has the second window.
 
 ## Try it in this page
 
@@ -8,6 +8,7 @@ Two people edit one Lattice sheet. IronCalc computes the formulas in a worker. E
 2. The value and the totals change in the sheet of Ben.
 3. Drag the edge of a column header in the sheet of Ana. The column of Ben changes width while you drag.
 4. Drag the bottom edge of a row number. The row of Ben changes height while you drag.
+5. Type a new name in the file name field of Ana. The window of Ben shows the new name.
 
 ## Try it with a second person
 

@@ -7,24 +7,26 @@ import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { service } from '@ember/service'
-import { Alert, Button, Input, Label, NativeSelect } from '@ember-joinery/ember'
+import type RouterService from '@ember/routing/router-service'
+import { Alert, Button, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { META } from '@inlay-ts/core'
-import type { Kind } from '@inlay-ts/core'
 import {
   ENGINES,
   connectRoom,
   createHandle,
+  hasSample,
   PaneHandles,
   linkInPage,
   newRoomId,
   readHash,
   relayUrl,
   roomName,
-  whenKind,
+  whenSample,
   writeHash,
 } from '../../demos/room.ts'
-import type { EngineName, PaneLink } from '../../demos/room.ts'
+import type { CallPlace } from '../../demos/call.ts'
+import type { DemoDoc, EngineName, PaneLink } from '../../demos/room.ts'
+import { COLLAPSE, EXPAND } from './icons.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
 import '@ember-joinery/ember/tokens.css'
 import '@ember-joinery/ember/themes/zinc.css'
@@ -49,8 +51,8 @@ const PEOPLE = [
 
 export interface DemoRoomSignature {
   Args: {
-    /** The kind of the document. */
-    kind: Kind
+    /** The document: a kind, or `docs`. Its name on the relay starts with it. */
+    kind: DemoDoc
     /** Writes the sample document. The room calls it once, on an empty document. */
     seed: (handle: DocHandle) => void
     /** The engines that the kind can use. The first one is the default. */
@@ -66,22 +68,36 @@ export interface DemoRoomSignature {
     inPageOnly?: boolean
   }
   /** The block renders one pane: the document of the pane, and the name of its person. */
-  Blocks: { default: [handle: DocHandle, name: string] }
+  Blocks: { default: [handle: DocHandle, name: string, place: () => CallPlace] }
 }
 
 export default class DemoRoom extends Component<DemoRoomSignature> {
   @service('demo-location') declare location: DemoLocationService
+  @service declare router: RouterService
+
+  /** A demo in a frame of the landing page (the embed route) syncs in the page only. */
+  get inPageOnly(): boolean {
+    return this.args.inPageOnly === true || this.router.currentRouteName === 'embed'
+  }
 
   @tracked mode: Mode = 'connecting'
   @tracked room: string | null = null
   @tracked engine: EngineName = 'yjs'
   @tracked panes: { left: DocHandle; right: DocHandle } | null = null
 
+  /** Where a call of the room goes now: the relay room, or null for the page. */
+  callPlace = (): CallPlace =>
+    this.mode === 'relay' && this.room
+      ? { relay: relayUrl(this.location.search), room: roomName(this.room) }
+      : null
+
   /** The panes as a list of zero or one item, for the `each` of the template. */
   get paneSets(): { left: DocHandle; right: DocHandle }[] {
     return this.panes ? [this.panes] : []
   }
   @tracked copied = false
+  /** True: the room fills the screen, so each window has room for its app. */
+  @tracked expanded = false
   #link: PaneLink | null = null
   readonly #handles = new PaneHandles()
   #load = 0
@@ -89,7 +105,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   constructor(owner: Owner, args: DemoRoomSignature['Args']) {
     super(owner, args)
     void this.#open()
-    const stop = args.inPageOnly ? () => {} : this.location.onHashChange(() => void this.#open())
+    const stop = this.inPageOnly ? () => {} : this.location.onHashChange(() => void this.#open())
     registerDestructor(this, () => {
       stop()
       this.#link?.stop()
@@ -119,6 +135,21 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     if (chosen) this.location.setHash(writeHash(this.room, chosen))
   }
 
+  /** The Share button of an app window: it starts a room, or copies the link of the room. */
+  share = () => {
+    if (this.room) void this.copy()
+    else this.start()
+  }
+
+  toggleExpanded = () => {
+    this.expanded = !this.expanded
+  }
+
+  /** Escape leaves the full screen. */
+  keydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && this.expanded) this.expanded = false
+  }
+
   copy = async () => {
     try {
       await navigator.clipboard.writeText(this.link)
@@ -136,7 +167,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     this.panes = null
     this.#handles.replace()
     this.copied = false
-    const { room, engine } = this.args.inPageOnly
+    const { room, engine } = this.inPageOnly
       ? { room: null, engine: null }
       : readHash(this.location.hash)
     this.room = room
@@ -168,10 +199,10 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     if (stale()) return drop(link)
     if (link) {
       // The first person in the room writes the sample. A second person gets it from the relay.
-      if (left.map(META).get('kind') === undefined) this.args.seed(left)
-      const synced = await whenKind(right, this.args.syncTimeout)
+      if (!hasSample(left)) this.args.seed(left)
+      const synced = await whenSample(right, this.args.syncTimeout)
       if (stale()) return drop(link)
-      // A pane opens its document only after the kind is there. Without it, use the page.
+      // A pane opens its document only after the sample is there. Without it, use the page.
       if (synced) {
         this.mode = 'relay'
       } else {
@@ -181,7 +212,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       }
     }
     if (!link) {
-      if (left.map(META).get('kind') === undefined) this.args.seed(left)
+      if (!hasSample(left)) this.args.seed(left)
       link = linkInPage(left, right)
       if (this.mode !== 'unsynced') this.mode = room ? 'fallback' : 'page'
     }
@@ -191,10 +222,26 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   }
 
   <template>
-    <section class='demo-room' aria-label='Demo room' data-mode={{this.mode}}>
-      {{#unless @inPageOnly}}
+    <section
+      class='demo-room {{if this.expanded "demo-room-expanded"}}'
+      aria-label='Demo room'
+      data-mode={{this.mode}}
+      data-expanded={{if this.expanded 'true' 'false'}}
+      {{on 'keydown' this.keydown}}
+      {{on 'demo-share' this.share}}
+    >
+      {{#unless this.inPageOnly}}
         <div class='demo-room-controls'>
           <Button {{on 'click' this.start}}>Start a room</Button>
+          <Button
+            class='demo-room-expand'
+            @variant='outline'
+            aria-pressed={{if this.expanded 'true' 'false'}}
+            {{on 'click' this.toggleExpanded}}
+          >
+            <Icon @icon={{if this.expanded COLLAPSE EXPAND}} @size={{16}} />
+            Full screen
+          </Button>
           {{#if this.room}}
             <div class='demo-room-link'>
               <Label for='demo-room-link'>Room link</Label>
@@ -229,11 +276,11 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
         <div class='demo-room-panes' data-test-demo-panes>
           <div role='group' aria-label='Pane of Ana'>
             <h3 id='demo-pane-Ana' class='demo-pane-name'>Ana</h3>
-            {{yield panes.left 'Ana'}}
+            {{yield panes.left 'Ana' this.callPlace}}
           </div>
           <div role='group' aria-label='Pane of Ben'>
             <h3 id='demo-pane-Ben' class='demo-pane-name'>Ben</h3>
-            {{yield panes.right 'Ben'}}
+            {{yield panes.right 'Ben' this.callPlace}}
           </div>
         </div>
       {{/each}}

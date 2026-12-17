@@ -1,7 +1,8 @@
 // The demo relay of Inlay (ADR 0003): a Dovetail server for anonymous demo rooms. It checks the
 // Origin of each request and each WebSocket, gives each connection an anonymous user, allows
 // only the rooms `inlay-demo:<id>` for 24 hours, keeps only CRDT documents, and limits each
-// document, each room and each connection. Vercel Cron calls the purge.
+// document, each room and each connection. It relays the signals of calls (protocol version 2),
+// also to the other instances on the Postgres bus. Vercel Cron calls the purge.
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
@@ -10,6 +11,7 @@ import type { DovetailServer, DovetailServerOptions, ServerLimits, User } from '
 import { PostgresDocPersistence, PostgresServerBus } from '@dovetail-ts/server/postgres'
 import type { PgListener, PgQueryable } from '@dovetail-ts/server/postgres'
 import { LimitedDocs } from './docs.ts'
+import type { IceServer } from './env.ts'
 import { allowedOrigin } from './origin.ts'
 import { DOC, Rooms } from './rooms.ts'
 
@@ -55,6 +57,11 @@ export interface RelayOptions {
   now?: () => number
   /** The size limit of a document, in base64 bytes. Default `LIMITS.maxDocBytes`. */
   maxDocBytes?: number
+  /**
+   * The STUN and TURN servers that a call client gets in `welcome` (`INLAY_ICE_SERVERS`). Default
+   * none: the calls then use host candidates only, which work on one network only.
+   */
+  iceServers?: readonly IceServer[]
   onError?: (error: unknown) => void
 }
 
@@ -97,6 +104,7 @@ function sameSecret(given: string | undefined, secret: string | undefined): bool
 
 export async function createRelay(options: RelayOptions): Promise<Relay> {
   const { db, listener, cronSecret, now = Date.now, onError = console.error } = options
+  const iceServers = options.iceServers ?? []
   const rooms = new Rooms(db, now)
   const bus = await PostgresServerBus.open({ db, listener, channel: 'inlay_relay', onError })
   const { maxDocBytes, maxDocsPerRoom, ...limits } = LIMITS
@@ -131,6 +139,10 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
       errors: [{ status: '403', title: 'The demo relay keeps documents only.' }],
     }),
     validateUpdate: (_update, context) => DOC.test(context.doc),
+    // The calls of the demos (protocol version 2). A signal goes only to a room that the sender
+    // joined, and `authorize` allowed that join. The bus carries a signal to an other instance.
+    signals: true,
+    iceServers: () => iceServers.map(server => ({ ...server })),
     docs,
     limits: serverLimits,
     bus,

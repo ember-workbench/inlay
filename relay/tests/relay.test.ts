@@ -9,6 +9,7 @@ import { HOUR, clock, database } from './helpers.ts'
 const GOOD = 'http://localhost:4200'
 const ROOM = 'inlay-demo:abcd1234'
 const SECRET = 'cron-secret-for-the-test'
+const ICE = [{ urls: 'turn:turn.example.org:3478', username: 'demo', credential: 'secret' }]
 
 let relay: Relay
 let port: number
@@ -22,6 +23,7 @@ before(async () => {
     cronSecret: SECRET,
     now: time.now,
     maxDocBytes: 4000,
+    iceServers: ICE,
   })
   await new Promise<void>(done => relay.http.listen(0, '127.0.0.1', done))
   port = (relay.http.address() as AddressInfo).port
@@ -79,9 +81,12 @@ function send(method: string, path: string, headers: Record<string, string> = {}
 
 type Message = { type: string; [key: string]: unknown }
 
-/** A WebSocket client of the relay. `next` gives the next message of the server. */
-async function client(origin = GOOD) {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+/**
+ * A WebSocket client of the relay. `next` gives the next message of the server. `versions` are the
+ * protocol versions of the `hello`: a call client sends `[1, 2]`.
+ */
+async function client(origin = GOOD, versions = [1], at = port) {
+  const socket = new WebSocket(`ws://127.0.0.1:${at}/ws`, {
     headers: { Origin: origin },
   } as never)
   const inbox: Message[] = []
@@ -105,7 +110,7 @@ async function client(origin = GOOD) {
       if (message) resolve(message)
       else waiting.push(resolve)
     })
-  send({ type: 'hello', versions: [1], token: 'ana' })
+  send({ type: 'hello', versions, token: 'ana' })
   const welcome = await next()
   return { socket, send, next, welcome, closed: () => closed }
 }
@@ -278,5 +283,81 @@ describe('the relay', { timeout: 20000 }, () => {
     ana.send({ type: 'awareness', id: 'a1', room, state: { user: { color: '#1d4ed8' } } })
     assert.equal((await ana.next())['code'], 'forbidden')
     ana.socket.close()
+  })
+
+  it('speaks version 2 with a call client, and gives the ICE servers of the options', async () => {
+    const ana = await client(GOOD, [1, 2])
+    assert.equal(ana.welcome['version'], 2)
+    assert.deepEqual(ana.welcome['iceServers'], ICE)
+    const old = await client(GOOD, [1])
+    assert.equal(old.welcome['version'], 1)
+    assert.equal(old.welcome['iceServers'], undefined)
+    ana.socket.close()
+    old.socket.close()
+  })
+
+  it('relays a signal from one call client to an other in the same room', async () => {
+    const room = 'inlay-demo:signal-test'
+    const ana = await client(GOOD, [1, 2])
+    const ben = await client(GOOD, [1, 2])
+    for (const peer of [ana, ben]) {
+      peer.send({ type: 'join', id: 'j1', room })
+      assert.equal((await peer.next())['type'], 'ack')
+    }
+    const data = { description: { type: 'offer', sdp: 'v=0' } }
+    ana.send({ type: 'signal', id: 'g1', room, to: ben.welcome['session'], data })
+    const signal = await ben.next()
+    assert.equal(signal['type'], 'signal')
+    assert.equal(signal['room'], room)
+    assert.equal(signal['from'], ana.welcome['session'])
+    assert.deepEqual(signal['data'], data)
+    ana.socket.close()
+    ben.socket.close()
+  })
+
+  it('refuses a signal in a room that the sender did not join', async () => {
+    const ana = await client(GOOD, [1, 2])
+    ana.send({ type: 'signal', id: 'g1', room: 'inlay-demo:not-joined', to: 'x', data: {} })
+    const error = await ana.next()
+    assert.equal(error['ref'], 'g1')
+    assert.equal(error['code'], 'not-joined')
+    ana.socket.close()
+  })
+
+  it('relays a signal to a client of an other instance, on the Postgres bus', async () => {
+    const db = await database()
+    const first = await createRelay({ db, listener: db, now: time.now })
+    const second = await createRelay({ db, listener: db, now: time.now })
+    const ports = await Promise.all(
+      [first, second].map(
+        async other =>
+          await new Promise<number>(done =>
+            other.http.listen(0, '127.0.0.1', () =>
+              done((other.http.address() as AddressInfo).port),
+            ),
+          ),
+      ),
+    )
+    try {
+      const room = 'inlay-demo:signal-bus'
+      const ana = await client(GOOD, [1, 2], ports[0])
+      const ben = await client(GOOD, [1, 2], ports[1])
+      for (const peer of [ana, ben]) {
+        peer.send({ type: 'join', id: 'j1', room })
+        assert.equal((await peer.next())['type'], 'ack')
+      }
+      const data = { candidate: { candidate: 'candidate:1 1 udp 1 127.0.0.1 9 typ host' } }
+      ana.send({ type: 'signal', id: 'g1', room, to: ben.welcome['session'], data })
+      let signal = await ben.next()
+      // Ben can first get the awareness or the presence of Ana. The signal comes after it.
+      while (signal['type'] !== 'signal') signal = await ben.next()
+      assert.equal(signal['from'], ana.welcome['session'])
+      assert.deepEqual(signal['data'], data)
+      ana.socket.close()
+      ben.socket.close()
+    } finally {
+      await first.close()
+      await second.close()
+    }
   })
 })

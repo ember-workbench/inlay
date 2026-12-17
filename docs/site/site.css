@@ -341,31 +341,21 @@
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 0.14);
   border-radius: 14px;
-  /* A picture of the demo shows until the frame draws, and in a page with no frame. */
-  background: #fff url('images/hero-poster-light.png') top center / 100% auto no-repeat;
+  /* The colour of the meeting window, until the frame draws. */
+  background: #0a0a0a;
   box-shadow:
     0 30px 80px -20px rgb(52 211 153 / 0.45),
     0 0 0 1px rgb(255 255 255 / 0.04);
 }
 
-.dark .demo-frame {
-  background: #0a0a0a url('images/hero-poster-dark.png') top center / 100% auto no-repeat;
-}
-
 .demo-frame iframe {
   display: block;
   width: 100%;
-  /* The two panes stack on a phone, so the frame is taller there. */
-  height: 41rem;
+  /* The height of the meeting window of the frame (docs-app, embed.css). */
+  height: 468px;
   border: 0;
   background: transparent;
   color-scheme: normal;
-}
-
-@media (min-width: 37rem) {
-  .demo-frame iframe {
-    height: 21rem;
-  }
 }
 
 .demo-caption {
@@ -590,6 +580,78 @@ h2:hover > .section-link,
   content: ' →';
 }
 
+/* ---- the office suite: the two windows of each app, with the people at work --------------- */
+
+.office {
+  display: grid;
+  gap: var(--space-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 800px) {
+  .office {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.office > li {
+  display: flex;
+  min-width: 0;
+}
+
+.office + * {
+  margin-top: var(--space-gap);
+}
+
+/* The colour of each app, as the windows of the guide show it. */
+.office-app[data-app='docs'] {
+  --office-app: oklch(0.55 0.17 255);
+}
+
+.office-app[data-app='sheets'] {
+  --office-app: oklch(0.55 0.14 150);
+}
+
+.office-app[data-app='slides'] {
+  --office-app: oklch(0.65 0.16 60);
+}
+
+.office-app[data-app='board'] {
+  --office-app: oklch(0.55 0.17 300);
+}
+
+/* The two windows are wide: the picture keeps their shape, and shows them from the top. */
+.office-shot {
+  aspect-ratio: 2496 / 1056;
+}
+
+.office-shot img {
+  object-position: top center;
+}
+
+.office-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.office-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.45rem;
+  background: var(--office-app);
+  color: white;
+}
+
+.office-icon svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 /* ---- features: a grid of Joinery Cards ----------------------------------------------------- */
 
 .features {
@@ -755,4 +817,75 @@ body .site-nav :focus-visible {
 main p code {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+/* ---- the facts, under the hero ------------------------------------------------------------- */
+
+main > section#facts {
+  padding-block: 2.5rem 0;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-gap);
+  margin: 0;
+}
+
+.facts dt {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.facts dd {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+}
+
+/* ---- the demos: a button for each one, and the frame of the demo ---------------------------- */
+
+.demo-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: var(--space-block) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-picker a[aria-current='true'] {
+  background: var(--foreground);
+  border-color: var(--foreground);
+  color: var(--background);
+}
+
+.demo-notes p {
+  max-width: none;
+  margin: 1.25rem 0 0.75rem;
+}
+
+.demos-frame {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 18px 40px -12px rgb(15 23 42 / 0.18);
+}
+
+.demos-frame iframe {
+  display: block;
+  width: 100%;
+  /* The two windows stack on a phone. The script of the page then gives the frame the height of
+     its demo, so this height is for a page with no script. */
+  height: 92rem;
+  border: 0;
+  color-scheme: normal;
+}
+
+@media (min-width: 60rem) {
+  .demos-frame iframe {
+    height: 48rem;
+  }
 }

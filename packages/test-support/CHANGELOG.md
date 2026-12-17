@@ -1,5 +1,36 @@
 # @inlay-ts/test-support
 
+## 0.5.0
+
+### Minor Changes
+
+- 889f781: `<MeetingCall>`: each control has an icon before its label. The label is a `span` with the
+  attribute `data-inlay-meeting-control-label`, so a host can hide it and show round icon buttons.
+  The variable `--inlay-meeting-tile` sets the background of a tile; the default is `--muted`.
+  `MeetingCallHarness` has `controlIcons()`.
+
+## 0.4.0
+
+No changes in this release.
+
+## 0.3.0
+
+### Minor Changes
+
+- 1c6f503: `<BookingPage>` is the public page of a booking page of `@inlay-ts/booking`. A visitor chooses a day and a time, and books with a name, an email and an optional note. A host changes its texts with `@texts` and its look with CSS custom properties. `BookingPageHarness` drives it in a test.
+- 5b8cc41: The first meeting components (ADR 0006): `<MeetingPrejoin>`, `<MeetingCall>` and `<MeetingPanel>`,
+  with a text catalog (`DEFAULT_MEETING_TEXTS`) and the `--inlay-meeting-*` CSS custom properties
+  for the livery of a host. `CallLike` types the part of `Call` of `@dovetail-ts/call` that the
+  call view uses. New `MeetingPrejoinHarness`, `MeetingCallHarness` and `MeetingPanelHarness`.
+- 5b8cc41: Present a document in a meeting (WI-B4): `present`, `presentation` and `stopPresenting` of
+  `Meeting`, in the map `meeting:present`. `<MeetingPanel>` has a fifth tab, Documents, with an
+  open and a present button for each document. With `@onOpenDocument`, a person can follow the
+  presenter. `MeetingPanelHarness` reads the documents and the presenter, and follows.
+- d01a204: New harnesses for the office demos of the guide: `AppWindowHarness` (the window of an app, with
+  the name of the file, the people and the status), `RichTextHarness` (a co-edited rich text field)
+  and `FormatToolbarHarness` (its formatting toolbar). `BoardLaneHarness` has `select`, which
+  clicks a card.
+
 ## 0.2.0
 
 ### Minor Changes

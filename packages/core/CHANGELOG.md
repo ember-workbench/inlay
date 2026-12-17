@@ -1,5 +1,25 @@
 # @inlay-ts/core
 
+## 0.5.0
+
+No changes in this release.
+
+## 0.4.0
+
+No changes in this release.
+
+## 0.3.0
+
+### Minor Changes
+
+- 5b8cc41: The meeting kind (ADR 0006): `meeting` in the kind registry, and `Meeting` with the agenda, the
+  chat, the raised hands, the reactions, the documents of the meeting, the roles and the requests
+  of the hosts. The conformance suite runs it on Yjs, Loro and Automerge.
+- 5b8cc41: Present a document in a meeting (WI-B4): `present`, `presentation` and `stopPresenting` of
+  `Meeting`, in the map `meeting:present`. `<MeetingPanel>` has a fifth tab, Documents, with an
+  open and a present button for each document. With `@onOpenDocument`, a person can follow the
+  presenter. `MeetingPanelHarness` reads the documents and the presenter, and follows.
+
 ## 0.2.0
 
 No changes in this release.

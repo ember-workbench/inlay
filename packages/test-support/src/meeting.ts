@@ -1,0 +1,422 @@
+import { Harness, label, role, testId } from '@harnessed-ts/core'
+import type { Query } from '@harnessed-ts/core'
+import { InlayHarness } from './inlay-harness'
+import { elementOf } from './paint'
+
+/** Text on one line: each run of white space is one space. */
+const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim()
+
+/** The text of the first match of `query`, on one line, or null when nothing matches. */
+async function textOrNull(query: Query): Promise<string | null> {
+  return (await query.count()) === 0 ? null : oneLine(await query.first().text())
+}
+
+/** True when the toggle button `query` is pressed. */
+async function pressed(query: Query): Promise<boolean> {
+  return (await query.attribute('aria-pressed')) === 'true'
+}
+
+/**
+ * `<Inlay::MeetingPrejoin>`: the camera and microphone check before a person joins. `state()` is
+ * `asking`, `ready` or `blocked`.
+ */
+@Harness({ host: testId('inlay-meeting-prejoin') })
+export class MeetingPrejoinHarness extends InlayHarness {
+  /** The message of the check (asking or blocked), or null. */
+  async message(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-message')))
+  }
+
+  /** Types `name` in the name field. */
+  async fillName(name: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-name')).fill(name)
+  }
+
+  /** The problem text of the name field, or null. */
+  async nameProblem(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-name-problem')))
+  }
+
+  /** The labels of the cameras in the picker. */
+  async cameras(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-camera-option')).texts()).map(oneLine)
+  }
+
+  /** The labels of the microphones in the picker. */
+  async microphones(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-microphone-option')).texts()).map(oneLine)
+  }
+
+  /** The label of the chosen camera. */
+  async camera(): Promise<string> {
+    return this.#chosen('camera')
+  }
+
+  /** The label of the chosen microphone. */
+  async microphone(): Promise<string> {
+    return this.#chosen('microphone')
+  }
+
+  async #chosen(picker: 'camera' | 'microphone'): Promise<string> {
+    const [value] = await this.elementBy(testId(`inlay-meeting-${picker}`)).selectedOptions()
+    const options = this.elementBy(testId(`inlay-meeting-${picker}-option`))
+    const values = await options.map(option => option.attribute('value'))
+    const labels = await options.texts()
+    return oneLine(labels[values.indexOf(value ?? null)] ?? '')
+  }
+
+  /** Chooses the camera `label`. */
+  async chooseCamera(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-camera')).selectOption(label)
+  }
+
+  /** Chooses the microphone `label`. */
+  async chooseMicrophone(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-microphone')).selectOption(label)
+  }
+
+  /** The id of the track that the preview shows, or null when it shows none. */
+  async previewTrack(): Promise<string | null> {
+    const video = this.elementBy(testId('inlay-meeting-preview'))
+    return (await video.count()) === 0 ? null : video.attribute('data-track')
+  }
+
+  /** True when the microphone is muted. */
+  async microphoneMuted(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-mute')))
+  }
+
+  /** True when the camera is off. */
+  async cameraOff(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-camera-off')))
+  }
+
+  /** Mutes or unmutes the microphone. */
+  async toggleMicrophone(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-mute')).click()
+  }
+
+  /** Turns the camera off or on. */
+  async toggleCamera(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-camera-off')).click()
+  }
+
+  /** Clicks the join button. */
+  async join(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-join')).click()
+  }
+
+  /** Presses `key` on the name field (for example `Enter`). */
+  async pressOnName(key: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-name')).press(key)
+  }
+}
+
+/**
+ * `<Inlay::MeetingCall>`: the call view. `state()` is `lobby`, `joining`, `connected`,
+ * `reconnecting`, `left` or `full`.
+ */
+@Harness({ host: testId('inlay-meeting-call') })
+export class MeetingCallHarness extends InlayHarness {
+  /** The name of each tile, in order. */
+  async tiles(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-tile-name')).texts()).map(oneLine)
+  }
+
+  /** Each tile as `name: what it shows`: `screen`, `video` or `initials`. */
+  async tileMedia(): Promise<string[]> {
+    return this.elementBy(testId('inlay-meeting-tile')).map(async tile => {
+      const name = oneLine((await tile.attribute('aria-label')) ?? '')
+      return `${name}: ${(await tile.attribute('data-show')) ?? ''}`
+    })
+  }
+
+  /** The name of the large tile of the speaker view, or null in the grid view. */
+  async speaker(): Promise<string | null> {
+    const tile = this.elementBy(testId('inlay-meeting-speaker'))
+    return (await tile.count()) === 0 ? null : tile.attribute('aria-label')
+  }
+
+  /** The peer of each remote audio element that plays. */
+  async audio(): Promise<string[]> {
+    return this.elementBy(testId('inlay-meeting-audio')).map(async audio =>
+      String(await audio.attribute('data-peer')),
+    )
+  }
+
+  /** The message of the call (joining, reconnecting, left or full), or null. */
+  async message(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-message')))
+  }
+
+  /** The names of the buttons of the view, in order: the controls, and a request of a host. */
+  async controls(): Promise<string[]> {
+    return (await this.elementBy(role('button')).texts()).map(oneLine)
+  }
+
+  /** The number of controls that have an icon. */
+  async controlIcons(): Promise<number> {
+    return this.elementBy(testId('inlay-meeting-control-icon')).count()
+  }
+
+  /** The name of the button that has the focus, or null. */
+  async focusedControl(): Promise<string | null> {
+    for (const button of await this.elementBy(role('button')).all()) {
+      if ((await elementOf(button)) === document.activeElement) return oneLine(await button.text())
+    }
+    return null
+  }
+
+  async microphoneMuted(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-mute')))
+  }
+
+  async cameraOff(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-camera-off')))
+  }
+
+  async sharing(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-share')))
+  }
+
+  async speakerView(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-layout')))
+  }
+
+  /** True when the view has a screen share control. */
+  async canShare(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-meeting-share')).count()) > 0
+  }
+
+  async toggleMicrophone(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-mute')).click()
+  }
+
+  async toggleCamera(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-camera-off')).click()
+  }
+
+  async toggleShare(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-share')).click()
+  }
+
+  async toggleSpeakerView(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-layout')).click()
+  }
+
+  /** Presses `key` (for example `Tab`) on the control with the name `name`. */
+  async pressOn(name: string, key: string): Promise<void> {
+    await this.elementBy(role('button', { name })).press(key)
+  }
+
+  async leave(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-leave')).click()
+  }
+
+  /** The text of the mute request of a host, or null. */
+  async muteRequest(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-mute-request-text')))
+  }
+
+  /** Mutes, as the request of the host asks. */
+  async acceptMuteRequest(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-mute-request-accept')).click()
+  }
+
+  async dismissMuteRequest(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-mute-request-dismiss')).click()
+  }
+}
+
+/**
+ * `<Inlay::MeetingPanel>`: the side panel of a meeting: chat, hands, reactions, agenda and
+ * documents. `state()` is the open tab: `chat`, `hands`, `reactions`, `agenda` or `documents`.
+ */
+@Harness({ host: testId('inlay-meeting-panel') })
+export class MeetingPanelHarness extends InlayHarness {
+  /** The names of the tabs. */
+  async tabs(): Promise<string[]> {
+    return (await this.elementBy(role('tab')).texts()).map(oneLine)
+  }
+
+  /** Opens the tab with the name `name`. */
+  async open(name: string): Promise<void> {
+    await this.elementBy(role('tab', { name })).click()
+  }
+
+  /** Presses `key` (for example `ArrowRight`) on the tab with the name `name`. */
+  async pressOnTab(name: string, key: string): Promise<void> {
+    await this.elementBy(role('tab', { name })).press(key)
+  }
+
+  /**
+   * True when each part of the panel is inside the width of its parent element, and each tab is
+   * inside the tab list. So no part is cut off or on top of an other part on a narrow screen.
+   */
+  async fits(): Promise<boolean> {
+    const host = await elementOf(this.self)
+    const box = (host.parentElement ?? host).getBoundingClientRect()
+    const inWidth = [host, ...host.querySelectorAll('*')].every(element => {
+      const part = element.getBoundingClientRect()
+      return part.width === 0 || (part.left >= box.left - 1 && part.right <= box.right + 1)
+    })
+    const list = host.querySelector('[role="tablist"]')?.getBoundingClientRect()
+    const tabsInList = [...host.querySelectorAll('[role="tab"]')].every(tab => {
+      const part = tab.getBoundingClientRect()
+      return list !== undefined && part.top >= list.top - 1 && part.bottom <= list.bottom + 1
+    })
+    return inWidth && tabsInList
+  }
+
+  /** The text of the live region for the screen reader: the newest message or hand. */
+  async announcement(): Promise<string> {
+    return oneLine(await this.elementBy(testId('inlay-meeting-announce')).text())
+  }
+
+  /** The text that an empty list shows, or null. */
+  async empty(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-empty')))
+  }
+
+  // The chat.
+
+  /** Each message as `name: text`. */
+  async messages(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-chat-message')).texts()).map(oneLine)
+  }
+
+  /** Types `text` in the message field. */
+  async type(text: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-chat-input')).fill(text)
+  }
+
+  /** Types `text` and sends it with the send button. */
+  async send(text: string): Promise<void> {
+    await this.type(text)
+    await this.elementBy(testId('inlay-meeting-chat-send')).click()
+  }
+
+  /** Presses `key` on the message field (for example `Enter`). */
+  async pressOnMessage(key: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-chat-input')).press(key)
+  }
+
+  /** The text in the message field. */
+  async draft(): Promise<string> {
+    return this.elementBy(testId('inlay-meeting-chat-input')).inputValue()
+  }
+
+  /** The problem text of the message field, or null. */
+  async messageProblem(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-chat-problem')))
+  }
+
+  // Hands.
+
+  /** The names of the people with a raised hand, in order. */
+  async hands(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-hand')).texts()).map(oneLine)
+  }
+
+  /** True when the hand of the user is up. */
+  async handRaised(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-raise-hand')))
+  }
+
+  /** Raises or lowers the hand of the user. */
+  async toggleHand(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-raise-hand')).click()
+  }
+
+  // Reactions.
+
+  /** The names of the reaction buttons. */
+  async reactionButtons(): Promise<string[]> {
+    return this.elementBy(testId('inlay-meeting-react')).map(async button =>
+      String(await button.attribute('aria-label')),
+    )
+  }
+
+  /** Sends the reaction with the name `name`. */
+  async react(name: string): Promise<void> {
+    await this.elementBy(label(name)).click()
+  }
+
+  /** The reactions that show now, as `name: reaction`. */
+  async reactions(): Promise<string[]> {
+    return this.elementBy(testId('inlay-meeting-reaction')).map(async reaction =>
+      String(await reaction.attribute('aria-label')),
+    )
+  }
+
+  // The agenda.
+
+  /** Each item as `[x] title` or `[ ] title`. */
+  async agenda(): Promise<string[]> {
+    const done = await this.elementBy(testId('inlay-meeting-agenda-item')).map(
+      async item => (await item.attribute('data-done')) === 'true',
+    )
+    const titles = await this.elementBy(testId('inlay-meeting-agenda-title')).texts()
+    return titles.map((title, index) => `${done[index] ? '[x]' : '[ ]'} ${oneLine(title)}`)
+  }
+
+  /** Adds the item `title` with the add form. */
+  async addItem(title: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-agenda-input')).fill(title)
+    await this.elementBy(testId('inlay-meeting-agenda-add')).click()
+  }
+
+  /** Checks or unchecks the item `title`. */
+  async check(title: string): Promise<void> {
+    await this.elementBy(role('checkbox', { name: title })).click()
+  }
+
+  async remove(title: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Remove ${title}` })).click()
+  }
+
+  async moveUp(title: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Move ${title} up` })).click()
+  }
+
+  async moveDown(title: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Move ${title} down` })).click()
+  }
+
+  // The documents (WI-B4).
+
+  /** The titles of the documents that are open in the meeting, in order. */
+  async documents(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-document-title')).texts()).map(oneLine)
+  }
+
+  /** Opens the document `title` with its open button. */
+  async openDocument(title: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Open ${title}` })).click()
+  }
+
+  /** Presents the document `title` to the others. */
+  async present(title: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Present ${title}` })).click()
+  }
+
+  /** Stops the presentation of the user. */
+  async stopPresenting(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-stop-presenting')).click()
+  }
+
+  /** The text about the presenter, or null when nobody presents. */
+  async presenter(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-presenter-text')))
+  }
+
+  /** True when the user follows the presenter. */
+  async following(): Promise<boolean> {
+    return pressed(this.elementBy(testId('inlay-meeting-follow')))
+  }
+
+  /** Starts or stops to follow the presenter. */
+  async toggleFollow(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-follow')).click()
+  }
+}

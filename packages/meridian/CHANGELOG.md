@@ -1,5 +1,25 @@
 # @inlay-ts/meridian
 
+## 0.5.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.5.0
+
+## 0.4.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.4.0
+
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies [5b8cc41]
+- Updated dependencies [5b8cc41]
+  - @inlay-ts/core@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes

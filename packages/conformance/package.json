@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/conformance",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "description": "The record convergence suite of Inlay. It runs on each Dovetail CRDT engine.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -41,13 +41,14 @@
     "@inlay-ts/core": "workspace:*"
   },
   "devDependencies": {
-    "@dovetail-ts/crdt": "^2.0.0",
-    "@dovetail-ts/crdt-automerge": "^2.0.0",
-    "@dovetail-ts/crdt-loro": "^2.0.0",
-    "@dovetail-ts/crdt-yjs": "^2.0.0",
+    "@dovetail-ts/crdt": "^2.3.1",
+    "@dovetail-ts/crdt-automerge": "^2.3.1",
+    "@dovetail-ts/crdt-loro": "^2.3.1",
+    "@dovetail-ts/crdt-yjs": "^2.3.1",
     "@inlay-ts/formwright": "workspace:*",
     "@inlay-ts/lattice": "workspace:*",
     "@inlay-ts/spline": "workspace:*",
+    "@inlay-ts/storage": "workspace:*",
     "fast-check": "^4.11.0",
     "tsup": "^8.5.1"
   },

@@ -1,11 +1,15 @@
 # Board demo
 
-Two people move the cards of one board. Each pane is one person: Ana has the first pane, and Ben has the second pane.
+Two people move the cards of one board, as in an office suite. Each pane is one person: Ana has the first window, and Ben has the second window.
 
 ## Try it in this page
 
 1. Move a card to a different lane on the board of Ana.
 2. The card moves on the board of Ben too.
+3. Click a card on the board of Ana. The card shows the color and the initial of Ana on the board of Ben.
+4. Type a new title in the card title field of Ana, or choose a different lane. The card changes on the board of Ben.
+5. Click **New card**. The new card shows in the To do lane in both windows.
+6. Click **Full screen** to give each window more room. Press Escape to go back.
 
 ## Try it with a second person
 

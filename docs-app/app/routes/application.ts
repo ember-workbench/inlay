@@ -7,10 +7,14 @@ import type RouterService from '@ember/routing/router-service'
 import type { Manifest } from 'kolay'
 import { highlighter, LANG_ALIAS, THEMES } from '../highlight.ts'
 import { routeLinks } from '../links.ts'
+import { BookingDemo } from '../components/demo/booking.gts'
 import { followScheme } from '../color-scheme.ts'
+import { MeetingDemo } from '../components/demo/meeting.gts'
 import { CodeDemo, FormDemo, OutlineDemo, PollDemo } from '../components/demo/simple.gts'
-import { BoardDemo, MapDemo, SlidesDemo, WhiteboardDemo } from '../components/demo/rich.gts'
+import { BoardDemo, MapDemo, WhiteboardDemo } from '../components/demo/rich.gts'
+import { SlidesDemo } from '../components/demo/slides.gts'
 import { SheetDemo } from '../components/demo/sheet.gts'
+import { DocsDemo } from '../components/demo/docs.gts'
 
 export default class ApplicationRoute extends Route {
   @service declare router: RouterService
@@ -28,10 +32,13 @@ export default class ApplicationRoute extends Route {
     const manifest = await setupKolay(this, {
       // The demo pages (docs-app/app/templates/demos) render these.
       topLevelScope: {
+        BookingDemo,
         BoardDemo,
         CodeDemo,
+        DocsDemo,
         FormDemo,
         MapDemo,
+        MeetingDemo,
         OutlineDemo,
         PollDemo,
         SheetDemo,

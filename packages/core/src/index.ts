@@ -3,6 +3,21 @@
 export { CapabilityError, createDoc, KIND_VERSION, KindError, KINDS, META, openDoc } from './kinds'
 export type { Kind, KindHandle, KindModels } from './kinds'
 export type { JsonObject, JsonValue, RecordMap } from './map'
+export { CHAT_LIMIT, Meeting, MEETING_MAPS, REACTION_MS, REACTIONS, REQUEST_TYPES } from './meeting'
+export type {
+  AgendaItem,
+  ChatMessage,
+  MeetingDocument,
+  MeetingHandle,
+  MeetingInfo,
+  MeetingRequest,
+  MeetingRequestType,
+  MeetingRole,
+  Presentation,
+  RaisedHand,
+  Reaction,
+  ReactionId,
+} from './meeting'
 export { MemoryAwareness, MemoryMap } from './memory'
 export { Poll } from './poll'
 export type { PollHandle, PollOption, PollState } from './poll'

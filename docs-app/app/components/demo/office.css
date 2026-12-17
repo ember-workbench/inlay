@@ -1,0 +1,828 @@
+/*
+ * The office suite of the demos: the app window of each pane (app-window.gts), the page of a doc,
+ * the rich text, the remote carets, and the full screen room. All colours are Joinery tokens, so
+ * the windows follow the light and the dark scheme.
+ */
+
+/* A pane with a window has no card: the window is the frame. */
+.demo-room-panes > [role='group']:has(.demo-window) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.demo-window {
+  --demo-app: var(--primary);
+  height: 34rem;
+  min-width: 0;
+}
+
+.demo-window[data-app='Docs'] {
+  --demo-app: oklch(0.55 0.17 255);
+}
+.demo-window[data-app='Sheets'] {
+  --demo-app: oklch(0.55 0.14 150);
+}
+.demo-window[data-app='Slides'] {
+  --demo-app: oklch(0.65 0.16 60);
+}
+.demo-window[data-app='Board'] {
+  --demo-app: oklch(0.55 0.17 300);
+}
+
+.demo-window-app {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--demo-app);
+  color: white;
+}
+
+.demo-window h4 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The name of the file: plain text until the person points at it or edits it. */
+.demo-window-file {
+  min-width: 4rem;
+  max-width: 12rem;
+  padding: 0.125rem 0.375rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.demo-window-file:hover {
+  border-color: var(--border);
+}
+
+.demo-window-file:focus-visible {
+  border-color: var(--ring);
+  outline: 2px solid color-mix(in oklch, var(--ring) 40%, transparent);
+}
+
+/* The people in the file: a circle with the initial and the colour of each person. */
+.demo-window-people {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-window-person {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline-start: -0.375rem;
+  border: 2px solid var(--background);
+  border-radius: 50%;
+  background: var(--demo-person);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.demo-window-person:first-child {
+  margin-inline-start: 0;
+}
+
+.demo-window-person::before {
+  content: attr(data-initial);
+}
+
+/* A text for screen readers only: the names of the people and of the window. */
+.demo-window-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.demo-window {
+  container-type: inline-size;
+}
+
+.demo-format-toolbar {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+}
+
+/* A narrow window keeps the main controls on one row. */
+@container (max-width: 30rem) {
+  .demo-window [data-jn-title-bar-traffic-lights],
+  .demo-format-toolbar [aria-label='History'],
+  .demo-format-toolbar [aria-label='History'] + [role='separator'] {
+    display: none;
+  }
+}
+
+.demo-format-style {
+  width: 8.5rem;
+}
+
+/* The desk and the page of a doc. */
+.demo-docs-desk {
+  min-height: 100%;
+  padding: 1.25rem;
+  background: var(--muted);
+}
+
+.demo-docs-page {
+  max-width: 44rem;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 2rem 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px color-mix(in oklch, var(--foreground) 12%, transparent);
+}
+
+/* The rich text. The selectors start with the room, so the styles of the guide prose stay out. */
+.demo-room .demo-rich-text-editor {
+  min-height: 8rem;
+  outline: none;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.demo-room .demo-rich-text-editor > :first-child {
+  margin-top: 0;
+}
+
+.demo-room .demo-rich-text-editor :is(h2, h3, h4) {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  letter-spacing: normal;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.demo-room .demo-rich-text-editor h2 {
+  margin: 0 0 0.75rem;
+  letter-spacing: -0.01em;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.demo-room .demo-rich-text-editor h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.demo-room .demo-rich-text-editor h4 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.demo-room .demo-rich-text-editor p {
+  margin: 0 0 0.75rem;
+  color: inherit;
+  font-size: inherit;
+}
+
+.demo-room .demo-rich-text-editor ul,
+.demo-room .demo-rich-text-editor ol {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.5rem;
+}
+
+.demo-room .demo-rich-text-editor ul {
+  list-style: disc;
+}
+
+.demo-room .demo-rich-text-editor ol {
+  list-style: decimal;
+}
+
+.demo-room .demo-rich-text-editor li p {
+  margin: 0.125rem 0;
+}
+
+.demo-room .demo-rich-text-editor blockquote {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 0.875rem;
+  border-inline-start: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+/* The caret of another person, with a label that has the name and the colour of the person. */
+.demo-rich-text .collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline: 1px solid;
+  pointer-events: none;
+  word-break: normal;
+}
+
+.demo-rich-text .collaboration-carets__label {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  padding: 0.0625rem 0.3rem;
+  border-radius: 3px 3px 3px 0;
+  color: white;
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/*
+ * The full screen room: the two windows fill the screen side by side. The selector has the two
+ * classes, so it wins over the grid of `.demo-room` in each load order of the two style files.
+ */
+.demo-room.demo-room-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 1rem;
+  background: var(--background);
+  color: var(--foreground);
+  overflow: auto;
+}
+
+.demo-room-expanded .demo-room-panes {
+  flex: 1;
+  min-height: 28rem;
+  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+}
+
+.demo-room-expanded .demo-room-panes > [role='group'] {
+  min-height: 0;
+}
+
+/* The page stacks the two sheets, because they are wide. Full screen has room for both in a row. */
+.demo-room-expanded .demo-room-panes:has(.inlay-sheet-pane) {
+  grid-template-columns: repeat(auto-fit, minmax(30rem, 1fr));
+}
+
+.demo-room-expanded .demo-window {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.demo-room-expand[aria-pressed='true'] {
+  background: var(--accent);
+}
+
+/* The deck: the list of slides beside the slide, on a desk. */
+.demo-slides-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.demo-room .demo-deck {
+  grid-template-columns: 8rem minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: start;
+  min-height: 100%;
+  padding: 1rem;
+  background: var(--muted);
+}
+
+.demo-room .demo-deck > ol {
+  grid-row: 1 / span 2;
+  align-self: start;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  counter-reset: slide;
+}
+
+/*
+ * A grid with a definite width, so the width of the picture is known before its height (16:9).
+ * The list wraps (an inline style of the deck), and a wrapped column does not stretch its items
+ * before it measures them.
+ */
+.demo-room .demo-deck > ol > li {
+  display: grid;
+  flex-shrink: 0;
+  width: 100%;
+  grid-template-columns: 0.75rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.375rem;
+  counter-increment: slide;
+}
+
+.demo-room .demo-deck > ol > li::before {
+  content: counter(slide);
+  width: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  text-align: end;
+}
+
+/* Each slide in the list is a small picture of the slide, with its title. */
+.demo-room .demo-deck > ol button,
+.demo-room .demo-deck > ol button:hover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 4px);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: normal;
+  text-align: start;
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 10%, transparent);
+}
+
+/* Inside the picture: the list scrolls when it is narrow, and it clips what is outside. */
+.demo-room .demo-deck > ol button[aria-current='true'] {
+  outline: 2px solid var(--demo-app);
+  outline-offset: -2px;
+}
+
+.demo-room .demo-deck > div {
+  grid-column: 2;
+  min-width: 0;
+}
+
+/* The slide: a 16:9 page whose text scales with its width. */
+.demo-slide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 56rem;
+  aspect-ratio: 16 / 9;
+  margin: 0 auto;
+  padding: 5% 7%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px color-mix(in oklch, var(--foreground) 12%, transparent);
+  container-type: inline-size;
+}
+
+.demo-slide-title {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--demo-app);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(1rem, 6cqi, 2.5rem);
+  font-weight: 700;
+}
+
+.demo-slide-title:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--ring) 50%, transparent);
+  outline-offset: 2px;
+}
+
+.demo-room .demo-slide .demo-rich-text-editor {
+  min-height: 0;
+  font-size: clamp(0.75rem, 3cqi, 1.3rem);
+}
+
+/* A narrow window shows the list of slides above the slide. */
+@container (max-width: 34rem) {
+  .demo-room .demo-deck {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+
+  .demo-room .demo-deck > ol {
+    grid-row: auto;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .demo-room .demo-deck > ol > li {
+    width: auto;
+  }
+
+  .demo-room .demo-deck > ol button,
+  .demo-room .demo-deck > ol button:hover {
+    width: 5.5rem;
+  }
+
+  .demo-room .demo-deck > div {
+    grid-column: 1;
+  }
+}
+
+/* The board: the lanes over a panel that edits the selected card. */
+.demo-board {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  background: var(--muted);
+}
+
+.demo-window .demo-pane-board {
+  height: 100%;
+  min-height: 12rem;
+  padding: 0.75rem;
+}
+
+.demo-board-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+
+.demo-board-field {
+  display: grid;
+  flex: 1 1 8rem;
+  gap: 0.25rem;
+}
+
+.demo-room .demo-board-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+/* A card that another person selects has the colour and the initial of that person. */
+.demo-card {
+  display: block;
+}
+
+.demo-card[style*='--demo-person'] {
+  margin: -0.25rem;
+  padding: 0.25rem;
+  border-radius: calc(var(--radius) - 4px);
+  box-shadow: 0 0 0 2px var(--demo-person);
+}
+
+.demo-card[data-people]:not([data-people=''])::after {
+  content: attr(data-people);
+  float: inline-end;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--demo-person);
+  color: white;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* The sheet fills the body of its window. */
+.demo-window .inlay-sheet-pane {
+  height: 100%;
+}
+
+/* The other apps: each one has the accent of its kind of product. */
+.demo-window[data-app='Outline'] {
+  --demo-app: oklch(0.52 0.1 185);
+}
+.demo-window[data-app='Poll'] {
+  --demo-app: oklch(0.5 0.2 275);
+}
+.demo-window[data-app='Form'] {
+  --demo-app: oklch(0.52 0.1 215);
+}
+.demo-window[data-app='Whiteboard'] {
+  --demo-app: oklch(0.6 0.14 75);
+}
+.demo-window[data-app='Code'] {
+  --demo-app: oklch(0.58 0.13 235);
+}
+.demo-window[data-app='Map'] {
+  --demo-app: oklch(0.55 0.13 160);
+}
+.demo-window[data-app='Meeting'] {
+  --demo-app: oklch(0.58 0.19 265);
+  height: 44rem;
+}
+
+/* The poll and the form: a card on a desk, with the accent of the app on its top edge. */
+.demo-poll-desk {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: 1.25rem;
+  background: var(--muted);
+}
+
+.demo-poll-stage,
+.demo-form-card {
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-top: 6px solid var(--demo-app);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px color-mix(in oklch, var(--foreground) 12%, transparent);
+}
+
+/* The code: the editor fills the window. */
+.demo-code {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.5rem;
+  background: var(--background);
+}
+
+.demo-code > section,
+.demo-code > section > div,
+.demo-code .cm-editor {
+  height: 100%;
+}
+
+.demo-code .cm-editor {
+  font-size: 0.8125rem;
+}
+
+/* The whiteboard: a canvas with dots that fills the window. */
+.demo-window .demo-pane-whiteboard {
+  height: 100%;
+  min-height: 20rem;
+  background-color: var(--muted);
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 22%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+/* The canvas of Spline is clear, so the dots show. */
+.demo-window .demo-pane-whiteboard .spline {
+  background: transparent;
+}
+
+/* The map fills the window, and the draw modes float above it. */
+.demo-window .demo-pane-map {
+  position: relative;
+  display: block;
+  height: 100%;
+}
+
+.demo-window .demo-pane-tools {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.25rem;
+  border-radius: var(--radius);
+  background: var(--popover);
+  box-shadow: 0 1px 4px color-mix(in oklch, var(--foreground) 20%, transparent);
+}
+
+.demo-window .demo-pane-tools button {
+  text-transform: capitalize;
+}
+
+.demo-window .demo-pane-canvas {
+  height: 100%;
+  min-height: 28rem;
+}
+
+/* The meeting: the call on a stage, and the panel under it or, in a wide window, beside it. */
+.demo-meeting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100%;
+  background: var(--background);
+  --inlay-meeting-radius: 0.75rem;
+  --inlay-meeting-accent: var(--demo-app);
+  --inlay-meeting-accent-foreground: white;
+}
+
+.demo-meeting-stage {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 0.5rem;
+  background: color-mix(in oklch, var(--foreground) 14%, var(--background));
+  --inlay-meeting-background: transparent;
+}
+
+.demo-meeting-prejoin {
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* The styles of the guide prose stay out of the title of the camera check. */
+.demo-room .demo-meeting .demo-meeting-prejoin h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.demo-meeting-panel {
+  align-content: start;
+  border-top: 1px solid var(--border);
+}
+
+/* The controls of the call: round buttons, and Leave in the colour of a hang-up button. */
+.demo-meeting-call > [role='group'] button {
+  height: 2.75rem;
+  padding-inline: 1.125rem;
+  border-radius: 999px;
+}
+
+.demo-meeting-call > [role='group'] > button:last-child {
+  border-color: transparent;
+  background: oklch(0.58 0.22 27);
+  color: white;
+}
+
+@container (min-width: 42rem) {
+  .demo-meeting {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+
+  .demo-meeting-panel {
+    border-top: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
+/* ---- The second round: Share, comments, files, features, find, the presented document ---- */
+
+.demo-window-share {
+  margin-inline-start: 0.5rem;
+}
+
+/* The comments of the Docs app, beside the page in a wide window and under it in a narrow one. */
+.demo-docs-with-comments {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.demo-comments {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  font-size: 0.8125rem;
+}
+.demo-comment {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+  padding: 0.625rem;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--demo-app);
+  border-radius: 0.375rem;
+  background: var(--background);
+}
+.demo-comment p,
+.demo-comments-empty {
+  margin: 0;
+}
+.demo-comments-empty {
+  color: var(--muted-foreground);
+}
+.demo-comments-form {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+}
+.demo-comments-form input {
+  width: 100%;
+}
+@container (min-width: 44rem) {
+  .demo-docs-with-comments {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+}
+
+/* The files of the Code app and the features of the Map app, in the sidebar of the window. */
+.demo-code-files {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.5rem;
+  justify-items: stretch;
+}
+.demo-code-files button {
+  justify-content: flex-start;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.demo-code-files button[aria-current='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.demo-map-features {
+  padding: 0.75rem;
+  font-size: 0.8125rem;
+}
+.demo-map-features h5 {
+  margin: 0 0 0.5rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.demo-map-features ul {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.demo-map-features li::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  background: var(--demo-app);
+}
+
+/* The find field of the Board app. A card that does not match stays in its place. */
+.demo-board-find {
+  width: 10rem;
+  margin-inline-start: auto;
+}
+.demo-board-found {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.demo-card[data-dim] {
+  opacity: 0.35;
+}
+
+/* The meeting: round icon controls, tiles that stand out from the stage, the presented board. */
+.demo-meeting [data-inlay-meeting-control-label] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.demo-meeting {
+  --inlay-meeting-tile: color-mix(in oklch, var(--foreground) 28%, var(--background));
+}
+.demo-meeting-presented {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+.demo-meeting-presented p {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.demo-meeting-presented strong {
+  color: var(--foreground);
+}
+/* The presented board does not make the stage wider: its lanes share the width, and are short. */
+.demo-meeting-stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+.demo-meeting-presented .lt-board {
+  gap: 0.5rem;
+}
+.demo-meeting-presented .lt-board-lane {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.demo-meeting-presented .lt-board-lane .lt-list-root {
+  block-size: 7rem;
+}
+/* A short window scrolls the stage, so the controls of the call stay in reach. */
+.demo-meeting-stage {
+  overflow-y: auto;
+}

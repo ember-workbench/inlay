@@ -1,0 +1,515 @@
+import { module, test } from 'qunit'
+import { setupRenderingTest } from 'ember-qunit'
+import { render, settled } from '@ember/test-helpers'
+import { tracked } from '@glimmer/tracking'
+import { testId } from '@harnessed-ts/core'
+import { ember } from '@harnessed-ts/ember'
+import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
+import type { MeetingTexts, PrejoinChoice } from '@inlay-ts/ember'
+import type { Meeting, MeetingDocument } from '@inlay-ts/core'
+import {
+  InlayHarness,
+  MeetingCallHarness,
+  MeetingPanelHarness,
+  MeetingPrejoinHarness,
+} from '@inlay-ts/test-support'
+import {
+  fakeAudio,
+  FakeCall,
+  FakeDevices,
+  fakeVideo,
+  memoryMeeting,
+  nameOf,
+  stopFakeMedia,
+} from 'test-app/stories/ember/meeting-fakes'
+import { a11yAuditChecked } from '../helpers/a11y-audit-checked.ts'
+
+const NOW = 1_800_000_000_000
+const now = () => NOW
+
+/** The lines that the test writes next to the component. */
+class Log {
+  @tracked lines: string[] = []
+  add = (line: string) => (this.lines = [...this.lines, line])
+}
+
+const log = () => InlayHarness.at(ember(), testId('log'))
+
+/** The lines of each list, in one text: `a | b | c`. */
+const lines = (...lists: string[][]) => lists.flat().join(' | ')
+
+/** A choice of the pre-join check, as one line. */
+const choiceLine = (choice: PrejoinChoice) =>
+  [
+    `join ${choice.name}`,
+    `camera ${choice.camera ? 'on' : 'off'} ${choice.cameraId ?? '-'} ${choice.video ? 'track' : 'no track'}`,
+    `microphone ${choice.microphone ? 'on' : 'off'} ${choice.microphoneId ?? '-'} ${choice.audio ? 'track' : 'no track'}`,
+  ].join(', ')
+
+let n = 0
+const newId = () => `id-${++n}`
+
+module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
+  setupRenderingTest(hooks)
+  hooks.afterEach(() => stopFakeMedia())
+
+  async function show(devices: FakeDevices, name = '') {
+    const out = new Log()
+    const join = (choice: PrejoinChoice) => out.add(choiceLine(choice))
+    await render(
+      <template>
+        <MeetingPrejoin @devices={{devices}} @name={{name}} @onJoin={{join}} />
+        <p data-test-log>{{lines devices.log out.lines}}</p>
+      </template>,
+    )
+    return new MeetingPrejoinHarness(ember())
+  }
+
+  test('shows a preview of the camera and the devices, with a name for each', async function () {
+    const devices = new FakeDevices()
+    const check = await show(devices)
+    await check.state.should.equal('ready')
+    await check.cameras.should.deep.equal(['Front camera', 'Camera 2'])
+    await check.microphones.should.deep.equal(['Built-in microphone', 'Headset'])
+    await check.camera.should.equal('Front camera')
+    await check.previewTrack.should.not.be.null()
+    await log().text.should.contain('video default')
+    await a11yAuditChecked()
+  })
+
+  test('asks for the chosen camera and microphone, and joins with them', async function () {
+    const devices = new FakeDevices()
+    const check = await show(devices, 'Ana Lima')
+    await check.state.should.equal('ready')
+    await check.chooseCamera('Camera 2')
+    await check.camera.should.equal('Camera 2')
+    await check.chooseMicrophone('Headset')
+    await check.microphone.should.equal('Headset')
+    await log().text.should.contain('video cam-usb')
+    await log().text.should.contain('audio mic-headset')
+    await check.toggleMicrophone()
+    await check.microphoneMuted.should.be.true()
+    await check.join()
+    await log().text.should.contain(
+      'join Ana Lima, camera on cam-usb track, microphone off mic-headset track',
+    )
+  })
+
+  test('keeps the camera when the browser refuses the new one', async function () {
+    const devices = new FakeDevices()
+    const check = await show(devices)
+    await check.state.should.equal('ready')
+    devices.refuse = 'cam-usb'
+    await check.chooseCamera('Camera 2')
+    await check.camera.should.equal('Front camera')
+    await check.previewTrack.should.not.be.null()
+    await check.state.should.equal('ready')
+  })
+
+  test('turns the camera off in the preview', async function () {
+    const check = await show(new FakeDevices())
+    await check.state.should.equal('ready')
+    await check.toggleCamera()
+    await check.cameraOff.should.be.true()
+    await check.previewTrack.should.be.null()
+    await check.text.should.contain('Your camera is off.')
+    await a11yAuditChecked()
+  })
+
+  test('needs a name, and joins with Enter in the name field', async function () {
+    const check = await show(new FakeDevices())
+    await check.state.should.equal('ready')
+    await check.join()
+    await check.nameProblem.should.equal('Type your name.')
+    await log().text.should.not.contain('join')
+    await a11yAuditChecked()
+    await check.fillName('Ben Okafor')
+    await check.pressOnName('Enter')
+    await check.nameProblem.should.be.null()
+    await log().text.should.contain('join Ben Okafor')
+  })
+
+  test('says when the browser gives no devices, and joins without them', async function () {
+    const devices = new FakeDevices()
+    devices.blocked = true
+    const check = await show(devices, 'Chi Nguyen')
+    await check.state.should.equal('blocked')
+    await check.message.should.equal(
+      'The browser gives no camera or microphone. You can join without them.',
+    )
+    await a11yAuditChecked()
+    await check.join()
+    await log().text.should.contain(
+      'join Chi Nguyen, camera off - no track, microphone off - no track',
+    )
+  })
+
+  test('shows the texts of the host (DEC-9)', async function () {
+    const devices = new FakeDevices()
+    const texts: Partial<MeetingTexts> = { join: 'Entrer', yourName: 'Votre nom' }
+    const join = () => undefined
+    await render(
+      <template>
+        <MeetingPrejoin @devices={{devices}} @texts={{texts}} @onJoin={{join}} />
+      </template>,
+    )
+    const check = new MeetingPrejoinHarness(ember())
+    await check.state.should.equal('ready')
+    await check.text.should.contain('Entrer')
+    await check.text.should.contain('Votre nom')
+    await check.text.should.not.contain('Join now')
+  })
+})
+
+module('Ember | <Inlay::MeetingCall>', function (hooks) {
+  setupRenderingTest(hooks)
+  hooks.afterEach(() => stopFakeMedia())
+
+  async function show(call: FakeCall, options: { meeting?: Meeting; share?: boolean } = {}) {
+    const devices = new FakeDevices()
+    const out = new Log()
+    const left = () => out.add('left')
+    const meeting = options.meeting
+    const shareDevices = options.share === false ? undefined : devices
+    await render(
+      <template>
+        <MeetingCall
+          @call={{call}}
+          @name="Ana Lima"
+          @nameOf={{nameOf}}
+          @devices={{shareDevices}}
+          @meeting={{meeting}}
+          @user="ana"
+          @onLeave={{left}}
+        />
+        <p data-test-log>{{lines call.log out.lines}}</p>
+      </template>,
+    )
+    return { view: new MeetingCallHarness(ember()), devices }
+  }
+
+  /** A call of Ana with Ben and Chi, with a camera and a microphone. */
+  function threePeople() {
+    const call = new FakeCall()
+    call.publish('video', fakeVideo('Ana'))
+    call.publish('audio', fakeAudio())
+    call.join()
+    call.addPeer('ben')
+    call.addPeer('chi', { camera: false })
+    call.log = []
+    return call
+  }
+
+  test('shows a tile for each person in a grid, and plays the audio of each other person', async function () {
+    const { view } = await show(threePeople())
+    await view.state.should.equal('connected')
+    await view.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
+    await view.tileMedia.should.deep.equal([
+      'Ana Lima (you): video',
+      'Ben Okafor: video',
+      'Chi Nguyen: initials',
+    ])
+    await view.audio.should.deep.equal(['ben', 'chi'])
+    await view.speaker.should.be.null()
+    await view.controls.should.deep.equal([
+      'Mute microphone',
+      'Turn off camera',
+      'Share screen',
+      'Speaker view',
+      'Leave',
+    ])
+    await view.controlIcons.should.equal(5)
+    await a11yAuditChecked()
+  })
+
+  test('mutes the microphone and turns off the camera, and Tab goes through the controls (FR-B5)', async function () {
+    const { view } = await show(threePeople())
+    await view.toggleMicrophone()
+    await view.microphoneMuted.should.be.true()
+    await view.toggleCamera()
+    await view.cameraOff.should.be.true()
+    await view.tileMedia.should.contain('Ana Lima (you): initials')
+    await view.toggleMicrophone()
+    await view.microphoneMuted.should.be.false()
+    // Each control is a native button, so Enter and Space press it. Tab goes through them.
+    await view.pressOn('Mute microphone', 'Tab')
+    await view.focusedControl.should.equal('Turn off camera')
+    await view.pressOn('Share screen', 'Tab')
+    await view.focusedControl.should.equal('Speaker view')
+    await log().text.should.equal('mute audio | mute video | unmute audio')
+  })
+
+  test('shows the person who shares a screen large in the speaker view', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    await view.toggleSpeakerView()
+    await view.speakerView.should.be.true()
+    await view.speaker.should.equal('Ben Okafor')
+    call.addPeer('dan', { screen: true })
+    await settled()
+    await view.speaker.should.equal('Dan Ross shares the screen')
+    await view.tileMedia.should.contain('Dan Ross shares the screen: screen')
+    await a11yAuditChecked()
+  })
+
+  test('shares the screen and stops it', async function () {
+    const { view, devices } = await show(threePeople())
+    await view.toggleShare()
+    await view.sharing.should.be.true()
+    await view.tileMedia.should.contain('Ana Lima (you) shares the screen: screen')
+    await view.toggleShare()
+    await view.sharing.should.be.false()
+    await log().text.should.equal('publish screen | unpublish screen')
+    devices.shareRefused = true
+    await view.toggleShare()
+    await view.sharing.should.be.false()
+    await view.message.should.equal('The screen share did not start.')
+  })
+
+  test('has no share control without the devices', async function () {
+    const { view } = await show(threePeople(), { share: false })
+    await view.canShare.should.be.false()
+  })
+
+  test('says when the mesh is full (more than 4 people)', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    call.setFull(true)
+    await settled()
+    await view.state.should.equal('full')
+    await view.message.should.equal('This meeting is full. A meeting takes up to 4 people now.')
+    await a11yAuditChecked()
+  })
+
+  test('says when the call joins and when it reconnects', async function () {
+    const call = new FakeCall()
+    call.setState('joining')
+    const { view } = await show(call)
+    await view.state.should.equal('joining')
+    await view.message.should.equal('Joining the meeting.')
+    call.setState('reconnecting')
+    await settled()
+    await view.state.should.equal('reconnecting')
+    await view.message.should.equal('The connection dropped. Reconnecting.')
+    await a11yAuditChecked()
+  })
+
+  test('leaves the call', async function () {
+    const { view } = await show(threePeople())
+    await view.leave()
+    await view.state.should.equal('left')
+    await view.message.should.equal('You left the meeting.')
+    await log().text.should.equal('leave | left')
+  })
+
+  test('shows the mute request of a host, and mutes (the server does not enforce it yet)', async function () {
+    const meeting = memoryMeeting()
+    meeting.setRole('ana', 'ben', 'cohost')
+    const { view } = await show(threePeople(), { meeting })
+    await view.muteRequest.should.be.null()
+    meeting.request('ben', { id: 'r1', type: 'mute', target: 'ana', at: NOW })
+    await settled()
+    await view.muteRequest.should.equal('A host asks you to mute your microphone.')
+    await a11yAuditChecked()
+    await view.acceptMuteRequest()
+    await view.muteRequest.should.be.null()
+    await view.microphoneMuted.should.be.true()
+    meeting.request('ben', { id: 'r2', type: 'mute', target: 'ana', at: NOW })
+    await settled()
+    await view.dismissMuteRequest()
+    await view.muteRequest.should.be.null()
+  })
+})
+
+module('Ember | <Inlay::MeetingPanel>', function (hooks) {
+  setupRenderingTest(hooks)
+
+  async function show(meeting: Meeting, user = 'ana', name = 'Ana Lima') {
+    await render(
+      <template>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user={{user}}
+          @name={{name}}
+          @now={{now}}
+          @newId={{newId}}
+        />
+      </template>,
+    )
+    return new MeetingPanelHarness(ember())
+  }
+
+  test('sends chat messages, and says each new message in the live region (FR-B5)', async function () {
+    const meeting = memoryMeeting()
+    const panel = await show(meeting)
+    await panel.state.should.equal('chat')
+    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
+    await panel.empty.should.equal('No messages yet.')
+    await a11yAuditChecked()
+    await panel.send('Hello')
+    await panel.type('<b>Plain</b> text')
+    await panel.pressOnMessage('Enter')
+    await panel.messages.should.deep.equal(['Ana Lima: Hello', 'Ana Lima: <b>Plain</b> text'])
+    await panel.draft.should.equal('')
+    meeting.say({ id: 'b1', user: 'ben', name: 'Ben Okafor', text: 'Hi', at: NOW + 1 })
+    await settled()
+    await panel.messages.should.contain('Ben Okafor: Hi')
+    await panel.announcement.should.equal('Message from Ben Okafor: Hi')
+    await a11yAuditChecked()
+  })
+
+  test('fits a narrow pane of a phone, with each tab and the send button', async function () {
+    const meeting = memoryMeeting()
+    await render(
+      <template>
+        <div style="width: 300px">
+          <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @now={{now}} />
+        </div>
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.fits.should.be.true()
+    await panel.open('Agenda')
+    await panel.addItem('A long agenda item with a long title for a narrow pane')
+    await panel.fits.should.be.true()
+  })
+
+  test('refuses an empty message', async function () {
+    const panel = await show(memoryMeeting())
+    await panel.send('   ')
+    await panel.messageProblem.should.equal('Type a message of no more than 2000 characters.')
+    await panel.messages.should.deep.equal([])
+    await a11yAuditChecked()
+  })
+
+  test('raises and lowers the hand, and says each new hand', async function () {
+    const meeting = memoryMeeting()
+    const panel = await show(meeting)
+    await panel.pressOnTab('Chat', 'ArrowRight')
+    await panel.state.should.equal('hands')
+    await panel.empty.should.equal('No raised hands.')
+    await panel.toggleHand()
+    await panel.handRaised.should.be.true()
+    meeting.raiseHand({ user: 'ben', name: 'Ben Okafor', at: NOW + 5 })
+    await settled()
+    await panel.hands.should.deep.equal(['Ana Lima', 'Ben Okafor'])
+    await panel.announcement.should.equal('Ben Okafor raised a hand.')
+    await a11yAuditChecked()
+    await panel.toggleHand()
+    await panel.handRaised.should.be.false()
+    await panel.hands.should.deep.equal(['Ben Okafor'])
+  })
+
+  test('sends a reaction, and shows each recent reaction', async function () {
+    const meeting = memoryMeeting()
+    meeting.react({ user: 'ben', name: 'Ben Okafor', reaction: 'heart', at: NOW - 1000 })
+    meeting.react({ user: 'chi', name: 'Chi Nguyen', reaction: 'party', at: NOW - 60_000 })
+    const panel = await show(meeting)
+    await panel.open('Reactions')
+    await panel.state.should.equal('reactions')
+    await panel.reactionButtons.should.deep.equal([
+      'Thumbs up',
+      'Clap',
+      'Laugh',
+      'Heart',
+      'Party',
+      'Surprise',
+    ])
+    await panel.reactions.should.deep.equal(['Ben Okafor: Heart'])
+    await panel.react('Clap')
+    await panel.reactions.should.deep.equal(['Ben Okafor: Heart', 'Ana Lima: Clap'])
+    await a11yAuditChecked()
+  })
+
+  test('adds, checks, moves and removes agenda items', async function () {
+    const panel = await show(memoryMeeting())
+    await panel.open('Agenda')
+    await panel.state.should.equal('agenda')
+    await panel.empty.should.equal('The agenda is empty.')
+    await panel.addItem('News')
+    await panel.addItem('Plans')
+    await panel.check('News')
+    await panel.agenda.should.deep.equal(['[x] News', '[ ] Plans'])
+    await a11yAuditChecked()
+    await panel.moveUp('Plans')
+    await panel.agenda.should.deep.equal(['[ ] Plans', '[x] News'])
+    await panel.moveDown('Plans')
+    await panel.agenda.should.deep.equal(['[x] News', '[ ] Plans'])
+    await panel.remove('News')
+    await panel.agenda.should.deep.equal(['[ ] Plans'])
+  })
+
+  /** A meeting with a board and a poll open, and a panel that logs each document it opens. */
+  async function showDocuments(meeting = memoryMeeting()) {
+    meeting.openDocument({ id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board' })
+    meeting.openDocument({ id: 'd2', doc: 'poll-7', kind: 'poll', title: 'Lunch' })
+    const out = new Log()
+    const openDocument = (document: MeetingDocument) => out.add(`open ${document.doc}`)
+    await render(
+      <template>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user="ana"
+          @name="Ana Lima"
+          @now={{now}}
+          @newId={{newId}}
+          @onOpenDocument={{openDocument}}
+        />
+        <p data-test-log>{{lines out.lines}}</p>
+      </template>,
+    )
+    return { meeting, panel: new MeetingPanelHarness(ember()) }
+  }
+
+  test('says when no document is open in the meeting (WI-B4)', async function () {
+    const panel = await show(memoryMeeting())
+    await panel.open('Documents')
+    await panel.state.should.equal('documents')
+    await panel.empty.should.equal('No documents are open in the meeting.')
+    await a11yAuditChecked()
+  })
+
+  test('lists the documents of the meeting and opens one (WI-B4)', async function () {
+    const { panel } = await showDocuments()
+    await panel.open('Documents')
+    await panel.documents.should.deep.equal(['Sprint board', 'Lunch'])
+    await a11yAuditChecked()
+    await panel.openDocument('Lunch')
+    await log().text.should.equal('open poll-7')
+  })
+
+  test('presents a document, and stops (WI-B4)', async function () {
+    const { panel } = await showDocuments()
+    await panel.open('Documents')
+    await panel.presenter.should.be.null()
+    await panel.present('Sprint board')
+    await panel.presenter.should.equal('You present Sprint board.')
+    await a11yAuditChecked()
+    await panel.stopPresenting()
+    await panel.presenter.should.be.null()
+  })
+
+  test('follows the presenter to each document that the presenter shows (WI-B4)', async function () {
+    const { meeting, panel } = await showDocuments()
+    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: NOW })
+    await settled()
+    await panel.presenter.should.equal('Ben Okafor presents Sprint board.')
+    await panel.announcement.should.equal('Ben Okafor presents Sprint board.')
+    await panel.following.should.be.false()
+    await log().text.should.equal('')
+    await a11yAuditChecked()
+    await panel.toggleFollow()
+    await panel.following.should.be.true()
+    await log().text.should.equal('open board-42')
+    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd2', at: NOW + 1 })
+    await settled()
+    await log().text.should.equal('open board-42 | open poll-7')
+    await panel.toggleFollow()
+    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: NOW + 2 })
+    await settled()
+    await log().text.should.equal('open board-42 | open poll-7')
+    meeting.stopPresenting('ben')
+    await settled()
+    await panel.presenter.should.be.null()
+  })
+})

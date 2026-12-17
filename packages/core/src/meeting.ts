@@ -1,0 +1,459 @@
+// Meetings (Track B of the meetings plan, ADR 0006). A meeting is a set of maps in one document:
+// the title and the tenant, the agenda, the chat, the raised hands, the reactions, the documents
+// that are open in the meeting, the presenter, the roles and the requests of the hosts. Media is never in the
+// document: the call carries it.
+//
+// The host checks here are client checks only, as for a poll. A client can write any value into
+// the document. The server enforces the host controls in work item WI-B3, not here.
+import { KINDS } from './kinds'
+import type { Kind } from './kinds'
+import { Records } from './records'
+import type { JsonObject, JsonValue, RecordMap } from './map'
+import type { Place } from './records'
+
+/** The parts of a Dovetail `DocHandle` that a meeting uses. */
+export interface MeetingHandle {
+  map(name: string): RecordMap
+}
+
+/** The maps of a meeting. Each name starts with `meeting:` (G13). */
+export const MEETING_MAPS = Object.freeze({
+  info: 'meeting:info',
+  agenda: 'meeting:agenda',
+  chat: 'meeting:chat',
+  hands: 'meeting:hands',
+  reactions: 'meeting:reactions',
+  documents: 'meeting:documents',
+  roles: 'meeting:roles',
+  requests: 'meeting:requests',
+  present: 'meeting:present',
+})
+
+/** The most characters in one chat message. */
+export const CHAT_LIMIT = 2000
+
+/** The time in ms that a reader shows a reaction. */
+export const REACTION_MS = 10_000
+
+/** The reactions. The document keeps the id; the component shows a symbol and a name. */
+export const REACTIONS = Object.freeze([
+  'thumbs-up',
+  'clap',
+  'laugh',
+  'heart',
+  'party',
+  'surprise',
+] as const)
+
+export type ReactionId = (typeof REACTIONS)[number]
+
+/** A role in a meeting. A person with no role is a guest. */
+export type MeetingRole = 'host' | 'cohost'
+
+/** The operations that only a host or a co-host requests. */
+export const REQUEST_TYPES = Object.freeze(['admit', 'remove', 'mute'] as const)
+
+export type MeetingRequestType = (typeof REQUEST_TYPES)[number]
+
+export interface MeetingInfo {
+  title: string
+  /** The tenant id of the meeting (DEC-9). Each record of the document is of this tenant. */
+  tenant: string
+}
+
+export interface AgendaItem {
+  id: string
+  rank: string
+  title: string
+  done: boolean
+}
+
+export interface ChatMessage {
+  id: string
+  user: string
+  /** The name of the user when the user wrote the message. */
+  name: string
+  /** Plain text. A component shows it as text, never as markup. */
+  text: string
+  /** Milliseconds since 1970, from the clock of the writer. */
+  at: number
+}
+
+export interface RaisedHand {
+  user: string
+  name: string
+  at: number
+}
+
+export interface Reaction {
+  user: string
+  name: string
+  reaction: ReactionId
+  at: number
+}
+
+/** A reference to an other Inlay document that is open in the meeting. */
+export interface MeetingDocument {
+  id: string
+  rank: string
+  /** The id of the document, as the host app knows it. */
+  doc: string
+  kind: Kind
+  title: string
+}
+
+/**
+ * The person who presents a document of the meeting (WI-B4). Each other person can follow:
+ * the client then shows the same document. The key `current` of `meeting:present` keeps it.
+ */
+export interface Presentation {
+  user: string
+  /** The name of the presenter, as the others see it. */
+  name: string
+  /** The id of the record in `meeting:documents`, not the id of the document itself. */
+  document: string
+  at: number
+}
+
+/** The key of the presentation in `meeting:present`. */
+const PRESENTATION_KEY = 'current'
+
+/** A request of a host or a co-host. The server of WI-B3 does it; the document only keeps it. */
+export interface MeetingRequest {
+  id: string
+  type: MeetingRequestType
+  /** The user that the request is for. */
+  target: string
+  /** The host or co-host that wrote the request. */
+  by: string
+  at: number
+}
+
+type Fields = { [key: string]: JsonValue | undefined }
+
+const objectOf = (value: JsonValue | undefined): Fields | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined
+
+const str = (value: JsonValue | undefined): value is string => typeof value === 'string'
+const num = (value: JsonValue | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+
+const byTime =
+  <T extends { at: number }>(key: (item: T) => string) =>
+  (a: T, b: T) =>
+    a.at - b.at || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
+
+const isReaction = (value: unknown): value is ReactionId =>
+  (REACTIONS as readonly unknown[]).includes(value)
+
+const isRequestType = (value: unknown): value is MeetingRequestType =>
+  (REQUEST_TYPES as readonly unknown[]).includes(value)
+
+const isDocumentKind = (value: unknown): value is Kind =>
+  value !== 'meeting' && (KINDS as readonly unknown[]).includes(value)
+
+/** A meeting: the records of one meeting document. */
+export class Meeting {
+  readonly infoMap: RecordMap
+  readonly agendaRecords: Records
+  readonly chatMap: RecordMap
+  readonly handsMap: RecordMap
+  readonly reactionsMap: RecordMap
+  readonly documentRecords: Records
+  readonly rolesMap: RecordMap
+  readonly requestsMap: RecordMap
+  readonly presentMap: RecordMap
+
+  constructor(handle: MeetingHandle) {
+    this.infoMap = handle.map(MEETING_MAPS.info)
+    this.agendaRecords = new Records(handle.map(MEETING_MAPS.agenda))
+    this.chatMap = handle.map(MEETING_MAPS.chat)
+    this.handsMap = handle.map(MEETING_MAPS.hands)
+    this.reactionsMap = handle.map(MEETING_MAPS.reactions)
+    this.documentRecords = new Records(handle.map(MEETING_MAPS.documents))
+    this.rolesMap = handle.map(MEETING_MAPS.roles)
+    this.requestsMap = handle.map(MEETING_MAPS.requests)
+    this.presentMap = handle.map(MEETING_MAPS.present)
+  }
+
+  /** Writes the title, the tenant id and the host of a new meeting. */
+  setup(setup: { title: string; tenant: string; host: string }, origin?: unknown): void {
+    this.infoMap.set('title', setup.title, origin)
+    this.infoMap.set('tenant', setup.tenant, origin)
+    this.rolesMap.set(setup.host, 'host', origin)
+  }
+
+  info(): MeetingInfo {
+    const title = this.infoMap.get('title')
+    const tenant = this.infoMap.get('tenant')
+    return { title: str(title) ? title : '', tenant: str(tenant) ? tenant : '' }
+  }
+
+  // The agenda: ranked records of `meeting:agenda`.
+
+  agendaItems(): AgendaItem[] {
+    return this.agendaRecords.children(null).flatMap(record => {
+      const { id, rank, title, done } = record
+      return str(title) ? [{ id, rank, title, done: done === true }] : []
+    })
+  }
+
+  addAgendaItem(item: { id: string; title: string }, place: Place = {}, origin?: unknown): void {
+    this.agendaRecords.put(
+      { id: item.id, title: checkTitle(item.title), done: false },
+      place,
+      origin,
+    )
+  }
+
+  renameAgendaItem(id: string, title: string, origin?: unknown): void {
+    this.agendaRecords.patch(id, { title: checkTitle(title) }, origin)
+  }
+
+  setAgendaDone(id: string, done: boolean, origin?: unknown): void {
+    this.agendaRecords.patch(id, { done }, origin)
+  }
+
+  moveAgendaItem(id: string, place: Place, origin?: unknown): void {
+    this.agendaRecords.move(id, { ...place, parent: null }, origin)
+  }
+
+  removeAgendaItem(id: string, origin?: unknown): void {
+    this.agendaRecords.remove(id, origin)
+  }
+
+  // The chat: one key for each message, in the order of time, then of id.
+
+  messages(): ChatMessage[] {
+    return this.chatMap
+      .entries()
+      .flatMap(([key, value]) => {
+        const fields = objectOf(value)
+        if (!fields) return []
+        const { id, user, name, text, at } = fields
+        if (id !== key || !str(user) || !str(name) || !str(text) || !num(at)) return []
+        return [{ id, user, name, text, at }]
+      })
+      .sort(byTime(message => message.id))
+  }
+
+  /** Adds a message. Throws for an empty message, or for a message over `CHAT_LIMIT`. */
+  say(message: ChatMessage, origin?: unknown): void {
+    if (message.text.trim() === '') throw new Error('A chat message cannot be empty.')
+    if (message.text.length > CHAT_LIMIT) {
+      throw new Error(`A chat message has a limit of ${CHAT_LIMIT} characters.`)
+    }
+    if (this.chatMap.get(message.id) !== undefined) {
+      throw new Error(`A message with the id "${message.id}" exists.`)
+    }
+    const { id, user, name, text, at } = message
+    this.chatMap.set(id, { id, user, name, text, at }, origin)
+  }
+
+  // Raised hands: the key is the user id, so each user has one hand.
+
+  hands(): RaisedHand[] {
+    return this.handsMap
+      .entries()
+      .flatMap(([user, value]) => {
+        const fields = objectOf(value)
+        if (!fields || !str(fields.name) || !num(fields.at)) return []
+        return [{ user, name: fields.name, at: fields.at }]
+      })
+      .sort(byTime(hand => hand.user))
+  }
+
+  hasHand(user: string): boolean {
+    return this.hands().some(hand => hand.user === user)
+  }
+
+  raiseHand(hand: RaisedHand, origin?: unknown): void {
+    this.handsMap.set(hand.user, { name: hand.name, at: hand.at }, origin)
+  }
+
+  lowerHand(user: string, origin?: unknown): void {
+    this.handsMap.delete(user, origin)
+  }
+
+  // Reactions: one key for each user. A new reaction replaces the old one. A reader shows a
+  // reaction for `REACTION_MS` from its time, on the clock of the reader. Only the user writes
+  // or clears the key of the user, so a clear never removes a newer reaction of a different user.
+
+  /** The reactions to show at `now`, in the order of time. */
+  reactions(now: number): Reaction[] {
+    return this.reactionsMap
+      .entries()
+      .flatMap(([user, value]) => {
+        const fields = objectOf(value)
+        if (!fields || !str(fields.name) || !num(fields.at) || !isReaction(fields.reaction)) {
+          return []
+        }
+        const age = now - fields.at
+        if (age >= REACTION_MS || age <= -REACTION_MS) return []
+        return [{ user, name: fields.name, reaction: fields.reaction, at: fields.at }]
+      })
+      .sort(byTime(reaction => reaction.user))
+  }
+
+  react(reaction: Reaction, origin?: unknown): void {
+    if (!isReaction(reaction.reaction)) {
+      throw new Error(`"${String(reaction.reaction)}" is not a reaction.`)
+    }
+    const { name, at } = reaction
+    this.reactionsMap.set(reaction.user, { name, reaction: reaction.reaction, at }, origin)
+  }
+
+  /** Removes the reaction of `user`. A client calls it for its own user only. */
+  clearReaction(user: string, origin?: unknown): void {
+    if (this.reactionsMap.get(user) !== undefined) this.reactionsMap.delete(user, origin)
+  }
+
+  // The documents of the meeting: ranked records of `meeting:documents`.
+
+  documents(): MeetingDocument[] {
+    return this.documentRecords.children(null).flatMap(record => {
+      const { id, rank, doc, kind, title } = record
+      return str(doc) && str(title) && isDocumentKind(kind) ? [{ id, rank, doc, kind, title }] : []
+    })
+  }
+
+  /** Opens a document in the meeting. Throws for a kind that is not a kind, or for a meeting. */
+  openDocument(
+    document: { id: string; doc: string; kind: Kind; title: string },
+    place: Place = {},
+    origin?: unknown,
+  ): void {
+    if (document.kind === 'meeting') throw new Error('A meeting cannot open in a meeting.')
+    if (!isDocumentKind(document.kind)) {
+      throw new Error(`"${String(document.kind)}" is not a kind of document.`)
+    }
+    const { id, doc, kind, title } = document
+    this.documentRecords.put({ id, doc, kind, title }, { ...place, parent: null }, origin)
+  }
+
+  closeDocument(id: string, origin?: unknown): void {
+    this.documentRecords.remove(id, origin)
+  }
+
+  // Presenting (WI-B4): one key, so two presents at the same time converge to one presenter.
+
+  /** The presentation, or null. A presentation of a closed document is null. */
+  presentation(): Presentation | null {
+    const fields = objectOf(this.presentMap.get(PRESENTATION_KEY))
+    if (!fields) return null
+    const { user, name, document, at } = fields
+    if (!str(user) || !str(name) || !str(document) || !num(at)) return null
+    if (!this.documents().some(open => open.id === document)) return null
+    return { user, name, document, at }
+  }
+
+  /**
+   * Shows the open document `document` to each person who follows. The new presenter replaces
+   * the old one. Throws for a document that is not open in the meeting.
+   */
+  present(presentation: Presentation, origin?: unknown): void {
+    const { user, name, document, at } = presentation
+    if (!this.documents().some(open => open.id === document)) {
+      throw new Error(`The document "${document}" is not open in the meeting.`)
+    }
+    this.presentMap.set(PRESENTATION_KEY, { user, name, document, at }, origin)
+  }
+
+  /** Stops the presentation of `user`. It does nothing when an other person presents. */
+  stopPresenting(user: string, origin?: unknown): void {
+    const fields = objectOf(this.presentMap.get(PRESENTATION_KEY))
+    if (fields?.user === user) this.presentMap.delete(PRESENTATION_KEY, origin)
+  }
+
+  // Roles: the key is the user id.
+
+  roles(): { user: string; role: MeetingRole }[] {
+    return this.rolesMap
+      .entries()
+      .flatMap(([user, role]): { user: string; role: MeetingRole }[] =>
+        role === 'host' || role === 'cohost' ? [{ user, role }] : [],
+      )
+      .sort((a, b) => (a.user < b.user ? -1 : a.user > b.user ? 1 : 0))
+  }
+
+  roleOf(user: string): MeetingRole | null {
+    const role = this.rolesMap.get(user)
+    return role === 'host' || role === 'cohost' ? role : null
+  }
+
+  /** True for a host or a co-host. */
+  isHost(user: string): boolean {
+    return this.roleOf(user) !== null
+  }
+
+  /** Gives `user` a role, or removes it (null). Only a host can (a client check, see WI-B3). */
+  setRole(by: string, user: string, role: MeetingRole | null, origin?: unknown): void {
+    if (this.roleOf(by) !== 'host') throw new Error('Only a host can change a role.')
+    if (role === null) this.rolesMap.delete(user, origin)
+    else this.rolesMap.set(user, role, origin)
+  }
+
+  // Requests of the hosts: one key for each request.
+
+  requests(): MeetingRequest[] {
+    return this.requestsMap
+      .entries()
+      .flatMap(([key, value]) => {
+        const fields = objectOf(value)
+        if (!fields) return []
+        const { id, type, target, by, at } = fields
+        if (id !== key || !isRequestType(type) || !str(target) || !str(by) || !num(at)) return []
+        return [{ id, type, target, by, at }]
+      })
+      .sort(byTime(request => request.id))
+  }
+
+  requestsFor(target: string): MeetingRequest[] {
+    return this.requests().filter(request => request.target === target)
+  }
+
+  /**
+   * Writes a request to admit, remove or mute `target`. Only a host or a co-host can (a client
+   * check). The request does nothing by itself: the server of WI-B3 enforces it.
+   */
+  request(
+    by: string,
+    request: { id: string; type: MeetingRequestType; target: string; at: number },
+    origin?: unknown,
+  ): void {
+    if (!isRequestType(request.type)) {
+      throw new Error(`"${String(request.type)}" is not a request of a host.`)
+    }
+    if (!this.isHost(by)) throw new Error('Only a host or a co-host can make this request.')
+    const { id, type, target, at } = request
+    const value: JsonObject = { id, type, target, by, at }
+    this.requestsMap.set(id, value, origin)
+  }
+
+  /** Removes a request that is done, or that the target saw. */
+  resolveRequest(id: string, origin?: unknown): void {
+    if (this.requestsMap.get(id) !== undefined) this.requestsMap.delete(id, origin)
+  }
+
+  /** Calls `listener` at each change of each part of the meeting, local or merged. */
+  onChange(listener: () => void): () => void {
+    const maps = [
+      this.infoMap,
+      this.agendaRecords.map,
+      this.chatMap,
+      this.handsMap,
+      this.reactionsMap,
+      this.documentRecords.map,
+      this.rolesMap,
+      this.requestsMap,
+      this.presentMap,
+    ]
+    const stops = maps.map(map => map.onChange(() => listener()))
+    return () => stops.forEach(stop => stop())
+  }
+}
+
+function checkTitle(title: string): string {
+  if (title.trim() === '') throw new Error('An agenda item needs a title.')
+  return title
+}

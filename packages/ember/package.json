@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/ember",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "description": "Inlay for Ember: the outline, poll, slides and presence components, on Joinery.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -59,14 +59,21 @@
     "decorator-transforms": "^2.4.0"
   },
   "peerDependencies": {
+    "@dovetail-ts/call": "^2.3.0",
     "@ember-joinery/ember": "^1.0.1",
     "@glimmer/component": ">= 2.0.0",
     "ember-source": ">= 6.12.0"
+  },
+  "peerDependenciesMeta": {
+    "@dovetail-ts/call": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.7",
     "@babel/runtime": "^7.29.7",
+    "@dovetail-ts/call": "^2.3.1",
     "@ember-joinery/ember": "^1.1.0",
     "@ember/library-tsconfig": "^3.0.0",
     "@embroider/addon-dev": "^8.4.2",
@@ -94,8 +101,12 @@
     "type": "addon",
     "main": "addon-main.cjs",
     "app-js": {
+      "./components/inlay/booking-page.js": "./dist/_app_/components/inlay/booking-page.js",
       "./components/inlay/code.js": "./dist/_app_/components/inlay/code.js",
       "./components/inlay/map-follow.js": "./dist/_app_/components/inlay/map-follow.js",
+      "./components/inlay/meeting-call.js": "./dist/_app_/components/inlay/meeting-call.js",
+      "./components/inlay/meeting-panel.js": "./dist/_app_/components/inlay/meeting-panel.js",
+      "./components/inlay/meeting-prejoin.js": "./dist/_app_/components/inlay/meeting-prejoin.js",
       "./components/inlay/outline.js": "./dist/_app_/components/inlay/outline.js",
       "./components/inlay/poll.js": "./dist/_app_/components/inlay/poll.js",
       "./components/inlay/presence-ring.js": "./dist/_app_/components/inlay/presence-ring.js",

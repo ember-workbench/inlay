@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/codemirror",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "description": "Co-edited code in CodeMirror on Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -50,10 +50,10 @@
   "devDependencies": {
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
-    "@dovetail-ts/crdt": "^2.0.0",
-    "@dovetail-ts/crdt-automerge": "^2.0.0",
-    "@dovetail-ts/crdt-loro": "^2.0.0",
-    "@dovetail-ts/crdt-yjs": "^2.0.0",
+    "@dovetail-ts/crdt": "^2.3.1",
+    "@dovetail-ts/crdt-automerge": "^2.3.1",
+    "@dovetail-ts/crdt-loro": "^2.3.1",
+    "@dovetail-ts/crdt-yjs": "^2.3.1",
     "@inlay-ts/conformance": "workspace:*",
     "tsup": "^8.5.1",
     "yjs": "^13.6.33"

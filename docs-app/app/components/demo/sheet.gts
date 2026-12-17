@@ -1,17 +1,23 @@
-// The demo of the sheet (work item I16): the room of the page and two Lattice sheets.
+// The demo of the sheet (work item I16): the room of the page and two Lattice sheets, each one
+// in the Sheets window of the office suite.
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc } from '@inlay-ts/core'
 import { writeSheetOps } from '@inlay-ts/lattice/sheet'
+import { DEMO_MAP } from '../../demos/room.ts'
+import AppWindow from './app-window.gts'
 import DemoRoom from './room.gts'
 import { budgetOps, SheetPane } from './sheet-pane.gts'
 
 function seedSheet(handle: DocHandle): void {
   createDoc(handle, 'sheet')
+  handle.map(DEMO_MAP).set('title', 'Q3 budget')
   writeSheetOps(handle, budgetOps())
 }
 
 export const SheetDemo = <template>
   <DemoRoom @kind='sheet' @seed={{seedSheet}} as |handle name|>
-    <SheetPane @handle={{handle}} @label='Sheet of {{name}}' />
+    <AppWindow @app='Sheets' @handle={{handle}} @status='IronCalc in a worker'>
+      <SheetPane @handle={{handle}} @label='Sheet of {{name}}' />
+    </AppWindow>
   </DemoRoom>
 </template>

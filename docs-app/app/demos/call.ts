@@ -1,0 +1,102 @@
+// The call of the meeting demo. Each pane has its own connection, only for the call. With a room
+// on the demo relay, the call goes through the relay, so a person in a different browser can
+// join it. Without one, the two panes call each other through a server in the page.
+import { meshCall } from '@dovetail-ts/call'
+import type { Call } from '@dovetail-ts/call'
+import { Connection, PresenceRoom } from '@dovetail-ts/core'
+import type { PresenceUser } from '@dovetail-ts/core'
+import { inPageServer } from '@dovetail-ts/server/browser'
+import type { InPageServer } from '@dovetail-ts/server/browser'
+import { WebSocketTransport } from '@dovetail-ts/transport-ws'
+
+/** Where a call goes: a room on a relay, or null for the server in the page. */
+export type CallPlace = { relay: string; room: string } | null
+
+/** The room of the call in the page. */
+export const PAGE_CALL_ROOM = 'inlay-demo:page-call'
+
+/** One server in the page for all the calls of the page. It relays the signals of WebRTC. */
+let pageServer: InPageServer | null = null
+function inPage(): InPageServer {
+  pageServer ??= inPageServer({ signals: true })
+  return pageServer
+}
+
+/** The call of one pane. `stop` leaves the call and closes the connection. */
+export interface PaneCall {
+  call: Call
+  /** The name of a peer of the call, from the presence of the room. */
+  nameOf(peer: string): string
+  stop(): void
+}
+
+/** Starts the connection and the presence of a pane in `place`. Call `call.join()` after it. */
+export function paneCall(place: CallPlace, user: PresenceUser): PaneCall {
+  const server = place ? null : inPage()
+  const connection = new Connection(
+    server
+      ? { transport: () => server.connect(), network: server.network }
+      : { transport: () => new WebSocketTransport({ url: `${place?.relay}/ws` }) },
+  )
+  const room = place?.room ?? PAGE_CALL_ROOM
+  const presence = new PresenceRoom({ connection, room, user })
+  const call = meshCall({ connection, presence, room })
+  connection.connect()
+  return {
+    call,
+    nameOf: peer => {
+      const match = presence.state.peers.find(({ extra }) => {
+        const fields = extra['call']
+        return typeof fields === 'object' && fields !== null && 'peer' in fields
+          ? fields.peer === peer
+          : false
+      })
+      return match?.user.name ?? peer
+    },
+    stop: () => {
+      call.leave()
+      presence.destroy()
+      connection.close()
+    },
+  }
+}
+
+/**
+ * The media devices of a pane with no camera: a moving test pattern with the name of the pane.
+ * Two panes of one page cannot both use the one camera of the computer.
+ */
+export function testPatternDevices(name: string, color: string) {
+  return {
+    getUserMedia: (): Promise<MediaStream> => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 320
+      canvas.height = 180
+      const context = canvas.getContext('2d')
+      const stream = canvas.captureStream(15)
+      let x = 0
+      const draw = () => {
+        if (!context) return
+        context.fillStyle = color
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.fillStyle = '#ffffff'
+        context.fillRect(x, 0, 8, canvas.height)
+        context.font = '24px sans-serif'
+        context.fillText(`${name}: test pattern`, 16, canvas.height - 20)
+        x = (x + 4) % canvas.width
+      }
+      draw()
+      const timer = setInterval(draw, 1000 / 15)
+      for (const track of stream.getTracks()) {
+        track.addEventListener('ended', () => clearInterval(timer))
+        const stop = track.stop.bind(track)
+        track.stop = () => {
+          clearInterval(timer)
+          stop()
+        }
+      }
+      return Promise.resolve(stream)
+    },
+    enumerateDevices: () =>
+      Promise.resolve([{ deviceId: 'test-pattern', kind: 'videoinput', label: 'Test pattern' }]),
+  }
+}
