@@ -343,6 +343,39 @@ export class MeetingPanelHarness extends InlayHarness {
     return inWidth && tabsInList
   }
 
+  /**
+   * True when a person can scroll to the last item of the open tab, and each other control of the
+   * tab stays inside the height of the parent element. So a low panel hides nothing.
+   */
+  async scrollsToEnd(): Promise<boolean> {
+    const host = await elementOf(this.self)
+    const bottom = (host.parentElement ?? host).getBoundingClientRect().bottom + 1
+    const last = [...host.querySelectorAll('[role="tabpanel"] li')].at(-1)
+    if (!last) return false
+    let scroller = last.parentElement
+    while (
+      scroller &&
+      scroller !== host &&
+      !/auto|scroll/u.test(getComputedStyle(scroller).overflowY)
+    )
+      scroller = scroller.parentElement
+    if (!scroller || scroller === host || scroller.scrollHeight <= scroller.clientHeight)
+      return false
+    const list = scroller
+    const before = list.scrollTop
+    list.scrollTop = list.scrollHeight
+    const end = list.getBoundingClientRect().bottom + 1
+    const reached = last.getBoundingClientRect().bottom <= end && end <= bottom + 1
+    list.scrollTop = before
+    const controls = [...host.querySelectorAll('[role="tabpanel"] :is(button, input)')]
+    return (
+      reached &&
+      controls.every(
+        control => list.contains(control) || control.getBoundingClientRect().bottom <= bottom,
+      )
+    )
+  }
+
   /** The text of the live region for the screen reader: the newest message or hand. */
   async announcement(): Promise<string> {
     return oneLine(await this.elementBy(testId('inlay-meeting-announce')).text())

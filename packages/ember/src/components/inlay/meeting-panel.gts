@@ -125,8 +125,10 @@ const TAB_STYLE = htmlSafe(
 const CONTENT_STYLE = htmlSafe(
   'display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0',
 )
-/** The part of a tab that scrolls: the messages of the chat. */
-const SCROLL_STYLE = htmlSafe('flex: 1; min-height: 0; overflow: auto')
+// A scroll that comes to the end of a part does not move the page behind the panel.
+const SCROLL = 'min-height: 0; overflow: auto; overscroll-behavior: contain'
+/** The part of a tab that scrolls: the messages of the chat and the lines of the transcript. */
+const SCROLL_STYLE = htmlSafe(`flex: 1; ${SCROLL}`)
 const MESSAGES_STYLE = htmlSafe('display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none')
 const MESSAGE_STYLE = htmlSafe('display: grid; gap: 0.125rem')
 const NAME_STYLE = htmlSafe(
@@ -169,7 +171,12 @@ const NOTICE_DOT_STYLE = htmlSafe(
     'background: var(--inlay-meeting-accent, var(--primary))',
 )
 
-const LIST_STYLE = htmlSafe('display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none')
+/** The list of a tab. It scrolls in a low panel, so the controls of the tab stay in view. The
+ * padding is the room of the focus ring of a button in it. */
+const LIST_STYLE = htmlSafe(
+  'display: grid; align-content: start; gap: 0.375rem; flex: 0 1 auto; margin: -3px; ' +
+    `padding: 3px; list-style: none; ${SCROLL}`,
+)
 const EMPTY_STYLE = htmlSafe('margin: 0; color: var(--muted-foreground)')
 /** A line in the colours of the livery. */
 const LINE =
@@ -664,7 +671,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
         <t.Content @value='chat' style={{CONTENT_STYLE}}>
           {{#if this.messages.length}}
-            <div role='log' aria-label={{this.texts.chatLog}} style={{SCROLL_STYLE}}>
+            <div role='log' aria-label={{this.texts.chatLog}} style={{SCROLL_STYLE}} tabindex='0'>
               <ol style={{MESSAGES_STYLE}}>
                 {{#each this.messages key='id' as |message|}}
                   <li
@@ -723,7 +730,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           </form>
         </t.Content>
 
-        <t.Content @value='hands' style='display: grid; align-content: start; gap: 0.75rem'>
+        <t.Content @value='hands' style={{CONTENT_STYLE}}>
           <div>
             <Toggle
               @variant='outline'
@@ -736,7 +743,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
             </Toggle>
           </div>
           {{#if this.hands.length}}
-            <ol aria-label={{this.texts.handsList}} style={{LIST_STYLE}}>
+            <ol aria-label={{this.texts.handsList}} style={{LIST_STYLE}} tabindex='0'>
               {{#each this.hands key='user' as |hand|}}
                 <li data-test-inlay-meeting-hand>{{hand.name}}</li>
               {{/each}}
@@ -746,7 +753,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </t.Content>
 
-        <t.Content @value='reactions' style='display: grid; align-content: start; gap: 0.75rem'>
+        <t.Content @value='reactions' style={{CONTENT_STYLE}}>
           <div style='display: flex; flex-wrap: wrap; gap: 0.375rem'>
             {{#each this.reactionButtons key='id' as |reaction|}}
               <Button
@@ -762,7 +769,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
             {{/each}}
           </div>
           {{#if this.reactions.length}}
-            <ul aria-label={{this.texts.reactionsList}} style={{LIST_STYLE}}>
+            <ul aria-label={{this.texts.reactionsList}} style={{LIST_STYLE}} tabindex='0'>
               {{#each this.reactions key='user' as |reaction|}}
                 <li data-test-inlay-meeting-reaction aria-label={{reaction.label}}>
                   <span aria-hidden='true'>{{reaction.symbol}} {{reaction.label}}</span>
@@ -855,7 +862,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           </form>
         </t.Content>
 
-        <t.Content @value='documents' style='display: grid; align-content: start; gap: 0.75rem'>
+        <t.Content @value='documents' style={{CONTENT_STYLE}}>
           {{#if this.documents.length}}
             <ul aria-label={{this.texts.documentsList}} style={{LIST_STYLE}}>
               {{#each this.documents key='document.id' as |item|}}
@@ -892,7 +899,12 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
         <t.Content @value='transcript' style={{CONTENT_STYLE}}>
           {{#if this.lines.length}}
-            <div role='log' aria-label={{this.texts.transcriptLog}} style={{SCROLL_STYLE}}>
+            <div
+              role='log'
+              aria-label={{this.texts.transcriptLog}}
+              style={{SCROLL_STYLE}}
+              tabindex='0'
+            >
               <ol style={{MESSAGES_STYLE}}>
                 {{#each this.lines key='id' as |line|}}
                   <li

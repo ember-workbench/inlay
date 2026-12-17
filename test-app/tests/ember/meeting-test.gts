@@ -747,6 +747,33 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     await panel.fits.should.be.true()
   })
 
+  test('in a low panel each tab scrolls to its last item, and its controls stay in the panel', async function () {
+    const meeting = memoryMeeting()
+    for (let index = 0; index < 16; index++) {
+      const id = `p${index}`
+      const name = `Person ${index}`
+      meeting.say({ id, user: id, name, text: 'Hello', at: NOW + index })
+      meeting.raiseHand({ user: id, name, at: NOW + index })
+      meeting.react({ user: id, name, reaction: 'heart', at: NOW })
+      meeting.openDocument({ id, doc: id, kind: 'board', title: `Board ${index}` })
+    }
+    await render(
+      <template>
+        <div style="display: grid; grid-template-rows: minmax(0, 1fr); width: 360px; height: 320px">
+          <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @now={{now}} />
+        </div>
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.open('Agenda')
+    for (let index = 0; index < 8; index++) await panel.addItem(`Item ${index}`)
+    for (const tab of ['Chat', 'Hands 16', 'Reactions', 'Agenda', 'Documents']) {
+      await panel.open(tab)
+      await panel.scrollsToEnd.should.be.true()
+      await a11yAuditChecked()
+    }
+  })
+
   test('refuses an empty message', async function () {
     const panel = await show(memoryMeeting())
     await panel.send('   ')
