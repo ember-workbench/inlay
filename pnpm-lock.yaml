@@ -230,6 +230,9 @@ importers:
       '@inlay-ts/spline':
         specifier: workspace:*
         version: link:../packages/spline
+      '@inlay-ts/storage':
+        specifier: workspace:*
+        version: link:../packages/storage
       '@inlay-ts/test-support':
         specifier: workspace:*
         version: link:../packages/test-support

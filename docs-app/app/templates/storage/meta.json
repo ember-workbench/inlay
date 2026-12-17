@@ -1,1 +1,1 @@
-{ "order": ["catalog", "targets", "meetings", "security"] }
+{ "order": ["catalog", "demo", "targets", "meetings", "security"] }

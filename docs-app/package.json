@@ -63,6 +63,7 @@
     "@inlay-ts/lattice": "workspace:*",
     "@inlay-ts/meridian": "workspace:*",
     "@inlay-ts/spline": "workspace:*",
+    "@inlay-ts/storage": "workspace:*",
     "@inlay-ts/test-support": "workspace:*",
     "@inlay-ts/whisper": "workspace:*",
     "@meridian-ts/draw": "^1.4.0",

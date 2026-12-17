@@ -5,7 +5,7 @@
 //   - images/hero-poster-<scheme>.png: the live demo (guide/#hero), which shows in the frame of
 //     the hero until the frame draws;
 //   - images/office/<app>-<scheme>.png: the two windows of an app of the office suite (Docs,
-//     Sheets, Slides and Board), in full screen.
+//     Sheets, Slides, Board and Whiteboard), in full screen.
 //
 // It uses the Playwright library that is installed on the machine, not a dependency of the repo.
 // Build the site first, then run it:
@@ -185,10 +185,22 @@ async function captureKind(browser, base, kind, scheme) {
 }
 
 /** The apps of the office suite, each with the demo page that shows it. */
-export const OFFICE = { docs: 'docs', sheets: 'sheet', slides: 'slides', board: 'board' }
+export const OFFICE = {
+  docs: 'docs',
+  sheets: 'sheet',
+  slides: 'slides',
+  board: 'board',
+  whiteboard: 'whiteboard',
+}
 
 /** The size of the page for a picture of the office suite, in CSS pixels. */
 const OFFICE_VIEW = { width: 1280, height: 680 }
+
+/**
+ * The whiteboard is taller than its window on a page of 680 pixels, so its tool bar is below the
+ * window. A taller page shows the tool bar.
+ */
+const OFFICE_VIEWS = { whiteboard: { width: 1280, height: 760 } }
 
 /**
  * Before the capture, Ben edits the document and then Ana starts to edit it. The window of Ana
@@ -222,11 +234,20 @@ const OFFICE_EDITS = {
   async board(page) {
     await page.getByRole('option', { name: 'Build the relay' }).first().click()
   },
+  async whiteboard(page) {
+    // Ana moves her pointer on her whiteboard: the window of Ben shows the cursor of Ana.
+    // The pointer goes into the whiteboard first, then moves on it.
+    const board = page.getByRole('group', { name: 'Pane of Ana' }).locator('.wbd')
+    const box = await board.first().boundingBox()
+    await page.mouse.move(box.x + 60, box.y + 60)
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.45, { steps: 8 })
+    await page.waitForTimeout(800)
+  },
 }
 
 async function captureOffice(browser, base, app, scheme) {
   const context = await browser.newContext({
-    viewport: OFFICE_VIEW,
+    viewport: OFFICE_VIEWS[app] ?? OFFICE_VIEW,
     deviceScaleFactor: 2,
     colorScheme: scheme,
   })
@@ -243,7 +264,8 @@ async function captureOffice(browser, base, app, scheme) {
   } catch (error) {
     console.warn(`${app}: the edit failed: ${error.message.split('\n')[0]}`)
   }
-  await page.mouse.move(0, 0)
+  // The pointer leaves the windows, except on the whiteboard: there it shows the cursor of Ana.
+  if (app !== 'whiteboard') await page.mouse.move(0, 0)
   await page.waitForTimeout(1500)
   const file = join(OUT, 'office', `${app}-${scheme}.png`)
   // A margin round the panes, so the clip does not cut the first letter of the name of a pane.

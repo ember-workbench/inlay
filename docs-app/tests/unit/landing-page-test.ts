@@ -135,6 +135,69 @@ module('Unit | landing page', function () {
     assert.false(PAGE.includes('images/kinds/'), 'no screenshot of a kind: the demos are live')
   })
 
+  test('the note of the whiteboard tells the tools of a team whiteboard', function (assert) {
+    const note = /<p data-demo-note="whiteboard"[\s\S]*?<\/p>/.exec(PAGE)?.[0] ?? ''
+    const words = text(note).replace(/\s+/g, ' ').toLowerCase()
+    for (const tool of ['sticky notes', 'shapes', 'text', 'connectors', 'sections', 'a pen'])
+      assert.true(words.includes(tool), `it tells the tool: ${tool}`)
+    assert.true(words.includes('cursor'), 'it tells the cursor of each person')
+    assert.false(words.includes('nodes and edges'), 'no stale text: Nodes and edges')
+  })
+
+  test('the office suite has five apps, with Whiteboard after Board', function (assert) {
+    const office = section(PAGE, 'office')
+    assert.deepEqual(
+      attributes(office, 'data-app'),
+      ['docs', 'sheets', 'slides', 'board', 'whiteboard'],
+      'the apps, in order',
+    )
+    const card = section(PAGE, 'office-whiteboard')
+    for (const scheme of ['light', 'dark'])
+      assert.true(
+        card.includes(`src="images/office/whiteboard-${scheme}.png"`),
+        `the ${scheme} picture`,
+      )
+    assert.true(card.includes('>Spline<'), 'the library')
+    assert.true(
+      attributes(card, 'href').includes('guide/demos/whiteboard.md'),
+      'a link to the demo',
+    )
+    assert.true(/Docs, Sheets, Slides, Board and\s+Whiteboard/.test(text(office)), 'the list')
+    assert.true(
+      /<meta\s+name="description"[^>]*Board and Whiteboard/.test(PAGE),
+      'the description of the page',
+    )
+  })
+
+  test('"Storage" says that its server part works only on PostgreSQL', function (assert) {
+    const words = text(section(PAGE, 'storage')).replace(/\s+/g, ' ')
+    for (const phrase of [
+      'The server part works only on PostgreSQL now.',
+      'DATABASE_URL',
+      'migrateStorage',
+      'inlay_storage_blobs',
+      '7 days',
+      '5 MB',
+      '200 MB',
+      'no test runs them on a real disk or bucket',
+    ])
+      assert.true(words.includes(phrase), `it says: ${phrase}`)
+    assert.true(
+      attributes(section(PAGE, 'storage'), 'href').includes('guide/storage/targets.md'),
+      'a link to the targets',
+    )
+  })
+
+  test('"Storage" shows the versions demo live, with a link to its guide page', function (assert) {
+    const html = section(PAGE, 'storage')
+    assert.true(
+      /<iframe[^>]*src="guide\/#demo=versions"[^>]*data-site-demo/.test(html),
+      'the frame of the versions demo, which follows the theme of the page',
+    )
+    assert.true(/<iframe[^>]*loading="lazy"/.test(html), 'the frame loads when it is near')
+    assert.true(attributes(html, 'href').includes('guide/storage/demo.md'), 'a link to the demo')
+  })
+
   test('"How it works" tells the records, the rank, the engines, the relay and presence', function (assert) {
     const how = text(section(PAGE, 'how-it-works'))
     for (const word of ['record', 'rank', 'Yjs', 'Loro', 'Automerge', 'relay', 'presence'])
