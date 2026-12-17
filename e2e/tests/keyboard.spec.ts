@@ -16,7 +16,10 @@ async function controls(scope: Locator): Promise<Locator[]> {
   const visible: Locator[] = []
   for (const control of await all.all()) if (await control.isVisible()) visible.push(control)
   for (const [index, control] of visible.entries())
-    await control.evaluate((element, n) => element.setAttribute('data-e2e-control', String(n)), index)
+    await control.evaluate(
+      (element, n) => element.setAttribute('data-e2e-control', String(n)),
+      index,
+    )
   return visible
 }
 

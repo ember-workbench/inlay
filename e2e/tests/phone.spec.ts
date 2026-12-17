@@ -24,7 +24,9 @@ function cutOff(page: Page, selector: string): Promise<string[]> {
         if (box.width === 0 || box.height === 0 || scrolls(element)) continue
         if (box.left < -0.5 || box.right > width + 0.5) {
           const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
-          out.push(`${element.tagName.toLowerCase()} ${Math.round(box.left)} to ${Math.round(box.right)}: ${text}`)
+          out.push(
+            `${element.tagName.toLowerCase()} ${Math.round(box.left)} to ${Math.round(box.right)}: ${text}`,
+          )
         }
       }
     return out
@@ -50,7 +52,10 @@ async function expectStacked(setup: SetupPage, regions: string[]): Promise<void>
       expect(box.y, `${box.name} is under ${before.name}`).toBeGreaterThanOrEqual(
         before.y + before.height,
       )
-      expect(Math.abs(box.x - before.x), `${box.name} starts where ${before.name} starts`).toBeLessThan(1)
+      expect(
+        Math.abs(box.x - before.x),
+        `${box.name} starts where ${before.name} starts`,
+      ).toBeLessThan(1)
     }
   }
 }

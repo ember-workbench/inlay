@@ -42,12 +42,14 @@ it('the answers to the five questions fill the form, and a hand edit after them 
   await setup.answer(
     'Review of Q4 numbers, 10 min\nHiring plan, 15\nBudget for the Denver office, 15\nNext steps',
   )
-  await expect.poll(() => setup.agenda()).toEqual([
-    'Review of Q4 numbers, 10 min',
-    'Hiring plan, 15 min',
-    'Budget for the Denver office, 15 min',
-    'Next steps, 5 min',
-  ])
+  await expect
+    .poll(() => setup.agenda())
+    .toEqual([
+      'Review of Q4 numbers, 10 min',
+      'Hiring plan, 15 min',
+      'Budget for the Denver office, 15 min',
+      'Next steps, 5 min',
+    ])
   await expectLine(test(setup.form, 'inlay-setup-total'), '45 of 45 min')
   await expectLine(test(setup.form, 'inlay-setup-fit'), 'Fits')
 
@@ -55,11 +57,13 @@ it('the answers to the five questions fill the form, and a hand edit after them 
   await setup.answer(
     'The Q4 numbers sheet and the hiring plan slides. Make a new board for the Denver options.',
   )
-  await expect.poll(() => setup.documents()).toEqual([
-    'Sheet Q4 numbers, Linked',
-    'Slides Hiring plan, Linked',
-    'Board Denver office options, New',
-  ])
+  await expect
+    .poll(() => setup.documents())
+    .toEqual([
+      'Sheet Q4 numbers, Linked',
+      'Slides Hiring plan, Linked',
+      'Board Denver office options, New',
+    ])
   await expectLines(test(setup.preview, 'inlay-setup-room-document'), [
     'Q4 numbers Sheet',
     'Hiring plan Slides',
@@ -84,9 +88,9 @@ it('the answers to the five questions fill the form, and a hand edit after them 
   await expectLine(progress, '5 of 5 answered')
   await expect.poll(() => setup.tokens()).toContain('#0e7490')
   await expect(setup.field('Brand name')).toHaveValue('Tidewater Clinic')
-  await expect.poll(() => lines(test(setup.livery, 'inlay-setup-check'))).toContain(
-    'Text on accent 5.4:1 passes',
-  )
+  await expect
+    .poll(() => lines(test(setup.livery, 'inlay-setup-check')))
+    .toContain('Text on accent 5.4:1 passes')
   await expect
     .poll(() => setup.themeFile())
     .toContain('/* livery/tidewater-clinic.css · tenant tidewater-clinic */')
@@ -106,10 +110,9 @@ it('the answers to the five questions fill the form, and a hand edit after them 
   await expectLine(test(setup.form, 'inlay-setup-total'), '40 of 45 min')
   await expectLine(test(setup.form, 'inlay-setup-fit'), '5 min free')
   await setup.form.getByRole('button', { name: 'Remove Hiring plan' }).last().click()
-  await expect.poll(() => setup.documents()).toEqual([
-    'Sheet Q4 numbers, Linked',
-    'Board Denver office options, New',
-  ])
+  await expect
+    .poll(() => setup.documents())
+    .toEqual(['Sheet Q4 numbers, Linked', 'Board Denver office options, New'])
   await setup.field('Accent').fill('#7c2d12')
   await expect.poll(() => computed(setup.preview, '--inlay-meeting-accent')).toBe('#7c2d12')
   await expect.poll(() => setup.themeFile()).toContain('  --inlay-meeting-accent: #7c2d12;')

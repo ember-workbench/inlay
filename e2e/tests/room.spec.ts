@@ -11,8 +11,7 @@ const roomOf = (page: Page) => page.getByRole('region', { name: 'The room' })
 async function livery(element: Locator): Promise<Record<string, string>> {
   const names = ['accent', 'accent-foreground', 'background', 'foreground', 'tile', 'radius']
   const values: Record<string, string> = {}
-  for (const name of names)
-    values[name] = await computed(element, `--inlay-meeting-${name}`)
+  for (const name of names) values[name] = await computed(element, `--inlay-meeting-${name}`)
   return values
 }
 
@@ -65,11 +64,13 @@ it('a meeting set up by hand opens a room with its title, time, agenda, document
   await expect(agenda).toContainText('3 items · 15 min')
   const items = agenda.getByRole('list', { name: 'Agenda items' }).getByRole('listitem')
   await expect(items).toHaveCount(3)
-  await expect.poll(() => lines(items)).toEqual([
-    expect.stringMatching(/^Minutes of the last meeting\b.*\b5 min/),
-    expect.stringMatching(/^Budget\b.*\b5 min/),
-    expect.stringMatching(/^Questions\b.*\b5 min/),
-  ])
+  await expect
+    .poll(() => lines(items))
+    .toEqual([
+      expect.stringMatching(/^Minutes of the last meeting\b.*\b5 min/),
+      expect.stringMatching(/^Budget\b.*\b5 min/),
+      expect.stringMatching(/^Questions\b.*\b5 min/),
+    ])
 
   // The documents.
   await room.getByRole('tab', { name: 'Documents' }).click()
@@ -80,14 +81,16 @@ it('a meeting set up by hand opens a room with its title, time, agenda, document
   await expect(documents.getByRole('button', { name: 'Present Budget deck' })).toBeVisible()
 
   // The livery of the setup page, as the browser computes it on the room.
-  await expect.poll(() => livery(room)).toEqual({
-    accent: '#1e3a5f',
-    'accent-foreground': '#ffffff',
-    background: '#fbf8f3',
-    foreground: '#172026',
-    tile: '#ece6da',
-    radius: '14px',
-  })
+  await expect
+    .poll(() => livery(room))
+    .toEqual({
+      accent: '#1e3a5f',
+      'accent-foreground': '#ffffff',
+      background: '#fbf8f3',
+      foreground: '#172026',
+      tile: '#ece6da',
+      radius: '14px',
+    })
   await expect.poll(() => computed(room, '--inlay-meeting-font')).toMatch(/^Georgia/)
   const header = test(room, 'inlay-meeting-header')
   await expect.poll(() => style(header, 'background-color')).toBe(rgb('#fbf8f3'))
@@ -115,7 +118,10 @@ it('a meeting from the agent opens a room with the linked documents and the drop
 
   const room = roomOf(page)
   await expect(room.getByRole('heading', { name: 'Q1 planning' })).toBeVisible()
-  await expectLine(test(room, 'inlay-meeting-when'), 'Thursday 14 January · 10:00 to 10:45 AM Eastern')
+  await expectLine(
+    test(room, 'inlay-meeting-when'),
+    'Thursday 14 January · 10:00 to 10:45 AM Eastern',
+  )
   await expectLine(test(room, 'inlay-meeting-brand'), 'Tidewater Clinic')
   const agenda = room.getByRole('tabpanel', { name: 'Agenda' })
   await expect(agenda).toContainText('4 items · 45 min')
@@ -134,14 +140,16 @@ it('a meeting from the agent opens a room with the linked documents and the drop
     'Denver office options',
   ])
 
-  await expect.poll(() => livery(room)).toEqual({
-    accent: '#0e7490',
-    'accent-foreground': '#ffffff',
-    background: '#0b1720',
-    foreground: '#e6f1f4',
-    tile: '#13242f',
-    radius: '14px',
-  })
+  await expect
+    .poll(() => livery(room))
+    .toEqual({
+      accent: '#0e7490',
+      'accent-foreground': '#ffffff',
+      background: '#0b1720',
+      foreground: '#e6f1f4',
+      tile: '#13242f',
+      radius: '14px',
+    })
   const header = test(room, 'inlay-meeting-header')
   await expect.poll(() => style(header, 'background-color')).toBe(rgb('#0b1720'))
   await expect.poll(() => style(header, 'color')).toBe(rgb('#e6f1f4'))

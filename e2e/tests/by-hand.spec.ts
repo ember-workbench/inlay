@@ -46,11 +46,9 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await setup.form.getByRole('button', { name: 'Add, 5 min' }).click()
   await item.fill('Next steps')
   await item.press('Enter')
-  await expect.poll(() => setup.agenda()).toEqual([
-    'Review of Q4 numbers, 5 min',
-    'Hiring plan, 5 min',
-    'Next steps, 5 min',
-  ])
+  await expect
+    .poll(() => setup.agenda())
+    .toEqual(['Review of Q4 numbers, 5 min', 'Hiring plan, 5 min', 'Next steps, 5 min'])
   await expectLine(total, '15 of 45 min')
   await expectLine(fit, '30 min free')
   await expectLine(previewAgenda, '3 items · 15 min')
@@ -61,7 +59,9 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   ])
 
   await setup.form.getByRole('button', { name: 'Remove Hiring plan' }).click()
-  await expect.poll(() => setup.agenda()).toEqual(['Review of Q4 numbers, 5 min', 'Next steps, 5 min'])
+  await expect
+    .poll(() => setup.agenda())
+    .toEqual(['Review of Q4 numbers, 5 min', 'Next steps, 5 min'])
   await expectLine(total, '10 of 45 min')
   await expectLine(fit, '35 min free')
   await expectLine(previewAgenda, '2 items · 10 min')
@@ -85,10 +85,9 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await setup.field('Kind of the new document').selectOption({ label: 'Poll' })
   await setup.field('Title of the new document').fill('Where to meet')
   await setup.field('Title of the new document').press('Enter')
-  await expect.poll(() => setup.documents()).toEqual([
-    'Sheet Q4 numbers, New',
-    'Poll Where to meet, New',
-  ])
+  await expect
+    .poll(() => setup.documents())
+    .toEqual(['Sheet Q4 numbers, New', 'Poll Where to meet, New'])
   await expectLines(previewDocuments, ['Q4 numbers Sheet', 'Where to meet Poll'])
   await expect(setup.preview).toContainText('2 ready to open')
 

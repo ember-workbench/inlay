@@ -27,13 +27,9 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
   const brand = test(setup.preview, 'inlay-setup-brand')
 
   // The default livery.
-  await expect.poll(() => setup.tokens()).toEqual([
-    '#047857',
-    '#ffffff',
-    '#ffffff',
-    '#172026',
-    '#f4f7f8',
-  ])
+  await expect
+    .poll(() => setup.tokens())
+    .toEqual(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
   await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('meetings'))
   await expectLines(checks, ['Text on accent 5.5:1 passes', 'Text on background 16.5:1 passes'])
   await expect(drops).toHaveCount(0)
@@ -48,13 +44,9 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
   // Pasted hex codes: each one gets a role, or the reason that it is not used.
   await setup.field('Paste hex codes').fill('#1e3a5f, #b7791f, #fbf8f3')
   await setup.livery.getByRole('button', { name: 'Use these' }).click()
-  await expect.poll(() => setup.tokens()).toEqual([
-    '#1e3a5f',
-    '#ffffff',
-    '#fbf8f3',
-    '#172026',
-    '#e9e7e3',
-  ])
+  await expect
+    .poll(() => setup.tokens())
+    .toEqual(['#1e3a5f', '#ffffff', '#fbf8f3', '#172026', '#e9e7e3'])
   await expect(setup.field('Accent')).toHaveValue('#1e3a5f')
   await expect(setup.field('Background')).toHaveValue('#fbf8f3')
   await expectLines(drops, [
@@ -65,18 +57,20 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
   await expectLines(checks, ['Text on accent 11.5:1 passes', 'Text on background 15.6:1 passes'])
   await expect(checks.first()).toHaveAttribute('data-passes', 'true')
   await expect(checks.last()).toHaveAttribute('data-passes', 'true')
-  await expect.poll(() => setup.themeFile()).toEqual([
-    '/* livery/acme-legal.css · tenant acme-legal */',
-    ':root {',
-    '  --inlay-meeting-accent: #1e3a5f;',
-    '  --inlay-meeting-accent-foreground: #ffffff;',
-    '  --inlay-meeting-background: #fbf8f3;',
-    '  --inlay-meeting-foreground: #172026;',
-    '  --inlay-meeting-tile: #e9e7e3;',
-    '  --inlay-meeting-radius: 8px;',
-    '  --inlay-meeting-font: system-ui, sans-serif;',
-    '}',
-  ])
+  await expect
+    .poll(() => setup.themeFile())
+    .toEqual([
+      '/* livery/acme-legal.css · tenant acme-legal */',
+      ':root {',
+      '  --inlay-meeting-accent: #1e3a5f;',
+      '  --inlay-meeting-accent-foreground: #ffffff;',
+      '  --inlay-meeting-background: #fbf8f3;',
+      '  --inlay-meeting-foreground: #172026;',
+      '  --inlay-meeting-tile: #e9e7e3;',
+      '  --inlay-meeting-radius: 8px;',
+      '  --inlay-meeting-font: system-ui, sans-serif;',
+      '}',
+    ])
   // The preview, as the browser paints it.
   await expect.poll(() => computed(setup.preview, '--inlay-meeting-accent')).toBe('#1e3a5f')
   await expect.poll(() => style(setup.preview, 'background-color')).toBe(rgb('#fbf8f3'))
@@ -85,13 +79,9 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
 
   // One colour with the colour input: white text on the accent becomes a dark blue, and fails.
   await setup.field('Text on accent').fill('#2b4a6f')
-  await expect.poll(() => setup.tokens()).toEqual([
-    '#1e3a5f',
-    '#2b4a6f',
-    '#fbf8f3',
-    '#172026',
-    '#e9e7e3',
-  ])
+  await expect
+    .poll(() => setup.tokens())
+    .toEqual(['#1e3a5f', '#2b4a6f', '#fbf8f3', '#172026', '#e9e7e3'])
   await expectLines(checks, ['Text on accent 1.3:1 fails', 'Text on background 15.6:1 passes'])
   await expect(checks.first()).toHaveAttribute('data-passes', 'false')
   await expect(checks.last()).toHaveAttribute('data-passes', 'true')
@@ -119,13 +109,9 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
 
   // Reset to the default: each value, the brand and the list of colours.
   await setup.livery.getByRole('button', { name: 'Reset to the default' }).click()
-  await expect.poll(() => setup.tokens()).toEqual([
-    '#047857',
-    '#ffffff',
-    '#ffffff',
-    '#172026',
-    '#f4f7f8',
-  ])
+  await expect
+    .poll(() => setup.tokens())
+    .toEqual(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
   await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('meetings'))
   await expectLines(checks, ['Text on accent 5.5:1 passes', 'Text on background 16.5:1 passes'])
   await expect(drops).toHaveCount(0)
