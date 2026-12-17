@@ -72,16 +72,16 @@ The meet page is not on `main`. It is in the pull request 42.
     that is older. The row of the room in `inlay_relay_rooms` stays for the same time, so a room
     name cannot come back into an old archive.
   - **The limits of a room.** 16 documents (the meeting and 15 more), plus the folder, and 5 MB
-    in all. When an archive is over 5 MB, the relay first deletes the oldest versions. When it
-    is still over, the relay skips the document, writes a log line, and lists it in `skipped`.
+    in all. When a document takes the archive over 5 MB, the relay skips that document, writes a log
+    line, and lists it in `skipped`. The meeting record is saved first.
   - **The limit of the database.** The archive shares the database of the live documents. A
     full database stops the relay, so the relay needs a limit on the bytes of all archives
     before the deploy. The owner chose 200 MB on 2026-12-17 (D6), in the setting
     `INLAY_ARCHIVE_MAX_BYTES`. Over it, the relay archives nothing new and writes a log line.
   - **An engine in the relay.** The relay keeps only the updates of each document. To read
     `meeting:documents` and `inlay:meta`, it needs a CRDT engine. The owner approved `@dovetail-ts/crdt-yjs` for the relay on
-    2026-12-17 (D7). The meet page makes each document with Yjs. The relay skips a document of
-    another engine and writes a log line.
+    2026-12-17 (D7). The meet page makes each document with Yjs. When the `meeting` document of a room is not a Yjs meeting, the relay keeps
+    nothing, writes a log line, and the purge deletes the room as before.
   - This archive is in addition to the browser Drive. It does not replace D1.
 - **A finished meeting puts its documents in the Drive.** The meet page calls `archiveMeeting`
   when the host ends the meeting and when a person leaves. It also calls it on `pagehide`, so a
