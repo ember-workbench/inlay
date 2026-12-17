@@ -152,208 +152,241 @@
           <h1 style="margin: 0; font-size: 30px; line-height: 1.2; letter-spacing: -0.02em">
             Set up the meeting
           </h1>
-          <p style="margin: 6px 0 24px; max-width: 70ch; color: #51606a">
-            Answer the interview, or type in the form. Both write the same meeting. The guest opens
-            a room that already has the name, the time, the agenda, the documents and your colours.
+          <p style="margin: 6px 0 16px; max-width: 70ch; color: #51606a">
+            Type in the form, or let the agent ask. Both write the same meeting. The guest opens a
+            room that already has the name, the time, the agenda, the documents and your colours.
           </p>
+          <div
+            role="group"
+            aria-label="How to set up the meeting"
+            style="
+              display: inline-flex;
+              gap: 2px;
+              padding: 3px;
+              margin-bottom: 20px;
+              background: #e1e8ec;
+              border-radius: 10px;
+            "
+          >
+            <button
+              type="button"
+              onClick="{{modeAgent}}"
+              aria-pressed="{{isAgent}}"
+              style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; background: {{seg.agentBg}}; box-shadow: {{seg.agentShadow}}"
+            >
+              With the agent
+            </button>
+            <button
+              type="button"
+              onClick="{{modeHand}}"
+              aria-pressed="{{isHand}}"
+              style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; background: {{seg.handBg}}; box-shadow: {{seg.handShadow}}"
+            >
+              By hand
+            </button>
+          </div>
 
           <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
-            <section
-              aria-labelledby="h-int"
-              style="
-                flex: 1 1 320px;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-                gap: 14px;
-                padding: 20px;
-                background: #ffffff;
-                border: 1px solid #dfe6ea;
-                border-radius: 12px;
-              "
-            >
-              <div style="display: flex; align-items: center; gap: 10px">
-                <h2 id="h-int" style="margin: 0; font-size: 17px">Interview</h2>
-                <span
-                  style="
-                    padding: 1px 8px;
-                    border-radius: 999px;
-                    background: #e6f2ee;
-                    color: #047857;
-                    font-size: 12px;
-                    font-weight: 700;
-                  "
-                  >Agent</span
-                ><span style="margin-left: auto; color: #51606a; font-size: 13px"
-                  >5 of 5 answered</span
-                >
-              </div>
-
-              <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
-                What is the name of the meeting?
-              </p>
-              <div style="align-self: flex-end; max-width: 88%; text-align: right">
-                <p
-                  style="
-                    margin: 0;
-                    padding: 10px 12px;
-                    background: #e6f2ee;
-                    border-radius: 10px;
-                    text-align: left;
-                  "
-                >
-                  Q1 planning
-                </p>
-                <span style="font-size: 12.5px; color: #51606a">Filled: Name</span>
-              </div>
-
-              <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
-                When does it start, and how long is it?
-              </p>
-              <div style="align-self: flex-end; max-width: 88%; text-align: right">
-                <p
-                  style="
-                    margin: 0;
-                    padding: 10px 12px;
-                    background: #e6f2ee;
-                    border-radius: 10px;
-                    text-align: left;
-                  "
-                >
-                  Thursday 14 January at 10, for 45 minutes. Eastern time.
-                </p>
-                <span style="font-size: 12.5px; color: #51606a"
-                  >Filled: Date, Start, Length, Time zone</span
-                >
-              </div>
-
-              <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
-                What is on the agenda? Paste a list, or drop a document.
-              </p>
-              <div style="align-self: flex-end; max-width: 88%; text-align: right">
-                <p
-                  style="
-                    margin: 0;
-                    padding: 10px 12px;
-                    background: #e6f2ee;
-                    border-radius: 10px;
-                    text-align: left;
-                    white-space: pre-line;
-                  "
-                >
-                  Review of Q4 numbers, 10 min Hiring plan, 15 Budget for the Denver office, 15 Next
-                  steps
-                </p>
-                <span style="font-size: 12.5px; color: #51606a">Filled: Agenda, 4 items</span>
-              </div>
-
-              <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
-                Which documents do you need in the meeting? Name them, drop files, or ask for a new
-                one.
-              </p>
-              <div style="align-self: flex-end; max-width: 88%; text-align: right">
-                <p
-                  style="
-                    margin: 0;
-                    padding: 10px 12px;
-                    background: #e6f2ee;
-                    border-radius: 10px;
-                    text-align: left;
-                  "
-                >
-                  The Q4 numbers sheet and the hiring plan slides. Make a new board for the Denver
-                  options.
-                </p>
-                <span style="font-size: 12.5px; color: #51606a">Filled: Documents, 3 (1 new)</span>
-              </div>
-
-              <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
-                Do you have brand colours? Drop a logo, paste hex codes, or give the address of your
-                site.
-              </p>
-
-              <div
+            <sc-if value="{{isAgent}}" hint-placeholder-val="{{true}}">
+              <section
+                aria-labelledby="h-int"
                 style="
+                  flex: 1 1 320px;
+                  min-width: 0;
                   display: flex;
                   flex-direction: column;
-                  gap: 8px;
-                  padding: 12px;
-                  border: 2px dashed #b9c6cc;
-                  border-radius: 10px;
+                  gap: 14px;
+                  padding: 20px;
+                  background: #ffffff;
+                  border: 1px solid #dfe6ea;
+                  border-radius: 12px;
                 "
               >
-                <span style="font-size: 13px; color: #51606a"
-                  >Sample drops. Select one to see what the agent does with it.</span
+                <div style="display: flex; align-items: center; gap: 10px">
+                  <h2 id="h-int" style="margin: 0; font-size: 17px">Interview</h2>
+                  <span
+                    style="
+                      padding: 1px 8px;
+                      border-radius: 999px;
+                      background: #e6f2ee;
+                      color: #047857;
+                      font-size: 12px;
+                      font-weight: 700;
+                    "
+                    >Agent</span
+                  ><span style="margin-left: auto; color: #51606a; font-size: 13px"
+                    >5 of 5 answered</span
+                  >
+                </div>
+
+                <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
+                  What is the name of the meeting?
+                </p>
+                <div style="align-self: flex-end; max-width: 88%; text-align: right">
+                  <p
+                    style="
+                      margin: 0;
+                      padding: 10px 12px;
+                      background: #e6f2ee;
+                      border-radius: 10px;
+                      text-align: left;
+                    "
+                  >
+                    Q1 planning
+                  </p>
+                  <span style="font-size: 12.5px; color: #51606a">Filled: Name</span>
+                </div>
+
+                <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
+                  When does it start, and how long is it?
+                </p>
+                <div style="align-self: flex-end; max-width: 88%; text-align: right">
+                  <p
+                    style="
+                      margin: 0;
+                      padding: 10px 12px;
+                      background: #e6f2ee;
+                      border-radius: 10px;
+                      text-align: left;
+                    "
+                  >
+                    Thursday 14 January at 10, for 45 minutes. Eastern time.
+                  </p>
+                  <span style="font-size: 12.5px; color: #51606a"
+                    >Filled: Date, Start, Length, Time zone</span
+                  >
+                </div>
+
+                <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
+                  What is on the agenda? Paste a list, or drop a document.
+                </p>
+                <div style="align-self: flex-end; max-width: 88%; text-align: right">
+                  <p
+                    style="
+                      margin: 0;
+                      padding: 10px 12px;
+                      background: #e6f2ee;
+                      border-radius: 10px;
+                      text-align: left;
+                      white-space: pre-line;
+                    "
+                  >
+                    Review of Q4 numbers, 10 min Hiring plan, 15 Budget for the Denver office, 15
+                    Next steps
+                  </p>
+                  <span style="font-size: 12.5px; color: #51606a">Filled: Agenda, 4 items</span>
+                </div>
+
+                <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
+                  Which documents do you need in the meeting? Name them, drop files, or ask for a
+                  new one.
+                </p>
+                <div style="align-self: flex-end; max-width: 88%; text-align: right">
+                  <p
+                    style="
+                      margin: 0;
+                      padding: 10px 12px;
+                      background: #e6f2ee;
+                      border-radius: 10px;
+                      text-align: left;
+                    "
+                  >
+                    The Q4 numbers sheet and the hiring plan slides. Make a new board for the Denver
+                    options.
+                  </p>
+                  <span style="font-size: 12.5px; color: #51606a"
+                    >Filled: Documents, 3 (1 new)</span
+                  >
+                </div>
+
+                <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
+                  Do you have brand colours? Drop a logo, paste hex codes, or give the address of
+                  your site.
+                </p>
+
+                <div
+                  style="
+                    display: flex;
+                    flex-direction: column;
+                    gap: 8px;
+                    padding: 12px;
+                    border: 2px dashed #b9c6cc;
+                    border-radius: 10px;
+                  "
                 >
-                <sc-for list="{{palettes}}" as="item" hint-placeholder-count="3">
+                  <span style="font-size: 13px; color: #51606a"
+                    >Sample drops. Select one to see what the agent does with it.</span
+                  >
+                  <sc-for list="{{palettes}}" as="item" hint-placeholder-count="3">
+                    <button
+                      type="button"
+                      onClick="{{item.pick}}"
+                      aria-pressed="{{item.on}}"
+                      style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: 8px; background: #ffffff; text-align: left; cursor: pointer; border: 2px solid {{item.ring}}"
+                    >
+                      <span aria-hidden="true" style="display: flex">
+                        <sc-for list="{{item.chips}}" as="c" hint-placeholder-count="3"
+                          ><span
+                            style="width: 20px; height: 20px; margin-right: -4px; border-radius: 50%; border: 2px solid #ffffff; box-shadow: 0 0 0 1px #b9c6cc; background: {{c}}"
+                          ></span
+                        ></sc-for>
+                      </span>
+                      <span style="margin-left: 6px; font-weight: 600">{{item.label}}</span>
+                      <span style="margin-left: auto; font-size: 13px; color: #51606a"
+                        >{{item.kind}}</span
+                      >
+                    </button>
+                  </sc-for>
+                </div>
+
+                <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
+                  {{note}}
+                </p>
+
+                <div style="display: flex; gap: 8px; margin-top: 4px">
+                  <label
+                    for="composer"
+                    style="
+                      position: absolute;
+                      width: 1px;
+                      height: 1px;
+                      overflow: hidden;
+                      clip-path: inset(50%);
+                    "
+                    >Answer the agent</label
+                  >
+                  <input
+                    id="composer"
+                    type="text"
+                    placeholder="Answer, or ask for a change"
+                    style="
+                      flex: 1;
+                      min-width: 0;
+                      min-height: 44px;
+                      padding: 0 12px;
+                      border: 1px solid #b9c6cc;
+                      border-radius: 8px;
+                      background: #ffffff;
+                    "
+                  />
                   <button
                     type="button"
-                    onClick="{{item.pick}}"
-                    aria-pressed="{{item.on}}"
-                    style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: 8px; background: #ffffff; text-align: left; cursor: pointer; border: 2px solid {{item.ring}}"
+                    style="
+                      min-height: 44px;
+                      padding: 0 14px;
+                      border: 0;
+                      border-radius: 8px;
+                      background: #047857;
+                      color: #ffffff;
+                      font-weight: 600;
+                      cursor: pointer;
+                    "
                   >
-                    <span aria-hidden="true" style="display: flex">
-                      <sc-for list="{{item.chips}}" as="c" hint-placeholder-count="3"
-                        ><span
-                          style="width: 20px; height: 20px; margin-right: -4px; border-radius: 50%; border: 2px solid #ffffff; box-shadow: 0 0 0 1px #b9c6cc; background: {{c}}"
-                        ></span
-                      ></sc-for>
-                    </span>
-                    <span style="margin-left: 6px; font-weight: 600">{{item.label}}</span>
-                    <span style="margin-left: auto; font-size: 13px; color: #51606a"
-                      >{{item.kind}}</span
-                    >
+                    Send
                   </button>
-                </sc-for>
-              </div>
-
-              <p style="margin: 0; padding: 10px 12px; background: #f4f7f8; border-radius: 10px">
-                {{note}}
-              </p>
-
-              <div style="display: flex; gap: 8px; margin-top: 4px">
-                <label
-                  for="composer"
-                  style="
-                    position: absolute;
-                    width: 1px;
-                    height: 1px;
-                    overflow: hidden;
-                    clip-path: inset(50%);
-                  "
-                  >Answer the agent</label
-                >
-                <input
-                  id="composer"
-                  type="text"
-                  placeholder="Answer, or ask for a change"
-                  style="
-                    flex: 1;
-                    min-width: 0;
-                    min-height: 44px;
-                    padding: 0 12px;
-                    border: 1px solid #b9c6cc;
-                    border-radius: 8px;
-                    background: #ffffff;
-                  "
-                />
-                <button
-                  type="button"
-                  style="
-                    min-height: 44px;
-                    padding: 0 14px;
-                    border: 0;
-                    border-radius: 8px;
-                    background: #047857;
-                    color: #ffffff;
-                    font-weight: 600;
-                    cursor: pointer;
-                  "
-                >
-                  Send
-                </button>
-              </div>
-            </section>
+                </div>
+              </section>
+            </sc-if>
 
             <div
               style="
@@ -792,49 +825,177 @@
                     Logo
                   </div>
                 </div>
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <label for="l-brand" style="font-size: 13px; font-weight: 600">Brand name</label
+                  ><input
+                    id="l-brand"
+                    type="text"
+                    value="{{p.brand}}"
+                    onChange="{{setBrand}}"
+                    style="
+                      min-height: 44px;
+                      padding: 0 10px;
+                      border: 1px solid #b9c6cc;
+                      border-radius: 8px;
+                      background: #ffffff;
+                    "
+                  />
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <label for="l-paste" style="font-size: 13px; font-weight: 600"
+                    >Paste hex codes</label
+                  >
+                  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                    <input
+                      id="l-paste"
+                      type="text"
+                      value="{{paste}}"
+                      onChange="{{setPaste}}"
+                      placeholder="#1e3a5f, #b7791f, #fbf8f3"
+                      style="
+                        flex: 1 1 160px;
+                        min-width: 0;
+                        min-height: 44px;
+                        padding: 0 10px;
+                        border: 1px solid #b9c6cc;
+                        border-radius: 8px;
+                        background: #ffffff;
+                        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                        font-size: 13.5px;
+                      "
+                    /><button
+                      type="button"
+                      onClick="{{usePaste}}"
+                      style="
+                        min-height: 44px;
+                        padding: 0 14px;
+                        border: 1px solid #047857;
+                        border-radius: 8px;
+                        background: #ffffff;
+                        color: #047857;
+                        font-weight: 600;
+                        cursor: pointer;
+                      "
+                    >
+                      Use these
+                    </button>
+                  </div>
+                  <span style="font-size: 13px; color: #51606a"
+                    >The page gives each colour a role. Then change each one below.</span
+                  >
+                </div>
                 <div
                   style="
                     display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-                    gap: 10px;
+                    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+                    gap: 12px;
                   "
                 >
                   <sc-for list="{{tokens}}" as="t" hint-placeholder-count="5">
                     <div style="display: flex; flex-direction: column; gap: 4px">
-                      <span
-                        style="height: 44px; border-radius: 8px; border: 1px solid #b9c6cc; background: {{t.value}}"
-                      ></span
-                      ><span style="font-size: 13px; font-weight: 600">{{t.label}}</span
-                      ><code
-                        style="
-                          font:
-                            12.5px ui-monospace,
-                            SFMono-Regular,
-                            Menlo,
-                            monospace;
-                          color: #51606a;
-                        "
-                        >{{t.value}}</code
+                      <label for="{{t.id}}" style="font-size: 13px; font-weight: 600"
+                        >{{t.label}}</label
                       >
+                      <div style="display: flex; align-items: center; gap: 8px">
+                        <input
+                          id="{{t.id}}"
+                          type="color"
+                          value="{{t.value}}"
+                          onChange="{{t.set}}"
+                          style="
+                            width: 52px;
+                            height: 44px;
+                            padding: 2px;
+                            border: 1px solid #b9c6cc;
+                            border-radius: 8px;
+                            background: #ffffff;
+                            cursor: pointer;
+                          "
+                        /><code
+                          style="
+                            font:
+                              13px ui-monospace,
+                              SFMono-Regular,
+                              Menlo,
+                              monospace;
+                            color: #51606a;
+                          "
+                          >{{t.value}}</code
+                        >
+                      </div>
                     </div>
                   </sc-for>
                 </div>
-                <dl
+                <div
+                  style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"
+                >
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <label for="l-rad" style="font-size: 13px; font-weight: 600">Corners</label
+                    ><select
+                      id="l-rad"
+                      value="{{p.radius}}"
+                      onChange="{{setRadius}}"
+                      style="
+                        min-height: 44px;
+                        padding: 0 10px;
+                        border: 1px solid #b9c6cc;
+                        border-radius: 8px;
+                        background: #ffffff;
+                      "
+                    >
+                      <option value="0px">Square, 0 px</option>
+                      <option value="3px">Slight, 3 px</option>
+                      <option value="8px">Soft, 8 px</option>
+                      <option value="14px">Round, 14 px</option>
+                    </select>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <label for="l-font" style="font-size: 13px; font-weight: 600">Font</label
+                    ><select
+                      id="l-font"
+                      value="{{fontKey}}"
+                      onChange="{{setFont}}"
+                      style="
+                        min-height: 44px;
+                        padding: 0 10px;
+                        border: 1px solid #b9c6cc;
+                        border-radius: 8px;
+                        background: #ffffff;
+                      "
+                    >
+                      <option value="sans">The system sans</option>
+                      <option value="serif">Georgia, serif</option>
+                    </select>
+                  </div>
+                </div>
+                <div
                   style="
-                    margin: 0;
-                    display: grid;
-                    grid-template-columns: auto 1fr;
-                    gap: 6px 16px;
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    gap: 8px 16px;
                     font-size: 14px;
                   "
                 >
-                  <dt style="color: #51606a">Corners</dt>
-                  <dd style="margin: 0">{{p.radius}}</dd>
-                  <dt style="color: #51606a">Font</dt>
-                  <dd style="margin: 0">{{p.fontName}}</dd>
-                  <dt style="color: #51606a">Texts</dt>
-                  <dd style="margin: 0">English, 38 of 38 from the default catalog</dd>
-                </dl>
+                  <span style="color: #51606a">Texts</span
+                  ><span>English, 38 of 38 from the default catalog</span
+                  ><button
+                    type="button"
+                    onClick="{{resetLivery}}"
+                    style="
+                      margin-left: auto;
+                      min-height: 44px;
+                      padding: 0 12px;
+                      border: 1px solid #dfe6ea;
+                      border-radius: 8px;
+                      background: #ffffff;
+                      font-weight: 600;
+                      cursor: pointer;
+                    "
+                  >
+                    Reset to the default
+                  </button>
+                </div>
                 <div style="display: flex; flex-wrap: wrap; gap: 8px">
                   <sc-for list="{{checks}}" as="k" hint-placeholder-count="2">
                     <span
@@ -854,7 +1015,7 @@
                     "
                   >
                     <h3 style="margin: 0; font-size: 13px; font-weight: 600">
-                      What you dropped, and where it went
+                      The colours you gave, and where each went
                     </h3>
                     <sc-for list="{{drops}}" as="d" hint-placeholder-count="3">
                       <div style="display: flex; align-items: center; gap: 10px; font-size: 14px">
@@ -1073,10 +1234,26 @@
         </main>
       </div>
     </x-dc>
-    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2290}}'>
       class Component extends DCLogic {
-        state = {
-          name: 'Q1 planning', date: '2027-01-14', start: '10:00', length: '45', draft: '', docDraft: '', docKind: 'Board', pal: 'acme',
+        fonts() {
+          return {
+            sans: { css: "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", file: 'system-ui, sans-serif' },
+            serif: { css: "Georgia, 'Times New Roman', serif", file: 'Georgia, serif' }
+          };
+        }
+        palettes() {
+          return [
+            { id: 'acme', label: 'Acme Legal', kind: 'A logo file', brand: 'Acme Legal', accent: '#1e3a5f', accentFg: '#ffffff', bg: '#fbf8f3', fg: '#1b2430', tile: '#ece6da', radius: '3px', fontKey: 'serif', drops: ['#1e3a5f', '#b7791f', '#fbf8f3'] },
+            { id: 'tidewater', label: 'Tidewater Clinic', kind: 'Two hex codes', brand: 'Tidewater Clinic', accent: '#0e7490', accentFg: '#ffffff', bg: '#0b1720', fg: '#e6f1f4', tile: '#13242f', radius: '14px', fontKey: 'sans', drops: ['#0e7490', '#0b1720'] },
+            { id: 'default', label: 'No colours', kind: 'The default', brand: 'Meetings', accent: '#047857', accentFg: '#ffffff', bg: '#ffffff', fg: '#172026', tile: '#f4f7f8', radius: '8px', fontKey: 'sans', drops: [] }
+          ];
+        }
+        fromPal(x) {
+          return { pal: x.id, drops: x.drops, livery: { brand: x.brand, accent: x.accent, accentFg: x.accentFg, bg: x.bg, fg: x.fg, tile: x.tile, radius: x.radius, fontKey: x.fontKey } };
+        }
+        state = Object.assign({
+          mode: 'agent', name: 'Q1 planning', date: '2027-01-14', start: '10:00', length: '45', draft: '', docDraft: '', docKind: 'Board', paste: '',
           docs: [
             { id: 'd1', kind: 'Sheet', title: 'Q4 numbers', from: 'Linked' },
             { id: 'd2', kind: 'Slides', title: 'Hiring plan', from: 'Linked' },
@@ -1088,22 +1265,29 @@
             { id: 'a3', title: 'Budget for the Denver office', min: 15 },
             { id: 'a4', title: 'Next steps', min: 5 }
           ]
-        };
-        palettes() {
-          const sans = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-          return [
-            { id: 'acme', slug: 'acme-legal', label: 'Acme Legal', kind: 'A logo file', brand: 'Acme Legal', mark: 'A', accent: '#1e3a5f', accentFg: '#ffffff', bg: '#fbf8f3', fg: '#1b2430', tile: '#ece6da', radius: '3px', font: "Georgia, 'Times New Roman', serif", fontName: 'Georgia, serif', drops: ['#1e3a5f', '#b7791f', '#fbf8f3'] },
-            { id: 'tidewater', slug: 'tidewater-clinic', label: 'Tidewater Clinic', kind: 'Two hex codes', brand: 'Tidewater Clinic', mark: 'T', accent: '#0e7490', accentFg: '#ffffff', bg: '#0b1720', fg: '#e6f1f4', tile: '#13242f', radius: '14px', font: sans, fontName: 'The system sans', drops: ['#0e7490', '#0b1720'] },
-            { id: 'default', slug: 'default', label: 'No colours', kind: 'The default', brand: 'Meetings', mark: 'M', accent: '#047857', accentFg: '#ffffff', bg: '#ffffff', fg: '#172026', tile: '#f4f7f8', radius: '8px', font: sans, fontName: 'The system sans', drops: [] }
-          ];
-        }
+        }, this.fromPal(this.palettes()[0]));
+        rgb(hex) { return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); }
         lum(hex) {
-          const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+          const c = this.rgb(hex).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
           return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
         }
         ratio(a, b) {
           const x = this.lum(a), y = this.lum(b);
           return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        }
+        mix(a, b, t) {
+          const x = this.rgb(a), y = this.rgb(b);
+          return '#' + x.map((v, i) => Math.round(v * (1 - t) + y[i] * t).toString(16).padStart(2, '0')).join('');
+        }
+        propose(hexes) {
+          const white = '#ffffff';
+          const accent = hexes.find(h => this.ratio(h, white) >= 4.5) || hexes[0];
+          const rest = hexes.filter(h => h !== accent);
+          const light = rest.filter(h => this.lum(h) >= 0.8)[0];
+          const dark = rest.filter(h => this.lum(h) <= 0.03)[0];
+          const bg = light || dark || white;
+          const fg = this.lum(bg) > 0.4 ? '#172026' : '#e6f1f4';
+          return { accent, accentFg: this.ratio(accent, white) >= this.ratio(accent, '#172026') ? white : '#172026', bg, fg, tile: this.mix(bg, fg, 0.08) };
         }
         when() {
           const s = this.state;
@@ -1116,7 +1300,10 @@
         renderVals() {
           const s = this.state;
           const all = this.palettes();
-          const p = all.find(x => x.id === s.pal) || all[0];
+          const L = s.livery;
+          const font = this.fonts()[L.fontKey];
+          const setL = patch => this.setState({ pal: 'custom', livery: { ...L, ...patch } });
+          const p = { ...L, font: font.css, mark: (L.brand.trim()[0] || 'M').toUpperCase(), slug: L.brand.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'default' };
           p.muted = 'color-mix(in srgb, ' + p.fg + ' 72%, ' + p.bg + ')';
           p.line = 'color-mix(in srgb, ' + p.fg + ' 22%, ' + p.bg + ')';
           const total = s.agenda.reduce((n, a) => n + a.min, 0);
@@ -1127,19 +1314,36 @@
             const r = this.ratio(a, b);
             return { ...(r >= 4.5 ? good : bad), text: label + ' ' + r.toFixed(1) + ':1 ' + (r >= 4.5 ? 'passes' : 'fails') };
           };
-          const roles = { [p.accent]: 'Accent: buttons and marks', [p.bg]: 'Background', [p.tile]: 'Video tile' };
-          const drops = p.drops.map(hex => ({ hex, role: roles[hex] || 'Not used. White text on it is ' + this.ratio(hex, '#ffffff').toFixed(1) + ':1, under 4.5:1.' }));
+          const roles = { [p.accent]: 'Accent: buttons and marks', [p.bg]: 'Background', [p.tile]: 'Video tile', [p.fg]: 'Text' };
+          const drops = s.drops.map(hex => ({ hex, role: roles[hex] || 'Not used. White text on it is ' + this.ratio(hex, '#ffffff').toFixed(1) + ':1, under 4.5:1.' }));
           const unused = drops.filter(d => d.role.indexOf('Not used') === 0).length;
-          const note = p.drops.length === 0
-            ? 'No colours, so the meeting keeps the default livery: plain, with no brand. You can drop colours later. The meeting does not change.'
-            : 'I read ' + p.drops.length + ' colours. ' + p.accent + ' is the accent, because white text on it passes the contrast check. ' + (unused ? 'I did not use ' + unused + ' colour: text on it is hard to read. ' : '') + 'I made the text and tile colours from these. Change each one in the form.';
+          const note = s.drops.length === 0
+            ? 'No colours, so the meeting keeps the default livery: plain, with no brand. You can give colours later. The meeting does not change.'
+            : 'I read ' + s.drops.length + ' colours. ' + p.accent + ' is the accent, because white text on it passes the contrast check. ' + (unused ? 'I did not use ' + unused + ' colour: text on it is hard to read. ' : '') + 'I made the text and tile colours from these. Change each one in the form.';
+          const on = { bg: '#ffffff', shadow: '0 1px 2px rgb(23 32 38 / 0.18)' }, off = { bg: 'transparent', shadow: 'none' };
+          const isAgent = s.mode === 'agent';
+          const token = (key, label) => ({ id: 'l-' + key, label, value: L[key], set: e => setL({ [key]: e.target.value }) });
           return {
-            name: s.name, date: s.date, start: s.start, length: s.length, draft: s.draft, p, total, fit, note, drops,
-            hasDrops: drops.length > 0, hasDocs: s.docs.length > 0, docCount: s.docs.length, docDraft: s.docDraft, docKind: s.docKind,
+            name: s.name, date: s.date, start: s.start, length: s.length, draft: s.draft, p, total, fit, note, drops, paste: s.paste, fontKey: L.fontKey,
+            isAgent, isHand: !isAgent,
+            seg: { agentBg: (isAgent ? on : off).bg, agentShadow: (isAgent ? on : off).shadow, handBg: (isAgent ? off : on).bg, handShadow: (isAgent ? off : on).shadow },
+            modeAgent: () => this.setState({ mode: 'agent' }),
+            modeHand: () => this.setState({ mode: 'hand' }),
+            setBrand: e => setL({ brand: e.target.value }),
+            setRadius: e => setL({ radius: e.target.value }),
+            setFont: e => setL({ fontKey: e.target.value }),
+            setPaste: e => this.setState({ paste: e.target.value }),
+            usePaste: () => {
+              const hexes = (s.paste.match(/#[0-9a-fA-F]{6}\b/g) || []).map(h => h.toLowerCase()).filter((h, i, a) => a.indexOf(h) === i);
+              if (hexes.length) this.setState({ pal: 'custom', paste: '', drops: hexes, livery: { ...L, ...this.propose(hexes) } });
+            },
+            resetLivery: () => this.setState(this.fromPal(all[2])),
+            hasDrops: drops.length > 0, when: this.when(), agendaCount: s.agenda.length,
+            hasDocs: s.docs.length > 0, docCount: s.docs.length, docDraft: s.docDraft, docKind: s.docKind,
             setDocDraft: e => this.setState({ docDraft: e.target.value }),
             setDocKind: e => this.setState({ docKind: e.target.value }),
             addDoc: () => { const title = s.docDraft.trim(); if (title) this.setState({ docDraft: '', docs: s.docs.concat({ id: 'd' + Date.now(), kind: s.docKind, title, from: 'New' }) }); },
-            docs: s.docs.map(d => ({ ...d, removeLabel: 'Remove ' + d.title, remove: () => this.setState({ docs: s.docs.filter(x => x.id !== d.id) }) })), when: this.when(), agendaCount: s.agenda.length,
+            docs: s.docs.map(d => ({ ...d, removeLabel: 'Remove ' + d.title, remove: () => this.setState({ docs: s.docs.filter(x => x.id !== d.id) }) })),
             setName: e => this.setState({ name: e.target.value }),
             setDate: e => this.setState({ date: e.target.value }),
             setStart: e => this.setState({ start: e.target.value }),
@@ -1147,10 +1351,10 @@
             setDraft: e => this.setState({ draft: e.target.value }),
             addItem: () => { const title = s.draft.trim(); if (title) this.setState({ draft: '', agenda: s.agenda.concat({ id: 'a' + Date.now(), title, min: 5 }) }); },
             agenda: s.agenda.map((a, i) => ({ ...a, n: i + 1, removeLabel: 'Remove ' + a.title, remove: () => this.setState({ agenda: s.agenda.filter(x => x.id !== a.id) }) })),
-            palettes: all.map(x => ({ label: x.label, kind: x.kind, on: x.id === p.id, ring: x.id === p.id ? '#047857' : '#dfe6ea', chips: x.drops.length ? x.drops : ['#ffffff'], pick: () => this.setState({ pal: x.id }) })),
-            tokens: [{ label: 'Accent', value: p.accent }, { label: 'Text on accent', value: p.accentFg }, { label: 'Background', value: p.bg }, { label: 'Text', value: p.fg }, { label: 'Video tile', value: p.tile }],
+            palettes: all.map(x => ({ label: x.label, kind: x.kind, on: x.id === s.pal, ring: x.id === s.pal ? '#047857' : '#dfe6ea', chips: x.drops.length ? x.drops : ['#ffffff'], pick: () => this.setState(this.fromPal(x)) })),
+            tokens: [token('accent', 'Accent'), token('accentFg', 'Text on accent'), token('bg', 'Background'), token('fg', 'Text'), token('tile', 'Video tile')],
             checks: [check('Text on accent', p.accentFg, p.accent), check('Text on background', p.fg, p.bg)],
-            vars: [['accent', p.accent], ['accent-foreground', p.accentFg], ['background', p.bg], ['foreground', p.fg], ['tile', p.tile], ['radius', p.radius], ['font', p.fontName === 'The system sans' ? 'system-ui, sans-serif' : p.fontName]].map(v => ({ k: '--inlay-meeting-' + v[0], v: v[1] }))
+            vars: [['accent', p.accent], ['accent-foreground', p.accentFg], ['background', p.bg], ['foreground', p.fg], ['tile', p.tile], ['radius', p.radius], ['font', font.file]].map(v => ({ k: '--inlay-meeting-' + v[0], v: v[1] }))
           };
         }
       }
