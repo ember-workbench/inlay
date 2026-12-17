@@ -1,0 +1,72 @@
+{
+  "name": "@inlay-ts/storage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Storage for Inlay documents: targets for the bytes, folders, an owner and versions.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/inlay.git",
+    "directory": "packages/storage"
+  },
+  "homepage": "https://ember-workbench.dev/inlay/",
+  "bugs": "https://github.com/ember-workbench/inlay/issues",
+  "keywords": [
+    "storage",
+    "crdt",
+    "collaboration",
+    "meetings"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./fs": {
+      "types": "./dist/fs.d.ts",
+      "default": "./dist/fs.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "default": "./dist/postgres.js"
+    },
+    "./s3": {
+      "types": "./dist/s3.d.ts",
+      "default": "./dist/s3.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@inlay-ts/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@aws-sdk/client-s3": "^3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@aws-sdk/client-s3": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^26.6.3",
+    "tsup": "^8.5.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

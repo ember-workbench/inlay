@@ -1176,6 +1176,60 @@
         </p>
       </section>
 
+      <section id="storage">
+        <p class="eyebrow">Preview</p>
+        <h2>Storage<a class="section-link" href="#storage" aria-label="Link to “Storage”">#</a></h2>
+        <p>
+          <code>@inlay-ts/storage</code> keeps the documents of a host app. Each document has an
+          owner, a folder and versions, so a person can get the documents of a meeting back after
+          the meeting ends. The module is a preview: it is not on npm and it is in no release.
+        </p>
+        <div class="features four">
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Each kind</h3>
+              <p class="jn-card-description" data-slot="card-description">
+                The module keeps the bytes of the CRDT engine and does not read them. So one storage
+                keeps a board, a sheet, slides and a meeting, on Yjs, Loro and Automerge.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Targets</h3>
+              <p class="jn-card-description" data-slot="card-description">
+                Memory, a folder on a disk, a PostgreSQL table, or a bucket of S3, R2 or MinIO. A
+                target is four methods, so a host can write its own.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                Folders and versions
+              </h3>
+              <p class="jn-card-description" data-slot="card-description">
+                Each save is a new version. A folder is an entry, and a removed entry goes into a
+                trash. The owner is in each key.
+              </p>
+            </div>
+          </article>
+          <article class="jn-card group/card" data-slot="card" data-size="default">
+            <div class="jn-card-header group/card-header" data-slot="card-header">
+              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">After a meeting</h3>
+              <p class="jn-card-description" data-slot="card-description">
+                <code>archiveMeeting</code> saves the chat, the agenda, the transcript and each
+                document of a meeting into one folder.
+              </p>
+            </div>
+          </article>
+        </div>
+        <p>
+          The owner comes from the auth of the host, never from a document. Read the
+          <a href="guide/storage/index.md">storage guide</a>.
+        </p>
+      </section>
+
       <section id="install">
         <p class="eyebrow">Get started</p>
         <h2>Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
