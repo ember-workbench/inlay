@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readEnv } from '../src/env.ts'
+import { readEnv, readPort } from '../src/env.ts'
 
 describe('readEnv', () => {
   it('refuses to start without DATABASE_URL or DATABASE_LISTEN_URL', () => {
@@ -64,5 +64,22 @@ describe('readEnv: INLAY_ICE_SERVERS', () => {
     ]) {
       assert.throws(() => readEnv({ ...env, INLAY_ICE_SERVERS: value }), /INLAY_ICE_SERVERS/, value)
     }
+  })
+})
+
+describe('readPort', () => {
+  it('gives 8080 when PORT is missing or empty', () => {
+    assert.equal(readPort({}), 8080)
+    assert.equal(readPort({ PORT: '' }), 8080)
+  })
+
+  it('gives the port of PORT', () => {
+    assert.equal(readPort({ PORT: '3000' }), 3000)
+  })
+
+  it('refuses a PORT that is not a port number', () => {
+    assert.throws(() => readPort({ PORT: 'abc' }), /PORT/)
+    assert.throws(() => readPort({ PORT: '70000' }), /PORT/)
+    assert.throws(() => readPort({ PORT: '0' }), /PORT/)
   })
 })

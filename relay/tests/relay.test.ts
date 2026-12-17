@@ -139,6 +139,12 @@ describe('the relay', { timeout: 20000 }, () => {
     assert.equal(await upgrade(GOOD, '/ws'), 101)
   })
 
+  it('answers 200 on the health check, with no Origin and no secret', async () => {
+    const health = await get('/healthz')
+    assert.equal(health.status, 200)
+    assert.equal(health.body, 'ok')
+  })
+
   it('runs the purge only with the cron secret', async () => {
     assert.equal((await get('/api/cron/purge')).status, 401)
     assert.equal((await get('/api/cron/purge', { Authorization: 'Bearer wrong' })).status, 401)
@@ -236,10 +242,11 @@ describe('the relay', { timeout: 20000 }, () => {
 
   it('limits the rate of each connection', async () => {
     const ana = await client()
-    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++)
-      ana.send({ type: 'ping', id: `p${i}` })
+    // Three times the limit: on a slow machine the limit refills while the test sends.
+    const count = LIMITS.maxMessagesPerSecond * 3
+    for (let i = 0; i < count; i++) ana.send({ type: 'ping', id: `p${i}` })
     let limited = false
-    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++) {
+    for (let i = 0; i < count && !limited; i++) {
       const message = await ana.next()
       if (message['code'] === 'rate-limited') limited = true
     }

@@ -2,7 +2,7 @@
   "name": "inlay-relay",
   "version": "0.0.0",
   "private": true,
-  "description": "The demo relay of Inlay: a Dovetail server on Vercel Functions (ADR 0003).",
+  "description": "The demo relay of Inlay: a Dovetail server on Vercel Functions or as one Node server (ADR 0003).",
   "license": "MIT",
   "type": "module",
   "engines": {
