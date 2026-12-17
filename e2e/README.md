@@ -1,6 +1,6 @@
 # End-to-end tests
 
-Playwright drives the built guide and the built stories in headless Chromium, as a person does in
+Playwright drives the built guide and the built stories in headless Chrome, as a person does in
 a browser. The tests find each part by role, by label or by a `data-test-*` attribute.
 
 Build the site, then run the tests:
@@ -23,7 +23,11 @@ that runs on that port.
 | `phone.spec.ts`       | At 390 px the columns stack and nothing goes past the edge                |
 | `screenshots.spec.ts` | The pictures at the sizes of the design, in `tests/__screenshots__/`      |
 
-A picture has the name of its platform (`setup-linux.png`). On a new platform, or after a change
-of the look, take the pictures again: `pnpm test:e2e screenshots --update-snapshots`.
+The tests use the Chrome of the machine, as the Ember tests do: `CHROME_BIN`, or Google Chrome.
 
-The gate does not run these tests, and CI does not run them.
+The gate runs these tests last (the `e2e` step), after the `site` step builds the site, and CI
+runs the gate. Each kind of machine has its own set of pictures: `setup-linux.png`,
+`setup-darwin.png`, or `setup-linux-ci.png` in CI. Where the set of the machine is not there, the
+tests do not compare pictures and say so ([docs/gate.md](../docs/gate.md)). On a new kind of
+machine, or after a change of the look, take the pictures again:
+`pnpm test:e2e screenshots --update-snapshots`.

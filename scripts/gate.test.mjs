@@ -3,10 +3,21 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { STEPS, stepsFrom } from './gate.mjs'
 
-test('the gate runs each check of CI, format first and the site build last', () => {
+test('the gate runs each check of CI, format first, then the site build and the e2e tests on it', () => {
   assert.deepEqual(
     STEPS.map(([name]) => name),
-    ['format', 'build', 'lint', 'typecheck', 'unit', 'ember', 'guide', 'conformance', 'site'],
+    [
+      'format',
+      'build',
+      'lint',
+      'typecheck',
+      'unit',
+      'ember',
+      'guide',
+      'conformance',
+      'site',
+      'e2e',
+    ],
   )
 })
 
@@ -39,7 +50,7 @@ test('CI runs the gate and no other check', () => {
 test('stepsFrom starts at a step, and refuses a step that does not exist', () => {
   assert.deepEqual(
     stepsFrom('guide').map(([name]) => name),
-    ['guide', 'conformance', 'site'],
+    ['guide', 'conformance', 'site', 'e2e'],
   )
   assert.throws(() => stepsFrom('nope'), /no step nope/)
 })
