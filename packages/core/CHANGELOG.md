@@ -1,5 +1,25 @@
 # @inlay-ts/core
 
+## 0.6.0
+
+### Minor Changes
+
+- 873df6e: The meeting setup page. `meeting:info` has the start, the length and the time zone, and an agenda
+  item has minutes. `@inlay-ts/core` has the livery as data, `themeFile`, `contrast` and
+  `proposeLivery`. `@inlay-ts/ember` has `<MeetingSetup>` with a scripted interview agent,
+  `<MeetingHeader>`, and `openRoom`. `@inlay-ts/test-support` has `MeetingSetupHarness` and
+  `MeetingHeaderHarness`.
+- e21df14: Meetings get a transcript. A host or a co-host turns it on, and each person sees a notice.
+
+  - `@inlay-ts/core`: `Meeting` has `transcribing()`, `setTranscribing()`, `transcript()` and `addLine()`, with the `meeting:transcript` map and `TRANSCRIPT_LIMIT`. `registerTranscriber()`, `createTranscriber()` and `transcriberAudio()` are the registry of the engines. The `remote` engine sends the microphone to a server of the host through a WebSocket. An engine that sends the audio to a third party starts only with `allowThirdParty` in the configuration.
+  - `@inlay-ts/ember`: `<MeetingCall>` takes `@transcription` (the engine and its options) and writes the words of the user as lines. `<MeetingPanel>` has a sixth tab, Transcript, with the switch of the host, the lines and a copy button. The `browser` engine uses the speech recognition of the browser.
+  - `@inlay-ts/test-support`: `MeetingPanelHarness` has `transcript`, `transcriptNotice`, `canSetTranscript`, `toggleTranscript()` and `copyTranscript()`. `MeetingCallHarness` has `transcribing`.
+
+- e21df14: `@inlay-ts/core` has a `text` kind for a rich text document: `createDoc(handle, 'text')` gives the
+  handle, and the engine must have the `tiptap` capability. A meeting can open a document of this
+  kind. In `MeetingPanel`, the label of the agenda form has more room above its field.
+- e21df14: Presence has a cursor. `setCursor(awareness, cursor)` writes the pointer of a person, in the units of the canvas, with the place of each record that the person drags. `cursors(awareness)` reads the cursor of each other client. The whiteboard demo and the meet page use it for live cursors and live moves, and the whiteboard has tools for sticky notes, shapes, text, connectors, sections and a pen.
+
 ## 0.5.0
 
 No changes in this release.
