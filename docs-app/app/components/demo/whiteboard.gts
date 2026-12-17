@@ -4,7 +4,6 @@
 // of the Inlay Meet designs.
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
-import type { TOC } from '@ember/component/template-only'
 import { registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
@@ -12,22 +11,18 @@ import { guidFor } from '@ember/object/internals'
 import type Owner from '@ember/owner'
 import { htmlSafe } from '@ember/template'
 import { modifier } from 'ember-modifier'
-import { Flow, Handle, NodeResizer, NodeToolbar } from '@spline-ts/ember'
-import type { FlowApi, NodeProps } from '@spline-ts/ember'
+import { Flow } from '@spline-ts/ember'
+import type { FlowApi } from '@spline-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { createDoc, cursors, openDoc, setCursor } from '@inlay-ts/core'
+import { cursors, openDoc, setCursor } from '@inlay-ts/core'
 import type { Cursor, CursorPoint, Peer } from '@inlay-ts/core'
 import { applyEdgeChanges, applyNodeChanges, splineSync } from '@inlay-ts/spline'
-import type { EdgeChange, FlowEdge, FlowNode, NodeChange, SplineSync } from '@inlay-ts/spline'
+import type { EdgeChange, FlowEdge, NodeChange, SplineSync } from '@inlay-ts/spline'
 import { localUser } from './people.ts'
+import { NODE_TYPES, WITH_TEXT, blank, is, pathOf, seedWhiteboard } from './whiteboard-nodes.gts'
+import type { Tool, WbNode } from './whiteboard-nodes.gts'
 import DemoRoom from './room.gts'
 import './whiteboard.css'
-
-/** A node of the pane. `editing` is local: the document does not keep it. */
-type WbNode = FlowNode & { editing?: boolean }
-type Props = { Args: NodeProps<WbNode> }
-
-type Tool = 'select' | 'hand' | 'sticky' | 'shape' | 'text' | 'connector' | 'section' | 'pen'
 
 /** The tools, in the order of the artboard. Each icon is one path in a 24 px box. */
 const TOOLS: readonly { id: Tool; label: string; icon: string }[] = [
@@ -53,241 +48,14 @@ const TOOLS: readonly { id: Tool; label: string; icon: string }[] = [
   { id: 'pen', label: 'Pen', icon: 'M4 20l4-1L20 7l-3-3L5 16z' },
 ]
 
-/** The colors of a note or a shape. A color of the document that is not here shows as the first. */
-const COLORS = [
-  { name: 'Yellow', value: '#fde68a' },
-  { name: 'Green', value: '#a7f3d0' },
-  { name: 'Pink', value: '#fecdd3' },
-  { name: 'Blue', value: '#bae6fd' },
-  { name: 'White', value: '#ffffff' },
-].map(color => ({ ...color, style: htmlSafe(`background: ${color.value}`) }))
-const SHAPES = ['rect', 'ellipse', 'diamond']
-const SHAPE_NAMES: Record<string, string> = {
-  rect: 'Rectangle',
-  ellipse: 'Ellipse',
-  diamond: 'Diamond',
-}
 /** The first view shows each node, and is not larger than 100%. */
 const FIT = { maxZoom: 1 }
-/** The node types that have a text to edit. */
-const WITH_TEXT = ['sticky', 'shape', 'text']
-
-const is = (a: unknown, b: unknown) => a === b
-const textOf = (node: WbNode) => String(node.data['text'] ?? '')
-const authorOf = (node: WbNode) => String(node.data['author'] ?? '')
-const colorOf = (node: WbNode) =>
-  COLORS.find(color => color.value === node.data['color'])?.value ?? COLORS[0]?.value
-const fillOf = (node: WbNode) => htmlSafe(`--wbd-fill: ${colorOf(node)}`)
-const shapeOf = (node: WbNode) => {
-  const shape = node.data['shape']
-  return typeof shape === 'string' && SHAPES.includes(shape) ? shape : 'rect'
-}
-const shapeName = (shape: string) => SHAPE_NAMES[shape]
-
-/** The numbers of a stroke: x and y of each point, from the corner of its node. */
-function pointsOf(node: WbNode): number[] {
-  const points = node.data['points']
-  return Array.isArray(points) && points.every(n => typeof n === 'number' && Number.isFinite(n))
-    ? (points as number[])
-    : []
-}
-
-/** The SVG path of the points `x0, y0, x1, y1, …`. */
-function pathOf(points: readonly number[]): string {
-  let d = ''
-  for (let i = 0; i + 1 < points.length; i += 2)
-    d += `${i ? 'L' : 'M'}${points[i]} ${points[i + 1]}`
-  return d
-}
-const strokePath = (node: WbNode) => pathOf(pointsOf(node))
-const strokeBox = (node: WbNode) => `0 0 ${node.width ?? 1} ${node.height ?? 1}`
 
 /** Dark or white text, the one that a person can read on `color` (a hex color). */
 function inkOn(color: string): string {
   const hex = color.length < 7 ? color.replace(/[0-9a-f]/gi, '$&$&') : color
   const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
   return 0.299 * (r ?? 0) + 0.587 * (g ?? 0) + 0.114 * (b ?? 0) > 150 ? '#0b1215' : '#ffffff'
-}
-
-const focus = modifier((element: HTMLElement) => element.focus())
-
-/** The points where a connector starts (the right, the end) or stops (the start, the left). */
-const Handles = <template>
-  <Handle @type='target' @position='top' @id='t' />
-  <Handle @type='target' @position='left' @id='l' />
-  <Handle @type='source' @position='right' @id='r' />
-  <Handle @type='source' @position='bottom' @id='b' />
-</template>
-
-/** The text of a node. A double-click makes it a field. */
-const Text: TOC<{ Args: { node: WbNode; label: string } }> = <template>
-  {{#if @node.editing}}
-    <textarea class='wbd-text' aria-label={{@label}} value={{textOf @node}} {{focus}}></textarea>
-  {{else}}
-    <p class='wbd-text'>{{textOf @node}}</p>
-  {{/if}}
-</template>
-
-/**
- * The row of a selected node. A button has no listener: the flow runs its `data-spline-action`
- * (`@onAction` of the pane).
- */
-const Row: TOC<{ Args: { node: WbNode; colors?: boolean; shapes?: boolean } }> = <template>
-  <NodeToolbar @position='bottom'>
-    <div class='wbd-row' role='toolbar' aria-label='Selected item'>
-      {{#if @colors}}
-        {{#each COLORS as |color|}}
-          <button
-            type='button'
-            class='wbd-swatch'
-            aria-label={{color.name}}
-            aria-pressed={{if (is color.value (colorOf @node)) 'true' 'false'}}
-            data-spline-action='color:{{color.value}}'
-          ><span style={{color.style}}></span></button>
-        {{/each}}
-      {{/if}}
-      {{#if @shapes}}
-        {{#each SHAPES as |shape|}}
-          <button
-            type='button'
-            class='wbd-row-text'
-            aria-pressed={{if (is shape (shapeOf @node)) 'true' 'false'}}
-            data-spline-action='shape:{{shape}}'
-          >{{shapeName shape}}</button>
-        {{/each}}
-      {{/if}}
-      <button type='button' class='wbd-row-text' data-spline-action='delete'>Delete</button>
-    </div>
-  </NodeToolbar>
-</template>
-
-const StickyNode: TOC<Props> = <template>
-  <div
-    class='wbd-sticky'
-    style={{fillOf @node}}
-    data-test-wbd='sticky'
-    data-color={{colorOf @node}}
-  >
-    {{#if @selected}}
-      <NodeResizer @minWidth={{100}} @minHeight={{100}} />
-      <Row @node={{@node}} @colors={{true}} />
-    {{/if}}
-    <Text @node={{@node}} @label='Text of the note' />
-    <span class='wbd-author'>{{authorOf @node}}</span>
-    <Handles />
-  </div>
-</template>
-
-const ShapeNode: TOC<Props> = <template>
-  <div class='wbd-shape' style={{fillOf @node}} data-test-wbd='shape' data-shape={{shapeOf @node}}>
-    <svg viewBox='0 0 100 100' preserveAspectRatio='none' aria-hidden='true'>
-      {{#if (is (shapeOf @node) 'ellipse')}}
-        <ellipse cx='50' cy='50' rx='49' ry='49' />
-      {{else if (is (shapeOf @node) 'diamond')}}
-        <polygon points='50,1 99,50 50,99 1,50' />
-      {{else}}
-        <rect x='1' y='1' width='98' height='98' rx='5' />
-      {{/if}}
-    </svg>
-    {{#if @selected}}
-      <NodeResizer @minWidth={{80}} @minHeight={{48}} />
-      <Row @node={{@node}} @colors={{true}} @shapes={{true}} />
-    {{/if}}
-    <Text @node={{@node}} @label='Text of the shape' />
-    <Handles />
-  </div>
-</template>
-
-const TextNode: TOC<Props> = <template>
-  <div class='wbd-label' data-test-wbd='text'>
-    {{#if @selected}}<Row @node={{@node}} />{{/if}}
-    <Text @node={{@node}} @label='Text' />
-  </div>
-</template>
-
-const StrokeNode: TOC<Props> = <template>
-  <svg
-    class='wbd-stroke'
-    viewBox={{strokeBox @node}}
-    role='img'
-    aria-label='Drawing'
-    data-test-wbd='stroke'
-  ><path d={{strokePath @node}} /></svg>
-  {{#if @selected}}<Row @node={{@node}} />{{/if}}
-</template>
-
-const NODE_TYPES = { sticky: StickyNode, shape: ShapeNode, text: TextNode, stroke: StrokeNode }
-
-/** A new node of a tool, with no id and no position. */
-function blank(tool: Tool, author: string): Omit<WbNode, 'id' | 'position'> | null {
-  switch (tool) {
-    case 'sticky':
-      return {
-        type: 'sticky',
-        width: 150,
-        height: 150,
-        data: { text: '', color: '#fde68a', author },
-      }
-    case 'shape':
-      return {
-        type: 'shape',
-        width: 160,
-        height: 72,
-        data: { text: '', shape: 'rect', color: '#ffffff' },
-      }
-    case 'text':
-      return { type: 'text', width: 220, height: 40, data: { text: '' } }
-    case 'section':
-      return { type: 'group', width: 320, height: 220, data: { label: 'Section' } }
-    default:
-      return null
-  }
-}
-
-/** The sample of the artboard: a section of notes, a flow of three shapes, a text and a ring. */
-export function seedWhiteboard(handle: DocHandle): void {
-  createDoc(handle, 'whiteboard')
-  const records = openDoc(handle, 'whiteboard')
-  const node = (
-    id: string,
-    type: string,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    data: object,
-  ) =>
-    records.put({
-      id,
-      element: 'node',
-      type,
-      position: { x, y },
-      width: w,
-      height: h,
-      data: { ...data },
-    })
-  const note = (id: string, x: number, y: number, color: string, author: string, text: string) =>
-    node(id, 'sticky', x, y, 150, 150, { text, color, author })
-  node('g1', 'group', 24, 40, 540, 270, { label: 'January' })
-  note('s1', 48, 64, '#fde68a', 'Ana', 'Read the bank feed each morning')
-  note('s2', 220, 64, '#a7f3d0', 'Ben', 'Route the invoices to the agent')
-  note('s3', 392, 64, '#fecdd3', 'Ana', 'List the owners of each step')
-  note('s4', 400, 372, '#bae6fd', 'Ben', 'Check prices with the account manager')
-  node('p1', 'shape', 620, 60, 160, 64, { text: 'Plan', shape: 'rect', color: '#ffffff' })
-  node('p2', 'shape', 620, 168, 160, 104, { text: 'Approve?', shape: 'diamond', color: '#bae6fd' })
-  node('p3', 'shape', 620, 328, 160, 76, { text: 'Build', shape: 'ellipse', color: '#a7f3d0' })
-  node('t1', 'text', 64, 440, 240, 40, { text: 'Who owns each step?' })
-  node('k1', 'stroke', 36, 402, 270, 106, {
-    points: [
-      8, 66, 2, 30, 60, 6, 130, 2, 200, 4, 262, 26, 264, 60, 240, 90, 150, 102, 50, 98, 14, 76, 10,
-      52, 26, 42,
-    ],
-  })
-  const edge = (id: string, source: string, sourceHandle: string, target: string, to: string) =>
-    records.put({ id, element: 'edge', source, sourceHandle, target, targetHandle: to })
-  edge('e1', 's3', 'r', 'p1', 'l')
-  edge('e2', 'p1', 'b', 'p2', 't')
-  edge('e3', 'p2', 'b', 'p3', 't')
 }
 
 interface PaneSignature {
@@ -323,7 +91,11 @@ export class WhiteboardPane extends Component<PaneSignature> {
     registerDestructor(
       this,
       this.sync.subscribe(changes => {
-        this.nodes = applyNodeChanges(this.nodes, changes.nodes)
+        // `editing` is local. A change of another person replaces the node, so put it back.
+        const editing = new Set(this.nodes.filter(node => node.editing).map(node => node.id))
+        this.nodes = applyNodeChanges(this.nodes, changes.nodes).map((node: WbNode) =>
+          editing.has(node.id) && !node.editing ? { ...node, editing: true } : node,
+        )
         this.edges = applyEdgeChanges(this.edges, changes.edges)
       }),
     )
@@ -518,6 +290,9 @@ export class WhiteboardPane extends Component<PaneSignature> {
       const { x, y, zoom } = this.flow.getViewport()
       void this.flow.setViewport({ x: x + event.movementX, y: y + event.movementY, zoom })
     } else if (this.tool === 'pen' && this.#stroke.length && this.#pane) {
+      // A slow pen gives many points at one place: keep a point only 3 px or more from the last.
+      const [x = 0, y = 0] = this.#stroke.slice(-2)
+      if (Math.hypot(event.clientX - x, event.clientY - y) < 3) return
       this.#stroke.push(event.clientX, event.clientY)
       const { left, top } = this.#pane.getBoundingClientRect()
       this.draft = pathOf(this.#stroke.map((n, i) => n - (i % 2 ? top : left)))
@@ -664,3 +439,5 @@ export const WhiteboardDemo = <template>
     <WhiteboardPane @handle={{handle}} @label='Whiteboard of {{name}}' />
   </DemoRoom>
 </template>
+
+export { seedWhiteboard }

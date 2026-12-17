@@ -130,6 +130,22 @@ test.describe('the whiteboard demo', () => {
     await expect(tool(ana, 'Pen')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  test('a slow pen stroke keeps few points', async ({ page }) => {
+    const [ana, ben] = await demo(page)
+    await tool(ana, 'Pen').click()
+    const at = await box(ana)
+    await page.mouse.move(at.x + 40, at.y + 40)
+    await page.mouse.down()
+    // 200 moves on a line of 60 px: most of them are less than 3 px from the point before.
+    await page.mouse.move(at.x + 100, at.y + 40, { steps: 200 })
+    await page.mouse.up()
+    const path = ben.locator('[data-test-wbd="stroke"] path').last()
+    await expect(ben.locator('[data-test-wbd="stroke"]')).toHaveCount(2)
+    const points = ((await path.getAttribute('d')) ?? '').split('L').length
+    expect(points).toBeGreaterThan(2)
+    expect(points).toBeLessThan(40)
+  })
+
   test('a connector joins two nodes for each person', async ({ page }) => {
     const [ana, ben] = await demo(page)
     await tool(ana, 'Connector').click()
@@ -258,5 +274,26 @@ test.describe('the whiteboard in a meeting', () => {
     await guest.mouse.click(at.x + at.width - 100, at.y + 80)
     await guest.keyboard.type('From Ben')
     await expect(notes(ada).filter({ hasText: 'From Ben' })).toHaveCount(1)
+  })
+
+  test('a change of the other person does not end the edit of a note', async ({
+    page,
+    browser,
+  }) => {
+    const [ada, ben, guest] = await meeting(page, browser)
+    await notes(ada).filter({ hasText: 'Read the bank feed' }).dblclick()
+    const field = ada.getByRole('textbox')
+    await expect(field).toBeFocused()
+    // Ben changes the color of the note that Ada edits.
+    await notes(ben).filter({ hasText: 'Read the bank feed' }).click()
+    await guest.getByRole('button', { name: 'Pink', exact: true }).click()
+    await expect(notes(ada).filter({ has: page.getByRole('textbox') })).toHaveAttribute(
+      'data-color',
+      '#fecdd3',
+    )
+    await expect(field).toBeFocused()
+    // Ada is in the field, and her text goes to Ben.
+    await field.pressSequentially(' today')
+    await expect(notes(ben).filter({ hasText: 'today' })).toHaveCount(1)
   })
 })
