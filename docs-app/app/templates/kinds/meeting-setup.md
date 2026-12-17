@@ -18,6 +18,11 @@ The page has three columns:
 The interview and the form write one draft, a `SetupDraft`. A change in one shows in the other at
 once.
 
+The agent is optional. Without `@agent`, the page has no interview and no mode switch: the host
+fills the form and the livery card by hand. With an agent, "With the agent" and "By hand" switch
+between the two. The livery card works the same in each mode: the brand name, pasted hex codes,
+a colour input for each colour, the corners, the font, and "Reset to the default".
+
 ## Render the page
 
 `ScriptedSetupAgent` asks five questions. It reads the answers with fixed rules. It calls no model

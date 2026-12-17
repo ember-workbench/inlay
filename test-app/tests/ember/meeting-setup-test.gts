@@ -178,6 +178,26 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('with no agent, the page works by hand only', async function () {
+    const draft = new SetupDraft()
+    await render(<template><MeetingSetup @draft={{draft}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.mode.should.equal('hand')
+    await setup.hasModeSwitch.should.be.false()
+    await setup.hasInterview.should.be.false()
+    await setup.fillName('Standup')
+    await setup.fillDate('2027-01-14')
+    await setup.fillStart('09:30')
+    await setup.addAgendaItem('News')
+    await setup.pasteColours('#0e7490 #0b1720')
+    await setup.tokens.should.contain('#0e7490')
+    await setup.sample.should.be.null()
+    await setup.previewTitle.should.equal('Standup')
+    await setup.when.should.equal('Thursday, January 14 · 9:30 AM to 10:00 AM Eastern')
+    await setup.total.should.equal('5 of 30 min')
+    await a11yAuditChecked()
+  })
+
   test('the form changes the agenda, the documents and the length, and the preview follows', async function () {
     const { setup } = await showDesign()
     await setup.addAgendaItem('Questions')

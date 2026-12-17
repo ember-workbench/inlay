@@ -26,6 +26,12 @@ const shots = [
     fullPage: true,
   },
   {
+    story: 'Inlay/Meeting/Setup, by hand',
+    file: 'setup-by-hand.built.png',
+    viewport: { width: 1440, height: 2290 },
+    fullPage: true,
+  },
+  {
     story: 'Inlay/Meeting/Room, Acme Legal',
     file: 'room.built.png',
     viewport: { width: 1280, height: 800 },
@@ -60,6 +66,7 @@ try {
     }
   }
   await drive(browser)
+  await driveByHand(browser)
 } finally {
   await browser.close()
 }
@@ -125,5 +132,47 @@ async function drive(browser) {
     () => texts('[data-test-inlay-setup-document-title]'),
     'Denver office options',
   )
+  await page.close()
+}
+
+/** Drives the page with no agent: the livery card by hand, as `setL`, `usePaste` and `resetLivery`. */
+async function driveByHand(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 2290 } })
+  await page.goto(story('Inlay/Meeting/Setup, by hand'))
+  await page.waitForSelector('[data-test-inlay-meeting-setup]')
+  const texts = selector => page.locator(selector).allInnerTexts()
+  const check = async (name, read, expected) => {
+    const value = await read()
+    const pass = JSON.stringify(value).includes(expected)
+    if (!pass) process.exitCode = 1
+    console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify(value)}`)
+  }
+  const tokens = () => texts('[data-test-inlay-setup-token-value]')
+  const pills = () => texts('[data-test-inlay-setup-check]')
+  const file = () => texts('[data-test-inlay-setup-theme-line]')
+  const count = selector => () => page.locator(selector).count()
+
+  await check('By hand: no interview', count('[data-test-inlay-setup-interview]'), '0')
+  await check(
+    'By hand: no mode switch',
+    count('[role="group"][aria-label="How to set up the meeting"]'),
+    '0',
+  )
+  await page.fill('[data-test-inlay-setup-brand-input]', 'Harbour Dental')
+  await check('Brand in the file', file, 'tenant harbour-dental')
+  await check('Brand in the tab', () => texts('[data-test-inlay-setup-tab]'), 'Harbour Dental')
+  await page.fill('[data-test-inlay-setup-paste]', '#0e7490, #0b1720')
+  await page.click('[data-test-inlay-setup-paste-use]')
+  await check('Paste: tokens', tokens, '#0b1720')
+  await check('Paste: roles', () => texts('[data-test-inlay-setup-drop]'), 'Background')
+  await page.locator('[data-test-inlay-setup-colour="accent"]').fill('#b7791f')
+  await check('Colour: pill fails', pills, 'Text on accent 3.6:1 fails')
+  await page.selectOption('[data-test-inlay-setup-corners]', '0px')
+  await page.selectOption('[data-test-inlay-setup-font]', 'serif')
+  await check('Corners in the file', file, '--inlay-meeting-radius: 0px;')
+  await check('Font in the file', file, '--inlay-meeting-font: Georgia, serif;')
+  await page.click('[data-test-inlay-setup-reset]')
+  await check('Reset: tokens', tokens, '#047857')
+  await check('Reset: file', file, 'tenant meetings')
   await page.close()
 }

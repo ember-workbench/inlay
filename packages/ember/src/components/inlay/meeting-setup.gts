@@ -18,7 +18,6 @@ import {
   kindLabel,
   openRoom,
   SAMPLE_DROPS,
-  ScriptedSetupAgent,
   SETUP_KINDS,
   SETUP_LENGTHS,
   SETUP_ZONES,
@@ -39,7 +38,10 @@ export interface MeetingSetupSignature {
   Args: {
     /** The draft that the form and the interview write. A new, empty draft without it. */
     draft?: SetupDraft | undefined
-    /** The interview agent. The scripted agent without it: no model, no network. */
+    /**
+     * The interview agent, for example `ScriptedSetupAgent`. Without it, the page has no
+     * interview and no mode switch: the host fills the form by hand.
+     */
     agent?: SetupAgent | undefined
     /** The Inlay documents that the meeting can link. */
     library?: readonly LibraryDocument[] | undefined
@@ -179,7 +181,6 @@ const BAD = { bg: '#fbeae8', fg: '#a11f15' }
 export default class MeetingSetup extends Component<MeetingSetupSignature> {
   readonly id = guidFor(this)
   readonly draft: SetupDraft
-  readonly agent: SetupAgent
 
   @tracked mode: 'agent' | 'hand'
   @tracked composer = ''
@@ -192,9 +193,17 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   constructor(owner: Owner, args: MeetingSetupSignature['Args']) {
     super(owner, args)
     this.draft = args.draft ?? new SetupDraft()
-    this.agent = args.agent ?? new ScriptedSetupAgent({ library: args.library ?? [] })
     if (args.sample !== undefined) this.draft.sample = args.sample
-    this.mode = args.mode ?? 'agent'
+    this.mode = args.agent ? (args.mode ?? 'agent') : 'hand'
+  }
+
+  /** The agent, or undefined when the page works by hand only. */
+  get agent(): SetupAgent | undefined {
+    return this.args.agent
+  }
+
+  get hasAgent(): boolean {
+    return this.args.agent !== undefined
   }
 
   get level(): string {
@@ -202,7 +211,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   }
 
   get withAgent(): boolean {
-    return this.mode === 'agent'
+    return this.hasAgent && this.mode === 'agent'
   }
 
   get segments() {
@@ -240,11 +249,12 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   // The interview.
 
   get progress(): string {
-    return `${this.agent.answered} of ${this.agent.questions} answered`
+    const agent = this.agent
+    return agent ? `${agent.answered} of ${agent.questions} answered` : ''
   }
 
   get entries(): readonly SetupEntry[] {
-    return this.agent.transcript
+    return this.agent?.transcript ?? []
   }
 
   isFrom = (entry: SetupEntry, from: SetupEntry['from']) => entry.from === from
@@ -272,7 +282,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     )
 
   pickSample = async (sample: SampleDrop) => {
-    await this.agent.drop(sample.colours, this.draft, sample.livery)
+    if (this.agent) await this.agent.drop(sample.colours, this.draft, sample.livery)
+    else this.draft.dropColours(sample.colours, sample.livery)
     this.draft.sample = sample.id
   }
 
@@ -288,7 +299,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     event.preventDefault()
     const text = this.composer
     this.composer = ''
-    await this.agent.answer(text, this.draft)
+    await this.agent?.answer(text, this.draft)
   }
 
   // The form.
@@ -528,7 +539,13 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   }
 
   <template>
-    <div data-test-inlay-meeting-setup data-state={{this.status}} style={{PAGE}} ...attributes>
+    <div
+      data-test-inlay-meeting-setup
+      data-state={{this.status}}
+      data-mode={{this.mode}}
+      style={{PAGE}}
+      ...attributes
+    >
       {{! The wrapper of a Joinery select is as wide as its select; in a field it takes the width. }}
       <style>
         [data-inlay-setup-wide] > .jn-native-select-wrapper {
@@ -609,25 +626,27 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           Type in the form, or let the agent ask. Both write the same meeting. The guest opens a
           room that already has the name, the time, the agenda, the documents and your colours.
         </p>
-        <div
-          role='group'
-          aria-label='How to set up the meeting'
-          data-test-inlay-setup-mode={{this.mode}}
-          style='display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 20px; background: #e1e8ec; border-radius: 10px'
-        >
-          <button
-            type='button'
-            aria-pressed={{if this.withAgent 'true' 'false'}}
-            style={{this.segments.agent}}
-            {{on 'click' (fn this.setMode 'agent')}}
-          >With the agent</button>
-          <button
-            type='button'
-            aria-pressed={{if this.withAgent 'false' 'true'}}
-            style={{this.segments.hand}}
-            {{on 'click' (fn this.setMode 'hand')}}
-          >By hand</button>
-        </div>
+        {{#if this.hasAgent}}
+          <div
+            role='group'
+            aria-label='How to set up the meeting'
+            data-test-inlay-setup-mode={{this.mode}}
+            style='display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 20px; background: #e1e8ec; border-radius: 10px'
+          >
+            <button
+              type='button'
+              aria-pressed={{if this.withAgent 'true' 'false'}}
+              style={{this.segments.agent}}
+              {{on 'click' (fn this.setMode 'agent')}}
+            >With the agent</button>
+            <button
+              type='button'
+              aria-pressed={{if this.withAgent 'false' 'true'}}
+              style={{this.segments.hand}}
+              {{on 'click' (fn this.setMode 'hand')}}
+            >By hand</button>
+          </div>
+        {{/if}}
 
         <div style='display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start'>
 

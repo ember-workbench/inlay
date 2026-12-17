@@ -24,9 +24,12 @@ export class MeetingSetupHarness extends InlayHarness {
 
   /** `agent` or `hand`. */
   async mode(): Promise<string | null> {
-    return this.elementBy(role('group', { name: 'How to set up the meeting' })).attribute(
-      'data-test-inlay-setup-mode',
-    )
+    return this.self.attribute('data-mode')
+  }
+
+  /** True when the page has the switch between the agent and the form by hand. */
+  async hasModeSwitch(): Promise<boolean> {
+    return (await this.elementBy(role('group', { name: 'How to set up the meeting' })).count()) > 0
   }
 
   /** Chooses `With the agent` or `By hand`. */
