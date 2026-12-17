@@ -39,7 +39,8 @@ If a change to a shared file is necessary, stop and tell the maintainer.
 A package that needs a new dependency must ask the maintainer, because a new dependency changes
 the lockfile. The maintainer approved these on 2026-12-07: `fast-check`, `@ember-lattice/*`,
 `@codemirror/*` and `y-codemirror.next`. On 2026-12-17 the maintainer approved
-`@inlay-ts/storage` as a dependency of `relay` (ADR 0009, D5).
+`@inlay-ts/storage` and `@dovetail-ts/crdt-yjs` as dependencies of `relay` (ADR 0009, D5
+and D7).
 
 ## The packages
 

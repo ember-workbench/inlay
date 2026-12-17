@@ -76,9 +76,12 @@ The meet page is not on `main`. It is in the pull request 42.
     is still over, the relay skips the document, writes a log line, and lists it in `skipped`.
   - **The limit of the database.** The archive shares the database of the live documents. A
     full database stops the relay, so the relay needs a limit on the bytes of all archives
-    before the deploy. The owner decides it (D6).
+    before the deploy. The owner chose 200 MB on 2026-12-17 (D6), in the setting
+    `INLAY_ARCHIVE_MAX_BYTES`. Over it, the relay archives nothing new and writes a log line.
   - **An engine in the relay.** The relay keeps only the updates of each document. To read
-    `meeting:documents` and `inlay:meta`, it needs a CRDT engine. The owner decides it (D7).
+    `meeting:documents` and `inlay:meta`, it needs a CRDT engine. The owner approved `@dovetail-ts/crdt-yjs` for the relay on
+    2026-12-17 (D7). The meet page makes each document with Yjs. The relay skips a document of
+    another engine and writes a log line.
   - This archive is in addition to the browser Drive. It does not replace D1.
 - **A finished meeting puts its documents in the Drive.** The meet page calls `archiveMeeting`
   when the host ends the meeting and when a person leaves. It also calls it on `pagehide`, so a
@@ -114,13 +117,11 @@ The meet page is not on `main`. It is in the pull request 42.
 
 ## Open decisions
 
-| #   | Decision                                                     | Recommendation                                                                                                                      |
-| --- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | The first Drive of the meet page                             | The browser Drive (IndexedDB).                                                                                                      |
-| D2  | Add to meeting: the same document, or a copy                 | The same document, with "Make a copy" in the Drive.                                                                                 |
-| D4  | A test dependency for IndexedDB in Vitest                    | None. The suite runs in the browser tests of `test-app`.                                                                            |
-| D6  | The limit on the bytes of all archives in the relay database | A limit in a setting of the relay, below the size limit of the database. Over it, the relay archives nothing and writes a log line. |
-| D7  | An engine in the relay, `@dovetail-ts/crdt-yjs`              | Approve it. The meet page makes each document with Yjs, so one engine reads them all.                                               |
+| #   | Decision                                     | Recommendation                                           |
+| --- | -------------------------------------------- | -------------------------------------------------------- |
+| D1  | The first Drive of the meet page             | The browser Drive (IndexedDB).                           |
+| D2  | Add to meeting: the same document, or a copy | The same document, with "Make a copy" in the Drive.      |
+| D4  | A test dependency for IndexedDB in Vitest    | None. The suite runs in the browser tests of `test-app`. |
 
 ## Work items
 
