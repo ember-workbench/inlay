@@ -105,17 +105,19 @@ const STYLE = htmlSafe(
 const TABS_STYLE = htmlSafe(
   'display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0',
 )
-/** The tabs are one row with a line under the open tab. Each tab has the same width. */
+/** The tabs are a row with a line under the open tab. Each tab has the width of its name. */
 const TAB_ROW_STYLE = htmlSafe(
   'display: flex; align-items: center; border-bottom: 1px solid var(--border)',
 )
+// A narrow panel wraps the tabs to a second row: a tab never covers the next one.
 const TAB_LIST_STYLE = htmlSafe(
-  'display: flex; flex: 1; min-width: 0; height: auto; gap: 0; padding: 0',
+  'display: flex; flex-wrap: wrap; flex: 1; min-width: 0; height: auto; gap: 0; padding: 0',
 )
 // Joinery gives a tab that is not open 60% of the text colour. On the background of a livery
 // that can be under 4.5:1, so each tab has 78% of the text colour of the livery.
 const TAB_STYLE = htmlSafe(
-  'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem; ' +
+  'flex: 1 1 auto; height: 3rem; padding-inline: 0.5rem; font-size: 0.875rem; ' +
+    'white-space: nowrap; ' +
     'color: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, ' +
     'var(--inlay-meeting-background, var(--background)))',
 )
@@ -188,6 +190,7 @@ const SUMMARY_STYLE = htmlSafe(
     'var(--inlay-meeting-foreground, var(--foreground)) 78%, ' +
     'var(--inlay-meeting-background, var(--background)))',
 )
+const BOTTOM_FORM_STYLE = htmlSafe('display: grid; gap: 0.5rem; margin-top: auto')
 const TITLE_STYLE = htmlSafe('flex: 1; min-width: 0; font-weight: 400')
 const CURRENT_TITLE = htmlSafe('flex: 1; min-width: 0; font-weight: 700')
 const DONE_TITLE = htmlSafe(
@@ -280,13 +283,21 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   }
 
   /** The tabs that the panel shows. */
-  get tabs(): { id: Tab; label: string }[] {
+  get tabs(): { id: Tab; label: string; count: string | undefined }[] {
     const texts = this.texts
     const hands = this.hands.length
+    // The documents tab says how many documents are open.
+    void this.changes
+    const documents = this.args.meeting.documents().length
     return (this.args.tabs ?? TABS).map(id => ({
       id,
       // The hands tab says how many hands are up.
       label: id === 'hands' && hands > 0 ? `${texts.hands} ${hands}` : texts[id],
+      // The count is decoration: the name of the tab stays "Documents" for a screen reader.
+      count:
+        id === 'documents' && documents > 0
+          ? fillText(texts.documentsCount, { count: String(documents) })
+          : undefined,
     }))
   }
 
@@ -643,7 +654,9 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
         <div style={{TAB_ROW_STYLE}}>
           <t.List @variant='line' style={{TAB_LIST_STYLE}}>
             {{#each this.tabs key='id' as |tab|}}
-              <t.Trigger style={{TAB_STYLE}} @value={{tab.id}}>{{tab.label}}</t.Trigger>
+              <t.Trigger style={{TAB_STYLE}} @value={{tab.id}}>{{tab.label}}{{#if tab.count}}<span
+                    aria-hidden='true'
+                  >&nbsp;{{tab.count}}</span>{{/if}}</t.Trigger>
             {{/each}}
           </t.List>
           {{yield to='tabsEnd'}}
@@ -761,7 +774,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </t.Content>
 
-        <t.Content @value='agenda' style='display: grid; align-content: start; gap: 0.75rem'>
+        <t.Content @value='agenda' style={{CONTENT_STYLE}}>
           {{#if this.agendaSummary}}
             <p data-test-inlay-meeting-agenda-summary style={{SUMMARY_STYLE}}>
               {{this.agendaSummary}}
@@ -823,7 +836,8 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{else}}
             <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noAgenda}}</p>
           {{/if}}
-          <form style='display: grid; gap: 0.5rem' {{on 'submit' this.addItem}}>
+          {{! The form is at the bottom of the panel, under the items. }}
+          <form style={{BOTTOM_FORM_STYLE}} {{on 'submit' this.addItem}}>
             <Label for={{this.fieldId 'item'}}>{{this.texts.newItem}}</Label>
             <div style='display: flex; gap: 0.5rem'>
               <Input
