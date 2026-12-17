@@ -16,12 +16,6 @@ import { SlidesDemo } from '../components/demo/slides.gts'
 import { SheetDemo } from '../components/demo/sheet.gts'
 import { DocsDemo } from '../components/demo/docs.gts'
 
-/**
- * The guide loads Mermaid from esm.sh. Without a version, a new major release changes the guide
- * and its tests with no change in this repo: Mermaid 13 draws an SVG that fails the axe audit.
- */
-const MERMAID_URL = 'https://esm.sh/mermaid@12.4.1'
-
 export default class ApplicationRoute extends Route {
   @service declare router: RouterService
 
@@ -36,7 +30,6 @@ export default class ApplicationRoute extends Route {
     const shiki = await highlighter()
 
     const manifest = await setupKolay(this, {
-      modules: { mermaid: () => import(/* @vite-ignore */ MERMAID_URL) },
       // The demo pages (docs-app/app/templates/demos) render these.
       topLevelScope: {
         BookingDemo,
