@@ -65,8 +65,10 @@ export class RoomArchive {
 
   /**
    * Saves the meeting of `room` and its documents. Null when the room has no meeting, or when
-   * all archives are at their limit. Throws when the meeting cannot be read: the caller then
-   * keeps the documents of the room for the next purge.
+   * all archives are at their limit. A client writes the bytes of the room, so a `meeting` that
+   * is not a Yjs meeting (bad bytes, Loro, another kind) counts as no meeting: the purge then
+   * deletes it. Throws only when the storage fails: the caller then keeps the documents of the
+   * room for the next purge.
    */
   async archive(room: string): Promise<MeetingArchive | null> {
     // Each Yjs handle has an awareness with a timer, so each one is destroyed at the end.
@@ -77,7 +79,7 @@ export class RoomArchive {
       return handle
     }
     try {
-      const meeting = await open(MEETING_DOC)
+      const meeting = await this.#meeting(room, open)
       if (!meeting) return null
       if ((await this.#bytes()) >= this.maxBytes) {
         this.log(`The archives are at their limit of ${this.maxBytes} bytes: ${room} is not kept.`)
@@ -115,6 +117,24 @@ export class RoomArchive {
       "delete from inlay_storage_blobs where split_part(key, '/', 1) = any($1::text[])",
       [rooms.map(ownerOf)],
     )
+  }
+
+  /** The Yjs meeting of `room`, or undefined when the room has none that the relay can read. */
+  async #meeting(room: string, open: (doc: string) => Promise<YjsHandle | undefined>) {
+    let meeting: YjsHandle | undefined
+    try {
+      meeting = await open(MEETING_DOC)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.log(`${room}: the meeting is not a Yjs document, and it is not kept. ${message}`)
+      return undefined
+    }
+    // The key of the kind in `inlay:meta` of `@inlay-ts/core` (META).
+    if (meeting && meeting.map('inlay:meta').get('kind') !== 'meeting') {
+      this.log(`${room}: the document meeting is not a meeting, and it is not kept.`)
+      return undefined
+    }
+    return meeting
   }
 
   /** The document `doc` of `room` from its stored updates, or undefined when it has none. */

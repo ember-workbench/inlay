@@ -132,20 +132,36 @@ describe('the archive before the purge', () => {
     )
   })
 
-  it('keeps the documents of the room when the archive fails, for the next purge', async () => {
+  it('purges a meeting document that is not a Yjs meeting, keeps nothing, and logs it', async () => {
+    const { db, rooms, storage, logs } = await setup()
+    // A client writes these bytes: a garbage update, and a Yjs board named `meeting`.
+    const board = engine.create()
+    createDoc(board, 'board')
+    const cases = [
+      ['inlay-demo:garbage1', Buffer.from('not a Yjs update')],
+      ['inlay-demo:notmeeting', board.encodeUpdate()],
+    ] as const
+    board.destroy()
+    for (const [room, bytes] of cases) {
+      await rooms.allow(room)
+      await store(db, room, 'meeting', bytes)
+      await rooms.purge(room)
+      assert.equal(await updates(db, room), 0, room)
+      assert.deepEqual(await storage.list(ownerOf(room)), [], room)
+      assert.ok(
+        logs.some(line => line.includes(room)),
+        logs.join('\n'),
+      )
+    }
+  })
+
+  it('keeps the documents of the room when the storage fails, for the next purge', async () => {
     const { db, rooms, logs } = await setup()
     await rooms.allow(ROOM)
-    await db.query('insert into dovetail_docs (room, doc, bytes) values ($1, $2, 4)', [
-      ROOM,
-      'meeting',
-    ])
-    await db.query('insert into dovetail_doc_updates (room, doc, body) values ($1, $2, $3)', [
-      ROOM,
-      'meeting',
-      'bm90IGEgdXBkYXRl',
-    ])
+    await meetingRoom(db)
+    await db.query('drop table inlay_storage_blobs')
     await rooms.purge(ROOM)
-    assert.equal(await updates(db, ROOM), 1)
+    assert.equal(await updates(db, ROOM), 2)
     assert.ok(
       logs.some(line => line.includes(ROOM)),
       logs.join('\n'),
@@ -158,19 +174,25 @@ describe('the retention time', () => {
     const { db, time, rooms, storage } = await setup()
     await rooms.allow(ROOM)
     await meetingRoom(db)
+    // A room with the same first characters: its archive must stay.
+    const LATER = 'inlay-demo:abcd12345'
+    time.advance(HOUR)
+    await rooms.allow(LATER)
+    await meetingRoom(db, LATER)
     time.advance(ROOM_LIFETIME_MS)
     await rooms.purgeOld()
     const owner = ownerOf(ROOM)
     assert.equal((await storage.list(owner)).length, 1)
 
-    time.advance(7 * DAY - HOUR)
+    time.advance(7 * DAY - 2 * HOUR)
     await rooms.purgeOld()
     assert.equal((await storage.list(owner)).length, 1)
     assert.equal(await rooms.allow(ROOM), false)
 
-    time.advance(2 * HOUR)
+    time.advance(HOUR + HOUR / 2)
     await rooms.purgeOld()
     assert.deepEqual(await storage.list(owner), [])
+    assert.equal((await storage.list(ownerOf(LATER))).length, 1)
     const { rows } = await db.query('select room from inlay_relay_rooms where room = $1', [ROOM])
     assert.equal(rows.length, 0)
   })
