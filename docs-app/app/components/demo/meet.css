@@ -584,33 +584,22 @@ body:has(.meet-page) {
   line-height: 1;
 }
 
-/* The confetti of the party reaction: each piece goes out from the symbol and falls. */
-.meet-confetti {
-  position: absolute;
-  inset-block-start: 1rem;
-  inset-inline-start: 50%;
-  width: 0.5rem;
-  height: 0.75rem;
-  border-radius: 2px;
-  opacity: 0;
-  animation: meet-confetti 1.6s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+/* The confetti of the party reaction, over the full window. `confetti.ts` moves each piece. */
+.meet-confetti-layer {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-@keyframes meet-confetti {
-  0% {
-    opacity: 1;
-  }
-
-  60% {
-    opacity: 1;
-    translate: var(--meet-x) var(--meet-y);
-  }
-
-  100% {
-    opacity: 0;
-    translate: var(--meet-x) calc(var(--meet-y) + 7rem);
-    rotate: var(--meet-spin);
-  }
+.meet-confetti {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 0.5rem;
+  height: 0.875rem;
+  border-radius: 2px;
 }
 
 .meet-float-name {
@@ -657,10 +646,6 @@ body:has(.meet-page) {
 @media (prefers-reduced-motion: reduce) {
   .meet-float {
     animation-name: meet-fade;
-  }
-
-  .meet-confetti {
-    display: none;
   }
 }
 

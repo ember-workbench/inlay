@@ -31,6 +31,7 @@ import {
 } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
 import { modifier } from 'ember-modifier'
+import { throwConfetti } from './confetti.ts'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting, MeetingDocument, ReactionId } from '@inlay-ts/core'
@@ -217,15 +218,13 @@ const REACTION_ITEMS = REACTIONS.map(id => ({
 const QUALITY_OPTIONS = Object.entries(CAMERA_QUALITIES).map(([id, { label }]) => ({ id, label }))
 const HAND_MARK: MeetingCallMark = { symbol: '✋', label: 'Hand raised' }
 
-/** A reaction that goes up the screen. The party reaction has confetti. */
+/** A reaction that goes up the screen. */
 interface Float {
   key: number
   symbol: string
   name: string
   style: SafeString
-  confetti: SafeString[]
 }
-const CONFETTI = ['#34d399', '#fbbf24', '#fb7185', '#60a5fa', '#c084fc', '#f97316']
 const between = (from: number, to: number) => from + Math.random() * (to - from)
 
 /** The document that the workspace shows. */
@@ -638,20 +637,8 @@ export default class MeetRoom extends Component {
         `--meet-sway: ${between(-3, 3).toFixed(2)}rem; --meet-turn: ${between(-18, 18).toFixed(0)}deg; ` +
         `--meet-life: ${life.toFixed(2)}s`,
     )
-    const confetti =
-      reaction === 'party'
-        ? Array.from({ length: 28 }, (_, piece) =>
-            htmlSafe(
-              `--meet-x: ${between(-10, 10).toFixed(1)}rem; --meet-y: ${between(-14, -4).toFixed(1)}rem; ` +
-                `--meet-spin: ${between(-540, 540).toFixed(0)}deg; ` +
-                `background: ${CONFETTI[piece % CONFETTI.length] ?? ''}`,
-            ),
-          )
-        : []
-    this.floats = [
-      ...this.floats,
-      { key, symbol: REACTION_SYMBOLS[reaction], name, style, confetti },
-    ]
+    if (reaction === 'party') throwConfetti()
+    this.floats = [...this.floats, { key, symbol: REACTION_SYMBOLS[reaction], name, style }]
     setTimeout(() => {
       if (!isDestroying(this)) this.floats = this.floats.filter(float => float.key !== key)
     }, life * 1000)
@@ -1267,9 +1254,6 @@ export default class MeetRoom extends Component {
                         <span class='meet-float' style={{float.style}} data-test-meet-float>
                           <span class='meet-float-symbol'>{{float.symbol}}</span>
                           <span class='meet-float-name'>{{float.name}}</span>
-                          {{#each float.confetti as |piece|}}
-                            <i class='meet-confetti' style={{piece}} data-test-meet-confetti></i>
-                          {{/each}}
                         </span>
                       {{/each}}
                     </div>

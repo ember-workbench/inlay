@@ -490,6 +490,28 @@ test.describe('one interface in each mode', () => {
     await expect(page.locator('[data-test-meet-confetti]')).toHaveCount(0)
     await reactions(page).getByRole('button', { name: 'Party' }).click()
     await expect(page.locator('[data-test-meet-confetti]').first()).toBeAttached()
+    // The confetti is over the full window, and gravity pulls each piece down again.
+    const paths = await page.locator('[data-test-meet-confetti]').evaluateAll(pieces =>
+      pieces.map(piece =>
+        (piece.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes().map(frame => {
+          const [x = 0, y = 0] = (String(frame.transform).match(/-?[\d.]+/g) ?? []).map(Number)
+          return { x, y }
+        }),
+      ),
+    )
+    const starts = paths.map(path => path[0]!.x)
+    expect(Math.max(...starts) - Math.min(...starts)).toBeGreaterThan(1440 * 0.7)
+    for (const path of paths) {
+      const ys = path.map(point => point.y)
+      // A piece goes up first (a smaller y), and it ends below the window.
+      expect(Math.min(...ys)).toBeLessThan(ys[0]!)
+      expect(ys.at(-1)).toBeGreaterThanOrEqual(900)
+      // The speed down grows by the same amount in each step: a constant gravity.
+      const speeds = ys.slice(1).map((y, index) => y - ys[index]!)
+      const pulls = speeds.slice(1).map((speed, index) => speed - speeds[index]!)
+      expect(Math.min(...pulls)).toBeGreaterThan(0)
+      expect(Math.max(...pulls) - Math.min(...pulls)).toBeLessThan(1)
+    }
     await shot(page, 'reactions-many')
 
     // A click out of the menu closes it.
