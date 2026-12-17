@@ -2,6 +2,7 @@
 // page makes. The relay keeps the time of the first join of each room, refuses the room after
 // 24 hours, and purges its documents.
 import type { PgQueryable } from '@dovetail-ts/server/postgres'
+import type { RoomArchive } from './archive.ts'
 
 /** The names of the rooms that the relay accepts. */
 export const ROOM = /^inlay-demo:[a-z0-9-]{8,64}$/
@@ -39,11 +40,28 @@ export class Rooms {
   readonly db: PgQueryable
   readonly now: () => number
   readonly maxRooms: number
+  /** The archive of the meeting rooms (ADR 0009). Without it, the purge keeps nothing. */
+  readonly archive: RoomArchive | undefined
 
-  constructor(db: PgQueryable, now: () => number = Date.now, options: { maxRooms?: number } = {}) {
+  constructor(
+    db: PgQueryable,
+    now: () => number = Date.now,
+    options: { maxRooms?: number; archive?: RoomArchive } = {},
+  ) {
     this.db = db
     this.now = now
     this.maxRooms = options.maxRooms ?? MAX_ROOMS
+    this.archive = options.archive
+  }
+
+  /**
+   * The time after which the purge deletes the row of a room: 48 hours, or the end of the room
+   * and the retention time of its archive. The row keeps the name refused, so a room name cannot
+   * come back into an old archive.
+   */
+  get rowLifetime(): number {
+    const archived = ROOM_LIFETIME_MS + (this.archive?.retentionMs ?? 0)
+    return Math.max(ROOM_ROW_LIFETIME_MS, archived)
   }
 
   /** The rooms that this instance keeps in memory. */
@@ -115,7 +133,10 @@ export class Rooms {
     return false
   }
 
-  /** Deletes the documents of each room that is older than 24 hours. Gives the count of rooms. */
+  /**
+   * Deletes the documents of each room that is older than 24 hours, and the archive and the row
+   * of each room that is older than `rowLifetime`. Gives the count of rooms.
+   */
   async purgeOld(): Promise<number> {
     const before = new Date(this.now() - ROOM_LIFETIME_MS).toISOString()
     const { rows } = await this.db.query<{ room: string }>(
@@ -125,17 +146,33 @@ export class Rooms {
       [before],
     )
     for (const { room } of rows) await this.purge(room)
-    await this.db.query('delete from inlay_relay_rooms where created_at <= $1', [
-      new Date(this.now() - ROOM_ROW_LIFETIME_MS).toISOString(),
-    ])
+    const old = new Date(this.now() - this.rowLifetime).toISOString()
+    if (this.archive) {
+      const { rows: ended } = await this.db.query<{ room: string }>(
+        'select room from inlay_relay_rooms where created_at <= $1',
+        [old],
+      )
+      await this.archive.remove(ended.map(({ room }) => room))
+    }
+    await this.db.query('delete from inlay_relay_rooms where created_at <= $1', [old])
     return rows.length
   }
 
   /**
-   * Deletes the documents of `room`. The row of the room stays, so the name stays refused: a new
-   * room needs a new random id.
+   * Archives the meeting of `room`, then deletes its documents. The row of the room stays, so the
+   * name stays refused: a new room needs a new random id. When the archive fails, the documents
+   * stay for the next purge, so a failure of the database loses no meeting.
    */
   async purge(room: string): Promise<void> {
+    if (this.archive) {
+      try {
+        await this.archive.archive(room)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        this.archive.log(`${room}: the archive failed, and the documents stay. ${message}`)
+        return
+      }
+    }
     await this.db.query('delete from dovetail_doc_updates where room = $1', [room])
     await this.db.query('delete from dovetail_docs where room = $1', [room])
   }

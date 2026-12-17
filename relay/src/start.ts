@@ -3,6 +3,7 @@
 // tables come from `migrate` at each start: an advisory lock keeps two starts apart.
 import pg from 'pg'
 import { migrate, pgListener } from '@dovetail-ts/server/postgres'
+import { RoomArchive } from './archive.ts'
 import { createRelay } from './relay.ts'
 import type { Relay } from './relay.ts'
 import type { RelayEnv } from './env.ts'
@@ -15,13 +16,19 @@ export interface StartedRelay {
 }
 
 export async function startRelay(env: RelayEnv): Promise<StartedRelay> {
-  const { url, listenUrl, cronSecret, iceServers } = env
+  const { url, listenUrl, cronSecret, iceServers, archiveRetentionMs, archiveMaxBytes } = env
   const onError = (error: unknown) => console.error(error)
 
   const db = new pg.Pool({ connectionString: url, max: 5 })
   db.on('error', onError)
   await migrate(db)
   await new Rooms(db).migrate()
+  // The archive of the meeting rooms (ADR 0009, D5): its table comes from `migrateStorage`.
+  const archive = new RoomArchive(db, {
+    maxBytes: archiveMaxBytes,
+    retentionMs: archiveRetentionMs,
+  })
+  await archive.migrate()
 
   const listener = pgListener(
     async () => {
@@ -32,7 +39,7 @@ export async function startRelay(env: RelayEnv): Promise<StartedRelay> {
     { onError },
   )
 
-  const relay = await createRelay({ db, listener, cronSecret, iceServers, onError })
+  const relay = await createRelay({ db, listener, cronSecret, iceServers, archive, onError })
   return {
     relay,
     close: async () => {

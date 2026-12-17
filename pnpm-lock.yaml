@@ -607,9 +607,15 @@ importers:
 
   relay:
     dependencies:
+      '@dovetail-ts/crdt-yjs':
+        specifier: ^2.3.1
+        version: 2.3.1
       '@dovetail-ts/server':
         specifier: ^2.3.1
         version: 2.3.1
+      '@inlay-ts/storage':
+        specifier: workspace:*
+        version: link:../packages/storage
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -617,6 +623,9 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.6.3
         version: 0.6.3
+      '@inlay-ts/core':
+        specifier: workspace:*
+        version: link:../packages/core
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1

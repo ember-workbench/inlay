@@ -13,6 +13,7 @@ import type { PgListener, PgQueryable } from '@dovetail-ts/server/postgres'
 import { LimitedDocs } from './docs.ts'
 import type { IceServer } from './env.ts'
 import { allowedOrigin } from './origin.ts'
+import type { RoomArchive } from './archive.ts'
 import { DOC, Rooms } from './rooms.ts'
 
 /** The limits of the relay. */
@@ -65,6 +66,8 @@ export interface RelayOptions {
    * none: the calls then use host candidates only, which work on one network only.
    */
   iceServers?: readonly IceServer[]
+  /** The archive of the meeting rooms (ADR 0009). Without it, the purge keeps nothing. */
+  archive?: RoomArchive
   onError?: (error: unknown) => void
 }
 
@@ -108,7 +111,7 @@ function sameSecret(given: string | undefined, secret: string | undefined): bool
 export async function createRelay(options: RelayOptions): Promise<Relay> {
   const { db, listener, cronSecret, now = Date.now, onError = console.error } = options
   const iceServers = options.iceServers ?? []
-  const rooms = new Rooms(db, now)
+  const rooms = new Rooms(db, now, options.archive ? { archive: options.archive } : {})
   const bus = await PostgresServerBus.open({ db, listener, channel: 'inlay_relay', onError })
   const { maxDocBytes, maxDocsPerRoom, ...limits } = LIMITS
   const serverLimits: Partial<ServerLimits> = limits

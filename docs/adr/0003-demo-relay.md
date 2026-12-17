@@ -88,6 +88,13 @@ bus (Lumberyard ADR-0007).
   optional JSON list of STUN and TURN servers, for `welcome.iceServers`. The default is no
   server: a call then works on one network only. A bad value stops the start, with the name of
   the variable. TURN credentials in this variable are static, and each client can read them.
+- **Archive of a meeting room (added on 2026-12-17, ADR 0009, D5).** Before the purge deletes
+  the documents of a room that has a `meeting` document, the relay saves the meeting and its
+  documents into `@inlay-ts/storage`, in the table `inlay_storage_blobs` of the same database.
+  The owner is the room id. `INLAY_ARCHIVE_RETENTION_DAYS` (7 by default) is the time that an
+  archive stays after its room ends; the row of the room stays as long, so the name stays
+  refused. `INLAY_ARCHIVE_MAX_BYTES` (200 MB by default) limits all archives together, and one
+  room keeps 5 MB. When an archive fails, the documents of the room stay for the next purge.
 - **Tests.** The tests use PGlite for Postgres, and a real HTTP server on a free port. They run
   with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
   gate script is a shared file. `pnpm gate` type-checks the relay.

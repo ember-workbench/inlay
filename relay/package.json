@@ -14,11 +14,14 @@
     "build": "node scripts/vercel-build.ts"
   },
   "dependencies": {
+    "@dovetail-ts/crdt-yjs": "^2.3.1",
     "@dovetail-ts/server": "^2.3.1",
+    "@inlay-ts/storage": "workspace:*",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@inlay-ts/core": "workspace:*",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.27.7"
   }
