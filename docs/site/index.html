@@ -15,7 +15,7 @@
     <title>Inlay: co-edited documents for Ember</title>
     <meta
       name="description"
-      content="Inlay gives Ember apps co-edited boards, outlines, code, whiteboards, slides, polls, forms, maps and sheets, on records that sync through a Dovetail CRDT engine. The guide shows them as an office suite: Docs, Sheets, Slides and Board."
+      content="Inlay gives Ember apps co-edited boards, outlines, code, whiteboards, slides, polls, forms, maps and sheets, on records that sync through a Dovetail CRDT engine. The guide shows them as an office suite: Docs, Sheets, Slides, Board and Whiteboard."
     />
     <link rel="canonical" href="https://ember-workbench.dev/inlay/" />
     <meta property="og:type" content="website" />
@@ -23,7 +23,7 @@
     <meta property="og:title" content="Inlay: co-edited documents for Ember" />
     <meta
       property="og:description"
-      content="Nine kinds of co-edited document for Ember, and an office suite in the guide: Docs, Sheets, Slides and Board."
+      content="Nine kinds of co-edited document for Ember, and an office suite in the guide: Docs, Sheets, Slides, Board and Whiteboard."
     />
     <meta property="og:url" content="https://ember-workbench.dev/inlay/" />
     <meta property="og:image" content="https://ember-workbench.dev/inlay/social-card.png" />
@@ -239,11 +239,11 @@
           >
         </h2>
         <p>
-          The guide puts the kinds together as an office suite: Docs, Sheets, Slides and Board. Each
-          app is a window with the name of the file, the people in it and a toolbar. Each demo page
-          has two windows on one document, Ana and Ben. Type in one window, and the text shows in
-          the other window, with the caret of the person who types. Click “Full screen” to give the
-          two windows the full page.
+          The guide puts the kinds together as an office suite: Docs, Sheets, Slides, Board and
+          Whiteboard. Each app is a window with the name of the file, the people in it and a
+          toolbar. Each demo page has two windows on one document, Ana and Ben. Type in one window,
+          and the text shows in the other window, with the caret of the person who types. Click
+          “Full screen” to give the two windows the full page.
         </p>
         <ul class="office">
           <li>
@@ -503,6 +503,70 @@
                   initial of that person.
                 </p>
                 <a class="kind-link" href="guide/demos/board.md">Open the Board demo</a>
+              </div>
+            </article>
+          </li>
+
+          <li>
+            <article
+              id="office-whiteboard"
+              class="jn-card group/card kind office-app"
+              data-slot="card"
+              data-size="default"
+              data-app="whiteboard"
+            >
+              <div class="kind-shot office-shot">
+                <img
+                  class="when-light"
+                  src="images/office/whiteboard-light.png"
+                  alt="The Whiteboard demo: the windows of Ana and Ben on one whiteboard, with the cursor of Ana in the window of Ben"
+                  width="1264"
+                  height="624"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  class="when-dark"
+                  src="images/office/whiteboard-dark.png"
+                  alt="The Whiteboard demo: the windows of Ana and Ben on one whiteboard, with the cursor of Ana in the window of Ben"
+                  width="1264"
+                  height="624"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="jn-card-header group/card-header" data-slot="card-header">
+                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
+                  <span class="office-name"
+                    ><span class="office-icon" aria-hidden="true"
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        focusable="false"
+                      >
+                        <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" />
+                        <path d="M15 3v4a2 2 0 0 0 2 2h4" /></svg></span
+                    >Whiteboard</span
+                  >
+                  <span
+                    class="jn-badge group/badge jn-badge-variant-secondary"
+                    data-slot="badge"
+                    data-variant="secondary"
+                    >Spline</span
+                  >
+                </h3>
+              </div>
+              <div class="jn-card-content" data-slot="card-content">
+                <p>
+                  A team whiteboard on Inlay records. Add sticky notes, shapes, text and sections.
+                  Join two items with a connector, or draw with the pen. Each person sees the cursor
+                  of the other person, and a drag shows before the drop.
+                </p>
+                <a class="kind-link" href="guide/demos/whiteboard.md">Open the Whiteboard demo</a>
               </div>
             </article>
           </li>
@@ -887,7 +951,8 @@
               data-variant="secondary"
               >Spline</span
             >
-            Nodes and edges. Two people can drag two nodes at the same time.
+            Sticky notes, shapes, text, connectors, sections and a pen. Each person sees the cursor
+            of the other person, and a drag shows before the drop.
             <a href="guide/demos/whiteboard.md">Open the whiteboard demo in the guide</a> to start a
             room for a second person.
           </p>
@@ -1181,16 +1246,28 @@
         <h2>Storage<a class="section-link" href="#storage" aria-label="Link to “Storage”">#</a></h2>
         <p>
           <code>@inlay-ts/storage</code> keeps the documents of a host app. Each document has an
-          owner, a folder and versions, so a person can get the documents of a meeting back after
-          the meeting ends. The module is a preview: it is not on npm and it is in no release.
+          owner, a folder and versions, so a person can get the whiteboard, the board and the slides
+          of a meeting back after the meeting ends. The module is a preview: it is not on npm and it
+          is in no release.
         </p>
+        <aside class="storage-note" aria-labelledby="storage-postgres">
+          <h3 id="storage-postgres">The server part works only on PostgreSQL now.</h3>
+          <p>
+            The relay keeps the archive of each meeting room in one PostgreSQL table,
+            <code>inlay_storage_blobs</code>. Set <code>DATABASE_URL</code>, then call
+            <code>migrateStorage</code> one time. The demo relay keeps an archive for 7 days, with 5
+            MB for each room and 200 MB for all the archives. The disk and S3 targets are in the
+            package, but no test runs them on a real disk or bucket yet.
+          </p>
+        </aside>
         <div class="features four">
           <article class="jn-card group/card" data-slot="card" data-size="default">
             <div class="jn-card-header group/card-header" data-slot="card-header">
               <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Each kind</h3>
               <p class="jn-card-description" data-slot="card-description">
                 The module keeps the bytes of the CRDT engine and does not read them. So one storage
-                keeps a board, a sheet, slides and a meeting, on Yjs, Loro and Automerge.
+                keeps a whiteboard, a board, a sheet, slides and a meeting, on Yjs, Loro and
+                Automerge.
               </p>
             </div>
           </article>
@@ -1198,8 +1275,9 @@
             <div class="jn-card-header group/card-header" data-slot="card-header">
               <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Targets</h3>
               <p class="jn-card-description" data-slot="card-description">
-                Memory, a folder on a disk, a PostgreSQL table, or a bucket of S3, R2 or MinIO. A
-                target is four methods, so a host can write its own.
+                A PostgreSQL table on the server. Memory for tests. A folder on a disk and a bucket
+                of S3, R2 or MinIO are a preview. A target is four methods, so a host can write its
+                own.
               </p>
             </div>
           </article>
@@ -1209,8 +1287,8 @@
                 Folders and versions
               </h3>
               <p class="jn-card-description" data-slot="card-description">
-                Each save is a new version. A folder is an entry, and a removed entry goes into a
-                trash. The owner is in each key.
+                Each save is a new version. A restore saves an old version as the newest one, so
+                nothing is lost. A removed entry goes into a trash.
               </p>
             </div>
           </article>
@@ -1218,15 +1296,16 @@
             <div class="jn-card-header group/card-header" data-slot="card-header">
               <h3 class="jn-card-title jn-font-heading" data-slot="card-title">After a meeting</h3>
               <p class="jn-card-description" data-slot="card-description">
-                <code>archiveMeeting</code> saves the chat, the agenda, the transcript and each
-                document of a meeting into one folder.
+                Before the relay deletes a room, <code>archiveMeeting</code> saves the chat, the
+                agenda, the transcript and each document of the meeting into one folder.
               </p>
             </div>
           </article>
         </div>
         <p>
           The owner comes from the auth of the host, never from a document. Read the
-          <a href="guide/storage/index.md">storage guide</a>.
+          <a href="guide/storage/index.md">storage guide</a> and
+          <a href="guide/storage/targets.md">the targets</a>.
         </p>
       </section>
 
