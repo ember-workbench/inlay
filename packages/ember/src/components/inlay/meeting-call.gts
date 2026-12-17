@@ -4,6 +4,7 @@ import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
+import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
 import { Alert, Button, Icon, Toggle } from '@ember-joinery/ember'
@@ -19,6 +20,7 @@ import type {
 import { ensureBrowserTranscriber } from '../../browser-transcriber.ts'
 import type { CallLike, CallMediaTrack } from '../../call.ts'
 import {
+  AVATAR_COLOURS,
   callStatus,
   callTiles,
   fillText,
@@ -58,6 +60,12 @@ export interface MeetingCallSignature {
      * (a room page). False (the default): each tile is 16 by 9.
      */
     fill?: boolean | undefined
+    /**
+     * The colour of the initials of an other person, for example the colour of the user in the
+     * presence of the document. Without one, the person gets a colour of `AVATAR_COLOURS` in the
+     * order of the call. The user has the accent of the livery.
+     */
+    colourOf?: ((id: string) => string | undefined) | undefined
     /**
      * The layout: `grid` (the default) or `speaker`. The view follows each change of it. The
      * layout control of the person wins until the next change.
@@ -129,6 +137,10 @@ interface TileView {
   show: 'screen' | 'video' | 'initials'
   track: CallMediaTrack | undefined
   initials: string
+  /** The style of the initials: the colour of the person. */
+  avatar: SafeString
+  /** The marks after the name in the caption, for example `host` and `muted`. */
+  status: string[]
   local: boolean
   /** True for the own camera: the user sees it as a mirror does. The sent video does not change. */
   mirrored: boolean
@@ -174,12 +186,20 @@ const MARK_STYLE = htmlSafe(
     'background: var(--background); border-radius: var(--radius)',
 )
 
-/** The initials of a person with no video: a circle in the accent colour of the livery. */
-const INITIALS_STYLE = htmlSafe(
+/** The initials of a person with no video: a circle in the colour of the person. */
+const AVATAR_BASE =
   'position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; display: grid; ' +
-    'place-items: center; border-radius: 50%; font-size: 28px; font-weight: 700; ' +
-    'background: var(--inlay-meeting-accent, var(--muted-foreground)); ' +
+  'place-items: center; border-radius: 50%; font-size: 28px; font-weight: 700'
+/** The initials of the user: the accent colour of the livery. */
+const INITIALS_STYLE = htmlSafe(
+  `${AVATAR_BASE}; background: var(--inlay-meeting-accent, var(--muted-foreground)); ` +
     'color: var(--inlay-meeting-accent-foreground, var(--background))',
+)
+
+/** Leave is red: `--inlay-meeting-leave`, else the destructive colour of Joinery. */
+const LEAVE_STYLE = htmlSafe(
+  'background: var(--inlay-meeting-leave, var(--destructive)); ' +
+    'color: var(--inlay-meeting-leave-foreground, var(--primary-foreground)); font-weight: 700',
 )
 
 /** The columns of a grid of `count` tiles on a wide screen: as many columns as rows, or one more. */
@@ -313,7 +333,7 @@ export default class MeetingCall
   get tiles(): TileView[] {
     void this.changes
     const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
-    return tiles.map(tile => this.#view(tile))
+    return tiles.map(tile => this.#view(tile, tiles))
   }
 
   /** The tracks of the audio of the other people. */
@@ -329,7 +349,7 @@ export default class MeetingCall
     const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
     void this.changes
     const speaker = speakerTile(tiles)
-    return speaker ? this.#view(speaker) : undefined
+    return speaker ? this.#view(speaker, tiles) : undefined
   }
 
   /** The tiles under the large tile of the speaker view, or each tile in the grid. */
@@ -433,10 +453,35 @@ export default class MeetingCall
     return this.args.fill && !this.speakerView ? FILL_TILE_STYLE : TILE_STYLE
   }
 
-  #view(tile: CallTile): TileView {
+  /** The colour of the initials of `tile`: the accent for the user, else a colour of the person. */
+  #avatar(tile: CallTile, tiles: readonly CallTile[]): SafeString {
+    if (tile.local) return INITIALS_STYLE
+    const index = tiles.filter(other => !other.local).findIndex(other => other.id === tile.id)
+    const colour =
+      this.args.colourOf?.(tile.id) ?? AVATAR_COLOURS[Math.max(0, index) % AVATAR_COLOURS.length]
+    return htmlSafe(`${AVATAR_BASE}; background: ${colour}; color: #ffffff`)
+  }
+
+  /** `host` for a host of the meeting, and `muted` for a microphone that is off. */
+  #status(tile: CallTile): string[] {
+    const texts = this.texts
+    const { meeting, user, call } = this.args
+    const id = tile.local ? user : tile.id
+    const status: string[] = []
+    if (meeting && id !== undefined && meeting.roleOf(id) === 'host') status.push(texts.hostMark)
+    const muted = tile.local
+      ? call.local('audio') !== undefined && call.muted('audio')
+      : tile.audio?.enabled === false
+    if (muted) status.push(texts.mutedMark)
+    return status
+  }
+
+  #view(tile: CallTile, tiles: readonly CallTile[]): TileView {
     const texts = this.texts
     const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
     const marks = this.args.marksOf?.(tile.id) ?? []
+    const avatar = this.#avatar(tile, tiles)
+    const status = this.#status(tile)
     if (tile.screen) {
       return {
         marks,
@@ -445,6 +490,8 @@ export default class MeetingCall
         show: 'screen',
         track: tile.screen,
         initials: initials(tile.name),
+        avatar,
+        status,
         local: tile.local,
         mirrored: false,
       }
@@ -456,6 +503,8 @@ export default class MeetingCall
       show: tile.video ? 'video' : 'initials',
       track: tile.video,
       initials: initials(tile.name),
+      avatar,
+      status,
       local: tile.local,
       mirrored: tile.local && tile.video !== undefined,
     }
@@ -705,10 +754,15 @@ export default class MeetingCall
                 {{playTrack this.speaker.track}}
               ></video>
             {{else}}
-              <span aria-hidden='true' style={{INITIALS_STYLE}}>{{this.speaker.initials}}</span>
+              <span
+                data-test-inlay-meeting-tile-initials
+                aria-hidden='true'
+                style={{this.speaker.avatar}}
+              >{{this.speaker.initials}}</span>
             {{/if}}
-            <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
-              {{this.speaker.label}}
+            <figcaption data-test-inlay-meeting-tile-caption style={{CAPTION_STYLE}}>
+              <span data-test-inlay-meeting-tile-name>{{this.speaker.label}}</span>
+              {{#each this.speaker.status as |mark|}}<span> · {{mark}}</span>{{/each}}
             </figcaption>
             <TileMarks @marks={{this.speaker.marks}} />
           </figure>
@@ -733,10 +787,15 @@ export default class MeetingCall
                   {{playTrack tile.track}}
                 ></video>
               {{else}}
-                <span aria-hidden='true' style={{INITIALS_STYLE}}>{{tile.initials}}</span>
+                <span
+                  data-test-inlay-meeting-tile-initials
+                  aria-hidden='true'
+                  style={{tile.avatar}}
+                >{{tile.initials}}</span>
               {{/if}}
-              <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
-                {{tile.label}}
+              <figcaption data-test-inlay-meeting-tile-caption style={{CAPTION_STYLE}}>
+                <span data-test-inlay-meeting-tile-name>{{tile.label}}</span>
+                {{#each tile.status as |mark|}}<span> · {{mark}}</span>{{/each}}
               </figcaption>
               <TileMarks @marks={{tile.marks}} />
             </figure>
@@ -810,6 +869,7 @@ export default class MeetingCall
             <Button
               data-test-inlay-meeting-control
               data-test-inlay-meeting-leave
+              style={{LEAVE_STYLE}}
               {{on 'click' this.leave}}
             >
               <Icon @icon={{LEAVE}} @size={{18}} data-test-inlay-meeting-control-icon />

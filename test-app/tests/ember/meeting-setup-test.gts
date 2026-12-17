@@ -178,6 +178,27 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('by hand, the host links an existing document of the library', async function () {
+    const draft = new SetupDraft()
+    await render(<template><MeetingSetup @draft={{draft}} @library={{SETUP_LIBRARY}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.hasLinkControl.should.be.true()
+    await setup.linkOptions.should.deep.equal(['Sheet: Q4 numbers', 'Slides: Hiring plan'])
+    await setup.linkDocument('Slides: Hiring plan')
+    await setup.documents.should.deep.equal(['Slides Hiring plan, Linked'])
+    await setup.previewDocuments.should.deep.equal(['Hiring plan Slides'])
+    // A document that is in the meeting is not in the list again.
+    await setup.linkOptions.should.deep.equal(['Sheet: Q4 numbers'])
+    await a11yAuditChecked()
+  })
+
+  test('without a library, the form has no link control', async function () {
+    const draft = new SetupDraft()
+    await render(<template><MeetingSetup @draft={{draft}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.hasLinkControl.should.be.false()
+  })
+
   test('with no agent, the page works by hand only', async function () {
     const draft = new SetupDraft()
     await render(<template><MeetingSetup @draft={{draft}} /></template>)

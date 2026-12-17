@@ -4,17 +4,25 @@ import { render } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import {
   ACME_LEGAL_LIVERY,
+  MeetingCall,
   MeetingHeader,
   MeetingPanel,
   MeetingPrejoin,
   openRoom,
 } from '@inlay-ts/ember'
 import {
+  MeetingCallHarness,
   MeetingHeaderHarness,
   MeetingPanelHarness,
   MeetingPrejoinHarness,
 } from '@inlay-ts/test-support'
-import { FakeDevices, memoryMeeting, stopFakeMedia } from 'test-app/stories/ember/meeting-fakes'
+import {
+  fakeAudio,
+  FakeCall,
+  FakeDevices,
+  memoryMeeting,
+  stopFakeMedia,
+} from 'test-app/stories/ember/meeting-fakes'
 import { designSetup } from 'test-app/stories/ember/setup-fakes'
 import { a11yAuditChecked } from '../helpers/a11y-audit-checked.ts'
 
@@ -112,5 +120,69 @@ module('Ember | the room of a meeting that the setup page wrote', function (hook
     await panel.open('Documents')
     await panel.documents.should.deep.equal(['Q4 numbers', 'Hiring plan', 'Denver office options'])
     await a11yAuditChecked()
+  })
+})
+
+module('Ember | the room of the design', function (hooks) {
+  setupRenderingTest(hooks)
+  hooks.afterEach(() => stopFakeMedia())
+
+  test('each tile says who is the host and who is muted, in its own colour', async function () {
+    const meeting = await designMeeting()
+    const call = new FakeCall()
+    call.publish('audio', fakeAudio())
+    call.join()
+    for (const peer of ['ben', 'chidi', 'dara']) call.addPeer(peer, { camera: false })
+    const dara = call.remoteTracks.find(entry => entry.peer === 'dara' && entry.kind === 'audio')
+    if (dara) dara.track.enabled = false
+    const names: Record<string, string> = {
+      ben: 'Ben Okafor',
+      chidi: 'Chidi Mensah',
+      dara: 'Dara Petrov',
+    }
+    const nameOf = (peer: string) => names[peer] ?? peer
+    const colours: Record<string, string> = { ben: '#6b4a1a' }
+    const colourOf = (id: string) => colours[id]
+    await render(
+      <template>
+        <MeetingCall
+          @call={{call}}
+          @name="Ana Lima"
+          @nameOf={{nameOf}}
+          @colourOf={{colourOf}}
+          @meeting={{meeting}}
+          @user="ana"
+        />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.tiles.should.deep.equal([
+      'Ana Lima (you)',
+      'Ben Okafor',
+      'Chidi Mensah',
+      'Dara Petrov',
+    ])
+    await view.captions.should.deep.equal([
+      'Ana Lima (you) · host',
+      'Ben Okafor',
+      'Chidi Mensah',
+      'Dara Petrov · muted',
+    ])
+    // The user has the accent. Ben has his own colour; each other person a colour of the list.
+    await view.avatarColours.should.deep.equal([
+      'var(--inlay-meeting-accent, var(--muted-foreground))',
+      '#6b4a1a',
+      '#3f5a4a',
+      '#5b3a5e',
+    ])
+  })
+
+  test('the documents tab says how many documents are open', async function () {
+    const meeting = await designMeeting()
+    await render(
+      <template><MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" /></template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.tabs.should.contain('Documents (3)')
   })
 })

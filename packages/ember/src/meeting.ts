@@ -158,6 +158,12 @@ export interface MeetingTexts {
   itemMinutes: string
   /** The mark of the first agenda item that is not done. */
   current: string
+  /** The mark of a host in the caption of a tile. */
+  hostMark: string
+  /** The mark of a person with the microphone off, in the caption of a tile. */
+  mutedMark: string
+  /** After the name of the documents tab when documents are open. `{count}`: how many. */
+  documentsCount: string
 }
 
 export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
@@ -257,6 +263,9 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   agendaSummary: '{count} items · {minutes} min',
   itemMinutes: '{minutes} min',
   current: 'Now',
+  hostMark: 'host',
+  mutedMark: 'muted',
+  documentsCount: '({count})',
 })
 
 /** The default texts, with the texts of the host in their place. */
@@ -403,3 +412,15 @@ export interface TranscriberState {
   /** No engine of the configuration started, or the last engine ended. */
   readonly failed: boolean
 }
+
+/**
+ * The colours of the initials of the other people, in the order of the call. White text on each
+ * passes 4.5:1. The user has the accent of the livery.
+ */
+export const AVATAR_COLOURS: readonly string[] = Object.freeze([
+  '#6b4a1a',
+  '#3f5a4a',
+  '#5b3a5e',
+  '#7a3b3b',
+  '#2f4f6f',
+])
