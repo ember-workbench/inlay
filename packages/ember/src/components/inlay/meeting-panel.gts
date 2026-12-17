@@ -112,8 +112,12 @@ const TAB_ROW_STYLE = htmlSafe(
 const TAB_LIST_STYLE = htmlSafe(
   'display: flex; flex: 1; min-width: 0; height: auto; gap: 0; padding: 0',
 )
+// Joinery gives a tab that is not open 60% of the text colour. On the background of a livery
+// that can be under 4.5:1, so each tab has 78% of the text colour of the livery.
 const TAB_STYLE = htmlSafe(
-  'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem',
+  'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem; ' +
+    'color: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, ' +
+    'var(--inlay-meeting-background, var(--background)))',
 )
 /** The open tab: a column that takes the free height of the panel. */
 const CONTENT_STYLE = htmlSafe(

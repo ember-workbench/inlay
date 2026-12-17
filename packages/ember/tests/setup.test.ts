@@ -6,6 +6,7 @@ import {
   DESIGN_ANSWERS,
   dropRoles,
   liveryNote,
+  liveryStyle,
   minutesLeft,
   startInstant,
   openRoom,
@@ -290,5 +291,20 @@ describe('the time of the room', () => {
     expect(minutesLeft(time, Date.parse('2027-01-14T15:44:30Z'))).toBe(1)
     expect(minutesLeft(time, Date.parse('2027-01-14T14:59:00Z'))).toBeUndefined()
     expect(minutesLeft(time, Date.parse('2027-01-14T15:45:00Z'))).toBeUndefined()
+  })
+})
+
+describe('liveryStyle', () => {
+  it('gives the custom properties of the livery and the Joinery tokens of a room', () => {
+    const style = liveryStyle(ACME_LEGAL_LIVERY)
+    expect(style).toContain('--inlay-meeting-accent: #1e3a5f')
+    expect(style).toContain("--inlay-meeting-font: Georgia, 'Times New Roman', serif")
+    expect(style).toContain('--background: #fbf8f3')
+    expect(style).toContain('--foreground: #1b2430')
+    expect(style).toContain('--primary: #1e3a5f')
+    expect(style).toContain('--primary-foreground: #ffffff')
+    expect(style).toContain('--muted: #ece6da')
+    expect(style).toContain('--radius: 3px')
+    expect(style).not.toMatch(/[{}]/)
   })
 })

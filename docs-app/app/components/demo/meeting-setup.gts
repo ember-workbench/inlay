@@ -4,10 +4,10 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { htmlSafe } from '@ember/template'
-import { createDoc, MemoryMap, themeVariables } from '@inlay-ts/core'
+import { createDoc, MemoryMap } from '@inlay-ts/core'
 import type { Livery, Meeting, RecordMap } from '@inlay-ts/core'
 import {
-  liveryFont,
+  liveryStyle,
   MeetingHeader,
   MeetingPanel,
   MeetingSetup,
@@ -48,9 +48,7 @@ const createDocument = (kind: string) => Promise.resolve(`${kind}-${++made}`)
 /** The custom properties of a livery, for the room below the setup page. */
 function roomStyle(livery: Livery) {
   return htmlSafe(
-    themeVariables(livery)
-      .map(([name, value]) => `${name}: ${name.endsWith('font') ? liveryFont(livery).css : value}`)
-      .join('; ') +
+    liveryStyle(livery) +
       '; display: grid; background: var(--inlay-meeting-background); ' +
       'color: var(--inlay-meeting-foreground); font-family: var(--inlay-meeting-font); ' +
       'border-radius: var(--inlay-meeting-radius); overflow: hidden',

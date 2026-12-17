@@ -83,6 +83,7 @@ export {
   LIVERY_RADII,
   liveryFont,
   liveryNote,
+  liveryStyle,
   openRoom,
   roomWhen,
   SAMPLE_DROPS,

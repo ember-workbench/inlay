@@ -10,6 +10,7 @@ import {
   hexColour,
   proposeLivery,
   tenantOf,
+  themeVariables,
 } from '@inlay-ts/core'
 import type { Kind, Livery, LiveryDrop, Meeting, MeetingTime } from '@inlay-ts/core'
 import { DEFAULT_MEETING_TEXTS } from './meeting.ts'
@@ -67,6 +68,42 @@ export const LIVERY_FONTS: readonly { key: string; name: string; file: string; c
 /** The font of a livery in the list, or the first font. */
 export function liveryFont(livery: Livery): (typeof LIVERY_FONTS)[number] {
   return LIVERY_FONTS.find(font => font.file === livery.font) ?? LIVERY_FONTS[0]!
+}
+
+/**
+ * The declarations of a room in `livery`, for a `style` attribute: the `--inlay-meeting-*`
+ * values of the theme file (the font as its full stack), and the Joinery tokens in the colours
+ * of the livery. In that scope, the meeting components and the Joinery components read the
+ * livery in a light and in a dark page.
+ */
+export function liveryStyle(livery: Livery): string {
+  const font = liveryFont(livery).css
+  const soft = `color-mix(in srgb, ${livery.foreground} 72%, ${livery.background})`
+  const line = `color-mix(in srgb, ${livery.foreground} 22%, ${livery.background})`
+  const meeting = themeVariables(livery).map(([name, value]) =>
+    name === '--inlay-meeting-font' ? [name, font] : [name, value],
+  )
+  const tokens = [
+    ['--background', livery.background],
+    ['--foreground', livery.foreground],
+    ['--card', livery.background],
+    ['--card-foreground', livery.foreground],
+    ['--popover', livery.background],
+    ['--popover-foreground', livery.foreground],
+    ['--primary', livery.accent],
+    ['--primary-foreground', livery.accentForeground],
+    ['--secondary', livery.tile],
+    ['--secondary-foreground', livery.foreground],
+    ['--muted', livery.tile],
+    ['--muted-foreground', soft],
+    ['--accent', livery.tile],
+    ['--accent-foreground', livery.foreground],
+    ['--border', line],
+    ['--input', line],
+    ['--ring', livery.accent],
+    ['--radius', livery.radius],
+  ]
+  return [...meeting, ...tokens].map(([name, value]) => `${name}: ${value}`).join('; ')
 }
 
 /** The corners of the livery card. */

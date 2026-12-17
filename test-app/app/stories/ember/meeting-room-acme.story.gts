@@ -2,10 +2,9 @@
 // (the title, the time, the agenda with minutes and the documents), with four people in the call.
 // The first agenda item is done. The clock is 10:13 in New York. The media is fake (NFR-B1).
 import { htmlSafe } from '@ember/template'
-import { themeVariables } from '@inlay-ts/core'
 import {
   ACME_LEGAL_LIVERY,
-  liveryFont,
+  liveryStyle,
   MeetingCall,
   MeetingHeader,
   MeetingPanel,
@@ -51,9 +50,7 @@ const devices = new FakeDevices()
 const now = () => Date.parse('2027-01-14T15:13:00Z')
 
 const ROOM = htmlSafe(
-  themeVariables(livery)
-    .map(([name, value]) => `${name}: ${name.endsWith('font') ? liveryFont(livery).css : value}`)
-    .join('; ') +
+  liveryStyle(livery) +
     '; width: 1280px; height: 800px; box-sizing: border-box; display: flex; ' +
     'flex-direction: column; background: var(--inlay-meeting-background); ' +
     'color: var(--inlay-meeting-foreground); font-family: var(--inlay-meeting-font); ' +
