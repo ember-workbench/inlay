@@ -1,6 +1,6 @@
 # 0006: The meeting kind
 
-Status: accepted (2026-12-14). Proposed on 2026-12-12. Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). The owner accepted it on 2026-12-14. Work items WI-B1 and WI-B2 of the meetings plan
+Status: accepted (2026-12-14). Proposed on 2026-12-12. Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). Changed on 2026-12-17: `meeting:info` has the time, and an agenda item has minutes (the meeting setup page). The owner accepted it on 2026-12-14. Work items WI-B1 and WI-B2 of the meetings plan
 (`docs/prd/2026-12-11-calendar-and-meetings-plan.md` in the Biscuit repo, Track B). The maintainer
 asked for the plan to be done. This ADR records the change to the closed kind registry of
 [ADR 0004](0004-kind-registry.md), and the first slice of the meeting module.
@@ -29,7 +29,16 @@ npm, so Inlay cannot depend on it yet.
 - **The layout.** A meeting is a set of maps. Each name starts with `meeting:` (G13).
   - `meeting:info`: the keys `title` and `tenant`. The tenant id (DEC-9) is on the document, and
     each record of the document is of that tenant.
+    **Changed on 2026-12-17 (the maintainer approved it):** `meeting:info` also has the keys
+    `start`, `minutes` and `zone`. `start` is a date and a time on the wall clock of the time
+    zone, in the form `YYYY-MM-DDTHH:MM`. `minutes` is the length, a whole number over 0. `zone`
+    is an IANA time zone, for example `America/New_York`. `Meeting.setup` writes them when the
+    setup has all three, and `Meeting.setTime` changes them. A reader ignores a value that is not
+    valid. An old document has no time, and `info()` gives only the title and the tenant.
   - `meeting:agenda`: ranked records (ADR 0001) with a `title` and `done`, all under the root.
+    **Changed on 2026-12-17:** an item can also have `minutes`, a whole number over 0
+    (`setAgendaMinutes`). An old item has no minutes, and a reader ignores minutes that are not
+    valid. The setup page adds the minutes of the items and compares the total with the length.
   - `meeting:chat`: one key for each message: `{ id, user, name, text, at }`. Text only, with a
     limit of 2000 characters. The order is the time `at` of the writer, then the id. Two
     messages at the same time keep one order on each peer.

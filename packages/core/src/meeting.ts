@@ -59,6 +59,22 @@ export interface MeetingInfo {
   title: string
   /** The tenant id of the meeting (DEC-9). Each record of the document is of this tenant. */
   tenant: string
+  /**
+   * The start, as a date and a time on the wall clock of `zone`: `YYYY-MM-DDTHH:MM`. An old
+   * document has no start (added on 2026-12-17).
+   */
+  start?: string
+  /** The length of the meeting in minutes: a whole number over 0. */
+  minutes?: number
+  /** The IANA time zone of `start`, for example `America/New_York`. */
+  zone?: string
+}
+
+/** The time of a meeting: the start, the length and the time zone (2026-12-17). */
+export interface MeetingTime {
+  start: string
+  minutes: number
+  zone: string
 }
 
 export interface AgendaItem {
@@ -66,6 +82,8 @@ export interface AgendaItem {
   rank: string
   title: string
   done: boolean
+  /** The minutes that the item has in the meeting. An old item has none (2026-12-17). */
+  minutes?: number
 }
 
 export interface ChatMessage {
@@ -176,32 +194,75 @@ export class Meeting {
     this.presentMap = handle.map(MEETING_MAPS.present)
   }
 
-  /** Writes the title, the tenant id and the host of a new meeting. */
-  setup(setup: { title: string; tenant: string; host: string }, origin?: unknown): void {
+  /**
+   * Writes the title, the tenant id and the host of a new meeting, and the time when the setup
+   * has a start, a length and a time zone.
+   */
+  setup(
+    setup: { title: string; tenant: string; host: string } & Partial<MeetingTime>,
+    origin?: unknown,
+  ): void {
+    const { start, minutes, zone } = setup
+    const time =
+      start !== undefined && minutes !== undefined && zone !== undefined
+        ? checkTime({ start, minutes, zone })
+        : undefined
     this.infoMap.set('title', setup.title, origin)
     this.infoMap.set('tenant', setup.tenant, origin)
+    if (time) this.setTime(time, origin)
     this.rolesMap.set(setup.host, 'host', origin)
+  }
+
+  /** Writes the start, the length and the time zone. Throws for a value that is not valid. */
+  setTime(time: MeetingTime, origin?: unknown): void {
+    const { start, minutes, zone } = checkTime(time)
+    this.infoMap.set('start', start, origin)
+    this.infoMap.set('minutes', minutes, origin)
+    this.infoMap.set('zone', zone, origin)
   }
 
   info(): MeetingInfo {
     const title = this.infoMap.get('title')
     const tenant = this.infoMap.get('tenant')
-    return { title: str(title) ? title : '', tenant: str(tenant) ? tenant : '' }
+    const start = this.infoMap.get('start')
+    const minutes = this.infoMap.get('minutes')
+    const zone = this.infoMap.get('zone')
+    const info: MeetingInfo = { title: str(title) ? title : '', tenant: str(tenant) ? tenant : '' }
+    if (str(start) && START.test(start)) info.start = start
+    if (isMinutes(minutes)) info.minutes = minutes
+    if (str(zone) && zone.trim() !== '') info.zone = zone
+    return info
   }
 
   // The agenda: ranked records of `meeting:agenda`.
 
   agendaItems(): AgendaItem[] {
     return this.agendaRecords.children(null).flatMap(record => {
-      const { id, rank, title, done } = record
-      return str(title) ? [{ id, rank, title, done: done === true }] : []
+      const { id, rank, title, done, minutes } = record
+      if (!str(title)) return []
+      const item: AgendaItem = { id, rank, title, done: done === true }
+      if (isMinutes(minutes)) item.minutes = minutes
+      return [item]
     })
   }
 
-  addAgendaItem(item: { id: string; title: string }, place: Place = {}, origin?: unknown): void {
-    this.agendaRecords.put(
-      { id: item.id, title: checkTitle(item.title), done: false },
-      place,
+  /** Adds an item, with its minutes or with none. Throws for minutes that are not valid. */
+  addAgendaItem(
+    item: { id: string; title: string; minutes?: number | undefined },
+    place: Place = {},
+    origin?: unknown,
+  ): void {
+    const title = checkTitle(item.title)
+    const fields: JsonObject = { id: item.id, title, done: false }
+    if (item.minutes !== undefined) fields['minutes'] = checkMinutes(item.minutes)
+    this.agendaRecords.put({ ...fields, id: item.id }, place, origin)
+  }
+
+  /** Sets the minutes of an item, or removes them (null). */
+  setAgendaMinutes(id: string, minutes: number | null, origin?: unknown): void {
+    this.agendaRecords.patch(
+      id,
+      { minutes: minutes === null ? null : checkMinutes(minutes) },
       origin,
     )
   }
@@ -451,6 +512,23 @@ export class Meeting {
     const stops = maps.map(map => map.onChange(() => listener()))
     return () => stops.forEach(stop => stop())
   }
+}
+
+/** The form of a start: a date and a time on the wall clock, `YYYY-MM-DDTHH:MM`. */
+const START = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/
+
+const isMinutes = (value: JsonValue | undefined): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0
+
+function checkMinutes(minutes: number): number {
+  if (!isMinutes(minutes)) throw new Error('The minutes must be a whole number over 0.')
+  return minutes
+}
+
+function checkTime(time: MeetingTime): MeetingTime {
+  if (!START.test(time.start)) throw new Error('The start must be in the form YYYY-MM-DDTHH:MM.')
+  if (time.zone.trim() === '') throw new Error('The time zone cannot be empty.')
+  return { start: time.start, minutes: checkMinutes(time.minutes), zone: time.zone }
 }
 
 function checkTitle(title: string): string {

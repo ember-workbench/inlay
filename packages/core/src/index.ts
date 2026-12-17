@@ -10,6 +10,7 @@ export type {
   MeetingDocument,
   MeetingHandle,
   MeetingInfo,
+  MeetingTime,
   MeetingRequest,
   MeetingRequestType,
   MeetingRole,
