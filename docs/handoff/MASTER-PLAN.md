@@ -14,14 +14,14 @@ are those numbers. The plan items have the prefixes D (Dovetail), I (Inlay) and 
 
 ## 1. Projects and what each one owns
 
-| Project                                       | Repo                             | Owns                                                                                                                                                                                               |
-| --------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dovetail**                                  | `joegaudet/dovetail`             | The engine layer: `DocEngine`, the capabilities `sheet` and `code`, `SharedList`, `DocHandle.text`, the engine fixes. All of the Sheets PRD. The servers (Node, Rails, Django) and the transports. |
-| **Inlay** (new; the name is not approved yet) | `joegaudet/inlay`, `@inlay-ts/*` | All of the Types PRD: records, rank, the tree rule, kinds, presence, the bindings (Lattice board, Spline, Meridian, Formwright, CodeMirror), `Outline` and `Poll`                                  |
-| **Meridian**                                  | `joegaudet/meridian`             | Draw changes features by id (U2)                                                                                                                                                                   |
-| **Spline**                                    | `joegaudet/spline`               | A release (U3)                                                                                                                                                                                     |
-| **Lattice**                                   | `joegaudet/ember-lattice`        | The workbook writer in `@ember-lattice/export` (U4)                                                                                                                                                |
-| **Automerge**                                 | upstream                         | The merge bug that patch 0003 works around (U1)                                                                                                                                                    |
+| Project                                       | Repo                                   | Owns                                                                                                                                                                                               |
+| --------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dovetail**                                  | `ember-workbench/dovetail`             | The engine layer: `DocEngine`, the capabilities `sheet` and `code`, `SharedList`, `DocHandle.text`, the engine fixes. All of the Sheets PRD. The servers (Node, Rails, Django) and the transports. |
+| **Inlay** (new; the name is not approved yet) | `ember-workbench/inlay`, `@inlay-ts/*` | All of the Types PRD: records, rank, the tree rule, kinds, presence, the bindings (Lattice board, Spline, Meridian, Formwright, CodeMirror), `Outline` and `Poll`                                  |
+| **Meridian**                                  | `ember-workbench/meridian`             | Draw changes features by id (U2)                                                                                                                                                                   |
+| **Spline**                                    | `ember-workbench/spline`               | A release (U3)                                                                                                                                                                                     |
+| **Lattice**                                   | `ember-workbench/ember-lattice`        | The workbook writer in `@ember-lattice/export` (U4)                                                                                                                                                |
+| **Automerge**                                 | upstream                               | The merge bug that patch 0003 works around (U1)                                                                                                                                                    |
 
 There are two rules about dependencies:
 
@@ -40,7 +40,7 @@ Each decision unblocks some items. Joe Gaudet makes all of them.
 | G1  | Accept the Automerge reload of patch 0003, find the cause, or drop records on Automerge       | D3, I3 on Automerge              | Before D3 merges |
 | G2  | ADR 0033: sheets use a CRDT, not the op log (Sheets DEC-1)                                    | D5, then all Sheets items        | 2026-12-14       |
 | G3  | The name and scope of Inlay. Inlay owns the board binding (recommended).                      | I1                               | Before I1        |
-| G4  | Create `joegaudet/inlay`. Check that `inlay` is free on npm and GitHub.                       | I1                               | Before I1        |
+| G4  | Create `ember-workbench/inlay`. Check that `inlay` is free on npm and GitHub.                 | I1                               | Before I1        |
 | G5  | New npm dependencies (see §8)                                                                 | D6, D8, D13, D18, I3, I8         | Before each item |
 | G6  | Shared-file edits in Dovetail: root `tsconfig.json`, CI, `scripts/`, a Python tree, Ruby gems | D6, D7, D16, D17, D18            | Before each item |
 | G7  | Rails gets Socket.IO in 2.0? (Sheets FW-2)                                                    | Scope of D18                     | 2026-12-14       |
@@ -212,7 +212,7 @@ Points:
 | Shared file | `.github/workflows/`, `scripts/gate.mjs`: Django tests, conformance on Django and Socket.IO                 | D7, D18                       |
 | Tree        | `python/` for `dovetail-django`, with the Postgres tables `dovetail_doc_update` and `dovetail_notification` | D7                            |
 | Gems        | `y-rb`, `wasmtime`                                                                                          | D16                           |
-| Repo        | `joegaudet/inlay`                                                                                           | I1                            |
+| Repo        | `ember-workbench/inlay`                                                                                     | I1                            |
 
 ## 9. Rules for each item
 
