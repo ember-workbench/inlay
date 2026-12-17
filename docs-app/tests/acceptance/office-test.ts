@@ -130,15 +130,24 @@ module('Acceptance | office demos', function (hooks) {
       await windowOf(pane).title.should.equal('Release board')
     }
     await laneOf(BEN, 'To do').waitForCard('Ship the demos')
-    await laneOf(BEN, 'To do').cards.should.deep.equal(['Ship the demos'])
-    await windowOf(BEN).status.should.contain('3 cards')
+    await laneOf(BEN, 'To do').cards.should.deep.equal([
+      'Ship the demos',
+      'Record the demo video',
+      'Write the release notes',
+    ])
+    await windowOf(BEN).status.should.contain('6 cards')
   })
 
   test('board: New card adds a card to the lane To do of both boards', async function () {
     await open('board')
     await windowOf(ANA).press('New card')
-    await laneOf(BEN, 'To do').waitForCard('Card 4')
-    await laneOf(BEN, 'To do').cards.should.deep.equal(['Ship the demos', 'Card 4'])
+    await laneOf(BEN, 'To do').waitForCard('Card 7')
+    await laneOf(BEN, 'To do').cards.should.deep.equal([
+      'Ship the demos',
+      'Record the demo video',
+      'Write the release notes',
+      'Card 7',
+    ])
   })
 
   test('board: a new card title of Ana shows on the board of Ben', async function () {
@@ -148,7 +157,11 @@ module('Acceptance | office demos', function (hooks) {
     await windowOf(ANA).field('Card title').should.equal('Ship the demos')
     await windowOf(ANA).fill('Card title', 'Ship the office suite')
     await laneOf(BEN, 'To do').waitForCard('Ship the office suite')
-    await laneOf(BEN, 'To do').cards.should.deep.equal(['Ship the office suite'])
+    await laneOf(BEN, 'To do').cards.should.deep.equal([
+      'Ship the office suite',
+      'Record the demo video',
+      'Write the release notes',
+    ])
   })
 
   test('sheets: each pane is a Sheets window with the budget', async function () {

@@ -8,6 +8,7 @@ import { meetingSuite } from './meeting.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
 import { sheetSuite } from './sheet.ts'
+import { storageSuite } from './storage.ts'
 import { slidesSuite } from './slides.ts'
 
 describe('Loro', () => {
@@ -24,6 +25,7 @@ describe('Loro', () => {
     (handle, field, text) => loro(handle).transact(doc => doc.getMap(field).set('text', text)),
     (handle, field) => String(loro(handle).doc.getMap(field).get('text')),
   )
+  storageSuite(() => loroEngine())
 })
 
 function loro(handle: DocHandle): LoroDocHandle {

@@ -130,7 +130,7 @@ Tests in `packages/crdt/tests/`:
 
 **Not run:**
 
-- The full `pnpm gate`. `CLAUDE.md` asks for Node 24.
+- The full `pnpm gate`. `AGENTS.md` asks for Node 24.
 - A browser check of the PRD page and the mock-ups. Open them before review.
 
 ## Corrections to the earlier plan
@@ -151,7 +151,7 @@ Tests in `packages/crdt/tests/`:
 
 ## Approvals that the repo needs
 
-`CLAUDE.md`: do not edit shared files, and ask the maintainer for each new dependency.
+`AGENTS.md`: do not edit shared files, and ask the maintainer for each new dependency.
 
 - **A1. Root `tsconfig.json`.** 0008 adds `packages/sheet` and 0020 adds
   `packages/transport-socketio`. The Types patches add no package (Types DEC-5): they use
@@ -173,9 +173,9 @@ Tests in `packages/crdt/tests/`:
 
 ## Work outside this repo
 
-- **B1. Spline** (`joegaudet/spline` at `8629787`): the README says "It is not released yet."
+- **B1. Spline** (`ember-workbench/spline` at `8629787`): the README says "It is not released yet."
   0026 waits for a release.
-- **B2. Meridian Draw** (`joegaudet/meridian` at `a02acc4`): `@features` "A new array replaces
+- **B2. Meridian Draw** (`ember-workbench/meridian` at `a02acc4`): `@features` "A new array replaces
   all features" (`packages/draw/src/draw.gts:25`). Types WI-10 changes it to add, update and
   remove by id, in the Meridian repo.
 - **B3. Lattice:** the Sheets PRD puts the workbook writer in `@ember-lattice/export`.

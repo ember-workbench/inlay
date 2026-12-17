@@ -200,6 +200,11 @@ export class MeetingCallHarness extends InlayHarness {
     return (await this.elementBy(role('button')).texts()).map(oneLine)
   }
 
+  /** The number of controls that have an icon. */
+  async controlIcons(): Promise<number> {
+    return this.elementBy(testId('inlay-meeting-control-icon')).count()
+  }
+
   /** The name of the button that has the focus, or null. */
   async focusedControl(): Promise<string | null> {
     for (const button of await this.elementBy(role('button')).all()) {

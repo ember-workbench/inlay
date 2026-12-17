@@ -12,5 +12,7 @@ Router.map(function () {
   this.route('hero')
   // The meet page, with no guide chrome (meet.inlay.ember-workbench.dev).
   this.route('meet')
+  // One demo with no guide chrome, for a frame of the landing page (`guide/#demo=board`).
+  this.route('embed', { path: '/embed/:kind' })
   addRoutes(this)
 })

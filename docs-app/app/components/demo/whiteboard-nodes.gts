@@ -8,6 +8,7 @@ import type { NodeProps } from '@spline-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { FlowNode } from '@inlay-ts/spline'
+import { DEMO_MAP } from '../../demos/room.ts'
 
 /** A node of the pane. `editing` is local: the document does not keep it. */
 export type WbNode = FlowNode & { editing?: boolean }
@@ -247,6 +248,7 @@ const SEED_EDGES = [
 
 export function seedWhiteboard(handle: DocHandle): void {
   createDoc(handle, 'whiteboard')
+  handle.map(DEMO_MAP).set('title', 'Release ideas')
   const records = openDoc(handle, 'whiteboard')
   for (const [id, type, x, y, width, height, data] of SEED_NODES)
     records.put({ id, element: 'node', type, position: { x, y }, width, height, data: { ...data } })

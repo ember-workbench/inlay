@@ -45,6 +45,9 @@ export function seedBoard(handle: DocHandle): void {
   cards.add({ id: 'c1', title: 'Write the PRD', status: 'done' })
   cards.add({ id: 'c2', title: 'Build the relay', status: 'doing' })
   cards.add({ id: 'c3', title: 'Ship the demos', status: 'todo' })
+  cards.add({ id: 'c4', title: 'Record the demo video', status: 'todo' })
+  cards.add({ id: 'c5', title: 'Write the release notes', status: 'todo' })
+  cards.add({ id: 'c6', title: 'Choose the engines', status: 'done' })
 }
 
 class BoardPane extends Component<PaneSignature> {
@@ -88,6 +91,8 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
   readonly cards: Board
   @tracked items: Card[]
   @tracked selected: string | null = null
+  /** The text of the find field of this person. The other people do not see it. */
+  @tracked query = ''
   /** Changes at each change of the awareness, so the rings read it again. */
   @tracked private presence = 0
 
@@ -110,6 +115,18 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
   get status(): string {
     const count = this.items.length
     return count === 1 ? '1 card' : `${count} cards`
+  }
+
+  setQuery = (query: string) => (this.query = query)
+
+  matches = (card: Card) => titleOf(card).toLowerCase().includes(this.query.trim().toLowerCase())
+
+  /** A card that does not match stays in its lane, so the order of the lane is the same. */
+  dimOf = (card: Card) => (this.matches(card) ? undefined : 'true')
+
+  get found(): string {
+    if (!this.query.trim()) return this.status
+    return `${this.items.filter(this.matches).length} of ${this.status}`
   }
 
   /** The other people who select the card `id`, one time each. */
@@ -170,6 +187,15 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
           <Icon @icon={{PLUS}} @size={{16}} />
           New card
         </Button>
+        <Input
+          class='demo-board-find'
+          aria-label='Find a card'
+          placeholder='Find a card'
+          autocomplete='off'
+          @value={{this.query}}
+          @onValueChange={{this.setQuery}}
+        />
+        <span class='demo-board-found' data-test-demo-board-found>{{this.found}}</span>
       </:toolbar>
       <:default>
         <div class='demo-board'>
@@ -188,6 +214,7 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
                 class='demo-card'
                 style={{this.ringOf card.id}}
                 data-people={{this.initialsOf card.id}}
+                data-dim={{this.dimOf card}}
               >{{titleOf card}}</span>
             </LatticeBoard>
           </div>
@@ -250,7 +277,62 @@ const STYLE: StyleSpecification = {
 const MODES = ['select', 'point', 'linestring', 'polygon']
 const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
 
-export const seedMap = (handle: DocHandle) => createDoc(handle, 'map')
+/** The features of the sample, near the centre of the camera. */
+const SAMPLE_FEATURES = [
+  {
+    name: 'Venue area',
+    mode: 'polygon',
+    geometry: {
+      type: 'Polygon' as const,
+      coordinates: [
+        [
+          [-123.155, 49.305],
+          [-123.135, 49.306],
+          [-123.133, 49.296],
+          [-123.15, 49.294],
+          [-123.155, 49.305],
+        ],
+      ],
+    },
+  },
+  {
+    name: 'Walk from the station',
+    mode: 'linestring',
+    geometry: {
+      type: 'LineString' as const,
+      coordinates: [
+        [-123.175, 49.285],
+        [-123.165, 49.292],
+        [-123.152, 49.295],
+      ],
+    },
+  },
+  {
+    name: 'Lunch',
+    mode: 'point',
+    geometry: { type: 'Point' as const, coordinates: [-123.12, 49.29] },
+  },
+]
+
+export function seedMap(handle: DocHandle): void {
+  createDoc(handle, 'map')
+  handle.map(DEMO_MAP).set('title', 'Offsite plan')
+  const sync = drawSync(openDoc(handle, 'map'))
+  for (const { name, mode, geometry } of SAMPLE_FEATURES) {
+    sync.add({
+      id: crypto.randomUUID(),
+      type: 'Feature',
+      geometry,
+      properties: { mode, label: name },
+    })
+  }
+}
+
+/** The label of a feature of the sample, or the type of the geometry of a drawn feature. */
+const featureName = (feature: StoredFeature) => {
+  const name = feature.properties['label']
+  return typeof name === 'string' ? name : feature.geometry.type
+}
 
 export class MapPane extends Component<PaneSignature> {
   @tracked features: StoredFeature[]
@@ -272,39 +354,61 @@ export class MapPane extends Component<PaneSignature> {
     return { locale: { 'Map.Title': `The canvas of the ${this.args.label}` } }
   }
 
+  get status(): string {
+    const count = this.features.length
+    return count === 1 ? '1 feature' : `${count} features`
+  }
+
   choose = (mode: string) => (this.mode = mode)
   isMode = (mode: string) => mode === this.mode
 
   <template>
-    <section aria-label={{@label}} class='demo-pane-map'>
-      <div role='toolbar' aria-label='Draw mode of {{@label}}' class='demo-pane-tools'>
-        {{#each MODES as |mode|}}
-          <Button
-            @size='sm'
-            @variant={{if (this.isMode mode) 'default' 'outline'}}
-            aria-pressed={{if (this.isMode mode) 'true' 'false'}}
-            {{on 'click' (fn this.choose mode)}}
-          >{{mode}}</Button>
-        {{/each}}
-      </div>
-      <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
-        <MeridianMap
-          class='demo-pane-canvas'
-          @mapStyle={{STYLE}}
-          @options={{this.options}}
-          @viewState={{follow.camera}}
-          @onMove={{follow.onMove}}
-          as |map|
-        >
-          <Draw
-            @map={{map}}
-            @mode={{this.mode}}
-            @features={{this.features}}
-            @onChange={{this.sync.onChange}}
-          />
-        </MeridianMap>
-      </MapFollow>
-    </section>
+    <AppWindow @app='Map' @handle={{@handle}} @status={{this.status}}>
+      <:sidebar>
+        <div class='demo-map-features' data-test-demo-map-features>
+          <h5>Features</h5>
+          <ul aria-label='Features of the {{@label}}'>
+            {{#each this.features key='id' as |feature|}}
+              <li data-geometry={{feature.geometry.type}}>{{featureName feature}}</li>
+            {{else}}
+              <li>No features</li>
+            {{/each}}
+          </ul>
+        </div>
+      </:sidebar>
+      <:default>
+        {{! A group, not a section: the window of the app is the landmark with this name. }}
+        <div role='group' aria-label={{@label}} class='demo-pane-map'>
+          <div role='toolbar' aria-label='Draw mode of {{@label}}' class='demo-pane-tools'>
+            {{#each MODES as |mode|}}
+              <Button
+                @size='sm'
+                @variant={{if (this.isMode mode) 'default' 'outline'}}
+                aria-pressed={{if (this.isMode mode) 'true' 'false'}}
+                {{on 'click' (fn this.choose mode)}}
+              >{{mode}}</Button>
+            {{/each}}
+          </div>
+          <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
+            <MeridianMap
+              class='demo-pane-canvas'
+              @mapStyle={{STYLE}}
+              @options={{this.options}}
+              @viewState={{follow.camera}}
+              @onMove={{follow.onMove}}
+              as |map|
+            >
+              <Draw
+                @map={{map}}
+                @mode={{this.mode}}
+                @features={{this.features}}
+                @onChange={{this.sync.onChange}}
+              />
+            </MeridianMap>
+          </MapFollow>
+        </div>
+      </:default>
+    </AppWindow>
   </template>
 }
 

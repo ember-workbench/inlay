@@ -30,6 +30,14 @@
   gap: 0.25rem;
 }
 
+/* The label goes above the field, and the copy button stays beside the field. */
+.demo-room-link {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.demo-room-link label {
+  grid-column: 1 / -1;
+}
+
 .demo-room-link input {
   min-width: 18rem;
 }

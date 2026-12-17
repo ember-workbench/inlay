@@ -7,6 +7,7 @@ import { meetingSuite } from './meeting.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
 import { sheetSuite } from './sheet.ts'
+import { storageSuite } from './storage.ts'
 
 describe('Yjs', () => {
   recordsSuite(() => yjsEngine())
@@ -16,4 +17,5 @@ describe('Yjs', () => {
   whiteboardSuite(() => yjsEngine())
   sheetSuite(() => yjsEngine())
   meetingSuite(() => yjsEngine())
+  storageSuite(() => yjsEngine())
 })

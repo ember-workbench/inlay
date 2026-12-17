@@ -55,15 +55,14 @@ module('Guide | slides', function (hooks) {
     // #region chart
     const chart = toMermaid(toGraph(FollowMachine))
     // #endregion
-    // The page adds a name for a screen reader (`accTitle`). The other lines are the chart.
-    const block = (/```mermaid\n([\s\S]*?)\n```/.exec(PAGE)?.[1] ?? '').replace(
-      /^ *accTitle:.*\n/m,
-      '',
-    )
+    // The page adds a title for screen readers. The statechart does not have it.
+    const title = /^ *accTitle: .+\n/m
+    const block = /```mermaid\n([\s\S]*?)\n```/.exec(PAGE)?.[1] ?? ''
+    const untitled = block.replace(title, '')
     await render(
       <template>
         <pre data-test-chart>{{chart}}</pre>
-        <pre data-test-page>{{block}}</pre>
+        <pre data-test-page>{{untitled}}</pre>
       </template>,
     )
     await InlayHarness.at(ember(), testId('page')).text.should.equal(chart.trim())

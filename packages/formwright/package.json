@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/formwright",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Co-edited Formwright form answers on Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

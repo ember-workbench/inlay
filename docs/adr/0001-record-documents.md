@@ -15,7 +15,7 @@ at Dovetail `a6fade0`). Dovetail
 [ADR 0031](https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/docs/adr/0031-lattice-map-source.md)
 orders the cards of a board with a number rank, and names a string rank as the alternative.
 
-Inlay is a separate repo (`joegaudet/inlay`). Dovetail never depends on Inlay. Inlay owns all
+Inlay is a separate repo (`ember-workbench/inlay`). Dovetail never depends on Inlay. Inlay owns all
 the document kinds and the Lattice board binding (decision G3 of [the plan](../plan.md)).
 
 ## Decisions

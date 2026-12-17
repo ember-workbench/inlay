@@ -21,6 +21,7 @@ import type { EdgeChange, FlowEdge, NodeChange, SplineSync } from '@inlay-ts/spl
 import { localUser } from './people.ts'
 import { NODE_TYPES, WITH_TEXT, blank, is, pathOf, seedWhiteboard } from './whiteboard-nodes.gts'
 import type { Tool, WbNode } from './whiteboard-nodes.gts'
+import AppWindow from './app-window.gts'
 import DemoRoom from './room.gts'
 import './whiteboard.css'
 
@@ -436,7 +437,9 @@ function idOf(event: Event): string | undefined {
 
 export const WhiteboardDemo = <template>
   <DemoRoom @kind='whiteboard' @seed={{seedWhiteboard}} as |handle name|>
-    <WhiteboardPane @handle={{handle}} @label='Whiteboard of {{name}}' />
+    <AppWindow @app='Whiteboard' @handle={{handle}}>
+      <WhiteboardPane @handle={{handle}} @label='Whiteboard of {{name}}' />
+    </AppWindow>
   </DemoRoom>
 </template>
 

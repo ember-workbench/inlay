@@ -76,6 +76,11 @@ bus (Lumberyard ADR-0007).
   `http://localhost:<port>` can open the WebSocket. An upgrade with no `Origin` or a different
   one gets 403. The purge has no Origin check, because Vercel Cron sends none, and it needs the
   secret.
+- **The relay of a page (added on 2026-12-16, the owner asked for it).** A demo page uses the
+  relay `wss://inlay-relay.ember-workbench.dev`. The query parameter `relay` gives a different
+  one only when it is a `ws:` or `wss:` address on `localhost`, `127.0.0.1` or `[::1]`, for a
+  local relay. The page ignores each other value. A link can come from anyone, and the relay
+  of a page gets the documents and the call signals of its room.
 - **Settings.** The function does not start without `DATABASE_URL` and `DATABASE_LISTEN_URL`.
 - **Calls (added on 2026-12-15, the owner asked for it).** The relay turns on `signals` of
   `createDovetailServer` (`@dovetail-ts/server` 2.3.0, protocol version 2). It relays the WebRTC

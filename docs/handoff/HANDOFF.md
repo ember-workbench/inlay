@@ -26,7 +26,7 @@ All work follows the skillsaw rules (`@skillsaw/cli` 0.6.0) and the Dovetail rul
 - The maintainer approves each new dependency.
 
 The latest request was to plan the document types as their own Workbench project. The suggested
-name is **Inlay** (`@inlay-ts/*`, `joegaudet/inlay`). Nobody has accepted the name yet.
+name is **Inlay** (`@inlay-ts/*`, `ember-workbench/inlay`). Nobody has accepted the name yet.
 
 ## Files
 
@@ -44,7 +44,7 @@ All durable files are in `/home/user/dovetail-sheets-plan/`.
 These scratch clones will be lost when the session ends. Rebuild them from the patches.
 
 - The scratchpad path is `/tmp/claude-0/s/649822207145/scratchpad/`.
-- `repo/dovetail` is a clone of `joegaudet/dovetail`. Its dependencies are installed. Its
+- `repo/dovetail` is a clone of `ember-workbench/dovetail`. Its dependencies are installed. Its
   branch `wi-types-1-records` is `main` plus 0001 and the records commits.
 - `repo/wt-board` is a worktree of the board branch. Its branch `plan/doc-types` is `a6fade0`
   plus the four patches.
@@ -137,7 +137,7 @@ These checks were **not run**:
 5. Choose the Inlay name and scope. Decide if Inlay owns the Lattice board binding.
    - The recommendation is yes: Dovetail keeps `boardMove` with the number rank, and marks it
      deprecated later.
-6. Create `joegaudet/inlay`. The account that is connected here sees only `tiluu` and `Fable-Home`.
+6. Create `ember-workbench/inlay`. The account that is connected here sees only `tiluu` and `Fable-Home`.
 7. The remaining questions from the PRDs:
    - Socket.IO on Rails
    - the PDF font
@@ -176,7 +176,7 @@ convergence test.
 **Repo layout.** It is the same as Meridian and Spline:
 
 - pnpm monorepo
-- `CLAUDE.md`
+- `AGENTS.md`
 - `release-kit.json`
 - `workbench-footer.json`
 - `.skillsaw/config.json`
