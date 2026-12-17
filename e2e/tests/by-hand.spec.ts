@@ -1,7 +1,7 @@
 // A host sets up a meeting by hand, with no agent: the form, the agenda and the documents. The
 // preview of the guest and the total of the agenda follow each change.
 import { expect, test as it } from '@playwright/test'
-import { expectLine, expectLines, SetupPage, test } from './setup-page'
+import { expectLine, expectLines, lines, SetupPage, test } from './setup-page'
 
 it('the host fills the form by hand and the preview follows', async ({ page }) => {
   const setup = await new SetupPage(page).open()
@@ -100,4 +100,43 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await expect(setup.interview).toBeVisible()
   await expect(setup.field('Name')).toHaveValue('Q1 planning')
   await expect.poll(() => setup.agenda()).toHaveLength(2)
+})
+
+it('the host links an existing document by hand, and the room has it', async ({ page }) => {
+  const setup = await new SetupPage(page).open()
+  await setup.mode('By hand').click()
+  const link = setup.field('Existing document to link')
+  const linkButton = setup.form.getByRole('button', { name: 'Link', exact: true })
+  const options = () => lines(test(setup.form, 'inlay-setup-link-option'))
+
+  // The library of the demo: the documents that the meeting can link.
+  await expect.poll(options).toEqual(['Sheet: Q4 numbers', 'Slides: Hiring plan'])
+  await link.selectOption({ label: 'Slides: Hiring plan' })
+  await linkButton.click()
+  await expect.poll(() => setup.documents()).toEqual(['Slides Hiring plan, Linked'])
+  await expectLines(test(setup.preview, 'inlay-setup-room-document'), ['Hiring plan Slides'])
+  // A linked document is not in the list again.
+  await expect.poll(options).toEqual(['Sheet: Q4 numbers'])
+
+  // A new document, then the last library document: the link control goes away.
+  await setup.field('Title of the new document').fill('Notes')
+  await setup.field('Title of the new document').press('Enter')
+  await link.selectOption({ label: 'Sheet: Q4 numbers' })
+  await linkButton.click()
+  await expect
+    .poll(() => setup.documents())
+    .toEqual(['Slides Hiring plan, Linked', 'Board Notes, New', 'Sheet Q4 numbers, Linked'])
+  await expect(link).toHaveCount(0)
+  await expect(linkButton).toHaveCount(0)
+
+  // A removed linked document can be linked again.
+  await setup.form.getByRole('button', { name: 'Remove the document Hiring plan' }).click()
+  await expect.poll(options).toEqual(['Slides: Hiring plan'])
+
+  // The room has the linked documents and the new one.
+  await setup.field('Name').fill('Linked documents')
+  await setup.root.getByRole('button', { name: 'Open the room' }).click()
+  const room = page.getByRole('region', { name: 'The room' })
+  await room.getByRole('tab', { name: 'Documents' }).click()
+  await expectLines(test(room, 'inlay-meeting-document-title'), ['Notes', 'Q4 numbers'])
 })
