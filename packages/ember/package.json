@@ -105,6 +105,7 @@
       "./components/inlay/code.js": "./dist/_app_/components/inlay/code.js",
       "./components/inlay/map-follow.js": "./dist/_app_/components/inlay/map-follow.js",
       "./components/inlay/meeting-call.js": "./dist/_app_/components/inlay/meeting-call.js",
+      "./components/inlay/meeting-header.js": "./dist/_app_/components/inlay/meeting-header.js",
       "./components/inlay/meeting-panel.js": "./dist/_app_/components/inlay/meeting-panel.js",
       "./components/inlay/meeting-prejoin.js": "./dist/_app_/components/inlay/meeting-prejoin.js",
       "./components/inlay/meeting-setup.js": "./dist/_app_/components/inlay/meeting-setup.js",

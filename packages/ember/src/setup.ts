@@ -125,6 +125,57 @@ export function roomWhen(time: Partial<MeetingTime>): string {
   return `${day} · ${samePeriod ? from.slice(0, -3) : from} to ${to} ${zoneShort(time.zone ?? '')}`
 }
 
+/** The offset of `zone` from UTC at the instant `at`, in ms. Undefined for an unknown zone. */
+function zoneOffset(at: number, zone: string): number | undefined {
+  let parts: Intl.DateTimeFormatPart[]
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    }).formatToParts(at)
+  } catch {
+    return undefined
+  }
+  const part = (type: string) => Number(parts.find(entry => entry.type === type)?.value)
+  const wall = Date.UTC(
+    part('year'),
+    part('month') - 1,
+    part('day'),
+    part('hour'),
+    part('minute'),
+    part('second'),
+  )
+  return wall - Math.floor(at / 1000) * 1000
+}
+
+/** The instant of the start of the meeting: its wall-clock time in its time zone. */
+export function startInstant(time: Partial<MeetingTime>): number | undefined {
+  const [date, hour] = (time.start ?? '').split('T')
+  if (date === undefined || hour === undefined || time.zone === undefined) return undefined
+  const wall = wallClock(date, hour)?.getTime()
+  if (wall === undefined) return undefined
+  // Two steps find the offset also near a change of the clocks.
+  const first = zoneOffset(wall, time.zone)
+  if (first === undefined) return undefined
+  const second = zoneOffset(wall - first, time.zone) ?? first
+  return wall - second
+}
+
+/** The whole minutes left at `now`, while the meeting runs. Undefined before or after it. */
+export function minutesLeft(time: Partial<MeetingTime>, now: number): number | undefined {
+  const start = startInstant(time)
+  if (start === undefined || time.minutes === undefined) return undefined
+  const end = start + time.minutes * 60_000
+  if (now < start || now >= end) return undefined
+  return Math.ceil((end - now) / 60_000)
+}
+
 /** An item of the agenda of the draft. */
 export interface SetupAgendaItem {
   id: string

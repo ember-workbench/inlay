@@ -34,6 +34,11 @@ export interface MeetingCallSignature {
     meeting?: Meeting | undefined
     /** The id of the user in the meeting. */
     user?: string | undefined
+    /**
+     * True: the view takes the height of its container, and the tiles of the grid share it
+     * (a room page). False (the default): each tile is 16 by 9.
+     */
+    fill?: boolean | undefined
     /** The layout at the start: `grid` (the default) or `speaker`. */
     layout?: 'grid' | 'speaker' | undefined
     /** Called after the user leaves the call. */
@@ -71,19 +76,33 @@ const TILE_STYLE = htmlSafe(
 const MEDIA_STYLE = htmlSafe('width: 100%; height: 100%; object-fit: contain; display: block')
 
 const CAPTION_STYLE = htmlSafe(
-  'position: absolute; inset-inline-start: 0.5rem; bottom: 0.5rem; padding: 0.125rem 0.5rem; ' +
-    'font-size: 0.875rem; background: var(--background); color: var(--foreground); ' +
-    'border-radius: var(--radius)',
+  'position: absolute; inset-inline-start: 0.75rem; bottom: 0.625rem; padding: 0.125rem 0.625rem; ' +
+    'font-size: 0.875rem; background: var(--inlay-meeting-background, var(--background)); ' +
+    'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
 
+/** The initials of a person with no video: a circle in the accent colour of the livery. */
 const INITIALS_STYLE = htmlSafe(
-  'display: grid; place-items: center; height: 100%; font-size: 2rem; font-weight: 600; ' +
-    'color: var(--foreground)',
+  'position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; display: grid; ' +
+    'place-items: center; border-radius: 50%; font-size: 28px; font-weight: 700; ' +
+    'background: var(--inlay-meeting-accent, var(--muted-foreground)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--background))',
 )
 
+/** Two columns at most: a mesh has up to 4 people (DEC-4). */
 const GRID = htmlSafe(
-  'display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr))',
+  'display: grid; gap: 0.75rem; ' +
+    'grid-template-columns: repeat(auto-fit, minmax(max(14rem, calc(50% - 0.375rem)), 1fr))',
 )
+const FILL_GRID = htmlSafe(
+  `${GRID.toString()}; flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr)`,
+)
+const FILL_STYLE = htmlSafe(
+  `${STYLE.toString()}; display: flex; flex-direction: column; height: 100%; ` +
+    'box-sizing: border-box; padding: 0; gap: 1rem',
+)
+const FILL_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}; aspect-ratio: auto; min-height: 0`)
 const SMALL_TILES = htmlSafe(
   'display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr))',
 )
@@ -219,7 +238,16 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
   }
 
   get layoutStyle() {
-    return this.speakerView ? SMALL_TILES : GRID
+    if (this.speakerView) return SMALL_TILES
+    return this.args.fill ? FILL_GRID : GRID
+  }
+
+  get rootStyle() {
+    return this.args.fill ? FILL_STYLE : STYLE
+  }
+
+  get tileStyle() {
+    return this.args.fill && !this.speakerView ? FILL_TILE_STYLE : TILE_STYLE
   }
 
   #view(tile: CallTile): TileView {
@@ -298,7 +326,7 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
       data-test-inlay-meeting-call
       data-state={{this.status}}
       aria-label={{this.texts.people}}
-      style={{STYLE}}
+      style={{this.rootStyle}}
       ...attributes
     >
       {{#if this.message}}
@@ -365,7 +393,7 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
               data-test-inlay-meeting-tile
               data-show={{tile.show}}
               aria-label={{tile.label}}
-              style={{TILE_STYLE}}
+              style={{this.tileStyle}}
             >
               {{#if tile.track}}
                 <video

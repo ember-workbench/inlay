@@ -98,3 +98,6 @@ export type {
   SetupEntry,
   SetupFill,
 } from './setup.ts'
+export { default as MeetingHeader } from './components/inlay/meeting-header.gts'
+export type { MeetingHeaderSignature } from './components/inlay/meeting-header.gts'
+export { minutesLeft, startInstant } from './setup.ts'

@@ -6,6 +6,8 @@ import {
   DESIGN_ANSWERS,
   dropRoles,
   liveryNote,
+  minutesLeft,
+  startInstant,
   openRoom,
   roomWhen,
   SAMPLE_DROPS,
@@ -268,5 +270,25 @@ describe('openRoom', () => {
       createDocument: () => Promise.resolve('x'),
     })
     expect(meeting.info()).toEqual({ title: 'Standup', tenant: 'meetings' })
+  })
+})
+
+describe('the time of the room', () => {
+  const time = { start: '2027-01-14T10:00', minutes: 45, zone: 'America/New_York' }
+
+  it('gives the instant of a start on the wall clock of its time zone', () => {
+    expect(startInstant(time)).toBe(Date.parse('2027-01-14T15:00:00Z'))
+    expect(startInstant({ start: '2027-07-01T10:00', zone: 'America/New_York' })).toBe(
+      Date.parse('2027-07-01T14:00:00Z'),
+    )
+    expect(startInstant({ start: '2027-01-14T10:00', zone: 'Not/AZone' })).toBeUndefined()
+    expect(startInstant({})).toBeUndefined()
+  })
+
+  it('gives the minutes left while the meeting runs', () => {
+    expect(minutesLeft(time, Date.parse('2027-01-14T15:13:00Z'))).toBe(32)
+    expect(minutesLeft(time, Date.parse('2027-01-14T15:44:30Z'))).toBe(1)
+    expect(minutesLeft(time, Date.parse('2027-01-14T14:59:00Z'))).toBeUndefined()
+    expect(minutesLeft(time, Date.parse('2027-01-14T15:45:00Z'))).toBeUndefined()
   })
 })

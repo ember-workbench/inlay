@@ -124,6 +124,15 @@ export interface MeetingTexts {
   /** `{title}`: the document that the user presents. */
   youPresent: string
   follow: string
+  // The time of the meeting (the setup page, 2026-12-17).
+  /** `{minutes}`: the whole minutes left while the meeting runs. */
+  minutesLeft: string
+  /** `{count}`: the items of the agenda. `{minutes}`: their minutes together. */
+  agendaSummary: string
+  /** `{minutes}`: the minutes of one agenda item. */
+  itemMinutes: string
+  /** The mark of the first agenda item that is not done. */
+  current: string
 }
 
 export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
@@ -200,6 +209,10 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   presenting: '{name} presents {title}.',
   youPresent: 'You present {title}.',
   follow: 'Follow the presenter',
+  minutesLeft: '{minutes} min left',
+  agendaSummary: '{count} items · {minutes} min',
+  itemMinutes: '{minutes} min',
+  current: 'Now',
 })
 
 /** The default texts, with the texts of the host in their place. */
