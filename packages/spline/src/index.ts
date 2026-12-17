@@ -140,6 +140,9 @@ const finite = (value: JsonValue | undefined): value is number =>
 const plain = (value: JsonValue | undefined): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** The node change or edge change that has the type `T`. */
+type Change<T extends string> = Extract<NodeChange | EdgeChange, { type: T }>
+
 /** A valid element of a record, with its kind. */
 type Read = { element: 'node'; item: WhiteboardNode } | { element: 'edge'; item: WhiteboardEdge }
 
@@ -152,34 +155,61 @@ function readType(record: DocRecord, types: readonly string[]): string | undefin
 
 const size = (value: JsonValue | undefined) => value === undefined || (finite(value) && value >= 0)
 
+const sizes = (width: JsonValue | undefined, height: JsonValue | undefined) =>
+  size(width) && size(height)
+
+/** Puts the width and the height that the record has into `node`. */
+function setSize(node: WhiteboardNode, record: { width?: JsonValue; height?: JsonValue }): void {
+  const { width, height } = record
+  if (finite(width)) node.width = width
+  if (finite(height)) node.height = height
+}
+
 function readNode(record: DocRecord, types: readonly string[]): WhiteboardNode | null {
   const { position, data, width, height } = record
   const type = readType(record, types)
   if (type === false || !plain(position) || !plain(data)) return null
   const { x, y } = position
-  if (!finite(x) || !finite(y) || !size(width) || !size(height)) return null
+  if (!finite(x) || !finite(y) || !sizes(width, height)) return null
   const node: WhiteboardNode = { id: record.id, position: { x, y }, data }
   if (type !== undefined) node.type = type
-  if (finite(width)) node.width = width
-  if (finite(height)) node.height = height
+  setSize(node, { width, height })
   return node
+}
+
+const handle = (value: JsonValue | undefined) =>
+  value === undefined || value === null || typeof value === 'string'
+
+/** The fields of an edge record that an edge can have, but does not need. */
+type EdgeOptions = {
+  [K in 'sourceHandle' | 'targetHandle' | 'label' | 'data']: JsonValue | undefined
+}
+
+/** True when each of the optional fields of an edge record is absent or has a valid type. */
+function validOptions({ sourceHandle, targetHandle, label, data }: EdgeOptions): boolean {
+  if (!handle(sourceHandle) || !handle(targetHandle)) return false
+  if (label !== undefined && typeof label !== 'string') return false
+  return data === undefined || plain(data)
+}
+
+/** Puts the optional fields that the record has into `edge`. */
+function setOptions(edge: WhiteboardEdge, options: EdgeOptions): void {
+  const { sourceHandle, targetHandle, label, data } = options
+  if (sourceHandle === null || typeof sourceHandle === 'string') edge.sourceHandle = sourceHandle
+  if (targetHandle === null || typeof targetHandle === 'string') edge.targetHandle = targetHandle
+  if (typeof label === 'string') edge.label = label
+  if (plain(data)) edge.data = data
 }
 
 function readEdge(record: DocRecord, types: readonly string[]): WhiteboardEdge | null {
   const { source, target, sourceHandle, targetHandle, label, data } = record
   const type = readType(record, types)
-  const handle = (value: JsonValue | undefined) =>
-    value === undefined || value === null || typeof value === 'string'
+  const options = { sourceHandle, targetHandle, label, data }
   if (type === false || typeof source !== 'string' || typeof target !== 'string') return null
-  if (!handle(sourceHandle) || !handle(targetHandle)) return null
-  if (label !== undefined && typeof label !== 'string') return null
-  if (data !== undefined && !plain(data)) return null
+  if (!validOptions(options)) return null
   const edge: WhiteboardEdge = { id: record.id, source, target }
   if (type !== undefined) edge.type = type
-  if (sourceHandle === null || typeof sourceHandle === 'string') edge.sourceHandle = sourceHandle
-  if (targetHandle === null || typeof targetHandle === 'string') edge.targetHandle = targetHandle
-  if (typeof label === 'string') edge.label = label
-  if (plain(data)) edge.data = data
+  setOptions(edge, options)
   return edge
 }
 
@@ -235,55 +265,94 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
     if (board.get(id)) board.patch(id, fields, origin)
   }
 
+  /** Writes the item of an add or of a replace: a new record, or the fields of a record. */
+  const write = (element: Element, change: Change<'add' | 'replace'>) => {
+    const fields = pick(element, change.item)
+    if (!fields) return
+    if (board.get(change.id)) board.patch(change.id, fields, origin)
+    else board.put({ id: change.id, element, ...fields }, {}, origin)
+  }
+
+  const update = (element: Element, change: Change<'update'>) => {
+    const fields = pick(element, change.item)
+    if (fields) patch(change.id, fields)
+  }
+
+  const remove = (change: Change<'remove'>) => {
+    selected.delete(change.id)
+    if (board.get(change.id)) board.remove(change.id, origin)
+  }
+
+  const setData = (change: Change<'data'>) => {
+    if (!isJson(change.data)) return
+    const current = board.get(change.id)?.['data']
+    const base = !change.replace && current && typeof current === 'object' ? current : {}
+    patch(change.id, { data: { ...(base as JsonObject), ...change.data } })
+  }
+
   const common = (element: Element, change: NodeChange | EdgeChange): boolean => {
     switch (change.type) {
       case 'add':
-      case 'replace': {
-        const fields = pick(element, change.item)
-        if (!fields) return true
-        if (board.get(change.id)) board.patch(change.id, fields, origin)
-        else board.put({ id: change.id, element, ...fields }, {}, origin)
+      case 'replace':
+        write(element, change)
         return true
-      }
-      case 'update': {
-        const fields = pick(element, change.item)
-        if (fields) patch(change.id, fields)
+      case 'update':
+        update(element, change)
         return true
-      }
       case 'remove':
-        selected.delete(change.id)
-        if (board.get(change.id)) board.remove(change.id, origin)
+        remove(change)
         return true
       case 'select':
         select(change.id, change.selected)
         return true
-      case 'data': {
-        if (!isJson(change.data)) return true
-        const current = board.get(change.id)?.['data']
-        const base = !change.replace && current && typeof current === 'object' ? current : {}
-        patch(change.id, { data: { ...(base as JsonObject), ...change.data } })
+      case 'data':
+        setData(change)
         return true
-      }
       default:
         return false
     }
+  }
+
+  /** Writes a move of a node, or a size that the user or the app set. */
+  const place = (change: NodeChange) => {
+    if (change.type === 'position' && change.position) {
+      patch(change.id, { position: change.position })
+    } else if (
+      change.type === 'dimensions' &&
+      change.dimensions &&
+      (change.resizing || change.setAttributes)
+    ) {
+      patch(change.id, { width: change.dimensions.width, height: change.dimensions.height })
+    }
+  }
+
+  /** Reads the record `id` again. Gives the element now, and the kind that Spline had before. */
+  const refresh = (id: string) => {
+    const record = board.get(id)
+    const found = record ? read(record) : null
+    const before = known.get(id)
+    if (found) known.set(id, found.element)
+    else known.delete(id)
+    return { id, found, before }
+  }
+
+  /** Adds the Spline change of one refreshed record to `nodes` or to `edges`. */
+  const push = ({ nodes, edges }: SplineChanges, state: ReturnType<typeof refresh>) => {
+    const { id, found, before } = state
+    const type = before ? 'replace' : 'add'
+    if (found?.element === 'node') nodes.push({ type, id, item: found.item })
+    else if (found?.element === 'edge') edges.push({ type, id, item: found.item })
+    else if (before === 'node') nodes.push({ type: 'remove', id })
+    else if (before === 'edge') edges.push({ type: 'remove', id })
   }
 
   const stopBoard = board.onChange((ids, from) => {
     const nodes: SplineChanges['nodes'] = []
     const edges: SplineChanges['edges'] = []
     for (const id of ids) {
-      const record = board.get(id)
-      const found = record ? read(record) : null
-      const before = known.get(id)
-      if (found) known.set(id, found.element)
-      else known.delete(id)
+      const state = refresh(id)
       if (from === origin) continue
-      const type = before ? 'replace' : 'add'
-      if (found?.element === 'node') nodes.push({ type, id, item: found.item })
-      else if (found?.element === 'edge') edges.push({ type, id, item: found.item })
-      else if (before === 'node') nodes.push({ type: 'remove', id })
-      else if (before === 'edge') edges.push({ type: 'remove', id })
+      push({ nodes, edges }, state)
     }
     if (nodes.length || edges.length) for (const listener of listeners) listener({ nodes, edges })
   })
@@ -295,15 +364,7 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
     onNodesChange(changes) {
       for (const change of changes) {
         if (common('node', change)) continue
-        if (change.type === 'position' && change.position) {
-          patch(change.id, { position: change.position })
-        } else if (
-          change.type === 'dimensions' &&
-          change.dimensions &&
-          (change.resizing || change.setAttributes)
-        ) {
-          patch(change.id, { width: change.dimensions.width, height: change.dimensions.height })
-        }
+        place(change)
       }
     },
     onEdgesChange(changes) {
