@@ -3,8 +3,9 @@
 // real call. The Ember tests (`pnpm test`) do not start a real call.
 import { defineConfig } from '@playwright/test'
 
-const APP_PORT = 5199
-const RELAY_PORT = 5196
+// A second checkout sets the ports, so its tests do not use the servers of the first one.
+const APP_PORT = Number(process.env['MEET_APP_PORT'] ?? 5199)
+const RELAY_PORT = Number(process.env['MEET_RELAY_PORT'] ?? 5196)
 
 export default defineConfig({
   testDir: 'e2e',
