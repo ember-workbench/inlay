@@ -7,7 +7,7 @@ joins, the call view and the side panel.
 | ------------------ | ----------------------------------------------------------------- |
 | `<MeetingPrejoin>` | The camera preview, the device pickers, two switches and the name |
 | `<MeetingCall>`    | A tile for each person, the audio of the others, and the controls |
-| `<MeetingPanel>`   | Five tabs: chat, hands, reactions, agenda and documents           |
+| `<MeetingPanel>`   | Six tabs: chat, hands, reactions, agenda, documents, transcript   |
 
 **These components are a preview.** They are on the meeting branch, not in a release on npm.
 Read [What is not built](#what-is-not-built) before you use them.
@@ -97,7 +97,8 @@ them.
 
 ## The call view
 
-`<MeetingCall @call @name @nameOf? @devices? @meeting? @user? @layout? @onLeave? @texts?>` shows
+`<MeetingCall @call @name @nameOf? @devices? @meeting? @user? @layout? @onLeave? @texts?
+@transcription? @now? @newId?>` shows
 a tile for each person, in a grid or in the speaker view. It plays the audio of each other
 person. The controls are mute, camera, screen share, speaker view and leave:
 
@@ -136,8 +137,8 @@ server does not enforce it yet (WI-B3).
 
 ## The side panel
 
-`<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin? @onOpenDocument?>` has five
-tabs: chat, hands, reactions, agenda and documents. The chat shows each message as text, never as markup. A reaction shows for
+`<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin? @onOpenDocument?
+@onCopyTranscript?>` has six tabs: chat, hands, reactions, agenda, documents and transcript. The chat shows each message as text, never as markup. A reaction shows for
 10 seconds:
 
 ```ts
@@ -184,6 +185,164 @@ await panel.following.should.be.true()
 ```
 
 The presenter sees "Stop presenting" in place of the follow switch.
+
+## The transcript
+
+A host or a co-host turns the transcript on with "Record" in the Transcript tab of the panel,
+and off with "Stop". Then each person has a notice on each tab, and the live region says the
+change. The tab shows each line
+with its speaker. "Copy the transcript" writes the lines to the clipboard, or gives the text to
+`@onCopyTranscript`.
+
+`<MeetingCall>` makes the lines. With `@transcription`, it runs a transcriber on the microphone
+of the user. Each person transcribes only the own microphone. So each line has its speaker, and
+no server must hear the call. The transcriber runs only while the transcript is on, the call is
+connected and the microphone is not muted. Each final text of the engine becomes a line.
+
+### Choose the engine in configuration
+
+`@transcription` is data: the id of an engine, and its options. A deployment changes the engine
+with no change of code.
+
+| `engine`  | What hears the microphone                 | Where the audio goes               |
+| --------- | ----------------------------------------- | ---------------------------------- |
+| `remote`  | A server of the host, through a WebSocket | The host                           |
+| `browser` | The speech recognition of the browser     | A third party (the browser vendor) |
+| `whisper` | A Whisper model in the page               | Nowhere: it stays on the device    |
+| Your id   | The engine that you register              | You say                            |
+
+`@transcription` can be a list too. The call uses the first engine of the list that starts. An
+engine that cannot start, or that ends, gives its place to the next one:
+
+```ts
+const transcription: TranscriptionConfig[] = [
+  { engine: 'remote', options: { url: 'wss://meet.example.com/speech' } },
+  { engine: 'browser', allowThirdParty: true },
+  { engine: 'whisper' },
+]
+```
+
+The notice of the call names the place of the audio of the engine that runs. When no engine of
+the list starts, the call view says that the transcript did not start.
+
+The `remote` engine takes the address of your server:
+
+```ts
+const remote: TranscriptionConfig = {
+  engine: 'remote',
+  language: 'en-US',
+  options: { url: 'wss://meet.example.com/speech' },
+}
+transcriberAudio(remote) // 'host'
+```
+
+Your server can be a Whisper server, or a proxy to a paid service that keeps the key of the
+service. The Inlay repo has a Whisper server in `transcribe/`, with a Dockerfile. The protocol has three parts:
+
+1. The client sends one text frame:
+   `{"type":"start","language":"en-US","mimeType":"audio/webm;codecs=opus"}`.
+2. The client sends the audio as binary frames, one each 250 ms, in that type.
+3. The server sends text frames: `{"text":"Hello","final":true}`. `final` is `false` for a text
+   that can change.
+
+The address must be `wss:`. A `ws:` address sends the microphone in clear text, so the engine
+accepts it only for `localhost`. When the server closes the connection, the engine stops the
+recorder, and the call view says that the transcript did not start.
+
+**The privacy guard.** The meetings plan lets no data of a meeting go to a third party. So an
+engine that sends the audio to a third party starts only when the configuration has
+`allowThirdParty: true`. Without it, the call view says that the transcript did not start. If
+your `remote` server sends the audio to a paid service, set `options.thirdParty` to `true`: the
+guard then applies to it. The `browser` engine is always a third party:
+
+```ts
+const browser: TranscriptionConfig = { engine: 'browser', allowThirdParty: true }
+transcriberAudio(browser) // 'third-party'
+```
+
+The `browser` engine does not work in Firefox, which has no speech recognition. Some Chromium
+browsers have the interface and no speech service: the engine then gets no sign, and it ends
+after 5 seconds, so the next engine of the list can start. It listens to the default microphone
+of the browser, not to the microphone that the person chose in the check.
+
+### Whisper on the device
+
+`@inlay-ts/whisper` has the `whisper` engine. Register it one time:
+
+```ts
+import { registerWhisperTranscriber } from '@inlay-ts/whisper'
+
+registerWhisperTranscriber()
+transcriberAudio({ engine: 'whisper' }) // 'device'
+```
+
+The browser gets the model (40 MB or more) on the first use. The text of a sentence comes after
+the sentence ends. A phone is slow with the model.
+
+### Show what the engine hears
+
+`<MeetingCall @onTranscriber>` gives the state of the engine of the user: the text that is not
+final yet (`hearing`), and `failed` when no engine started. Give that state to
+`<MeetingPanel @transcriber>`. The Transcript tab then shows the words while the person speaks,
+and a message when the words of the person are not in the transcript.
+
+`<MeetingPanel>` has a block `tabsEnd` for a control of your app at the end of the row of tabs,
+for example a button that closes the panel on a phone.
+
+### Write your own engine
+
+An engine is an adapter with a place for the audio (`device`, `host` or `third-party`) and a
+`create` function. The transcriber gets the microphone track and gives texts:
+
+```ts
+const remove = registerTranscriber('acme-speech', {
+  audio: 'host',
+  create: () => ({
+    start(track, onText) {
+      heard = onText
+    },
+    stop() {
+      heard = undefined
+    },
+  }),
+})
+```
+
+`start` gets a third argument, `onEnd`. Call it when your engine ends by itself, for example
+after an error of its server. The call view then stops the engine and tells the user.
+
+Then the configuration names it:
+
+```ts
+const transcription: TranscriptionConfig = { engine: 'acme-speech', language: 'en-US' }
+await render(
+  <template>
+    <MeetingCall
+      @call={{call}}
+      @name='Ana Lima'
+      @meeting={{meeting}}
+      @user='ana'
+      @transcription={{transcription}}
+    />
+    <MeetingPanel @meeting={{meeting}} @user='ana' @name='Ana Lima' />
+  </template>,
+)
+```
+
+The call view tells the user where the audio goes, and the panel shows the lines:
+
+```ts
+const view = new MeetingCallHarness(ember())
+const panel = new MeetingPanelHarness(ember())
+await panel.open('Transcript')
+await panel.toggleTranscript()
+await view.transcribing.should.equal(
+  'The meeting writes a transcript of your words. The audio goes to the server of the meeting.',
+)
+heard?.({ text: 'Hello all.', final: true })
+await settled()
+await panel.transcript.should.deep.equal(['Ana Lima: Hello all.'])
+```
 
 ## The livery of a host
 
@@ -262,7 +421,14 @@ await view.controls.should.deep.equal([
 
 ```ts
 const panel = new MeetingPanelHarness(ember())
-await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
+await panel.tabs.should.deep.equal([
+  'Chat',
+  'Hands',
+  'Reactions',
+  'Agenda',
+  'Documents',
+  'Transcript',
+])
 await panel.send('Hello')
 await panel.messages.should.deep.equal(['Ana Lima: Hello'])
 await panel.open('Hands')
@@ -281,6 +447,9 @@ await panel.hands.should.deep.equal(['Ana Lima'])
   is planned for larger meetings (WI-B5).
 - The panel lists the documents and follows the presenter (WI-B4). The app shows each document
   beside the call. The components do not show the document in the call view.
-- No recording, no captions and no background blur.
+- **The transcript has limits.** The server does not check who writes a line or who turns the
+  transcript on (WI-B3). There are no live captions on the video: a text that can change is not
+  in the document. The server of `transcribe/` checks only the origin of the page.
+- No recording and no background blur.
 
 Nothing in the components calls a third-party meeting service.

@@ -1,0 +1,5 @@
+# For a local build. Railway builds from an upload that has none of these.
+.git
+**/node_modules
+**/dist
+**/declarations

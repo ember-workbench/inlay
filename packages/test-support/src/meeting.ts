@@ -27,6 +27,11 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-message')))
   }
 
+  /** Clicks the place of the preview, which asks the browser for the camera again. */
+  async askAgain(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-ask-again')).click()
+  }
+
   /** Types `name` in the name field. */
   async fillName(name: string): Promise<void> {
     await this.elementBy(testId('inlay-meeting-name')).fill(name)
@@ -57,7 +62,17 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return this.#chosen('microphone')
   }
 
-  async #chosen(picker: 'camera' | 'microphone'): Promise<string> {
+  /** The label of the chosen picture quality. */
+  async quality(): Promise<string> {
+    return this.#chosen('quality')
+  }
+
+  /** Chooses the picture quality `label`, for example `1080p`. */
+  async chooseQuality(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-quality')).selectOption(label)
+  }
+
+  async #chosen(picker: 'camera' | 'microphone' | 'quality'): Promise<string> {
     const [value] = await this.elementBy(testId(`inlay-meeting-${picker}`)).selectedOptions()
     const options = this.elementBy(testId(`inlay-meeting-${picker}-option`))
     const values = await options.map(option => option.attribute('value'))
@@ -79,6 +94,12 @@ export class MeetingPrejoinHarness extends InlayHarness {
   async previewTrack(): Promise<string | null> {
     const video = this.elementBy(testId('inlay-meeting-preview'))
     return (await video.count()) === 0 ? null : video.attribute('data-track')
+  }
+
+  /** True when the preview shows the camera as a mirror does. */
+  async previewMirrored(): Promise<boolean> {
+    const video = this.elementBy(testId('inlay-meeting-preview'))
+    return (await video.attribute('data-mirrored')) === 'true'
   }
 
   /** True when the microphone is muted. */
@@ -129,6 +150,31 @@ export class MeetingCallHarness extends InlayHarness {
       const name = oneLine((await tile.attribute('aria-label')) ?? '')
       return `${name}: ${(await tile.attribute('data-show')) ?? ''}`
     })
+  }
+
+  /** The name of each tile that shows its video as a mirror does: the own camera only. */
+  async mirrored(): Promise<string[]> {
+    const tiles = await this.elementBy(testId('inlay-meeting-tile')).map(async tile =>
+      (await tile.attribute('data-mirrored')) === 'true'
+        ? oneLine((await tile.attribute('aria-label')) ?? '')
+        : null,
+    )
+    return tiles.filter(name => name !== null)
+  }
+
+  /** The name of each mark that the host put on a tile, in the order of the tiles. */
+  async marks(): Promise<string[]> {
+    const marks = this.elementBy(testId('inlay-meeting-tile-mark'))
+    const count = await marks.count()
+    const names: string[] = []
+    for (let index = 0; index < count; index++)
+      names.push((await marks.nth(index).attribute('aria-label')) ?? '')
+    return names
+  }
+
+  /** The largest count of columns of the tiles: it grows with the count of people. */
+  async columns(): Promise<number> {
+    return Number(await this.elementBy(testId('inlay-meeting-tiles')).attribute('data-columns'))
   }
 
   /** The name of the large tile of the speaker view, or null in the grid view. */
@@ -213,6 +259,11 @@ export class MeetingCallHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-leave')).click()
   }
 
+  /** The text that says that the words of the user go into the transcript, or null. */
+  async transcribing(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcribing')))
+  }
+
   /** The text of the mute request of a host, or null. */
   async muteRequest(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-mute-request-text')))
@@ -229,8 +280,9 @@ export class MeetingCallHarness extends InlayHarness {
 }
 
 /**
- * `<Inlay::MeetingPanel>`: the side panel of a meeting: chat, hands, reactions, agenda and
- * documents. `state()` is the open tab: `chat`, `hands`, `reactions`, `agenda` or `documents`.
+ * `<Inlay::MeetingPanel>`: the side panel of a meeting: chat, hands, reactions, agenda,
+ * documents and transcript. `state()` is the open tab: `chat`, `hands`, `reactions`, `agenda`,
+ * `documents` or `transcript`.
  */
 @Harness({ host: testId('inlay-meeting-panel') })
 export class MeetingPanelHarness extends InlayHarness {
@@ -282,7 +334,9 @@ export class MeetingPanelHarness extends InlayHarness {
 
   /** Each message as `name: text`. */
   async messages(): Promise<string[]> {
-    return (await this.elementBy(testId('inlay-meeting-chat-message')).texts()).map(oneLine)
+    const names = await this.elementBy(testId('inlay-meeting-chat-name')).texts()
+    const texts = await this.elementBy(testId('inlay-meeting-chat-text')).texts()
+    return names.map((name, index) => `${oneLine(name)}: ${oneLine(texts[index] ?? '')}`)
   }
 
   /** Types `text` in the message field. */
@@ -309,6 +363,50 @@ export class MeetingPanelHarness extends InlayHarness {
   /** The problem text of the message field, or null. */
   async messageProblem(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-chat-problem')))
+  }
+
+  // The transcript (WI-B15).
+
+  /** The text that says that the meeting writes a transcript, or null when it is off. */
+  async transcriptNotice(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-notice')))
+  }
+
+  /** Each line of the transcript as `name: text`. */
+  async transcript(): Promise<string[]> {
+    const names = await this.elementBy(testId('inlay-meeting-transcript-name')).texts()
+    const texts = await this.elementBy(testId('inlay-meeting-transcript-text')).texts()
+    return names.map((name, index) => `${oneLine(name)}: ${oneLine(texts[index] ?? '')}`)
+  }
+
+  /** True when the user has the switch of the transcript: a host or a co-host. */
+  async canSetTranscript(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-meeting-transcript-switch')).count()) > 0
+  }
+
+  /** Turns the transcript on or off, as a host. */
+  async toggleTranscript(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-transcript-switch')).click()
+  }
+
+  /** The text of the switch of the transcript: `Record` or `Stop`. */
+  async transcriptSwitch(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-switch')))
+  }
+
+  /** The text that the engine of the user hears now, before it is a line, or null. */
+  async hearing(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-hearing')))
+  }
+
+  /** The text that says that the words of the user are not in the transcript, or null. */
+  async transcriptProblem(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-problem')))
+  }
+
+  /** Copies the transcript as text. */
+  async copyTranscript(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-transcript-copy')).click()
   }
 
   // Hands.

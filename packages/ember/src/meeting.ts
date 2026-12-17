@@ -36,6 +36,7 @@ export interface MeetingTexts {
   yourName: string
   nameProblem: string
   camera: string
+  quality: string
   microphone: string
   /** `{number}`: the number of a camera that has no label. */
   cameraNumber: string
@@ -46,6 +47,8 @@ export interface MeetingTexts {
   cameraIsOff: string
   asking: string
   blocked: string
+  /** The control in the place of the preview, when the browser gave no camera. */
+  askAgain: string
   join: string
   // The call view.
   people: string
@@ -68,6 +71,11 @@ export interface MeetingTexts {
   muteRequest: string
   muteNow: string
   dismiss: string
+  // The transcript of the words of the user (WI-B15). One text for each place of the audio.
+  transcribingDevice: string
+  transcribingHost: string
+  transcribingThirdParty: string
+  transcriptFailed: string
   // The side panel.
   panel: string
   chat: string
@@ -81,8 +89,25 @@ export interface MeetingTexts {
   handRaised: string
   noMessages: string
   message: string
+  /** The text in the empty message field. */
+  writeMessage: string
+  /** The name on the own messages of the user, for example `You`. Empty: the name of the user. */
+  ownMessageName: string
   messageProblem: string
   send: string
+  // The transcript (WI-B15).
+  transcript: string
+  transcriptLog: string
+  noTranscript: string
+  /** The notice on each tab. Also said in the live region. */
+  transcriptOn: string
+  /** Said in the live region. */
+  transcriptOff: string
+  /** The switch while the transcript is off. */
+  writeTranscript: string
+  /** The switch while the transcript is on. */
+  stopTranscript: string
+  copyTranscript: string
   raiseHand: string
   handsList: string
   noHands: string
@@ -131,6 +156,7 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   yourName: 'Your name',
   nameProblem: 'Type your name.',
   camera: 'Camera',
+  quality: 'Picture quality',
   microphone: 'Microphone',
   cameraNumber: 'Camera {number}',
   microphoneNumber: 'Microphone {number}',
@@ -139,6 +165,7 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   cameraIsOff: 'Your camera is off.',
   asking: 'Asking for the camera and the microphone.',
   blocked: 'The browser gives no camera or microphone. You can join without them.',
+  askAgain: 'Turn on the camera and the microphone',
   join: 'Join now',
   people: 'People in the meeting',
   controls: 'Meeting controls',
@@ -158,6 +185,13 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   muteRequest: 'A host asks you to mute your microphone.',
   muteNow: 'Mute',
   dismiss: 'Dismiss',
+  transcribingDevice:
+    'The meeting writes a transcript of your words. The audio stays on this device.',
+  transcribingHost:
+    'The meeting writes a transcript of your words. The audio goes to the server of the meeting.',
+  transcribingThirdParty:
+    'The meeting writes a transcript of your words. The audio goes to a service outside the meeting.',
+  transcriptFailed: 'The transcript of your words did not start.',
   panel: 'Meeting panel',
   chat: 'Chat',
   hands: 'Hands',
@@ -168,8 +202,18 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   handRaised: '{name} raised a hand.',
   noMessages: 'No messages yet.',
   message: 'Message',
+  writeMessage: 'Write a message',
+  ownMessageName: '',
   messageProblem: 'Type a message of no more than 2000 characters.',
   send: 'Send',
+  transcript: 'Transcript',
+  transcriptLog: 'Lines of the transcript',
+  noTranscript: 'The transcript has no lines.',
+  transcriptOn: 'This meeting writes a transcript.',
+  transcriptOff: 'The transcript is off.',
+  writeTranscript: 'Record',
+  stopTranscript: 'Stop',
+  copyTranscript: 'Copy the transcript',
   raiseHand: 'Raise hand',
   handsList: 'Raised hands',
   noHands: 'No raised hands.',
@@ -286,6 +330,30 @@ export function speakerTile(tiles: readonly CallTile[]): CallTile | undefined {
   )
 }
 
+/** The picture sizes that a person can choose for the camera, by their height. */
+export const CAMERA_QUALITIES = Object.freeze({
+  '360': { label: '360p', width: 640, height: 360 },
+  '720': { label: '720p', width: 1280, height: 720 },
+  '1080': { label: '1080p', width: 1920, height: 1080 },
+} as const)
+
+export type CameraQuality = keyof typeof CAMERA_QUALITIES
+
+/** Without a choice, a browser gives 640 by 480, so the default is 720p. */
+export const DEFAULT_CAMERA_QUALITY: CameraQuality = '720'
+
+export const isCameraQuality = (value: unknown): value is CameraQuality =>
+  typeof value === 'string' && value in CAMERA_QUALITIES
+
+/**
+ * The constraints of the camera for `quality`. The sizes are `ideal`, so a camera that cannot
+ * give the size gives its nearest one.
+ */
+export function cameraSize(quality: CameraQuality): MediaTrackConstraints {
+  const { width, height } = CAMERA_QUALITIES[quality]
+  return { width: { ideal: width }, height: { ideal: height } }
+}
+
 /** The devices of `kind`. A device with no label gets `fallback` with its number. */
 export function deviceOptions(
   devices: readonly MeetingDeviceInfo[],
@@ -310,4 +378,15 @@ export function initials(name: string): string {
     .map(word => word[0]!.toUpperCase())
     .join('')
   return letters || '?'
+}
+
+/**
+ * The state of the transcriber of the user. `<MeetingCall @onTranscriber>` gives it, and
+ * `<MeetingPanel @transcriber>` shows it.
+ */
+export interface TranscriberState {
+  /** The text that the engine hears now. It can change, and it is not a line yet. */
+  readonly hearing: string | undefined
+  /** No engine of the configuration started, or the last engine ended. */
+  readonly failed: boolean
 }

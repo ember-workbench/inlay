@@ -1,0 +1,308 @@
+import { module, test } from 'qunit'
+import { setupApplicationTest } from 'docs-app/tests/helpers'
+import { visit } from '@ember/test-helpers'
+import Service from '@ember/service'
+import { label, role, testId } from '@harnessed-ts/core'
+import { ember } from '@harnessed-ts/ember'
+import {
+  DemoHarness,
+  InlayHarness,
+  MeetingCallHarness,
+  MeetingPrejoinHarness,
+} from '@inlay-ts/test-support'
+import { a11yAudit } from 'ember-a11y-testing/test-support'
+import type { DocHandle } from '@dovetail-ts/crdt'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { MeetingPanelHarness } from '@inlay-ts/test-support'
+
+const TIMEOUT = 15000
+
+/** The location of the meet page. The relay is a local port with no server, so no call connects. */
+class MeetLocation extends Service {
+  search = '?relay=ws://localhost:9'
+  hash = ''
+  #listeners = new Set<() => void>()
+  get href(): string {
+    return `https://meet.inlay.ember-workbench.dev/meet${this.hash}`
+  }
+  setHash(hash: string) {
+    this.hash = hash
+    for (const listener of this.#listeners) listener()
+  }
+  onHashChange(listener: () => void) {
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
+  }
+}
+
+/** One fake camera: the video track of a canvas. */
+class FakeMedia extends Service {
+  devices = {
+    getUserMedia: () => {
+      const canvas = document.createElement('canvas')
+      return Promise.resolve(canvas.captureStream(1))
+    },
+    enumerateDevices: () =>
+      Promise.resolve([{ deviceId: 'cam', kind: 'videoinput', label: 'Front camera' }]),
+  }
+}
+
+/** The documents of the room, in memory: one document for each name, with no relay. */
+class FakeDocs extends Service {
+  #handles = new Map<string, DocHandle>()
+  open(_url: string, _room: string, doc: string) {
+    const handle = this.#handles.get(doc) ?? yjsEngine().create()
+    this.#handles.set(doc, handle)
+    return Promise.resolve({ handle, stop: () => {} })
+  }
+}
+
+const ROOM = role('region', { name: 'Meet room' })
+
+/** The closed iPhone Duo as the installed app, as Joinery measures it: the strip is 84 px wide. */
+const CLOSED_DUO = {
+  installed: true,
+  outerWidth: 466,
+  outerHeight: 678,
+  innerWidth: 382,
+  innerHeight: 678,
+  screenWidth: 466,
+  screenHeight: 678,
+  angle: 0,
+  finePointer: false,
+}
+
+/** A desktop: a wide window with a mouse. The controls of the page are then in place. */
+const DESKTOP = {
+  ...CLOSED_DUO,
+  installed: false,
+  outerWidth: 1440,
+  outerHeight: 900,
+  innerWidth: 1440,
+  innerHeight: 900,
+  screenWidth: 1440,
+  screenHeight: 900,
+  finePointer: true,
+}
+
+/** Puts the page on a device, or on the real window again: the flag that Joinery reads. */
+function setPosture(input: typeof CLOSED_DUO | undefined) {
+  const global = globalThis as Record<string, unknown>
+  if (input) global['JOINERY_DEVICE_POSTURE'] = input
+  else delete global['JOINERY_DEVICE_POSTURE']
+  window.dispatchEvent(new Event('resize'))
+}
+
+/** The app shell of the page. */
+class MeetShellHarness extends InlayHarness {
+  /** Where the first control of the rail starts, as the shell gives it in CSS. */
+  async railTop(): Promise<string | null> {
+    const style = (await this.self.attribute('style')) ?? ''
+    return /--jn-rail-top:\s*(\d+px)/.exec(style)?.[1] ?? null
+  }
+}
+const shell = () => MeetShellHarness.at(ember(), testId('meet-shell'))
+
+const ROOM_HASH = '#room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'
+const layout = () => InlayHarness.at(ember(), testId('meet-layout'), [ROOM])
+const panel = () => MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), [ROOM])
+const prejoin = () => MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), [ROOM])
+const call = () => MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
+const meetingId = () => InlayHarness.at(ember(), label('Meeting ID'))
+const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
+const offline = () => InlayHarness.at(ember(), testId('meet-offline'), [ROOM])
+
+/** The relay gives no document. */
+class NoDocs extends Service {
+  open() {
+    return Promise.resolve(null)
+  }
+}
+
+/** Checks the camera and joins the call of the room. The relay is dead, so the call stays in `joining`. */
+async function join() {
+  await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+  await prejoin().join()
+  await call().self.waitFor('visible', { timeout: TIMEOUT })
+}
+
+module('Acceptance | the meet page', function (hooks) {
+  setupApplicationTest(hooks)
+
+  hooks.beforeEach(function () {
+    this.owner.register('service:demo-location', MeetLocation)
+    this.owner.register('service:demo-media', FakeMedia)
+    this.owner.register('service:meet-docs', FakeDocs)
+    // A test browser on a CI runner has no mouse, so Joinery takes it for a phone.
+    setPosture(DESKTOP)
+  })
+
+  hooks.afterEach(() => setPosture(undefined))
+
+  test('on the closed iPhone Duo, the rail leaves room for the island while a person is in the call', async function () {
+    setPosture(CLOSED_DUO)
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await shell().railTop.should.equal('174px')
+    await prejoin().join()
+    await call().self.waitFor('visible', { timeout: TIMEOUT })
+    // the camera is on, so the system makes the island larger
+    await shell().railTop.should.equal('226px')
+    // the controls of the call are in the rail, not in the call view
+    await button('Leave').self.click()
+    await button('Join again').self.waitFor('visible', { timeout: TIMEOUT })
+    await shell().railTop.should.equal('174px')
+    await a11yAudit()
+  })
+
+  test('a person starts a room and gets its link, with no guide chrome', async function () {
+    await visit('/meet')
+    const room = DemoHarness.at(ember(), ROOM)
+    await room.self.waitFor('visible', { timeout: TIMEOUT })
+    await room.start()
+    // The field shows the id of the meeting only. The copy control gives the full link.
+    await meetingId().self.waitFor('visible', { timeout: TIMEOUT })
+    const id = await meetingId().self.inputValue()
+    if (!/^[a-z0-9-]{36}$/.test(id)) throw new Error(`The field is not a meeting id: ${id}`)
+    await InlayHarness.at(ember(), role('navigation', { name: 'Guide' })).should.be.absent()
+    await a11yAudit()
+  })
+
+  test('a person joins the call, leaves to the "You left" screen and joins again', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await join()
+    // The fake devices have a camera, no microphone and no screen share.
+    await call().controls.should.deep.equal(['Camera', 'Hand', 'React', 'Chat', 'Leave'])
+    await call().toggleCamera()
+    await call().cameraOff.should.be.true()
+    await call().leave()
+    await button('Join again').self.waitFor('visible', { timeout: TIMEOUT })
+    await call().should.be.absent()
+    await prejoin().should.be.absent()
+    await a11yAudit()
+    await button('Join again').self.click()
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+  })
+
+  test('a person who left starts a new room', async function (assert) {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await join()
+    await call().leave()
+    await button('Start a new room').self.click()
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    const id = await meetingId().self.inputValue()
+    assert.false(id.includes('3f0c2a4e'), 'the new room has a new id')
+  })
+
+  test('a room starts in the grid mode, and the link keeps the mode that a person chooses', async function () {
+    const location = this.owner.lookup('service:demo-location')
+    location.setHash(ROOM_HASH)
+    await visit('/meet')
+    await layout().self.waitFor('visible', { timeout: TIMEOUT })
+    await layout().state.should.equal('grid')
+    await join()
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
+    await layout().state.should.equal('workspace')
+    await layout().self.waitFor('visible', { timeout: TIMEOUT })
+    if (!/^#room=[a-z0-9-]{36}&mode=workspace$/.test(location.hash))
+      throw new Error(`The hash has no workspace mode: ${location.hash}`)
+  })
+
+  test('before the call, the page has no modes, and the room link has a copy control', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).should.be.absent()
+    await button('Copy link').self.waitFor('visible', { timeout: TIMEOUT })
+    await join()
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.waitFor('visible', {
+      timeout: TIMEOUT,
+    })
+  })
+
+  test('a change of mode keeps the call', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await join()
+    await call().toggleCamera()
+    await InlayHarness.at(ember(), role('tab', { name: 'Stage' })).self.click()
+    await layout().state.should.equal('stage')
+    await call().cameraOff.should.be.true()
+    await InlayHarness.at(ember(), role('tab', { name: 'Grid' })).self.click()
+    await layout().state.should.equal('grid')
+    await call().cameraOff.should.be.true()
+  })
+
+  test('in the grid mode the Chat control opens the panel, and Esc closes it but keeps the call', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await join()
+    await panel().should.be.absent()
+    await button('Chat').self.click()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await panel().send('Hello')
+    await panel().messages.should.deep.equal(['You: Hello'])
+    await a11yAudit()
+    await panel().self.press('Escape')
+    await panel().should.be.absent()
+    await call().self.waitFor('visible', { timeout: TIMEOUT })
+    await layout().state.should.equal('grid')
+  })
+
+  test('the stage mode shows the meeting panel beside the call', async function () {
+    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=stage`)
+    await visit('/meet')
+    await join()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await layout().state.should.equal('stage')
+    await a11yAudit()
+    // The Chat control closes and opens the panel here too, as in each mode.
+    await button('Chat').self.click()
+    await panel().should.be.absent()
+    await button('Chat').self.click()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+  })
+
+  test('the panel has the transcript, and the notice shows while it is on', async function () {
+    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=stage`)
+    await visit('/meet')
+    await join()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await panel().tabs.should.deep.equal(['Chat', 'Hands', 'Agenda', 'Docs', 'Transcript'])
+    await panel().open('Transcript')
+    await panel().empty.should.equal('No transcript yet.')
+    await panel().toggleTranscript()
+    await panel().transcriptNotice.should.equal('This meeting writes a transcript.')
+    await a11yAudit()
+    await panel().toggleTranscript()
+    await panel().transcriptNotice.should.be.null()
+  })
+
+  test('the workspace mode makes a board of the meeting and shows it', async function () {
+    this.owner.lookup('service:demo-location').setHash(`${ROOM_HASH}&mode=workspace`)
+    await visit('/meet')
+    await join()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await button('New board').self.click()
+    await button('New card').self.waitFor('visible', { timeout: TIMEOUT })
+    await panel().open('Docs')
+    await panel().documents.should.deep.equal(['Board'])
+    await a11yAudit()
+  })
+
+  test('with no meeting from the relay, the call works and the workspace is locked', async function () {
+    this.owner.register('service:meet-docs', NoDocs)
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await offline().self.waitFor('visible', { timeout: TIMEOUT })
+    await join()
+    await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
+    await layout().state.should.equal('grid')
+    await button('Chat').should.be.absent()
+    await button('Retry').self.waitFor('visible', { timeout: TIMEOUT })
+    await a11yAudit()
+  })
+})

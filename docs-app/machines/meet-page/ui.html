@@ -1,0 +1,484 @@
+<!-- Meet page: the rendered UI. The data-* attributes connect it to the machine. The design
+     canvas has the look of each screen. This frame shows which part is in view in each state. -->
+<div class="mp">
+  <header class="mp-head">
+    <b class="mp-mark">Inlay</b>
+    <span class="mp-title" data-when-not="page.home">Weekly planning</span>
+    <span class="mp-muted" data-when-not="page.home">room 3f0c-2a4e</span>
+    <span class="mp-grow"></span>
+    <span class="mp-muted" data-when="page.connected page.reconnecting"
+      >People: <span data-text="People"></span
+    ></span>
+    <span class="mp-tabs" data-when="page.joining page.connected page.reconnecting">
+      <button type="button" class="sd-btn small primary" data-when="mode.grid">Grid</button>
+      <button type="button" class="sd-btn small" data-when-not="mode.grid" data-send="showGrid">
+        Grid
+      </button>
+      <button type="button" class="sd-btn small primary" data-when="mode.stage">Stage</button>
+      <button type="button" class="sd-btn small" data-when-not="mode.stage" data-send="showStage">
+        Stage
+      </button>
+      <button type="button" class="sd-btn small primary" data-when="mode.workspace">
+        Workspace
+      </button>
+      <button
+        type="button"
+        class="sd-btn small"
+        data-when-not="mode.workspace"
+        data-send="showWorkspace"
+      >
+        Workspace
+      </button>
+    </span>
+    <span data-when-not="page.home">
+      <button type="button" class="sd-btn small" data-send="showLight" data-when="scheme.dark">
+        Light mode
+      </button>
+      <button type="button" class="sd-btn small" data-send="showDark" data-when="scheme.light">
+        Dark mode
+      </button>
+      <button type="button" class="sd-btn small" data-send="copyLink" data-when="link.idle">
+        Copy link
+      </button>
+      <button type="button" class="sd-btn small" data-send="copyLink" data-when="link.copied">
+        Copied
+      </button>
+      <button type="button" class="sd-btn small" data-send="copyLink" data-when="link.failed">
+        Copy by hand
+      </button>
+    </span>
+  </header>
+
+  <!-- The notices. -->
+  <p class="mp-note" data-when="meeting.unavailable">
+    The relay did not give the meeting of this room. The call still works, but the chat and the
+    workspace are locked.
+    <button type="button" class="sd-btn small" data-send="retryMeeting">Retry</button>
+  </p>
+  <p class="mp-note" data-when="page.joining">Joining the meeting.</p>
+  <p class="mp-note" data-when="page.reconnecting">The connection dropped. Reconnecting.</p>
+  <p class="mp-note" data-when="screen.refused">The screen share did not start.</p>
+  <p class="mp-note mp-accent" data-when="presenter.offered">
+    <span data-text="Presenter"></span>.
+    <button type="button" class="sd-btn small primary" data-send="follow">Follow</button>
+    <span class="mp-muted">Esc closes this notice.</span>
+  </p>
+  <p class="mp-note mp-accent" data-when="presenter.following">
+    You follow: <span data-text="Presenter"></span>.
+    <button type="button" class="sd-btn small" data-send="unfollow">Stop follow</button>
+  </p>
+  <p class="mp-note mp-danger" data-when="muteRequest.asked">
+    A host asks you to mute.
+    <button type="button" class="sd-btn small primary" data-send="acceptMuteRequest">
+      Mute now
+    </button>
+    <button type="button" class="sd-btn small" data-send="dismissMuteRequest">Dismiss</button>
+  </p>
+
+  <!-- No room. -->
+  <section class="mp-center" data-when="page.home">
+    <h3>No room yet</h3>
+    <p class="mp-muted">Start a room, then send its link to the other people.</p>
+    <button type="button" class="sd-btn primary" data-send="startRoom">Start a room</button>
+  </section>
+
+  <!-- The join screen. -->
+  <section class="mp-join" data-when="page.check">
+    <div class="mp-tile mp-preview">
+      <span data-when="camera.asking">Asking for the camera.</span>
+      <span data-when="camera.on">Your camera</span>
+      <span class="mp-avatar" data-when="camera.off camera.blocked">DP</span>
+      <div class="mp-row mp-over">
+        <button
+          type="button"
+          class="sd-btn small"
+          data-send="muteMicrophone"
+          data-when="microphone.on"
+        >
+          Mute microphone
+        </button>
+        <button
+          type="button"
+          class="sd-btn small primary"
+          data-send="unmuteMicrophone"
+          data-when="microphone.muted"
+        >
+          Unmute microphone
+        </button>
+        <button type="button" class="sd-btn small" data-send="stopCamera" data-when="camera.on">
+          Turn off camera
+        </button>
+        <button
+          type="button"
+          class="sd-btn small primary"
+          data-send="startCamera"
+          data-when="camera.off"
+        >
+          Turn on camera
+        </button>
+      </div>
+    </div>
+    <div class="mp-form">
+      <h3>Ready to join?</h3>
+      <p class="mp-muted" data-when="microphone.blocked camera.blocked">
+        The browser gives no camera or no microphone. You can join without them.
+      </p>
+      <label>Your name <input type="text" value="Dara Park" /></label>
+      <button type="button" class="sd-btn primary" data-send="join">Join now</button>
+    </div>
+  </section>
+
+  <!-- The call. -->
+  <section class="mp-call" data-when="page.joining page.connected page.reconnecting">
+    <!-- Grid: the tiles, or the spotlight, and the drawer. -->
+    <div class="mp-body" data-when="mode.grid">
+      <div class="mp-main">
+        <div class="mp-tiles" data-when-not="screen.mine screen.theirs">
+          <div class="mp-tile">Ana</div>
+          <div class="mp-tile">Ben</div>
+          <div class="mp-tile">Chidi</div>
+          <div class="mp-tile">You</div>
+        </div>
+        <div class="mp-spot" data-when="screen.mine screen.theirs">
+          <div class="mp-tile mp-big">
+            <span data-when="screen.mine">Your screen</span>
+            <span data-when="screen.theirs">The screen of Ana</span>
+          </div>
+          <div class="mp-strip">
+            <div class="mp-tile">Ana</div>
+            <div class="mp-tile">Ben</div>
+            <div class="mp-tile">You</div>
+          </div>
+        </div>
+        <p class="mp-muted">Tiles: <span data-text="Tiles"></span>.</p>
+      </div>
+      <aside class="mp-side" data-when="panel.open">
+        <div class="mp-row">
+          <b>Panel: <span data-text="Panel"></span></b>
+          <span class="mp-grow"></span>
+          <button type="button" class="sd-btn small" data-send="closePanel">Close</button>
+        </div>
+        <p class="mp-muted">Chat, hands, reactions, agenda and documents. Esc closes the drawer.</p>
+      </aside>
+    </div>
+
+    <!-- Stage: one large tile, a strip, and the panel beside the call. -->
+    <div class="mp-body" data-when="mode.stage">
+      <div class="mp-main">
+        <div class="mp-spot">
+          <div class="mp-tile mp-big">
+            <span data-when-not="screen.mine screen.theirs">Ana speaks</span>
+            <span data-when="screen.mine">Your screen</span>
+            <span data-when="screen.theirs">The screen of Ana</span>
+          </div>
+          <div class="mp-strip">
+            <div class="mp-tile">Ben</div>
+            <div class="mp-tile">Chidi</div>
+            <div class="mp-tile">You</div>
+          </div>
+        </div>
+      </div>
+      <aside class="mp-side" data-when-not="meeting.unavailable">
+        <b>Meeting panel</b>
+        <p class="mp-muted">Chat, hands, reactions, agenda and documents.</p>
+      </aside>
+    </div>
+
+    <!-- Workspace: the document, with the call and the panel in a column. -->
+    <div class="mp-body" data-when="mode.workspace">
+      <div class="mp-main mp-doc">
+        <div class="mp-row">
+          <b>Workspace</b>
+          <span class="mp-grow"></span>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["board"]'>
+            Board
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["slides"]'>
+            Slides
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["sheet"]'>
+            Sheet
+          </button>
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="newDocument"
+            data-args='["outline"]'
+          >
+            Outline
+          </button>
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="newDocument"
+            data-args='["whiteboard"]'
+          >
+            Whiteboard
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["code"]'>
+            Code
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["map"]'>
+            Map
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["poll"]'>
+            Poll
+          </button>
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["form"]'>
+            Form
+          </button>
+        </div>
+        <p class="mp-muted" data-when="document.none">
+          No document is open. Make a document, or open one from the Documents tab.
+        </p>
+        <p class="mp-muted" data-when="document.opening">The relay opens the document.</p>
+        <div class="mp-tile mp-big" data-when="document.open">The document of the meeting</div>
+        <p class="mp-note mp-danger" data-when="document.failed">
+          The relay did not give the document. A room has up to 16 documents.
+        </p>
+      </div>
+      <aside class="mp-side">
+        <div class="mp-strip">
+          <div class="mp-tile">Ana</div>
+          <div class="mp-tile">You</div>
+        </div>
+        <b>Meeting panel</b>
+        <button type="button" class="sd-btn small" data-send="openDocument">
+          Documents: open Roadmap
+        </button>
+      </aside>
+    </div>
+
+    <!-- The call controls: a bar in the grid and the stage, a rail in the workspace, and the rail
+         of the app shell on the iPhone Duo. -->
+    <div class="mp-row mp-controls">
+      <button type="button" class="sd-btn" data-send="muteMicrophone" data-when="microphone.on">
+        Mute microphone
+      </button>
+      <button
+        type="button"
+        class="sd-btn primary"
+        data-send="unmuteMicrophone"
+        data-when="microphone.muted"
+      >
+        Unmute microphone
+      </button>
+      <button type="button" class="sd-btn" data-send="stopCamera" data-when="camera.on">
+        Turn off camera
+      </button>
+      <button type="button" class="sd-btn primary" data-send="startCamera" data-when="camera.off">
+        Turn on camera
+      </button>
+      <button type="button" class="sd-btn" data-send="shareScreen" data-when-not="screen.mine">
+        Share screen
+      </button>
+      <button type="button" class="sd-btn primary" data-send="stopShare" data-when="screen.mine">
+        Stop the share
+      </button>
+      <button type="button" class="sd-btn mp-leave" data-send="leave">Leave</button>
+      <span class="mp-grow"></span>
+      <span class="mp-row">
+        <button type="button" class="sd-btn" data-send="toggleHand">Hand</button>
+        <button type="button" class="sd-btn" data-send="toggleReactions">React</button>
+        <span class="mp-row" data-when="menu.reactions">
+          <button type="button" class="sd-btn small" data-send="react" data-args='["clap"]'>
+            Clap
+          </button>
+          <button type="button" class="sd-btn small" data-send="closeMenu">Click out</button>
+        </span>
+        <button type="button" class="sd-btn" data-send="toggleChat">Chat</button>
+        <button type="button" class="sd-btn" data-send="toggleStart">New document</button>
+        <span class="mp-row" data-when="menu.start">
+          <button type="button" class="sd-btn small" data-send="newDocument" data-args='["text"]'>
+            Doc
+          </button>
+          <button type="button" class="sd-btn small" data-send="closeMenu">Click out</button>
+        </span>
+      </span>
+    </div>
+  </section>
+
+  <!-- The end screens. -->
+  <section class="mp-center" data-when="page.left">
+    <h3>You left the meeting</h3>
+    <p class="mp-muted">The camera and the microphone are off.</p>
+    <div class="mp-row">
+      <button type="button" class="sd-btn primary" data-send="joinAgain">Join again</button>
+      <button type="button" class="sd-btn" data-send="startRoom">Start a new room</button>
+    </div>
+  </section>
+  <section class="mp-center" data-when="page.full">
+    <h3>This meeting is full</h3>
+    <p class="mp-muted">A meeting takes up to 4 people now.</p>
+    <div class="mp-row">
+      <button type="button" class="sd-btn primary" data-send="tryAgain">Try again</button>
+      <button type="button" class="sd-btn" data-send="startRoom">Start a new room</button>
+    </div>
+  </section>
+</div>
+<style>
+  .mp {
+    display: grid;
+    gap: 10px;
+    color: var(--ui-ink);
+  }
+  .mp h3,
+  .mp p {
+    margin: 0;
+  }
+  .mp-head,
+  .mp-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .mp-head {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .mp-mark {
+    font-size: 1.2rem;
+  }
+  .mp-title {
+    font-weight: 600;
+  }
+  .mp-tabs {
+    display: flex;
+    gap: 4px;
+  }
+  .mp-grow {
+    flex: 1;
+  }
+  .mp-muted {
+    color: var(--ui-muted);
+  }
+  .mp-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-sunk);
+  }
+  .mp-accent {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+  }
+  .mp-danger {
+    border-color: var(--ui-danger);
+  }
+  .mp-center {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 40px 10px;
+    text-align: center;
+  }
+  .mp-join {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+  }
+  .mp-preview {
+    position: relative;
+    flex: 2 1 280px;
+    min-height: 220px;
+  }
+  .mp-over {
+    position: absolute;
+    inset: auto 0 10px;
+    justify-content: center;
+  }
+  .mp-avatar {
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: var(--ui-surface);
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+  .mp-form {
+    display: grid;
+    flex: 1 1 220px;
+    gap: 10px;
+  }
+  .mp-form label {
+    display: grid;
+    gap: 4px;
+  }
+  .mp-form input {
+    padding: 8px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface);
+    color: var(--ui-ink);
+    font: inherit;
+  }
+  .mp-call {
+    display: grid;
+    gap: 10px;
+  }
+  .mp-body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .mp-main {
+    display: grid;
+    flex: 3 1 320px;
+    gap: 8px;
+    align-content: start;
+  }
+  .mp-side {
+    display: grid;
+    flex: 1 1 200px;
+    gap: 8px;
+    align-content: start;
+    padding: 10px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-surface);
+  }
+  .mp-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: 8px;
+  }
+  .mp-tile {
+    display: grid;
+    place-items: center;
+    min-height: 90px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-sunk);
+  }
+  .mp-spot {
+    display: grid;
+    gap: 8px;
+  }
+  .mp-big {
+    min-height: 200px;
+  }
+  .mp-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 8px;
+  }
+  .mp-strip .mp-tile {
+    min-height: 56px;
+  }
+  .mp-controls {
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-line);
+  }
+  .mp-leave {
+    border-color: var(--ui-danger);
+    color: var(--ui-danger);
+  }
+</style>

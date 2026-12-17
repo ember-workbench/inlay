@@ -16,8 +16,12 @@ export type DemoDoc = Kind | 'docs'
 /** The map of each demo document with the name of its file (`title`). */
 export const DEMO_MAP = 'demo'
 
-/** The demo relay. The query parameter `relay` gives a different one, for example a local relay. */
-export const RELAY_URL = 'wss://inlay-relay.ember-workbench.dev'
+/**
+ * The demo relay. The build variable `VITE_INLAY_RELAY` gives a different one (the meet page on
+ * Railway), and so does the query parameter `relay`, for example a local relay.
+ */
+export const RELAY_URL: string =
+  import.meta.env['VITE_INLAY_RELAY'] || 'wss://inlay-relay.ember-workbench.dev'
 
 /** The time in ms to wait for the relay before the panes sync in the page. */
 export const RELAY_TIMEOUT_MS = 5000
@@ -163,7 +167,7 @@ function synced(session: DocSession): Promise<boolean> {
 }
 
 /** Connects one pane to the room of the relay. */
-function connect(url: string, room: string, doc: string, handle: DocHandle) {
+export function connectPane(url: string, room: string, doc: string, handle: DocHandle) {
   const connection = new Connection({
     transport: () => new WebSocketTransport({ url: `${url}/ws` }),
   })
@@ -192,7 +196,7 @@ export async function connectRoom(
   left: DocHandle,
   right: DocHandle,
 ): Promise<PaneLink | null> {
-  const panes = [connect(url, room, doc, left), connect(url, room, doc, right)]
+  const panes = [connectPane(url, room, doc, left), connectPane(url, room, doc, right)]
   const stop = () => panes.forEach(pane => pane.stop())
   const ready = await Promise.all(panes.map(pane => pane.ready))
   if (ready.every(Boolean)) return { stop }

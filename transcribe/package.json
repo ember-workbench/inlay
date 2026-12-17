@@ -1,0 +1,22 @@
+{
+  "name": "inlay-transcribe",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The transcript server of the Inlay demo: the server of the `remote` transcriber, with a Whisper model.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test --test-force-exit --test-timeout=10000 --test-reporter=spec \"tests/*.test.ts\"",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1"
+  }
+}

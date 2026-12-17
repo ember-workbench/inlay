@@ -1,0 +1,57 @@
+{
+  "name": "@inlay-ts/whisper",
+  "version": "0.4.0",
+  "description": "A Whisper transcriber for Inlay meetings: the speech becomes text on the device.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/inlay.git",
+    "directory": "packages/whisper"
+  },
+  "homepage": "https://ember-workbench.dev/inlay/",
+  "bugs": "https://github.com/ember-workbench/inlay/issues",
+  "keywords": [
+    "realtime",
+    "collaboration",
+    "meeting",
+    "transcript",
+    "whisper"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2"
+  },
+  "peerDependencies": {
+    "@inlay-ts/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@inlay-ts/core": "workspace:*",
+    "tsup": "^8.5.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

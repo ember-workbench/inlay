@@ -43,3 +43,11 @@ await ring.names.should.deep.equal(['Ben'])
 Each client can also write its view to the awareness field `view`: a canvas viewport, a map
 camera or a slide id. `setView(awareness, view)` writes it, and `views(awareness)` reads the
 view of each other client. The slides, the whiteboard and the map use it to follow a person.
+
+## The cursor
+
+Each client can write its pointer to the awareness field `cursor`: a point in the units of the
+canvas, and the place of each record that the person drags. `setCursor(awareness, cursor)` writes
+it, and `setCursor(awareness, null)` removes it. `cursors(awareness)` reads the cursor of each
+other client, with its user. The [whiteboard demo](../demos/whiteboard.md) uses it to show the cursor
+of each person, and a note at the place of a drag before the drop.

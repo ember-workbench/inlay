@@ -8,6 +8,7 @@ import {
   REACTION_MS,
   REACTIONS,
   CHAT_LIMIT,
+  TRANSCRIPT_LIMIT,
 } from '../src/index.ts'
 import type { KindHandle, RecordMap } from '../src/index.ts'
 
@@ -113,6 +114,83 @@ describe('the chat', () => {
     handle.map('meeting:chat').set('x', { id: 'x', text: 5 })
     handle.map('meeting:chat').set('y', 'text')
     expect(meeting.messages()).toEqual([])
+  })
+})
+
+describe('the transcript', () => {
+  /** The weekly meeting, with the transcript on. */
+  function transcribed(): Meeting {
+    const meeting = weekly()
+    meeting.setTranscribing('ana', true)
+    return meeting
+  }
+
+  it('is off in a new meeting, and only a host or a co-host turns it on or off', () => {
+    const meeting = weekly()
+    expect(meeting.transcribing()).toBe(false)
+    expect(() => meeting.setTranscribing('ben', true)).toThrow(/host/)
+    meeting.setTranscribing('ana', true)
+    expect(meeting.transcribing()).toBe(true)
+    meeting.setRole('ana', 'ben', 'cohost')
+    meeting.setTranscribing('ben', false)
+    expect(meeting.transcribing()).toBe(false)
+  })
+
+  it('orders the lines by time, then by id', () => {
+    const meeting = transcribed()
+    meeting.addLine({ id: 'l2', user: 'ben', name: 'Ben', text: 'Second', at: 2000 })
+    meeting.addLine({ id: 'l1', user: 'ana', name: 'Ana', text: 'First', at: 1000 })
+    meeting.addLine({ id: 'l0', user: 'chi', name: 'Chi', text: 'Same time', at: 2000 })
+    expect(meeting.transcript().map(line => line.text)).toEqual(['First', 'Same time', 'Second'])
+    expect(meeting.transcript()[0]).toEqual({
+      id: 'l1',
+      user: 'ana',
+      name: 'Ana',
+      text: 'First',
+      at: 1000,
+    })
+  })
+
+  it('refuses a line while the transcript is off, and keeps the lines after it goes off', () => {
+    const meeting = weekly()
+    const line = { id: 'l1', user: 'ana', name: 'Ana', text: 'Hello', at: 1 }
+    expect(() => meeting.addLine(line)).toThrow(/off/)
+    meeting.setTranscribing('ana', true)
+    meeting.addLine(line)
+    meeting.setTranscribing('ana', false)
+    expect(meeting.transcript()).toEqual([line])
+  })
+
+  it('keeps text only, with no empty line, no line over the limit and no second id', () => {
+    const meeting = transcribed()
+    const base = { id: 'l', user: 'ana', name: 'Ana', at: 1 }
+    expect(() => meeting.addLine({ ...base, text: ' \n ' })).toThrow(/empty/)
+    expect(() => meeting.addLine({ ...base, text: 'x'.repeat(TRANSCRIPT_LIMIT + 1) })).toThrow(
+      /limit/,
+    )
+    meeting.addLine({ ...base, text: '<b>bold</b>' })
+    expect(meeting.transcript()[0]?.text).toBe('<b>bold</b>')
+    expect(() => meeting.addLine({ ...base, text: 'Again' })).toThrow(/exists/)
+  })
+
+  it('ignores a value from a peer that is not a line, and is apart from the chat', () => {
+    const handle = memoryHandle()
+    const meeting = createDoc(handle, 'meeting')
+    handle.map('meeting:transcript').set('x', { id: 'x', text: 5 })
+    handle.map('meeting:transcript').set('y', 'text')
+    handle.map('meeting:info').set('transcribing', 'yes')
+    expect(meeting.transcript()).toEqual([])
+    expect(meeting.transcribing()).toBe(false)
+    expect(meeting.messages()).toEqual([])
+  })
+
+  it('tells the listener of a new line and of the switch', () => {
+    const meeting = weekly()
+    let changes = 0
+    meeting.onChange(() => changes++)
+    meeting.setTranscribing('ana', true)
+    meeting.addLine({ id: 'l', user: 'ana', name: 'Ana', text: 'Hi', at: 1 })
+    expect(changes).toBe(2)
   })
 })
 

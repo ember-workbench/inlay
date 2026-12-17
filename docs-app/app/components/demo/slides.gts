@@ -48,7 +48,7 @@ const SAMPLE = [
   },
 ]
 
-function seedSlides(handle: DocHandle): void {
+export function seedSlides(handle: DocHandle): void {
   createDoc(handle, 'slides')
   handle.map(DEMO_MAP).set('title', 'Launch deck')
   const slides = openDoc(handle, 'slides')
@@ -60,7 +60,7 @@ function seedSlides(handle: DocHandle): void {
 
 const titleOf = (slide: DocRecord) => (typeof slide['title'] === 'string' ? slide['title'] : '')
 
-class SlidesPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
+export class SlidesPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
   readonly follow = new FollowMachine()
   readonly text = new RichTextState()
   readonly slides: Records

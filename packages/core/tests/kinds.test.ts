@@ -25,6 +25,15 @@ describe('kinds', () => {
     expect(openDoc(handle, 'board')).not.toBeInstanceOf(Records)
   })
 
+  it('register the text kind, and give the rich text the handle', () => {
+    const handle = memoryHandle({ tiptap: true })
+    expect(KINDS).toContain('text')
+    expect(createDoc(handle, 'text')).toBe(handle)
+    expect(openDoc(handle, 'text')).toBe(handle)
+    // The rich text is a Tiptap field of the engine, so the engine must have it.
+    expect(() => createDoc(memoryHandle(), 'text')).toThrow(/tiptap/)
+  })
+
   it('register the sheet kind, and give the sheet the handle (I16)', () => {
     const handle = memoryHandle()
     expect(KINDS).toContain('sheet')
