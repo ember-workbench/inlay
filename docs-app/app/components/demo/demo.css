@@ -65,10 +65,6 @@
 }
 
 .demo-pane-board,
-.demo-pane-whiteboard {
-  height: 280px;
-}
-
 .demo-pane-map {
   display: grid;
   gap: 0.5rem;

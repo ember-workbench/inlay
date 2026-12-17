@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selections, setSelection, setView, views } from '../src/index.ts'
+import { cursors, selections, setCursor, setSelection, setView, views } from '../src/index.ts'
 import type { JsonObject, JsonValue, PresenceAwareness } from '../src/index.ts'
 
 /** An awareness with the local client `me` and the remote states `peers`. */
@@ -64,5 +64,21 @@ describe('presence', () => {
   it('reads the view of each remote client', () => {
     const a = awareness({ c1: { user: ben, view: { slide: 's3' } }, c2: { user: ben } })
     expect(views(a)).toEqual([{ clientId: 'c1', user: ben, value: { slide: 's3' } }])
+  })
+
+  it('writes the local cursor, and reads the valid cursor of each remote client', () => {
+    const a = awareness({
+      c1: { user: ben, cursor: { x: 10, y: 20, drag: { n1: { x: 1, y: 2 }, n2: { x: 'no' } } } },
+      c2: { user: ben, cursor: { x: 'left', y: 0 } },
+      c3: { user: ben, cursor: null },
+      c4: { cursor: { x: 1, y: 1 } },
+    })
+    setCursor(a, { x: 3, y: 4 })
+    expect(a.local['cursor']).toEqual({ x: 3, y: 4 })
+    expect(cursors(a)).toEqual([
+      { clientId: 'c1', user: ben, value: { x: 10, y: 20, drag: { n1: { x: 1, y: 2 } } } },
+    ])
+    setCursor(a, null)
+    expect(a.local['cursor']).toBeNull()
   })
 })

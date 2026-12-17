@@ -1,4 +1,4 @@
-// The demos of the board, the whiteboard and the map (work item I14). Each pane keeps
+// The demos of the board and the map (work item I14). Each pane keeps
 // the state that its component needs, as the stories of `test-app` do.
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
@@ -11,7 +11,6 @@ import { Button, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import { LatticeBoard } from '@ember-lattice/ember'
 import { MeridianMap } from '@meridian-ts/ember'
 import { Draw } from '@meridian-ts/draw'
-import { Flow } from '@spline-ts/ember'
 import type { StyleSpecification } from 'maplibre-gl'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
@@ -21,8 +20,6 @@ import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { drawSync } from '@inlay-ts/meridian'
 import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
-import { applyEdgeChanges, applyNodeChanges, splineSync } from '@inlay-ts/spline'
-import type { EdgeChange, FlowEdge, FlowNode, NodeChange, SplineSync } from '@inlay-ts/spline'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import { PLUS } from './icons.ts'
@@ -238,62 +235,6 @@ export const BoardDemo = <template>
 export const HeroBoardDemo = <template>
   <DemoRoom @kind='board' @seed={{seedBoard}} @inPageOnly={{true}} as |handle name|>
     <BoardPane @handle={{handle}} @label='Board of {{name}}' />
-  </DemoRoom>
-</template>
-
-export function seedWhiteboard(handle: DocHandle): void {
-  createDoc(handle, 'whiteboard')
-  const records = openDoc(handle, 'whiteboard')
-  records.put({ id: 'n1', element: 'node', position: { x: 20, y: 40 }, data: { label: 'Idea' } })
-  records.put({ id: 'n2', element: 'node', position: { x: 220, y: 40 }, data: { label: 'Plan' } })
-  records.put({ id: 'e1', element: 'edge', source: 'n1', target: 'n2' })
-}
-
-export class WhiteboardPane extends Component<PaneSignature> {
-  readonly sync: SplineSync
-  @tracked nodes: FlowNode[]
-  @tracked edges: FlowEdge[]
-
-  constructor(owner: Owner, args: PaneSignature['Args']) {
-    super(owner, args)
-    this.sync = splineSync(openDoc(args.handle, 'whiteboard'))
-    this.nodes = this.sync.nodes()
-    this.edges = this.sync.edges()
-    registerDestructor(
-      this,
-      this.sync.subscribe(changes => {
-        this.nodes = applyNodeChanges(this.nodes, changes.nodes)
-        this.edges = applyEdgeChanges(this.edges, changes.edges)
-      }),
-    )
-  }
-
-  onNodesChange = (changes: NodeChange[]) => {
-    this.nodes = applyNodeChanges(this.nodes, changes)
-    this.sync.onNodesChange(changes)
-  }
-
-  onEdgesChange = (changes: EdgeChange[]) => {
-    this.edges = applyEdgeChanges(this.edges, changes)
-    this.sync.onEdgesChange(changes)
-  }
-
-  <template>
-    <div class='demo-pane-whiteboard'>
-      <Flow
-        @nodes={{this.nodes}}
-        @edges={{this.edges}}
-        @ariaLabel={{@label}}
-        @onNodesChange={{this.onNodesChange}}
-        @onEdgesChange={{this.onEdgesChange}}
-      />
-    </div>
-  </template>
-}
-
-export const WhiteboardDemo = <template>
-  <DemoRoom @kind='whiteboard' @seed={{seedWhiteboard}} as |handle name|>
-    <WhiteboardPane @handle={{handle}} @label='Whiteboard of {{name}}' />
   </DemoRoom>
 </template>
 
