@@ -14,3 +14,4 @@ Change a decision only with the maintainer's agreement, and record the change in
 | [0006](0006-meeting-kind.md)      | The meeting kind                                  | Accepted |
 | [0007](0007-booking-module.md)    | The booking module                                | Accepted |
 | [0008](0008-storage-module.md)    | The storage module                                | Accepted |
+| [0009](0009-drive.md)             | The Drive, a storage overview                     | Proposed |
