@@ -199,6 +199,27 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.hasLinkControl.should.be.false()
   })
 
+  test('with @maxDocuments, the form takes no more documents than a room keeps', async function () {
+    const draft = new SetupDraft()
+    await render(<template><MeetingSetup @draft={{draft}} @maxDocuments={{2}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.documentLimit.should.be.null()
+    await setup.addDocument('Board', 'Plans')
+    await setup.canAddDocument.should.be.true()
+    await setup.addDocument('Poll', 'Lunch')
+    await setup.canAddDocument.should.be.false()
+    await setup.documentLimit.should.equal('A room keeps up to 2 documents.')
+    await setup.canOpenRoom.should.be.true()
+    // An agent can add one more through the draft: the room does not open with it.
+    draft.newDocument('sheet', 'Numbers')
+    await setup.canOpenRoom.should.be.false()
+    await setup.removeDocument('Numbers')
+    await setup.removeDocument('Lunch')
+    await setup.canAddDocument.should.be.true()
+    await setup.canOpenRoom.should.be.true()
+    await a11yAuditChecked()
+  })
+
   test('with no agent, the page works by hand only', async function () {
     const draft = new SetupDraft()
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
