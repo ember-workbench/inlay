@@ -43,7 +43,10 @@ export interface MeetingSetupSignature {
      * interview and no mode switch: the host fills the form by hand.
      */
     agent?: SetupAgent | undefined
-    /** The Inlay documents that the meeting can link. */
+    /**
+     * The Inlay documents of the host that the meeting can link. The agent links from it, and
+     * with it the form has a control that links an existing document.
+     */
     library?: readonly LibraryDocument[] | undefined
     /** The name of the host, as the preview shows it. */
     hostName?: string | undefined
@@ -139,6 +142,8 @@ const PERSON = css(
 const LIST = css(
   'margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px',
 )
+const LINK_ROW = css('display: flex; flex-wrap: wrap; gap: 8px')
+const LINK_FIELD = css('flex: 1 1 200px; min-width: 0; display: flex')
 const HIDDEN = css(
   'position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)',
 )
@@ -384,6 +389,32 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   }
 
   removeDocument = (id: string) => this.draft.removeDocument(id)
+
+  /** The documents of `@library` that the meeting does not have yet. */
+  get linkable(): (LibraryDocument & { label: string })[] {
+    const linked = new Set(this.draft.documents.map(document => document.doc))
+    return (this.args.library ?? [])
+      .filter(document => !linked.has(document.doc))
+      .map(document => ({ ...document, label: `${kindLabel(document.kind)}: ${document.title}` }))
+  }
+
+  @tracked linkChoice: string | undefined
+
+  /** The chosen document, or the first one that the meeting can link. */
+  get linkValue(): string | undefined {
+    const linkable = this.linkable
+    return linkable.find(document => document.doc === this.linkChoice)?.doc ?? linkable[0]?.doc
+  }
+
+  setLink = (value: string) => (this.linkChoice = value)
+
+  /** Links the chosen document of the library, as the agent's `linkDocument` does. */
+  linkDocument = (event: Event) => {
+    event.preventDefault()
+    const document = this.linkable.find(entry => entry.doc === this.linkValue)
+    if (document)
+      this.draft.linkDocument({ doc: document.doc, kind: document.kind, title: document.title })
+  }
 
   // The livery card.
 
@@ -949,6 +980,31 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                     Add
                   </Button>
                 </form>
+                {{#if this.linkable.length}}
+                  <form style={{LINK_ROW}} {{on 'submit' this.linkDocument}}>
+                    <label for={{this.fieldId 'link'}} style={{HIDDEN}}>Existing document to link</label>
+                    <div data-inlay-setup-wide style={{LINK_FIELD}}>
+                      <NativeSelect
+                        id={{this.fieldId 'link'}}
+                        data-test-inlay-setup-link-input
+                        style={{SELECT}}
+                        @value={{this.linkValue}}
+                        @onValueChange={{this.setLink}}
+                        as |s|
+                      >
+                        {{#each this.linkable key='doc' as |document|}}
+                          <s.Option
+                            @value={{document.doc}}
+                            data-test-inlay-setup-link-option
+                          >{{document.label}}</s.Option>
+                        {{/each}}
+                      </NativeSelect>
+                    </div>
+                    <Button type='submit' data-test-inlay-setup-link-add style={{SECONDARY}}>
+                      Link
+                    </Button>
+                  </form>
+                {{/if}}
               </div>
             </section>
 

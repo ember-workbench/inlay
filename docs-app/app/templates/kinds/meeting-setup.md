@@ -19,7 +19,9 @@ The interview and the form write one draft, a `SetupDraft`. A change in one show
 once.
 
 The agent is optional. Without `@agent`, the page has no interview and no mode switch: the host
-fills the form and the livery card by hand. With an agent, "With the agent" and "By hand" switch
+fills the form and the livery card by hand. With `@library`, the documents part of the form has
+a control that links an existing document of the host, as the agent does; without it, the form
+only makes new, empty documents. With an agent, "With the agent" and "By hand" switch
 between the two. The livery card works the same in each mode: the brand name, pasted hex codes,
 a colour input for each colour, the corners, the font, and "Reset to the default".
 
