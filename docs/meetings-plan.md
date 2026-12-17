@@ -107,7 +107,8 @@ Where an answer and an older section differ, the answer wins.
 | Host mutes or removes a person             | Yes                           |                              |
 | Open an Inlay document in the meeting      | Yes                           |                              |
 | Background blur                            |                               | Yes                          |
-| Captions and transcripts                   |                               | Yes                          |
+| Transcripts (text of each person)          | Yes (WI-B15)                  |                              |
+| Live captions on the video                 |                               | Yes                          |
 | Recording                                  |                               | Yes (needs the media server) |
 | Breakout rooms, dial-in by phone           |                               | Not planned                  |
 
@@ -147,6 +148,7 @@ The booking module also has these requirements of Track A:
 | WI-B12 | Meeting bookings: find a time for a set of people (on WI-A5), reserve the room, and write the event.                                                     | Not started | It needs WI-A5 of Biscuit.                                                                                                                                                                                                                                                           |
 | WI-B13 | Round-robin for host bookings: a pool of hosts and a fair assignment rule.                                                                               | Not started |                                                                                                                                                                                                                                                                                      |
 | WI-B14 | Payments for host bookings, behind a provider interface, with a slot hold that has a time limit.                                                         | Not started | The payment provider, the refund rule and the hold time need a decision first.                                                                                                                                                                                                       |
+| WI-B15 | Transcripts: lines in the meeting document, a transcriber for each person, and the engine in configuration with a privacy guard.                         | In progress | The records, the registry, the `remote` and `browser` engines, the Transcript tab and the call view are built. No engine on the device, no live captions, no server check (WI-B3).                                                                                                   |
 
 Order: B1 → B2 → B3 → B4, after WI-C3 of Dovetail. B5 follows. B6 needs WI-A5 and WI-A7 of
 Biscuit. B7 to B11 come last.

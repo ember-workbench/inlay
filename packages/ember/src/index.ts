@@ -32,14 +32,24 @@ export { FollowMachine, FollowState } from './follow.ts'
 export { default as MeetingPrejoin } from './components/inlay/meeting-prejoin.gts'
 export type { MeetingPrejoinSignature, PrejoinChoice } from './components/inlay/meeting-prejoin.gts'
 export { default as MeetingCall } from './components/inlay/meeting-call.gts'
-export type { MeetingCallSignature } from './components/inlay/meeting-call.gts'
+export type {
+  MeetingCallControls,
+  MeetingCallMark,
+  MeetingCallSignature,
+} from './components/inlay/meeting-call.gts'
 export { default as MeetingPanel } from './components/inlay/meeting-panel.gts'
-export type { MeetingPanelSignature } from './components/inlay/meeting-panel.gts'
+export type { MeetingPanelSignature, MeetingPanelTab } from './components/inlay/meeting-panel.gts'
+export { browserTranscriber, ensureBrowserTranscriber } from './browser-transcriber.ts'
+export type { SpeechRecognitionLike } from './browser-transcriber.ts'
 export {
   callStatus,
   callTiles,
   DEFAULT_MEETING_TEXTS,
+  CAMERA_QUALITIES,
+  DEFAULT_CAMERA_QUALITY,
+  cameraSize,
   deviceOptions,
+  isCameraQuality,
   meetingTexts,
   REACTION_SYMBOLS,
   speakerTile,
@@ -51,6 +61,7 @@ export type {
   MeetingDeviceInfo,
   MeetingDevices,
   MeetingTexts,
+  TranscriberState,
 } from './meeting.ts'
 export type {
   CallLike,

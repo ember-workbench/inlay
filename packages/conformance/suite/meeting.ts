@@ -1,5 +1,5 @@
-// Meetings on each engine (ADR 0006): the agenda, the chat, the hands, the reactions, the
-// documents, the roles and the requests of two offline peers converge.
+// Meetings on each engine (ADR 0006): the agenda, the chat, the transcript, the hands, the
+// reactions, the documents, the roles and the requests of two offline peers converge.
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
@@ -12,6 +12,8 @@ function view(meeting: Meeting, now: number) {
     info: meeting.info(),
     agenda: meeting.agendaItems().map(({ id, title, done }) => ({ id, title, done })),
     chat: meeting.messages(),
+    transcribing: meeting.transcribing(),
+    transcript: meeting.transcript(),
     hands: meeting.hands(),
     reactions: meeting.reactions(now),
     documents: meeting.documents().map(({ id, doc, kind, title }) => ({ id, doc, kind, title })),
@@ -159,6 +161,21 @@ export function meetingSuite(engine: () => DocEngine): void {
       })
       expect(shown[1]).toEqual(shown[0])
       expect(shown[2]).toEqual(shown[0])
+    })
+
+    it('keep the lines of the transcript of three offline peers in one order', () => {
+      const [ana, ben, chi] = three()
+      openDoc(ana, 'meeting').setTranscribing('ana', true)
+      syncAll([ana, ben, chi])
+      openDoc(ana, 'meeting').addLine({ id: 'a1', user: 'ana', name: 'Ana', text: 'One', at: 1000 })
+      openDoc(ben, 'meeting').addLine({ id: 'b1', user: 'ben', name: 'Ben', text: 'Two', at: 1000 })
+      openDoc(chi, 'meeting').addLine({ id: 'c1', user: 'chi', name: 'Chi', text: 'Zero', at: 900 })
+      syncAll([ana, ben, chi])
+      const views = [ana, ben, chi].map(handle => view(openDoc(handle, 'meeting'), 2000))
+      expect(views[0]!.transcribing).toBe(true)
+      expect(views[0]!.transcript.map(line => line.id)).toEqual(['c1', 'a1', 'b1'])
+      expect(views[1]).toEqual(views[0])
+      expect(views[2]).toEqual(views[0])
     })
 
     it('converge when a peer lowers a hand and an other peer reads it', () => {

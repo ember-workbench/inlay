@@ -6,7 +6,8 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Button, Checkbox, Input, Label, Tabs, Toggle } from '@ember-joinery/ember'
+import { Button, Checkbox, Icon, Input, Label, Tabs, Toggle } from '@ember-joinery/ember'
+import type { IconNode } from '@ember-joinery/ember'
 import { CHAT_LIMIT, REACTION_MS, REACTIONS } from '@inlay-ts/core'
 import type {
   AgendaItem,
@@ -15,9 +16,10 @@ import type {
   MeetingDocument,
   RaisedHand,
   ReactionId,
+  TranscriptLine,
 } from '@inlay-ts/core'
 import { fillText, meetingTexts, REACTION_SYMBOLS } from '../../meeting.ts'
-import type { MeetingTexts } from '../../meeting.ts'
+import type { MeetingTexts, TranscriberState } from '../../meeting.ts'
 
 export interface MeetingPanelSignature {
   Args: {
@@ -43,13 +45,31 @@ export interface MeetingPanelSignature {
     onOpenDocument?: ((document: MeetingDocument) => void) | undefined
     /** The tab at the start: `chat` (the default), `hands`, `reactions`, `agenda` or `documents`. */
     tab?: string | undefined
+    /**
+     * The tabs of the panel, in order. All six without it. A host that has the hand and the
+     * reactions in its own controls can leave the `reactions` tab out.
+     */
+    tabs?: readonly MeetingPanelTab[] | undefined
+    /**
+     * Gets the transcript as text, one line for each sentence, when the user copies it. Without
+     * it, the panel writes the text to the clipboard.
+     */
+    onCopyTranscript?: ((text: string) => void) | undefined
+    /** The state of the transcriber of the user, from `<MeetingCall @onTranscriber>`. */
+    transcriber?: TranscriberState | undefined
+  }
+  Blocks: {
+    /** A control of the host app at the end of the row of tabs, for example one that closes the panel. */
+    tabsEnd: []
   }
   Element: HTMLElement
 }
 
-type Tab = 'chat' | 'hands' | 'reactions' | 'agenda' | 'documents'
+/** A tab of the panel. */
+export type MeetingPanelTab = 'chat' | 'hands' | 'reactions' | 'agenda' | 'documents' | 'transcript'
+type Tab = MeetingPanelTab
 
-const TABS: readonly Tab[] = ['chat', 'hands', 'reactions', 'agenda', 'documents']
+const TABS: readonly Tab[] = ['chat', 'hands', 'reactions', 'agenda', 'documents', 'transcript']
 const isTab = (value: string): value is Tab => (TABS as readonly string[]).includes(value)
 
 /** Hidden on the screen, read by a screen reader. */
@@ -58,23 +78,90 @@ const VISUALLY_HIDDEN = htmlSafe(
     'clip: rect(0 0 0 0); white-space: nowrap; border: 0',
 )
 
+// The panel is a column. When the host gives it a height, the open tab takes the free height, so
+// the message field of the chat is at the end of the panel.
+/** The hand of the Raise hand control. */
+const HAND: IconNode = [
+  ['path', { d: 'M18 11V6a2 2 0 0 0-4 0' }],
+  ['path', { d: 'M14 10V4a2 2 0 0 0-4 0v2' }],
+  ['path', { d: 'M10 10.5V6a2 2 0 0 0-4 0v8' }],
+  [
+    'path',
+    {
+      d: 'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15',
+    },
+  ],
+]
+
 const STYLE = htmlSafe(
-  'position: relative; display: grid; gap: 0.75rem; padding: 0.75rem; min-width: 0; ' +
+  'position: relative; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; ' +
+    'min-height: 0; padding: var(--inlay-meeting-padding, 0.75rem); ' +
     'max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; ' +
     'font-family: var(--inlay-meeting-font, inherit); ' +
     'background: var(--inlay-meeting-background, var(--background)); ' +
     'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
-
-/** The tabs wrap to a second line on a narrow screen. */
-const TAB_LIST_STYLE = htmlSafe('flex-wrap: wrap; height: auto; max-width: 100%')
-
-/** A tab gets the height of its text, so a second line of tabs stays inside the tab list. */
-const TAB_STYLE = htmlSafe('flex: 1 1 auto; height: auto')
-
+const TABS_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0',
+)
+/** The tabs are one row with a line under the open tab. Each tab has the same width. */
+const TAB_ROW_STYLE = htmlSafe(
+  'display: flex; align-items: center; border-bottom: 1px solid var(--border)',
+)
+const TAB_LIST_STYLE = htmlSafe(
+  'display: flex; flex: 1; min-width: 0; height: auto; gap: 0; padding: 0',
+)
+const TAB_STYLE = htmlSafe(
+  'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem',
+)
+/** The open tab: a column that takes the free height of the panel. */
+const CONTENT_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0',
+)
+/** The part of a tab that scrolls: the messages of the chat. */
+const SCROLL_STYLE = htmlSafe('flex: 1; min-height: 0; overflow: auto')
+const MESSAGES_STYLE = htmlSafe('display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none')
+const MESSAGE_STYLE = htmlSafe('display: grid; gap: 0.125rem')
+const NAME_STYLE = htmlSafe(
+  'font-size: 0.8125rem; font-weight: 700; color: var(--muted-foreground)',
+)
+const OWN_NAME_STYLE = htmlSafe(
+  'font-size: 0.8125rem; font-weight: 700; color: var(--inlay-meeting-accent, var(--primary))',
+)
+const TEXT_STYLE = htmlSafe('white-space: pre-wrap; font-size: 0.9375rem; line-height: 1.4')
+const COMPOSER_FIELD_STYLE = htmlSafe(
+  'flex: 1; min-width: 0; height: 2.75rem; font-size: 0.9375rem',
+)
+const SEND_STYLE = htmlSafe(
+  'height: 2.75rem; padding-inline: 1rem; font-weight: 700; ' +
+    'background: var(--inlay-meeting-accent, var(--primary)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
 /** A field in a row with a button: it gets the free width, and shrinks on a narrow screen. */
 const FIELD_STYLE = htmlSafe('flex: 1; min-width: 0')
+
+/** The controls of the transcript have the height of the composer of the chat. */
+const TRANSCRIPT_CONTROL_STYLE = htmlSafe('flex: 1; min-width: 0; height: 2.75rem')
+/** The dot of the switch while the meeting records: the colour of an alert, as a record light. */
+const RECORD_DOT_STYLE = htmlSafe(
+  'width: 0.625rem; height: 0.625rem; border-radius: 50%; ' + 'background: var(--destructive)',
+)
+/** The text that the engine hears now: the look of a line, but quiet, because it can change. */
+const HEARING_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; gap: 0.125rem; margin: 0; color: var(--muted-foreground); font-style: italic',
+)
+const PROBLEM_STYLE = htmlSafe('margin: 0; font-size: 0.875rem; color: var(--destructive)')
+/** The notice of the transcript: a dot in the accent colour, and a quiet text. */
+const NOTICE_STYLE = htmlSafe(
+  'display: flex; align-items: center; gap: 0.5rem; margin: 0; ' +
+    'font-size: 0.8125rem; font-weight: 700; color: var(--muted-foreground)',
+)
+const NOTICE_DOT_STYLE = htmlSafe(
+  'width: 0.5rem; height: 0.5rem; border-radius: 50%; ' +
+    'background: var(--inlay-meeting-accent, var(--primary))',
+)
 
 const LIST_STYLE = htmlSafe('display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none')
 const EMPTY_STYLE = htmlSafe('margin: 0; color: var(--muted-foreground)')
@@ -108,6 +195,7 @@ const CURRENT_STYLE = htmlSafe(
     'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
+const EMPTY_FILL_STYLE = htmlSafe('flex: 1; margin: 0; color: var(--muted-foreground)')
 const ACCENT_STYLE = htmlSafe(
   'background: var(--inlay-meeting-accent, var(--primary)); ' +
     'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
@@ -115,10 +203,14 @@ const ACCENT_STYLE = htmlSafe(
 )
 
 /**
- * The side panel of a meeting (WI-B2): the chat, the raised hands, the reactions, the agenda and
- * the documents (WI-B4), in five tabs. Each part is records of the meeting document, so each
- * person sees the same panel. A message is text only. A live region says each new message and each new hand of an
- * other person, on each tab (FR-B5). A reaction shows for 10 seconds.
+ * The side panel of a meeting (WI-B2): the chat, the raised hands, the reactions, the agenda,
+ * the documents (WI-B4) and the transcript (WI-B15), in six tabs. Each part is records of the
+ * meeting document, so each person sees the same panel. A message is text only. A live region
+ * says each new message and each new hand of an other person, on each tab (FR-B5). A reaction
+ * shows for 10 seconds.
+ *
+ * A host or a co-host turns the transcript on. While it is on, a notice shows on each tab, and
+ * the live region says each change of the switch. `<MeetingCall>` writes the lines.
  *
  * A person can present an open document. Each other person can follow the presenter: the panel
  * then opens each document that the presenter shows.
@@ -140,6 +232,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   /** The last presentation that the panel saw, as `user document at`. */
   #seenPresentation: string | undefined
   #seenHands: Set<string>
+  #seenTranscribing: boolean
   #timers = new Set<ReturnType<typeof setTimeout>>()
 
   constructor(owner: Owner, args: MeetingPanelSignature['Args']) {
@@ -148,6 +241,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     this.#seenMessages = new Set(args.meeting.messages().map(message => message.id))
     this.#seenHands = new Set(args.meeting.hands().map(hand => hand.user))
     this.#seenPresentation = presentationKey(args.meeting)
+    this.#seenTranscribing = args.meeting.transcribing()
     registerDestructor(
       this,
       args.meeting.onChange(() => {
@@ -171,9 +265,61 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     return (this.args.now ?? Date.now)()
   }
 
-  get messages(): ChatMessage[] {
+  get messages(): (ChatMessage & { mine: boolean })[] {
     void this.changes
-    return this.args.meeting.messages()
+    const { meeting, user } = this.args
+    const own = this.texts.ownMessageName
+    return meeting.messages().map(message => {
+      const mine = message.user === user
+      return { ...message, mine, name: mine && own ? own : message.name }
+    })
+  }
+
+  /** The tabs that the panel shows. */
+  get tabs(): { id: Tab; label: string }[] {
+    const texts = this.texts
+    const hands = this.hands.length
+    return (this.args.tabs ?? TABS).map(id => ({
+      id,
+      // The hands tab says how many hands are up.
+      label: id === 'hands' && hands > 0 ? `${texts.hands} ${hands}` : texts[id],
+    }))
+  }
+
+  get transcribing(): boolean {
+    void this.changes
+    return this.args.meeting.transcribing()
+  }
+
+  /** The lines, with the name that the chat gives to the user. */
+  get lines(): (TranscriptLine & { mine: boolean })[] {
+    void this.changes
+    const { meeting, user } = this.args
+    const own = this.texts.ownMessageName
+    return meeting.transcript().map(line => {
+      const mine = line.user === user
+      return { ...line, mine, name: mine && own ? own : line.name }
+    })
+  }
+
+  /** A host or a co-host has the switch of the transcript. */
+  /** The text that the engine of the user hears now, while the transcript is on. */
+  get hearing(): string | undefined {
+    return this.transcribing ? this.args.transcriber?.hearing : undefined
+  }
+
+  /** True when the transcript is on and the words of the user do not go into it. */
+  get transcriptFailed(): boolean {
+    return this.transcribing && this.args.transcriber?.failed === true
+  }
+
+  get ownName(): string {
+    return this.texts.ownMessageName || this.args.name
+  }
+
+  get canSetTranscript(): boolean {
+    void this.changes
+    return this.args.meeting.isHost(this.args.user)
   }
 
   get hands(): RaisedHand[] {
@@ -305,6 +451,12 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       if (hand.user !== user) said = fillText(texts.handRaised, { name: hand.name })
     }
     this.#seenHands = new Set(hands.map(hand => hand.user))
+    // Each person must know that the meeting writes the words down, so this has priority.
+    const transcribing = meeting.transcribing()
+    if (transcribing !== this.#seenTranscribing) {
+      this.#seenTranscribing = transcribing
+      said = transcribing ? texts.transcriptOn : texts.transcriptOff
+    }
     if (said !== undefined) this.announcement = said
   }
 
@@ -371,6 +523,17 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       this.args.origin,
     )
     this.draft = ''
+  }
+
+  setTranscribing = (on: boolean) => {
+    this.args.meeting.setTranscribing(this.args.user, on, this.args.origin)
+  }
+
+  copyTranscript = () => {
+    const lines = this.args.meeting.transcript()
+    const text = lines.map(line => `${line.name}: ${line.text}`).join('\n')
+    if (this.args.onCopyTranscript) this.args.onCopyTranscript(text)
+    else void navigator.clipboard.writeText(text)
   }
 
   setHand = (raised: boolean) => {
@@ -440,6 +603,12 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       <p data-test-inlay-meeting-announce role='status' style={{VISUALLY_HIDDEN}}>
         {{this.announcement}}
       </p>
+      {{#if this.transcribing}}
+        <p data-test-inlay-meeting-transcript-notice style={{NOTICE_STYLE}}>
+          <span aria-hidden='true' style={{NOTICE_DOT_STYLE}}></span>
+          {{this.texts.transcriptOn}}
+        </p>
+      {{/if}}
       {{#if this.presentation}}
         <div
           data-test-inlay-meeting-presenter
@@ -466,44 +635,62 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </div>
       {{/if}}
-      <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} as |t|>
-        <t.List style={{TAB_LIST_STYLE}}>
-          <t.Trigger style={{TAB_STYLE}} @value='chat'>{{this.texts.chat}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='hands'>{{this.texts.hands}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='reactions'>{{this.texts.reactions}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='agenda'>{{this.texts.agenda}}</t.Trigger>
-          <t.Trigger style={{TAB_STYLE}} @value='documents'>{{this.texts.documents}}</t.Trigger>
-        </t.List>
+      <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} style={{TABS_STYLE}} as |t|>
+        <div style={{TAB_ROW_STYLE}}>
+          <t.List @variant='line' style={{TAB_LIST_STYLE}}>
+            {{#each this.tabs key='id' as |tab|}}
+              <t.Trigger style={{TAB_STYLE}} @value={{tab.id}}>{{tab.label}}</t.Trigger>
+            {{/each}}
+          </t.List>
+          {{yield to='tabsEnd'}}
+        </div>
 
-        <t.Content @value='chat' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='chat' style={{CONTENT_STYLE}}>
           {{#if this.messages.length}}
-            <div role='log' aria-label={{this.texts.chatLog}}>
-              <ol style={{LIST_STYLE}}>
+            <div role='log' aria-label={{this.texts.chatLog}} style={{SCROLL_STYLE}}>
+              <ol style={{MESSAGES_STYLE}}>
                 {{#each this.messages key='id' as |message|}}
-                  <li data-test-inlay-meeting-chat-message>
-                    <span style='font-weight: 600'>{{message.name}}:</span>
-                    <span style='white-space: pre-wrap'>{{message.text}}</span>
+                  <li
+                    data-test-inlay-meeting-chat-message
+                    data-mine={{if message.mine 'true' 'false'}}
+                    style={{MESSAGE_STYLE}}
+                  >
+                    <span
+                      data-test-inlay-meeting-chat-name
+                      style={{if message.mine OWN_NAME_STYLE NAME_STYLE}}
+                    >{{message.name}}</span>
+                    <span
+                      data-test-inlay-meeting-chat-text
+                      style={{TEXT_STYLE}}
+                    >{{message.text}}</span>
                   </li>
                 {{/each}}
               </ol>
             </div>
           {{else}}
-            <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noMessages}}</p>
+            <p
+              data-test-inlay-meeting-empty
+              style={{EMPTY_FILL_STYLE}}
+            >{{this.texts.noMessages}}</p>
           {{/if}}
           <form style='display: grid; gap: 0.375rem' {{on 'submit' this.send}}>
-            <Label for={{this.fieldId 'message'}}>{{this.texts.message}}</Label>
+            <Label
+              for={{this.fieldId 'message'}}
+              style={{VISUALLY_HIDDEN}}
+            >{{this.texts.message}}</Label>
             <div style='display: flex; gap: 0.5rem'>
               <Input
                 id={{this.fieldId 'message'}}
                 data-test-inlay-meeting-chat-input
-                style={{FIELD_STYLE}}
+                style={{COMPOSER_FIELD_STYLE}}
                 autocomplete='off'
+                placeholder={{this.texts.writeMessage}}
                 aria-invalid={{if this.draftProblem 'true'}}
                 aria-describedby={{this.draftProblemId}}
                 @value={{this.draft}}
                 @onValueChange={{this.setDraft}}
               />
-              <Button type='submit' data-test-inlay-meeting-chat-send style={{ACCENT_STYLE}}>
+              <Button type='submit' data-test-inlay-meeting-chat-send style={{SEND_STYLE}}>
                 {{this.texts.send}}
               </Button>
             </div>
@@ -519,7 +706,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           </form>
         </t.Content>
 
-        <t.Content @value='hands' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='hands' style='display: grid; align-content: start; gap: 0.75rem'>
           <div>
             <Toggle
               @variant='outline'
@@ -527,6 +714,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
               @onPressedChange={{this.setHand}}
               data-test-inlay-meeting-raise-hand
             >
+              <Icon @icon={{HAND}} @size={{16}} />
               {{this.texts.raiseHand}}
             </Toggle>
           </div>
@@ -541,7 +729,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </t.Content>
 
-        <t.Content @value='reactions' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='reactions' style='display: grid; align-content: start; gap: 0.75rem'>
           <div style='display: flex; flex-wrap: wrap; gap: 0.375rem'>
             {{#each this.reactionButtons key='id' as |reaction|}}
               <Button
@@ -569,7 +757,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
         </t.Content>
 
-        <t.Content @value='agenda' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='agenda' style='display: grid; align-content: start; gap: 0.75rem'>
           {{#if this.agendaSummary}}
             <p data-test-inlay-meeting-agenda-summary style={{SUMMARY_STYLE}}>
               {{this.agendaSummary}}
@@ -631,7 +819,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{else}}
             <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noAgenda}}</p>
           {{/if}}
-          <form style='display: grid; gap: 0.375rem' {{on 'submit' this.addItem}}>
+          <form style='display: grid; gap: 0.5rem' {{on 'submit' this.addItem}}>
             <Label for={{this.fieldId 'item'}}>{{this.texts.newItem}}</Label>
             <div style='display: flex; gap: 0.5rem'>
               <Input
@@ -649,7 +837,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           </form>
         </t.Content>
 
-        <t.Content @value='documents' style='display: grid; gap: 0.75rem'>
+        <t.Content @value='documents' style='display: grid; align-content: start; gap: 0.75rem'>
           {{#if this.documents.length}}
             <ul aria-label={{this.texts.documentsList}} style={{LIST_STYLE}}>
               {{#each this.documents key='document.id' as |item|}}
@@ -682,6 +870,77 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{else}}
             <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noDocuments}}</p>
           {{/if}}
+        </t.Content>
+
+        <t.Content @value='transcript' style={{CONTENT_STYLE}}>
+          {{#if this.lines.length}}
+            <div role='log' aria-label={{this.texts.transcriptLog}} style={{SCROLL_STYLE}}>
+              <ol style={{MESSAGES_STYLE}}>
+                {{#each this.lines key='id' as |line|}}
+                  <li
+                    data-test-inlay-meeting-transcript-line
+                    data-mine={{if line.mine 'true' 'false'}}
+                    style={{MESSAGE_STYLE}}
+                  >
+                    <span
+                      data-test-inlay-meeting-transcript-name
+                      style={{if line.mine OWN_NAME_STYLE NAME_STYLE}}
+                    >{{line.name}}</span>
+                    <span
+                      data-test-inlay-meeting-transcript-text
+                      style={{TEXT_STYLE}}
+                    >{{line.text}}</span>
+                  </li>
+                {{/each}}
+              </ol>
+            </div>
+          {{else if this.hearing}}
+            <span style='flex: 1'></span>
+          {{else}}
+            <p
+              data-test-inlay-meeting-empty
+              style={{EMPTY_FILL_STYLE}}
+            >{{this.texts.noTranscript}}</p>
+          {{/if}}
+          {{#if this.hearing}}
+            <p data-test-inlay-meeting-transcript-hearing style={{HEARING_STYLE}}>
+              <span style={{OWN_NAME_STYLE}}>{{this.ownName}}</span>
+              <span style={{TEXT_STYLE}}>{{this.hearing}}</span>
+            </p>
+          {{/if}}
+          {{#if this.transcriptFailed}}
+            <p
+              role='alert'
+              data-test-inlay-meeting-transcript-problem
+              style={{PROBLEM_STYLE}}
+            >{{this.texts.transcriptFailed}}</p>
+          {{/if}}
+          <div style='display: flex; flex-wrap: wrap; gap: 0.5rem'>
+            {{#if this.canSetTranscript}}
+              <Toggle
+                @variant='outline'
+                @pressed={{this.transcribing}}
+                @onPressedChange={{this.setTranscribing}}
+                style={{TRANSCRIPT_CONTROL_STYLE}}
+                data-test-inlay-meeting-transcript-switch
+              >
+                {{#if this.transcribing}}
+                  <span aria-hidden='true' style={{RECORD_DOT_STYLE}}></span>
+                  {{this.texts.stopTranscript}}
+                {{else}}
+                  {{this.texts.writeTranscript}}
+                {{/if}}
+              </Toggle>
+            {{/if}}
+            {{#if this.lines.length}}
+              <Button
+                @variant='outline'
+                style={{TRANSCRIPT_CONTROL_STYLE}}
+                data-test-inlay-meeting-transcript-copy
+                {{on 'click' this.copyTranscript}}
+              >{{this.texts.copyTranscript}}</Button>
+            {{/if}}
+          </div>
         </t.Content>
       </Tabs>
     </section>

@@ -71,7 +71,8 @@ bus (Lumberyard ADR-0007).
 - **Paths.** Only two paths are open: the WebSocket upgrade on `/ws` and the purge. Each other
   request and upgrade gets 404, so the HTTP routes of Dovetail (`/sse`, the notifications) stay
   closed. A client can forge an `Origin` header, so the Origin check does not protect them.
-- **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev` and
+- **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev`,
+  `https://meet.inlay.ember-workbench.dev` (the meet page, see below) and
   `http://localhost:<port>` can open the WebSocket. An upgrade with no `Origin` or a different
   one gets 403. The purge has no Origin check, because Vercel Cron sends none, and it needs the
   secret.
@@ -88,6 +89,13 @@ bus (Lumberyard ADR-0007).
   optional JSON list of STUN and TURN servers, for `welcome.iceServers`. The default is no
   server: a call then works on one network only. A bad value stops the start, with the name of
   the variable. TURN credentials in this variable are static, and each client can read them.
+- **Archive of a meeting room (added on 2026-12-17, ADR 0009, D5).** Before the purge deletes
+  the documents of a room that has a `meeting` document, the relay saves the meeting and its
+  documents into `@inlay-ts/storage`, in the table `inlay_storage_blobs` of the same database.
+  The owner is the room id. `INLAY_ARCHIVE_RETENTION_DAYS` (7 by default) is the time that an
+  archive stays after its room ends; the row of the room stays as long, so the name stays
+  refused. `INLAY_ARCHIVE_MAX_BYTES` (200 MB by default) limits all archives together, and one
+  room keeps 5 MB. When an archive fails, the documents of the room stay for the next purge.
 - **Tests.** The tests use PGlite for Postgres, and a real HTTP server on a free port. They run
   with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
   gate script is a shared file. `pnpm gate` type-checks the relay.
@@ -111,6 +119,45 @@ call on Railway first. The Vercel relay and its domain do not change for now.
   has no pooler.
 - The demo pages use a different relay with `?relay=wss://<host>`. So a trial needs no change of
   the domain.
+
+## The meet page (added on 2026-12-15, the owner asked for it)
+
+`https://meet.inlay.ember-workbench.dev` is a page where a person starts a room, sends its link,
+and joins a call. One person uses each browser.
+
+- The page is the route `meet` of the guide app, with no guide chrome. It uses the pre-join check
+  and the call view of the meeting demo, and a room of the relay. It has no document, so it has
+  no chat and no panel.
+- A Railway service builds `docs-app/meet/Dockerfile`: the guide at `/`, served by Caddy. Caddy
+  sends `/` to `/meet`.
+- The build variable `VITE_INLAY_RELAY` gives the relay of the build. The meet page uses the
+  Railway relay, because a call needs a WebSocket that stays open.
+- Railway has no public UDP, so a TURN server stays outside Railway (`INLAY_ICE_SERVERS`).
+  Without one, a call between two networks can fail.
+
+### The modes of the meet page (added on 2026-12-16, the owner asked for it)
+
+The page has three modes, and the hash keeps the mode of each person (`&mode=stage`).
+
+- `grid`: the call. `stage`: the call and the meeting panel. `workspace`: a document of the
+  meeting, with the call and the panel in a column.
+- The page now has a `meeting` document of the room, so it has the chat, the hands, the agenda
+  and the documents. The first person in the room writes the meeting and is the host. This
+  replaces the earlier line "It has no document".
+- A person makes a board or a deck of slides in the workspace. Each one is a document of the
+  room, with the name `d-<id>`. The relay keeps 16 documents in a room.
+- The page has the Inlay colours of the guide (the emerald of the gem), in the light and the dark
+  scheme. `meet.css` gives the Joinery tokens the tokens of the guide.
+- The page is in the Joinery `AppShell` (Joinery 2.4.0), so it has the layout of the device. The
+  mode switch is a `RailTabs` in `ShellToolbarItems`: in place on a desktop, floating on a phone,
+  and in the rail of the strip on the iPhone Duo.
+- When a person joins with a camera or a microphone, the page calls `captureStarted` of the
+  shell, and `captureStopped` when the person leaves. The shell then gives the controls room for
+  the larger island. Joinery measured that room (52 px) only with the Duo open in landscape.
+- The host controls are client checks only (WI-B3). Send a room link only to people that you
+  trust.
+- The call view reads its layout only at the start, and it draws its own controls. So a change
+  of mode after the person joins keeps the layout of the call.
 
 ## Consequences
 

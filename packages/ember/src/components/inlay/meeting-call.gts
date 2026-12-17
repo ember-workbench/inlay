@@ -5,8 +5,18 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
+import type { TOC } from '@ember/component/template-only'
 import { Alert, Button, Icon, Toggle } from '@ember-joinery/ember'
-import type { Meeting, MeetingRequest } from '@inlay-ts/core'
+import { createTranscriber, transcriberAudio, TRANSCRIPT_LIMIT } from '@inlay-ts/core'
+import type {
+  AudioPlace,
+  Meeting,
+  MeetingRequest,
+  Transcriber,
+  TranscriptionConfig,
+  TranscriptText,
+} from '@inlay-ts/core'
+import { ensureBrowserTranscriber } from '../../browser-transcriber.ts'
 import type { CallLike, CallMediaTrack } from '../../call.ts'
 import {
   callStatus,
@@ -16,9 +26,18 @@ import {
   meetingTexts,
   speakerTile,
 } from '../../meeting.ts'
-import type { CallStatus, CallTile, MeetingDevices, MeetingTexts } from '../../meeting.ts'
+import type {
+  CallStatus,
+  CallTile,
+  MeetingDevices,
+  MeetingTexts,
+  TranscriberState,
+} from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
 import { CAMERA, LEAVE, MICROPHONE, SCREEN, SPEAKER_VIEW } from '../../meeting-icons.ts'
+
+/** One engine, or a list: the view uses the first engine of the list that starts. */
+type Transcription = TranscriptionConfig | readonly TranscriptionConfig[]
 
 export interface MeetingCallSignature {
   Args: {
@@ -39,18 +58,71 @@ export interface MeetingCallSignature {
      * (a room page). False (the default): each tile is 16 by 9.
      */
     fill?: boolean | undefined
-    /** The layout at the start: `grid` (the default) or `speaker`. */
+    /**
+     * The layout: `grid` (the default) or `speaker`. The view follows each change of it. The
+     * layout control of the person wins until the next change.
+     */
     layout?: 'grid' | 'speaker' | undefined
+    /**
+     * The marks of a tile, for example a raised hand: a symbol and its name. The id is `local`
+     * for the user, else the peer id. The view shows them at the top of the tile.
+     */
+    marksOf?: ((id: string) => readonly MeetingCallMark[] | undefined) | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
     texts?: Partial<MeetingTexts> | undefined
+    /**
+     * The transcription of the host app (WI-B15): the engine and its options. With it, the view
+     * writes the words of the user into the transcript of `@meeting` while a host has the
+     * transcript on. It needs `@meeting` and `@user`. Without it, the view starts no engine.
+     */
+    transcription?: TranscriptionConfig | readonly TranscriptionConfig[] | undefined
+    /**
+     * The view calls this when the state of the transcriber of the user changes: the text that
+     * the engine hears now, and a failure. Give the state to `<MeetingPanel @transcriber>`.
+     */
+    onTranscriber?: ((state: TranscriberState) => void) | undefined
+    /** The clock, for the time of a line. `Date.now` without it. */
+    now?: (() => number) | undefined
+    /** Makes the id of a line. `crypto.randomUUID` without it. */
+    newId?: (() => string) | undefined
+  }
+  Blocks: {
+    /** The controls of the host, in place of the standard controls. */
+    controls?: [controls: MeetingCallControls]
   }
   Element: HTMLElement
 }
 
+/** What the `controls` block gets: the state of each control, and what changes it. */
+export interface MeetingCallControls {
+  readonly texts: MeetingTexts
+  /** False when the call has no microphone of the user. */
+  readonly hasMicrophone: boolean
+  readonly microphoneMuted: boolean
+  readonly hasCamera: boolean
+  readonly cameraOff: boolean
+  /** False when the devices cannot share a screen. */
+  readonly canShare: boolean
+  readonly sharing: boolean
+  readonly speakerView: boolean
+  toggleMicrophone: () => void
+  toggleCamera: () => void
+  toggleShare: () => void
+  toggleSpeakerView: () => void
+  leave: () => void
+}
+
+/** A mark of a host on a tile. The symbol is decoration: a screen reader says the label. */
+export interface MeetingCallMark {
+  symbol: string
+  label: string
+}
+
 /** One tile, as the view shows it. */
 interface TileView {
+  marks: readonly MeetingCallMark[]
   id: string
   label: string
   /** What the tile shows: `screen`, `video` or `initials`. */
@@ -58,10 +130,13 @@ interface TileView {
   track: CallMediaTrack | undefined
   initials: string
   local: boolean
+  /** True for the own camera: the user sees it as a mirror does. The sent video does not change. */
+  mirrored: boolean
 }
 
 const STYLE = htmlSafe(
-  'display: grid; gap: 0.75rem; padding: 0.75rem; ' +
+  'display: grid; gap: var(--inlay-meeting-gap, 0.75rem); ' +
+    'padding: var(--inlay-meeting-padding, 0.75rem); ' +
     'font-family: var(--inlay-meeting-font, inherit); ' +
     'background: var(--inlay-meeting-background, var(--background)); ' +
     'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
@@ -69,17 +144,34 @@ const STYLE = htmlSafe(
 )
 
 const TILE_STYLE = htmlSafe(
-  'position: relative; margin: 0; overflow: hidden; aspect-ratio: 16 / 9; ' +
-    'background: var(--inlay-meeting-tile, var(--muted)); border-radius: var(--inlay-meeting-radius, var(--radius))',
+  'position: relative; margin: 0; overflow: hidden; min-width: 0; min-height: 0; ' +
+    'aspect-ratio: var(--inlay-meeting-tile-ratio, 16 / 9); ' +
+    'background: var(--inlay-meeting-tile-background, var(--inlay-meeting-tile, var(--muted))); ' +
+    'border: var(--inlay-meeting-tile-border, 0); ' +
+    'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
 
-const MEDIA_STYLE = htmlSafe('width: 100%; height: 100%; object-fit: contain; display: block')
+// The video does not set the size of its tile: the tile has its own ratio, or the size of the host.
+const MEDIA_STYLE = htmlSafe(
+  'position: absolute; inset: 0; width: 100%; height: 100%; display: block; ' +
+    'object-fit: var(--inlay-meeting-video-fit, contain)',
+)
+
+const MIRRORED_STYLE = htmlSafe(`${MEDIA_STYLE.toString()}; transform: scaleX(-1)`)
 
 const CAPTION_STYLE = htmlSafe(
   'position: absolute; inset-inline-start: 0.75rem; bottom: 0.625rem; padding: 0.125rem 0.625rem; ' +
     'font-size: 0.875rem; background: var(--inlay-meeting-background, var(--background)); ' +
     'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
+)
+
+const MARKS_STYLE = htmlSafe(
+  'position: absolute; inset-inline-end: 0.5rem; top: 0.5rem; display: flex; gap: 0.25rem',
+)
+const MARK_STYLE = htmlSafe(
+  'display: grid; place-items: center; min-width: 2rem; height: 2rem; font-size: 1.125rem; ' +
+    'background: var(--background); border-radius: var(--radius)',
 )
 
 /** The initials of a person with no video: a circle in the accent colour of the livery. */
@@ -90,22 +182,48 @@ const INITIALS_STYLE = htmlSafe(
     'color: var(--inlay-meeting-accent-foreground, var(--background))',
 )
 
-/** Two columns at most: a mesh has up to 4 people (DEC-4). */
-const GRID = htmlSafe(
-  'display: grid; gap: 0.75rem; ' +
-    'grid-template-columns: repeat(auto-fit, minmax(max(14rem, calc(50% - 0.375rem)), 1fr))',
-)
-const FILL_GRID = htmlSafe(
-  `${GRID.toString()}; flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr)`,
-)
+/** The columns of a grid of `count` tiles on a wide screen: as many columns as rows, or one more. */
+const columnsOf = (count: number) => Math.max(1, Math.ceil(Math.sqrt(count)))
+
+/**
+ * A grid of at most `columns` columns. A narrow view has fewer: no tile is narrower than 10rem,
+ * or than the view.
+ */
+const gridStyle = (columns: number) =>
+  htmlSafe(
+    'display: grid; gap: 0.5rem; grid-auto-rows: var(--inlay-meeting-tile-rows, auto); ' +
+      'grid-template-columns: repeat(auto-fit, minmax(' +
+      `min(100%, max(10rem, calc((100% - ${columns - 1} * 0.5rem) / ${columns}))), 1fr))`,
+  )
+/** The grid of a view that fills its container: the rows share the height. */
+const fillGridStyle = (columns: number) =>
+  htmlSafe(
+    `${gridStyle(columns).toString()}; flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr)`,
+  )
 const FILL_STYLE = htmlSafe(
   `${STYLE.toString()}; display: flex; flex-direction: column; height: 100%; ` +
     'box-sizing: border-box; padding: 0; gap: 1rem',
 )
 const FILL_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}; aspect-ratio: auto; min-height: 0`)
 const SMALL_TILES = htmlSafe(
-  'display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr))',
+  'display: grid; gap: 0.5rem; grid-template-columns: ' +
+    'var(--inlay-meeting-strip-columns, repeat(auto-fill, minmax(8rem, 1fr)))',
 )
+
+const TileMarks = <template>
+  {{#if @marks.length}}
+    <span style={{MARKS_STYLE}}>
+      {{#each @marks as |mark|}}
+        <span
+          data-test-inlay-meeting-tile-mark
+          role='img'
+          aria-label={{mark.label}}
+          style={{MARK_STYLE}}
+        >{{mark.symbol}}</span>
+      {{/each}}
+    </span>
+  {{/if}}
+</template> satisfies TOC<{ Args: { marks: readonly MeetingCallMark[] } }>
 
 /**
  * The call view of a meeting (WI-B2): a tile for each person, in a grid or in the speaker view,
@@ -114,29 +232,73 @@ const SMALL_TILES = htmlSafe(
  * (more than 4 people: a later slice moves the meeting to LiveKit, DEC-4). It shows a request of
  * a host to mute the user; the server does not enforce the request yet (WI-B3).
  *
+ * With `@transcription`, the view runs the transcriber of the host app on the microphone of the
+ * user while a host has the transcript of the meeting on, the call is connected and the
+ * microphone is not muted. It tells the user where the audio goes. Each final text becomes a
+ * line of the transcript.
+ *
  * Each control has an icon and a label. The label is a `span` with the attribute
  * `data-inlay-meeting-control-label`, so a host can hide it and show round icon buttons.
  *
  * The view does not start the call: the app publishes the tracks of the pre-join check and calls
- * `join()`. The livery is the livery of `<MeetingPrejoin>`.
+ * `join()`. The livery is the livery of `<MeetingPrejoin>`, and these properties for a host with
+ * its own layout: `--inlay-meeting-gap` and `--inlay-meeting-padding` of the view;
+ * `--inlay-meeting-tile-ratio`, `--inlay-meeting-tile-background` and `--inlay-meeting-tile-border`
+ * of a tile; `--inlay-meeting-tile-rows` (the `grid-auto-rows` of the grid);
+ * `--inlay-meeting-strip-columns` (the columns of the small tiles of the speaker view); and
+ * `--inlay-meeting-video-fit` (the `object-fit` of a video).
  */
-export default class MeetingCall extends Component<MeetingCallSignature> {
+export default class MeetingCall
+  extends Component<MeetingCallSignature>
+  implements MeetingCallControls
+{
   readonly id = guidFor(this)
 
   /** Changes at each change of the call or the meeting, so the getters read them again. */
   @tracked private changes = 0
-  @tracked speakerView = false
+  /** The layout that the person chose with the control, and the `@layout` at that time. */
+  @tracked private chosen: { speaker: boolean; under: string | undefined } | undefined
   @tracked shareFailed = false
+  /** Where the audio of the user goes while the transcriber runs, or undefined. */
+  @tracked transcribingTo: AudioPlace | undefined
+  @tracked transcriptFailed = false
   /** The screen track that this view started. */
   #screen: MediaStreamTrack | undefined
+  // The state of the transcriber is in plain fields: the constructor starts the engine, and it
+  // must not read a tracked field before it writes it.
+  #transcriber: Transcriber | undefined
+  /** The configuration and the track of the engine that runs. */
+  #heardWith: { config: Transcription; track: MediaStreamTrack } | undefined
+  /** The configuration of which no engine started, or of which the last engine ended. */
+  #failedWith: Transcription | undefined
+  /** The text that the engine hears now. It is not a line of the transcript yet. */
+  #hearing: string | undefined
+  /** The state that the host app has. */
+  #told: TranscriberState = { hearing: undefined, failed: false }
+  #call: CallLike
 
   constructor(owner: Owner, args: MeetingCallSignature['Args']) {
     super(owner, args)
-    this.speakerView = args.layout === 'speaker'
-    const bump = () => this.changes++
+    // The host app can take the view away in a change of the call. Then `this.args.call` is
+    // undefined, so the transcriber uses the call of the constructor.
+    this.#call = args.call
+    const bump = () => {
+      this.changes++
+      this.#syncTranscriber()
+    }
+    this.#bump = bump
     registerDestructor(this, args.call.subscribe(bump))
-    if (args.meeting) registerDestructor(this, args.meeting.onChange(bump))
+    registerDestructor(this, () => this.#unfollow?.())
     registerDestructor(this, () => this.#screen?.stop())
+    registerDestructor(this, () => this.#stopTranscriber())
+    ensureBrowserTranscriber()
+    this.#syncTranscriber()
+  }
+
+  get speakerView(): boolean {
+    const { layout } = this.args
+    const chosen = this.chosen
+    return chosen && chosen.under === layout ? chosen.speaker : layout === 'speaker'
   }
 
   get texts(): MeetingTexts {
@@ -217,12 +379,28 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
       case 'left':
         return this.texts.left
       default:
-        return this.shareFailed ? this.texts.shareFailed : null
+        if (this.shareFailed) return this.texts.shareFailed
+        return this.transcriptFailed ? this.texts.transcriptFailed : null
     }
   }
 
   get messageIsAlert(): boolean {
-    return this.status === 'full' || (this.status === 'connected' && this.shareFailed)
+    const failed = this.shareFailed || this.transcriptFailed
+    return this.status === 'full' || (this.status === 'connected' && failed)
+  }
+
+  /** The text that tells the user that the words go into the transcript, or undefined. */
+  get transcribingText(): string | undefined {
+    switch (this.transcribingTo) {
+      case 'device':
+        return this.texts.transcribingDevice
+      case 'host':
+        return this.texts.transcribingHost
+      case 'third-party':
+        return this.texts.transcribingThirdParty
+      default:
+        return undefined
+    }
   }
 
   get ended(): boolean {
@@ -237,9 +415,14 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
     return meeting.requestsFor(user).findLast(request => request.type === 'mute')
   }
 
+  /** The largest count of columns of the tiles. The small tiles of the speaker view are 0. */
+  get columns(): number {
+    return this.speakerView ? 0 : columnsOf(this.others.length)
+  }
+
   get layoutStyle() {
     if (this.speakerView) return SMALL_TILES
-    return this.args.fill ? FILL_GRID : GRID
+    return this.args.fill ? fillGridStyle(this.columns) : gridStyle(this.columns)
   }
 
   get rootStyle() {
@@ -253,29 +436,164 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
   #view(tile: CallTile): TileView {
     const texts = this.texts
     const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
+    const marks = this.args.marksOf?.(tile.id) ?? []
     if (tile.screen) {
       return {
+        marks,
         id: tile.id,
         label: fillText(texts.sharing, { name: tile.local ? name : tile.name }),
         show: 'screen',
         track: tile.screen,
         initials: initials(tile.name),
         local: tile.local,
+        mirrored: false,
       }
     }
     return {
+      marks,
       id: tile.id,
       label: name,
       show: tile.video ? 'video' : 'initials',
       track: tile.video,
       initials: initials(tile.name),
       local: tile.local,
+      mirrored: tile.local && tile.video !== undefined,
+    }
+  }
+
+  #bump: () => void = () => undefined
+  #followed: Meeting | undefined
+  #unfollow: (() => void) | undefined
+
+  /** Follows the changes of the meeting. An app can give the meeting after the call shows. */
+  #follow(meeting: Meeting | undefined) {
+    if (meeting === this.#followed) return
+    this.#unfollow?.()
+    this.#followed = meeting
+    this.#unfollow = meeting?.onChange(this.#bump)
+  }
+
+  /** Starts or stops the transcriber, so it runs only while the meeting can have the words. */
+  #syncTranscriber() {
+    if (isDestroying(this)) return
+    const call = this.#call
+    const { meeting, user, transcription } = this.args
+    this.#follow(meeting)
+    const track = call.local('audio')
+    const wanted =
+      transcription !== undefined &&
+      user !== undefined &&
+      meeting?.transcribing() === true &&
+      callStatus(call) === 'connected' &&
+      !call.muted('audio') &&
+      track instanceof MediaStreamTrack
+    // A new configuration or a new microphone needs a new engine.
+    const heardWith = this.#heardWith
+    const same = heardWith?.config === transcription && heardWith?.track === track
+    if (this.#transcriber && !(wanted && same)) this.#stopTranscriber()
+    // The next start, or an other configuration, tries the engine again.
+    if (this.#failedWith && !(wanted && this.#failedWith === transcription)) {
+      this.#failedWith = undefined
+      this.transcriptFailed = false
+    }
+    if (wanted && !this.#transcriber && !this.#failedWith) {
+      this.#startTranscriber(transcription, track, 0)
+    }
+    this.#tellTranscriber()
+  }
+
+  /**
+   * Starts engine `at` of the configuration. An engine that does not start, or that ends, gives
+   * its place to the next engine. The transcript of the user failed when no engine is left.
+   */
+  #startTranscriber(transcription: Transcription, track: MediaStreamTrack, at: number) {
+    const config = Array.isArray(transcription)
+      ? transcription[at]
+      : at === 0
+        ? transcription
+        : undefined
+    if (!config) {
+      this.#failedWith = transcription
+      this.transcriptFailed = true
+      return
+    }
+    const next = () => {
+      this.#stopTranscriber()
+      this.#startTranscriber(transcription, track, at + 1)
+      this.#tellTranscriber()
+    }
+    try {
+      const transcriber = createTranscriber(config)
+      this.#transcriber = transcriber
+      this.#heardWith = { config: transcription, track }
+      transcriber.start(
+        track,
+        text => this.#heard(transcriber, text),
+        () => {
+          if (this.#transcriber === transcriber) next()
+        },
+      )
+      this.transcribingTo = transcriberAudio(config)
+    } catch {
+      // An unknown engine, the privacy guard, or a browser with no engine.
+      next()
+    }
+  }
+
+  /** Gives the state of the transcriber to the host app, when it changed. */
+  #tellTranscriber() {
+    const state = { hearing: this.#hearing, failed: this.#failedWith !== undefined }
+    if (state.hearing === this.#told.hearing && state.failed === this.#told.failed) return
+    this.#told = state
+    // After the render: the host app writes the state to a tracked field.
+    queueMicrotask(() => this.args.onTranscriber?.(state))
+  }
+
+  #stopTranscriber() {
+    const transcriber = this.#transcriber
+    if (!transcriber) return
+    this.#transcriber = undefined
+    this.#heardWith = undefined
+    this.#hearing = undefined
+    this.transcribingTo = undefined
+    transcriber.stop()
+  }
+
+  /**
+   * The template calls this with each argument that can start or stop the engine, so a change
+   * of the host app has its effect at once. The work is after the render, because it writes
+   * tracked fields.
+   */
+  watchTranscription = (...watched: unknown[]) => {
+    void watched
+    queueMicrotask(() => this.#syncTranscriber())
+  }
+
+  /** Writes a final text as lines of the transcript. A long text is more than one line. */
+  #heard(from: Transcriber, heard: TranscriptText) {
+    const { meeting, user, name } = this.args
+    const text = heard.text.trim()
+    if (from !== this.#transcriber) return
+    this.#hearing = heard.final || text === '' ? undefined : text
+    this.#tellTranscriber()
+    if (!heard.final || text === '') return
+    if (!meeting?.transcribing() || user === undefined) return
+    const at = (this.args.now ?? Date.now)()
+    const newId = this.args.newId ?? (() => crypto.randomUUID())
+    for (let start = 0; start < text.length; start += TRANSCRIPT_LIMIT) {
+      const part = text.slice(start, start + TRANSCRIPT_LIMIT)
+      if (part.trim() !== '') meeting.addLine({ id: newId(), user, name, text: part, at })
     }
   }
 
   setMicrophoneMuted = (muted: boolean) => this.args.call.mute('audio', muted)
   setCameraOff = (off: boolean) => this.args.call.mute('video', off)
-  setSpeakerView = (on: boolean) => (this.speakerView = on)
+  setSpeakerView = (on: boolean) => (this.chosen = { speaker: on, under: this.args.layout })
+
+  toggleMicrophone = () => this.setMicrophoneMuted(!this.microphoneMuted)
+  toggleCamera = () => this.setCameraOff(!this.cameraOff)
+  toggleShare = () => void this.setSharing(!this.sharing)
+  toggleSpeakerView = () => this.setSpeakerView(!this.speakerView)
 
   setSharing = async (on: boolean) => {
     this.shareFailed = false
@@ -339,6 +657,13 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
         {{/if}}
       {{/if}}
 
+      {{this.watchTranscription @transcription @user @meeting}}
+      {{#if this.transcribingText}}
+        <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
+          {{this.transcribingText}}
+        </p>
+      {{/if}}
+
       {{#if this.muteRequest}}
         <Alert role='alert' data-test-inlay-meeting-mute-request as |a|>
           <a.Description>
@@ -366,6 +691,7 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
             data-test-inlay-meeting-tile
             data-test-inlay-meeting-speaker
             data-show={{this.speaker.show}}
+            data-mirrored={{if this.speaker.mirrored 'true'}}
             aria-label={{this.speaker.label}}
             style={{TILE_STYLE}}
           >
@@ -375,7 +701,7 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
                 muted
                 playsinline
                 aria-hidden='true'
-                style={{MEDIA_STYLE}}
+                style={{if this.speaker.mirrored MIRRORED_STYLE MEDIA_STYLE}}
                 {{playTrack this.speaker.track}}
               ></video>
             {{else}}
@@ -384,14 +710,16 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
             <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
               {{this.speaker.label}}
             </figcaption>
+            <TileMarks @marks={{this.speaker.marks}} />
           </figure>
         {{/if}}
 
-        <div style={{this.layoutStyle}}>
+        <div data-test-inlay-meeting-tiles data-columns={{this.columns}} style={{this.layoutStyle}}>
           {{#each this.others key='id' as |tile|}}
             <figure
               data-test-inlay-meeting-tile
               data-show={{tile.show}}
+              data-mirrored={{if tile.mirrored 'true'}}
               aria-label={{tile.label}}
               style={{this.tileStyle}}
             >
@@ -401,7 +729,7 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
                   muted
                   playsinline
                   aria-hidden='true'
-                  style={{MEDIA_STYLE}}
+                  style={{if tile.mirrored MIRRORED_STYLE MEDIA_STYLE}}
                   {{playTrack tile.track}}
                 ></video>
               {{else}}
@@ -410,6 +738,7 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
               <figcaption data-test-inlay-meeting-tile-name style={{CAPTION_STYLE}}>
                 {{tile.label}}
               </figcaption>
+              <TileMarks @marks={{tile.marks}} />
             </figure>
           {{/each}}
         </div>
@@ -426,62 +755,67 @@ export default class MeetingCall extends Component<MeetingCallSignature> {
         <div
           role='group'
           aria-label={{this.texts.controls}}
+          data-test-inlay-meeting-controls
           style='display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center'
         >
-          {{#if this.hasMicrophone}}
+          {{#if (has-block 'controls')}}
+            {{yield this to='controls'}}
+          {{else}}
+            {{#if this.hasMicrophone}}
+              <Toggle
+                @variant='outline'
+                @pressed={{this.microphoneMuted}}
+                @onPressedChange={{this.setMicrophoneMuted}}
+                data-test-inlay-meeting-control
+                data-test-inlay-meeting-mute
+              >
+                <Icon @icon={{MICROPHONE}} @size={{18}} data-test-inlay-meeting-control-icon />
+                <span data-inlay-meeting-control-label>{{this.texts.mute}}</span>
+              </Toggle>
+            {{/if}}
+            {{#if this.hasCamera}}
+              <Toggle
+                @variant='outline'
+                @pressed={{this.cameraOff}}
+                @onPressedChange={{this.setCameraOff}}
+                data-test-inlay-meeting-control
+                data-test-inlay-meeting-camera-off
+              >
+                <Icon @icon={{CAMERA}} @size={{18}} data-test-inlay-meeting-control-icon />
+                <span data-inlay-meeting-control-label>{{this.texts.cameraOff}}</span>
+              </Toggle>
+            {{/if}}
+            {{#if this.canShare}}
+              <Toggle
+                @variant='outline'
+                @pressed={{this.sharing}}
+                @onPressedChange={{this.setSharing}}
+                data-test-inlay-meeting-control
+                data-test-inlay-meeting-share
+              >
+                <Icon @icon={{SCREEN}} @size={{18}} data-test-inlay-meeting-control-icon />
+                <span data-inlay-meeting-control-label>{{this.texts.share}}</span>
+              </Toggle>
+            {{/if}}
             <Toggle
               @variant='outline'
-              @pressed={{this.microphoneMuted}}
-              @onPressedChange={{this.setMicrophoneMuted}}
+              @pressed={{this.speakerView}}
+              @onPressedChange={{this.setSpeakerView}}
               data-test-inlay-meeting-control
-              data-test-inlay-meeting-mute
+              data-test-inlay-meeting-layout
             >
-              <Icon @icon={{MICROPHONE}} @size={{18}} data-test-inlay-meeting-control-icon />
-              <span data-inlay-meeting-control-label>{{this.texts.mute}}</span>
+              <Icon @icon={{SPEAKER_VIEW}} @size={{18}} data-test-inlay-meeting-control-icon />
+              <span data-inlay-meeting-control-label>{{this.texts.speakerView}}</span>
             </Toggle>
-          {{/if}}
-          {{#if this.hasCamera}}
-            <Toggle
-              @variant='outline'
-              @pressed={{this.cameraOff}}
-              @onPressedChange={{this.setCameraOff}}
+            <Button
               data-test-inlay-meeting-control
-              data-test-inlay-meeting-camera-off
+              data-test-inlay-meeting-leave
+              {{on 'click' this.leave}}
             >
-              <Icon @icon={{CAMERA}} @size={{18}} data-test-inlay-meeting-control-icon />
-              <span data-inlay-meeting-control-label>{{this.texts.cameraOff}}</span>
-            </Toggle>
+              <Icon @icon={{LEAVE}} @size={{18}} data-test-inlay-meeting-control-icon />
+              <span data-inlay-meeting-control-label>{{this.texts.leave}}</span>
+            </Button>
           {{/if}}
-          {{#if this.canShare}}
-            <Toggle
-              @variant='outline'
-              @pressed={{this.sharing}}
-              @onPressedChange={{this.setSharing}}
-              data-test-inlay-meeting-control
-              data-test-inlay-meeting-share
-            >
-              <Icon @icon={{SCREEN}} @size={{18}} data-test-inlay-meeting-control-icon />
-              <span data-inlay-meeting-control-label>{{this.texts.share}}</span>
-            </Toggle>
-          {{/if}}
-          <Toggle
-            @variant='outline'
-            @pressed={{this.speakerView}}
-            @onPressedChange={{this.setSpeakerView}}
-            data-test-inlay-meeting-control
-            data-test-inlay-meeting-layout
-          >
-            <Icon @icon={{SPEAKER_VIEW}} @size={{18}} data-test-inlay-meeting-control-icon />
-            <span data-inlay-meeting-control-label>{{this.texts.speakerView}}</span>
-          </Toggle>
-          <Button
-            data-test-inlay-meeting-control
-            data-test-inlay-meeting-leave
-            {{on 'click' this.leave}}
-          >
-            <Icon @icon={{LEAVE}} @size={{18}} data-test-inlay-meeting-control-icon />
-            <span data-inlay-meeting-control-label>{{this.texts.leave}}</span>
-          </Button>
         </div>
       {{/unless}}
     </section>

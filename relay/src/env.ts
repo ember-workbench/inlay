@@ -16,6 +16,20 @@ export interface RelayEnv {
   cronSecret: string | undefined
   /** The STUN and TURN servers of the calls (`INLAY_ICE_SERVERS`). Empty by default. */
   iceServers: IceServer[]
+  /** The time that the archive of a room stays (`INLAY_ARCHIVE_RETENTION_DAYS`, 7 by default). */
+  archiveRetentionMs: number
+  /** The bytes of all archives together (`INLAY_ARCHIVE_MAX_BYTES`, 200 MB by default). */
+  archiveMaxBytes: number
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Reads a whole number of 0 or more from `name`, or gives `fallback` when it is missing. */
+function wholeNumber(env: Record<string, string | undefined>, name: string, fallback: number) {
+  const value = env[name]
+  if (value === undefined || value.trim() === '') return fallback
+  if (!/^\d+$/.test(value.trim())) throw new Error(`Set ${name} to a whole number of 0 or more.`)
+  return Number(value.trim())
 }
 
 const ICE_URL = /^(?:stun|stuns|turn|turns):\S+$/
@@ -69,6 +83,8 @@ export function readEnv(env: Record<string, string | undefined>): RelayEnv {
     listenUrl,
     cronSecret: env['CRON_SECRET'],
     iceServers: readIceServers(env['INLAY_ICE_SERVERS']),
+    archiveRetentionMs: wholeNumber(env, 'INLAY_ARCHIVE_RETENTION_DAYS', 7) * DAY_MS,
+    archiveMaxBytes: wholeNumber(env, 'INLAY_ARCHIVE_MAX_BYTES', 200 * 1024 * 1024),
   }
 }
 

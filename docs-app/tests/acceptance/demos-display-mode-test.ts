@@ -43,7 +43,8 @@ const PARTS: Record<string, Selector[]> = {
   board: [role('listbox', { name: 'To do' }), text('Ship the demos')],
   outline: [text('Plan the release')],
   code: [text('function add(a, b) {')],
-  whiteboard: [role('application', { name: 'Whiteboard of Ana' }), text('Idea')],
+  // A note and a shape have the colors of paper in each scheme. The text node follows the scheme.
+  whiteboard: [role('application', { name: 'Whiteboard of Ana' }), text('Who owns each step?')],
   slides: [role('button', { name: 'Plan' }), role('button', { name: 'Follow Ben' })],
   poll: [text('Which day for lunch?'), role('button', { name: 'Close the poll' })],
   form: [label('Title')],

@@ -1,4 +1,4 @@
-// The demos of the board, the whiteboard and the map (work item I14). Each pane keeps
+// The demos of the board and the map (work item I14). Each pane keeps
 // the state that its component needs, as the stories of `test-app` do.
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
@@ -11,7 +11,6 @@ import { Button, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import { LatticeBoard } from '@ember-lattice/ember'
 import { MeridianMap } from '@meridian-ts/ember'
 import { Draw } from '@meridian-ts/draw'
-import { Flow } from '@spline-ts/ember'
 import type { StyleSpecification } from 'maplibre-gl'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
@@ -21,8 +20,6 @@ import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { drawSync } from '@inlay-ts/meridian'
 import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
-import { applyEdgeChanges, applyNodeChanges, splineSync } from '@inlay-ts/spline'
-import type { EdgeChange, FlowEdge, FlowNode, NodeChange, SplineSync } from '@inlay-ts/spline'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import { PLUS } from './icons.ts'
@@ -41,7 +38,7 @@ const laneLabel = (lane: string) => LABELS[lane] ?? lane
 const statusOf = (card: Card) => String(card['status'])
 const titleOf = (card: Card) => String(card['title'])
 
-function seedBoard(handle: DocHandle): void {
+export function seedBoard(handle: DocHandle): void {
   createDoc(handle, 'board')
   handle.map(DEMO_MAP).set('title', 'Release board')
   const cards = board(openDoc(handle, 'board'), { lane: 'status' })
@@ -89,7 +86,7 @@ class BoardPane extends Component<PaneSignature> {
  * panel that edits the card that has the focus. Each person sees the cards that the other people
  * select, with the colour and the initial of the person.
  */
-class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
+export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
   readonly map: RecordMap
   readonly cards: Board
   @tracked items: Card[]
@@ -268,74 +265,6 @@ export const HeroBoardDemo = <template>
   </DemoRoom>
 </template>
 
-function seedWhiteboard(handle: DocHandle): void {
-  createDoc(handle, 'whiteboard')
-  handle.map(DEMO_MAP).set('title', 'Release ideas')
-  const records = openDoc(handle, 'whiteboard')
-  records.put({ id: 'n1', element: 'node', position: { x: 20, y: 40 }, data: { label: 'Idea' } })
-  records.put({ id: 'n2', element: 'node', position: { x: 220, y: 40 }, data: { label: 'Plan' } })
-  records.put({ id: 'n3', element: 'node', position: { x: 40, y: 170 }, data: { label: 'Build' } })
-  records.put({
-    id: 'n4',
-    element: 'node',
-    position: { x: 220, y: 170 },
-    data: { label: 'Review' },
-  })
-  records.put({ id: 'e1', element: 'edge', source: 'n1', target: 'n2' })
-  records.put({ id: 'e2', element: 'edge', source: 'n1', target: 'n3' })
-  records.put({ id: 'e3', element: 'edge', source: 'n2', target: 'n4' })
-}
-
-class WhiteboardPane extends Component<PaneSignature> {
-  readonly sync: SplineSync
-  @tracked nodes: FlowNode[]
-  @tracked edges: FlowEdge[]
-
-  constructor(owner: Owner, args: PaneSignature['Args']) {
-    super(owner, args)
-    this.sync = splineSync(openDoc(args.handle, 'whiteboard'))
-    this.nodes = this.sync.nodes()
-    this.edges = this.sync.edges()
-    registerDestructor(
-      this,
-      this.sync.subscribe(changes => {
-        this.nodes = applyNodeChanges(this.nodes, changes.nodes)
-        this.edges = applyEdgeChanges(this.edges, changes.edges)
-      }),
-    )
-  }
-
-  onNodesChange = (changes: NodeChange[]) => {
-    this.nodes = applyNodeChanges(this.nodes, changes)
-    this.sync.onNodesChange(changes)
-  }
-
-  onEdgesChange = (changes: EdgeChange[]) => {
-    this.edges = applyEdgeChanges(this.edges, changes)
-    this.sync.onEdgesChange(changes)
-  }
-
-  <template>
-    <div class='demo-pane-whiteboard'>
-      <Flow
-        @nodes={{this.nodes}}
-        @edges={{this.edges}}
-        @ariaLabel={{@label}}
-        @onNodesChange={{this.onNodesChange}}
-        @onEdgesChange={{this.onEdgesChange}}
-      />
-    </div>
-  </template>
-}
-
-export const WhiteboardDemo = <template>
-  <DemoRoom @kind='whiteboard' @seed={{seedWhiteboard}} as |handle name|>
-    <AppWindow @app='Whiteboard' @handle={{handle}}>
-      <WhiteboardPane @handle={{handle}} @label='Whiteboard of {{name}}' />
-    </AppWindow>
-  </DemoRoom>
-</template>
-
 /**
  * A style with only a clear background, so the demo loads no map tiles. The colour of the land is
  * the background of the canvas element (demo.css), in the tokens of Joinery.
@@ -385,7 +314,7 @@ const SAMPLE_FEATURES = [
   },
 ]
 
-function seedMap(handle: DocHandle): void {
+export function seedMap(handle: DocHandle): void {
   createDoc(handle, 'map')
   handle.map(DEMO_MAP).set('title', 'Offsite plan')
   const sync = drawSync(openDoc(handle, 'map'))
@@ -405,7 +334,7 @@ const featureName = (feature: StoredFeature) => {
   return typeof name === 'string' ? name : feature.geometry.type
 }
 
-class MapPane extends Component<PaneSignature> {
+export class MapPane extends Component<PaneSignature> {
   @tracked features: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync

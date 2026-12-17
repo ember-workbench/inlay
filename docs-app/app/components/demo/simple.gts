@@ -1,5 +1,6 @@
 // The demos of the outline, the poll, the form and the code (work item I14). Each one is the room
 // of the page and the two panes of the kind.
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { fn } from '@ember/helper'
@@ -33,7 +34,7 @@ function userOf(name: string): string {
   return user
 }
 
-function seedOutline(handle: DocHandle): void {
+export function seedOutline(handle: DocHandle): void {
   createDoc(handle, 'outline')
   handle.map(DEMO_MAP).set('title', 'Release plan')
   const items = openDoc(handle, 'outline')
@@ -48,7 +49,7 @@ function seedOutline(handle: DocHandle): void {
   items.put({ id: 'tell', title: 'Tell the team' })
 }
 
-function seedPoll(handle: DocHandle): void {
+export function seedPoll(handle: DocHandle): void {
   createDoc(handle, 'poll')
   handle.map(DEMO_MAP).set('title', 'Team lunch')
   openDoc(handle, 'poll').setup('Which day for lunch?', [
@@ -58,7 +59,7 @@ function seedPoll(handle: DocHandle): void {
   ])
 }
 
-function seedForm(handle: DocHandle): void {
+export function seedForm(handle: DocHandle): void {
   createDoc(handle, 'form')
   handle.map(DEMO_MAP).set('title', 'Team lunch')
   openDoc(handle, 'form').set('title', 'Team lunch')
@@ -87,7 +88,7 @@ const MAIN: CodeFile = { name: 'main.js' }
 const MATH = { name: 'math.js', text: 'file:math.js' }
 const FILES: readonly CodeFile[] = [MAIN, MATH]
 
-function seedCode(handle: DocHandle): void {
+export function seedCode(handle: DocHandle): void {
   createDoc(handle, 'code')
   handle.map(DEMO_MAP).set('title', 'inlay-demo')
   handle.text('code').insert(0, MAIN_JS)
@@ -96,16 +97,44 @@ function seedCode(handle: DocHandle): void {
 
 const CODE_ENGINES = ['yjs'] as const
 
+/** One pane of a kind, on the document of `handle`. The meet page shows them too. */
+interface Pane {
+  Args: { handle: DocHandle; name: string }
+  Element: HTMLElement
+}
+
+export const OutlinePane = <template>
+  <Outline
+    @records={{outlineOf @handle}}
+    @label='Outline of {{@name}}'
+    @awareness={{awarenessOf @handle}}
+  />
+</template> satisfies TOC<Pane>
+
+/** Give it a name: `aria-label`, or `aria-labelledby`. */
+export const PollPane = <template>
+  <Poll @poll={{pollOf @handle}} @user={{userOf @name}} ...attributes />
+</template> satisfies TOC<Pane>
+
+export const FormPane = <template>
+  {{#let (formOf @handle) as |form|}}
+    <Form @model={{form.answers}} @adapter={{form.adapter}} aria-label='Form of {{@name}}' as |f|>
+      <f.Field @for='title' @label='Title' />
+      <f.Field @for='place' @label='Place' />
+    </Form>
+  {{/let}}
+</template> satisfies TOC<Pane>
+
+export const CodePane = <template>
+  <Code @label='{{@name}}: main.js' @mount={{mountCode @handle}} />
+</template> satisfies TOC<Pane>
+
 export const OutlineDemo = <template>
   <DemoRoom @kind='outline' @seed={{seedOutline}} as |handle name|>
     <AppWindow @app='Outline' @handle={{handle}}>
       <div class='demo-docs-desk'>
         <div class='demo-docs-page demo-outline-page'>
-          <Outline
-            @records={{outlineOf handle}}
-            @label='Outline of {{name}}'
-            @awareness={{awarenessOf handle}}
-          />
+          <OutlinePane @handle={{handle}} @name={{name}} />
         </div>
       </div>
     </AppWindow>
@@ -117,11 +146,7 @@ export const PollDemo = <template>
     <AppWindow @app='Poll' @handle={{handle}} @status='Live poll'>
       <div class='demo-poll-desk'>
         <div class='demo-poll-stage'>
-          <Poll
-            @poll={{pollOf handle}}
-            @user={{userOf name}}
-            aria-labelledby='demo-pane-{{name}}'
-          />
+          <PollPane @handle={{handle}} @name={{name}} aria-labelledby='demo-pane-{{name}}' />
         </div>
       </div>
     </AppWindow>
@@ -133,17 +158,7 @@ export const FormDemo = <template>
     <AppWindow @app='Form' @handle={{handle}}>
       <div class='demo-docs-desk'>
         <div class='demo-form-card'>
-          {{#let (formOf handle) as |form|}}
-            <Form
-              @model={{form.answers}}
-              @adapter={{form.adapter}}
-              aria-label='Form of {{name}}'
-              as |f|
-            >
-              <f.Field @for='title' @label='Title' />
-              <f.Field @for='place' @label='Place' />
-            </Form>
-          {{/let}}
+          <FormPane @handle={{handle}} @name={{name}} />
         </div>
       </div>
     </AppWindow>
@@ -154,7 +169,7 @@ export const FormDemo = <template>
  * The Code app: the files of a project beside the editor. Each file is one text of the document,
  * so two people can edit different files, or the same file, at the same time.
  */
-class CodePane extends Component<{ Args: { handle: DocHandle; name: string } }> {
+class CodeApp extends Component<{ Args: { handle: DocHandle; name: string } }> {
   @tracked file = MAIN
   readonly #mounts = new Map<string, ReturnType<typeof mountCode>>()
 
@@ -206,6 +221,6 @@ class CodePane extends Component<{ Args: { handle: DocHandle; name: string } }> 
 
 export const CodeDemo = <template>
   <DemoRoom @kind='code' @seed={{seedCode}} @engines={{CODE_ENGINES}} as |handle name|>
-    <CodePane @handle={{handle}} @name={{name}} />
+    <CodeApp @handle={{handle}} @name={{name}} />
   </DemoRoom>
 </template>
