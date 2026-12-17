@@ -9,7 +9,7 @@ import type Owner from '@ember/owner'
 import { Button, Checkbox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
 import { CONTRAST_LIMIT, contrast, themeFile } from '@inlay-ts/core'
 import type { Kind, Meeting } from '@inlay-ts/core'
-import { initials } from '../../meeting.ts'
+import { fillText, initials, meetingTexts } from '../../meeting.ts'
 import {
   dropRoles,
   LIVERY_FONTS,
@@ -332,11 +332,17 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     return String(this.draft.minutes)
   }
 
+  /** The texts of the livery: the names of the remove buttons. */
+  get texts() {
+    return meetingTexts(this.livery.texts)
+  }
+
   get agenda() {
+    const { removeAgendaItem } = this.texts
     return this.draft.agenda.map((item, index) => ({
       ...item,
       n: index + 1,
-      removeLabel: `Remove ${item.title}`,
+      removeLabel: fillText(removeAgendaItem, { title: item.title }),
     }))
   }
 
@@ -368,7 +374,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       ...document,
       label: kindLabel(document.kind),
       from: document.source === 'linked' ? 'Linked' : 'New',
-      removeLabel: `Remove ${document.title}`,
+      removeLabel: fillText(this.texts.removeDocument, { title: document.title }),
     }))
   }
 

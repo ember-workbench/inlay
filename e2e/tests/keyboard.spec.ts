@@ -85,10 +85,10 @@ it('each control of the setup page has a name and the Tab key reaches it', async
     'combobox Time zone',
     'textbox New agenda item',
     'button Add, 5 min',
-    'button Remove Budget',
+    'button Remove the agenda item Budget',
     'combobox Kind of the new document',
     'textbox Title of the new document',
-    'button Remove Budget deck',
+    'button Remove the document Budget deck',
     'textbox Brand name',
     'textbox Paste hex codes',
     'button Use these',
@@ -149,7 +149,7 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.press('Tab')
   await expect(setup.form.getByRole('button', { name: 'Add, 5 min' })).toBeFocused()
   await expectLine(test(setup.form, 'inlay-setup-total'), '5 of 45 min')
-  const remove = setup.form.getByRole('button', { name: 'Remove Welcome' })
+  const remove = setup.form.getByRole('button', { name: 'Remove the agenda item Welcome' })
   await remove.focus()
   await page.keyboard.press('Space')
   await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min')

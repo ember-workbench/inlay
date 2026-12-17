@@ -257,6 +257,24 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 11:00 AM Pacific')
   })
 
+  test('an agenda item and a document with the same title have remove buttons with different names', async function () {
+    // The design has an agenda item and a document that are both "Hiring plan".
+    const { setup } = await showDesign()
+    await setup.removeDocument('Hiring plan')
+    await setup.documents.should.deep.equal([
+      'Sheet Q4 numbers, Linked',
+      'Board Denver office options, New',
+    ])
+    await setup.agenda.should.contain('Hiring plan, 15 min')
+    await setup.removeAgendaItem('Hiring plan')
+    await setup.agenda.should.deep.equal([
+      'Review of Q4 numbers, 10 min',
+      'Budget for the Denver office, 15 min',
+      'Next steps, 5 min',
+    ])
+    await a11yAuditChecked()
+  })
+
   test('the interview and the form write the same draft', async function () {
     const draft = new SetupDraft()
     const agent = new ScriptedSetupAgent({ library: SETUP_LIBRARY, today: '2026-12-17' })

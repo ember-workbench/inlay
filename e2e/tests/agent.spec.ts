@@ -106,10 +106,10 @@ it('the answers to the five questions fill the form, and a hand edit after them 
   // Hand edits after the interview: the form, the agenda, the documents and the livery.
   await setup.field('Name').fill('Q1 planning, revised')
   await expectLine(test(setup.preview, 'inlay-setup-room-title'), 'Q1 planning, revised')
-  await setup.form.getByRole('button', { name: 'Remove Next steps' }).click()
+  await setup.form.getByRole('button', { name: 'Remove the agenda item Next steps' }).click()
   await expectLine(test(setup.form, 'inlay-setup-total'), '40 of 45 min')
   await expectLine(test(setup.form, 'inlay-setup-fit'), '5 min free')
-  await setup.form.getByRole('button', { name: 'Remove Hiring plan' }).last().click()
+  await setup.form.getByRole('button', { name: 'Remove the document Hiring plan' }).click()
   await expect
     .poll(() => setup.documents())
     .toEqual(['Sheet Q4 numbers, Linked', 'Board Denver office options, New'])

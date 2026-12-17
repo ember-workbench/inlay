@@ -58,7 +58,7 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
     'Next steps 5 min',
   ])
 
-  await setup.form.getByRole('button', { name: 'Remove Hiring plan' }).click()
+  await setup.form.getByRole('button', { name: 'Remove the agenda item Hiring plan' }).click()
   await expect
     .poll(() => setup.agenda())
     .toEqual(['Review of Q4 numbers, 5 min', 'Next steps, 5 min'])
@@ -91,7 +91,7 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await expectLines(previewDocuments, ['Q4 numbers Sheet', 'Where to meet Poll'])
   await expect(setup.preview).toContainText('2 ready to open')
 
-  await setup.form.getByRole('button', { name: 'Remove Where to meet' }).click()
+  await setup.form.getByRole('button', { name: 'Remove the document Where to meet' }).click()
   await expect.poll(() => setup.documents()).toEqual(['Sheet Q4 numbers, New'])
   await expectLines(previewDocuments, ['Q4 numbers Sheet'])
 
