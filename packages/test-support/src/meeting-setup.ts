@@ -193,6 +193,22 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-document-add')).click()
   }
 
+  /** True when the form can link an existing document: the page has a library. */
+  async hasLinkControl(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-link-input')).count()) > 0
+  }
+
+  /** The documents that the form can link, as `Kind: title`. */
+  async linkOptions(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-link-option')))
+  }
+
+  /** Links the existing document `label` (`Kind: title`), as "Linked". */
+  async linkDocument(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-link-input')).selectOption(label)
+    await this.elementBy(testId('inlay-setup-link-add')).click()
+  }
+
   async removeDocument(title: string): Promise<void> {
     await this.#remove('inlay-setup-document-remove', title)
   }
