@@ -10,6 +10,7 @@ import { routeLinks } from '../links.ts'
 import { BookingDemo } from '../components/demo/booking.gts'
 import { followScheme } from '../color-scheme.ts'
 import { MeetingDemo } from '../components/demo/meeting.gts'
+import { MeetingSetupDemo } from '../components/demo/meeting-setup.gts'
 import { CodeDemo, FormDemo, OutlineDemo, PollDemo } from '../components/demo/simple.gts'
 import { BoardDemo, MapDemo, WhiteboardDemo } from '../components/demo/rich.gts'
 import { SlidesDemo } from '../components/demo/slides.gts'
@@ -39,6 +40,7 @@ export default class ApplicationRoute extends Route {
         FormDemo,
         MapDemo,
         MeetingDemo,
+        MeetingSetupDemo,
         OutlineDemo,
         PollDemo,
         SheetDemo,

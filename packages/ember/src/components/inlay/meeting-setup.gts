@@ -45,6 +45,8 @@ export interface MeetingSetupSignature {
     library?: readonly LibraryDocument[] | undefined
     /** The name of the host, as the preview shows it. */
     hostName?: string | undefined
+    /** The heading level of "Set up the meeting": 1 (the default) for a page of its own. */
+    level?: number | undefined
     /** `agent` (the default) shows the interview; `hand` shows the form only. */
     mode?: 'agent' | 'hand' | undefined
     /** The id of the sample drop that shows as selected at the start. */
@@ -193,6 +195,10 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     this.agent = args.agent ?? new ScriptedSetupAgent({ library: args.library ?? [] })
     if (args.sample !== undefined) this.draft.sample = args.sample
     this.mode = args.mode ?? 'agent'
+  }
+
+  get level(): string {
+    return String(this.args.level ?? 1)
   }
 
   get withAgent(): boolean {
@@ -591,9 +597,14 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         data-test-inlay-setup-body
         style='max-width: 1500px; margin: 0 auto; padding: 28px 32px 48px'
       >
-        <h1 style='margin: 0; font-size: 30px; line-height: 1.2; letter-spacing: -0.02em'>
+        <div
+          role='heading'
+          aria-level={{this.level}}
+          data-test-inlay-setup-heading
+          style='margin: 0; font-size: 30px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em'
+        >
           Set up the meeting
-        </h1>
+        </div>
         <p style='margin: 6px 0 16px; max-width: 70ch; color: var(--muted-foreground)'>
           Type in the form, or let the agent ask. Both write the same meeting. The guest opens a
           room that already has the name, the time, the agenda, the documents and your colours.

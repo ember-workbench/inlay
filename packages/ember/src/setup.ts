@@ -650,7 +650,9 @@ function fromAgenda(title: string, agenda: readonly SetupAgendaItem[]): string {
 /** The scripted interview agent: the five questions of the design, with rules for the answers. */
 export class ScriptedSetupAgent implements SetupAgent {
   readonly questions = SETUP_QUESTIONS.length
-  @tracked transcript: readonly SetupEntry[] = []
+  // The first question is there from the start. The constructor does not read a tracked value,
+  // so a component can make an agent while it renders.
+  @tracked transcript: readonly SetupEntry[] = [{ id: 1, from: 'agent', text: SETUP_QUESTIONS[0]! }]
   @tracked answered = 0
   readonly #library: readonly LibraryDocument[]
   readonly #today: string
@@ -659,7 +661,7 @@ export class ScriptedSetupAgent implements SetupAgent {
   constructor(options: { library?: readonly LibraryDocument[]; today?: string } = {}) {
     this.#library = options.library ?? []
     this.#today = options.today ?? new Date().toISOString().slice(0, 10)
-    this.#ask()
+    this.#next = 1
   }
 
   question(): string | undefined {

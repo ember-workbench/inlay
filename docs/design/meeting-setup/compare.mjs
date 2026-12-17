@@ -59,6 +59,71 @@ try {
       await page.close()
     }
   }
+  await drive(browser)
 } finally {
   await browser.close()
+}
+
+/**
+ * Drives the setup page as the design script does, and checks that the preview, the tokens, the
+ * contrast pills and the theme file change. Each check prints `ok` or `FAIL`.
+ */
+async function drive(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1900 } })
+  await page.goto(story('Inlay/Meeting/Setup, Acme Legal'))
+  await page.waitForSelector('[data-test-inlay-meeting-setup]')
+  const texts = selector => page.locator(selector).allInnerTexts()
+  const text = selector => page.locator(selector).first().innerText()
+  const check = async (name, read, expected) => {
+    const value = await read()
+    const pass = JSON.stringify(value).includes(expected)
+    if (!pass) process.exitCode = 1
+    console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify(value)}`)
+  }
+  const tokens = () => texts('[data-test-inlay-setup-token-value]')
+  const pills = () => texts('[data-test-inlay-setup-check]')
+  const file = () => texts('[data-test-inlay-setup-theme-line]')
+  const accent = () =>
+    page
+      .locator('[data-test-inlay-setup-room]')
+      .evaluate(element => element.style.getPropertyValue('--inlay-meeting-accent').trim())
+
+  await page.click('[data-test-inlay-setup-sample="tidewater"]')
+  await check('Tidewater tokens', tokens, '#0e7490')
+  await check('Tidewater pills', pills, 'Text on accent 5.4:1 passes')
+  await check('Tidewater theme file', file, 'tenant tidewater-clinic')
+  await check('Tidewater preview accent', accent, '#0e7490')
+  await page.click('[data-test-inlay-setup-sample="default"]')
+  await check('Default tokens', tokens, '#047857')
+  await check('Default note', () => texts('[data-test-inlay-setup-agent]'), 'No colours, so')
+  await page.click('[data-test-inlay-setup-sample="acme"]')
+  await check('Acme pills', pills, 'Text on accent 11.5:1 passes')
+  await check('Acme theme file', file, '--inlay-meeting-font: Georgia, serif;')
+
+  await page.fill('[data-test-inlay-setup-item-input]', 'Questions')
+  await page.click('[data-test-inlay-setup-item-add]')
+  await check('Agenda after add', () => text('[data-test-inlay-setup-total]'), '50 of 45 min')
+  await check('Fit after add', () => text('[data-test-inlay-setup-fit]'), 'Over by 5 min')
+  await check('Preview after add', () => text('[data-test-inlay-setup-room-agenda]'), '5 items')
+  await page.click('[data-test-inlay-setup-item-remove][aria-label="Remove Questions"]')
+  await check('Fit after remove', () => text('[data-test-inlay-setup-fit]'), 'Fits')
+  await page.selectOption('[data-test-inlay-setup-length]', '60')
+  await check('Fit after length', () => text('[data-test-inlay-setup-fit]'), '15 min free')
+  await check('Time after length', () => text('[data-test-inlay-setup-when]'), 'to 11:00 AM')
+
+  await page.fill('[data-test-inlay-setup-document-input]', 'Where to meet')
+  await page.selectOption('[data-test-inlay-setup-document-kind-input]', 'poll')
+  await page.click('[data-test-inlay-setup-document-add]')
+  await check(
+    'Preview documents',
+    () => texts('[data-test-inlay-setup-room-document]'),
+    'Where to meet',
+  )
+  await page.click('[data-test-inlay-setup-document-remove][aria-label="Remove Where to meet"]')
+  await check(
+    'Documents after remove',
+    () => texts('[data-test-inlay-setup-document-title]'),
+    'Denver office options',
+  )
+  await page.close()
 }

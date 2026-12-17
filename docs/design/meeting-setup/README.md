@@ -8,3 +8,18 @@ The design of the meeting setup page and of the room that a guest opens.
   (the setup page is 1440 px wide, the room is 1280 by 800 px).
 
 The `.dc.html` files are from a design canvas. They do not run in this repo.
+
+## The pictures of the build
+
+`compare.mjs` takes pictures of the built stories, at the size of the design, and drives the
+setup page as the design script does (the sample drops, the agenda, the documents and the
+length). It needs a stories page, for example `pnpm --filter test-app start`:
+
+```bash
+node docs/design/meeting-setup/compare.mjs http://localhost:4310/jig/
+```
+
+- `setup.built.png`: the story "Inlay/Meeting/Setup, Acme Legal", 1440 px wide.
+- `room.built.png`: the story "Inlay/Meeting/Room, Acme Legal", 1280 by 800 px.
+
+Playwright is not a dependency of the repo. The script uses the Playwright of the machine.

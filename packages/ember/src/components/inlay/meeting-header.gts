@@ -18,6 +18,8 @@ export interface MeetingHeaderSignature {
     now?: (() => number) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
     texts?: Partial<MeetingTexts> | undefined
+    /** The heading level of the title: 1 (the default) for a room page. */
+    level?: number | undefined
   }
   Element: HTMLElement
 }
@@ -77,6 +79,10 @@ export default class MeetingHeader extends Component<MeetingHeaderSignature> {
     return meetingTexts(this.args.texts)
   }
 
+  get level(): string {
+    return String(this.args.level ?? 1)
+  }
+
   get info() {
     void this.tick
     return this.args.meeting.info()
@@ -100,7 +106,12 @@ export default class MeetingHeader extends Component<MeetingHeaderSignature> {
         <span data-test-inlay-meeting-brand style='font-weight: 700'>{{@livery.brand}}</span>
         <span aria-hidden='true' style={{RULE}}></span>
       {{/if}}
-      <h1 data-test-inlay-meeting-title style='margin: 0; font-size: 20px'>{{this.info.title}}</h1>
+      <div
+        role='heading'
+        aria-level={{this.level}}
+        data-test-inlay-meeting-title
+        style='margin: 0; font-size: 20px; font-weight: 700'
+      >{{this.info.title}}</div>
       {{#if this.when}}
         <span data-test-inlay-meeting-when style={{WHEN}}>{{this.when}}</span>
       {{/if}}

@@ -82,6 +82,16 @@ npm, so Inlay cannot depend on it yet.
   (`getUserMedia`, `enumerateDevices`, `getDisplayMedia`) are an argument, so the tests and the
   stories give fakes (NFR-B1). A full mesh (more than 4 people) shows a message.
 
+- **The setup page (2026-12-17).** `<MeetingSetup>` writes a draft (`SetupDraft`) from a form
+  and from an interview. The interview is a port, `SetupAgent`; the package ships
+  `ScriptedSetupAgent`, which calls no model. `openRoom` writes the title, the tenant, the host,
+  the time, the agenda with minutes and the documents with `Meeting.setup` and the record
+  functions. A document is an existing Inlay document or a new empty one; nothing reads an
+  outside file. The livery is data (`Livery` of `@inlay-ts/core`), and `themeFile` writes its
+  theme file. `<MeetingHeader>` shows the brand, the title, the time and the minutes left.
+  `<MeetingPrejoin @meeting>` shows the title and the time. `<MeetingPanel>` shows the minutes of
+  each agenda item. `<MeetingCall @fill>` takes the height of its container.
+
 ## Not in this slice
 
 - The real call: no `@dovetail-ts/call`, no signaling, no TURN tokens (NFR-B3).

@@ -1,0 +1,164 @@
+// The samples of kinds/meeting-setup.md. Each region is a code block of that page, and
+// tests/unit/samples-test.ts checks that the page shows the code that runs here.
+import { module, test } from 'qunit'
+import { setupRenderingTest } from 'ember-qunit'
+import { render } from '@ember/test-helpers'
+import { tracked } from '@glimmer/tracking'
+import { testId } from '@harnessed-ts/core'
+import { ember } from '@harnessed-ts/ember'
+import { contrast, createDoc, MemoryMap, proposeLivery, themeFile } from '@inlay-ts/core'
+import type { Meeting, RecordMap } from '@inlay-ts/core'
+import {
+  ACME_LEGAL_LIVERY,
+  MeetingHeader,
+  MeetingSetup,
+  openRoom,
+  ScriptedSetupAgent,
+  SetupDraft,
+} from '@inlay-ts/ember'
+import type { LibraryDocument, SetupAgent, SetupEntry, SetupFill } from '@inlay-ts/ember'
+import { InlayHarness, MeetingHeaderHarness, MeetingSetupHarness } from '@inlay-ts/test-support'
+
+/** A meeting document in memory. */
+function memoryMeeting(): Meeting {
+  const maps = new Map<string, RecordMap>()
+  return createDoc(
+    {
+      engine: { name: 'memory', capabilities: {} },
+      map: (name: string) => {
+        const map = maps.get(name) ?? new MemoryMap()
+        maps.set(name, map)
+        return map
+      },
+    },
+    'meeting',
+  )
+}
+
+/** Text that a sample writes next to what it renders. */
+class Shown {
+  @tracked lines: string[] = []
+}
+
+module('Guide | meeting setup', function (hooks) {
+  setupRenderingTest(hooks)
+
+  test('the host answers the interview, and the form shows the answers', async function () {
+    // #region render
+    const library: LibraryDocument[] = [
+      { doc: 'sheet-q4', kind: 'sheet', title: 'Q4 numbers' },
+      { doc: 'slides-hiring', kind: 'slides', title: 'Hiring plan' },
+    ]
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ library, today: '2026-12-17' })
+    await render(
+      <template><MeetingSetup @draft={{draft}} @agent={{agent}} @library={{library}} /></template>,
+    )
+    // #endregion
+    // #region harness
+    const setup = new MeetingSetupHarness(ember())
+    await setup.answer('Q1 planning')
+    await setup.answer('Thursday 14 January at 10, for 45 minutes. Eastern time.')
+    await setup.answer('Review of Q4 numbers, 10 min\nHiring plan, 15\nNext steps')
+    await setup.name.should.equal('Q1 planning')
+    await setup.date.should.equal('2027-01-14')
+    await setup.total.should.equal('30 of 45 min')
+    await setup.fit.should.equal('15 min free')
+    await setup.progress.should.equal('3 of 5 answered')
+    // #endregion
+  })
+
+  test('the livery: a proposal from colours, a contrast check and the theme file', async function () {
+    const shown = new Shown()
+    await render(
+      <template>
+        <ul data-test-shown>
+          {{#each shown.lines as |line|}}
+            <li>{{line}}</li>
+          {{/each}}
+        </ul>
+      </template>,
+    )
+    // #region livery
+    const proposal = proposeLivery(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
+    const roles = proposal.drops.map(drop => `${drop.hex} ${drop.role}`)
+    const ratio = contrast('#ffffff', proposal.livery.accent).toFixed(1)
+    const file = themeFile(proposal.livery)
+    // #endregion
+    shown.lines = [...roles, `white on the accent ${ratio}:1`, file]
+    const text = InlayHarness.at(ember(), testId('shown'))
+    await text.text.should.contain('#1e3a5f accent')
+    await text.text.should.contain('#b7791f unused')
+    await text.text.should.contain('#fbf8f3 background')
+    await text.text.should.contain('white on the accent 11.5:1')
+    await text.text.should.contain('/* livery/acme-legal.css · tenant acme-legal */')
+    await text.text.should.contain('--inlay-meeting-accent: #1e3a5f;')
+  })
+
+  test('"Open the room" writes the meeting, and the room shows it', async function () {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-17' })
+    await agent.answer('Q1 planning', draft)
+    await agent.answer('Thursday 14 January at 10, for 45 minutes. Eastern time.', draft)
+    await agent.answer('Review of Q4 numbers, 10 min\nNext steps', draft)
+    draft.newDocument('board', 'Denver office options')
+    // #region open-room
+    const meeting = memoryMeeting()
+    await openRoom(meeting, draft.preset(), {
+      host: 'ana',
+      // Makes a new, empty Inlay document and gives its id. No outside file is read.
+      createDocument: (kind, title) => Promise.resolve(`${kind}:${title}`),
+    })
+    // #endregion
+    const now = () => Date.parse('2027-01-14T15:13:00Z')
+    await render(
+      <template>
+        <MeetingHeader @meeting={{meeting}} @livery={{ACME_LEGAL_LIVERY}} @now={{now}} />
+      </template>,
+    )
+    const header = new MeetingHeaderHarness(ember())
+    await header.title.should.equal('Q1 planning')
+    await header.when.should.equal('Thursday 14 January · 10:00 to 10:45 AM Eastern')
+    await header.left.should.equal('32 min left')
+  })
+
+  test('an agent of your own fills the same draft as the form', async function () {
+    // #region agent
+    /** An agent with one question. It fills the name, through the functions of the form. */
+    class NameAgent implements SetupAgent {
+      readonly questions = 1
+      @tracked answered = 0
+      @tracked transcript: readonly SetupEntry[] = [
+        { id: 1, from: 'agent', text: 'What is the name of the meeting?' },
+      ]
+
+      question() {
+        return this.answered === 0 ? 'What is the name of the meeting?' : undefined
+      }
+
+      answer(text: string, fill: SetupFill) {
+        fill.setName(text)
+        this.answered = 1
+        this.transcript = [
+          ...this.transcript,
+          { id: 2, from: 'person', text, filled: 'Filled: Name' },
+        ]
+        return Promise.resolve()
+      }
+
+      drop(colours: readonly string[], fill: SetupFill) {
+        fill.dropColours(colours)
+        return Promise.resolve()
+      }
+    }
+    // #endregion
+    const draft = new SetupDraft()
+    const agent = new NameAgent()
+    await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.progress.should.equal('0 of 1 answered')
+    await setup.answer('Board review')
+    await setup.name.should.equal('Board review')
+    await setup.filled.should.deep.equal(['Filled: Name'])
+  })
+})
