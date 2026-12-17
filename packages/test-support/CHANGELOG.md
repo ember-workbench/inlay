@@ -1,5 +1,47 @@
 # @inlay-ts/test-support
 
+## 0.6.0
+
+### Minor Changes
+
+- e21df14: `MeetingCall` has a `controls` block: a host gives its own call controls, and the block gets the state and the actions of the call (`MeetingCallControls`). `@layout` is now live: a change after the start changes the view. The tile grid adapts to the number of people in the call. `MeetingPrejoin` shows the camera beside the form on a wide screen, and `--inlay-meeting-prejoin-width` sets its width. `MeetingCallHarness` has `columns()`.
+
+  A host with its own layout sets these properties on `MeetingCall`: `--inlay-meeting-gap`, `--inlay-meeting-padding`, `--inlay-meeting-tile-ratio`, `--inlay-meeting-tile-background`, `--inlay-meeting-tile-border`, `--inlay-meeting-tile-rows`, `--inlay-meeting-strip-columns` and `--inlay-meeting-video-fit`. `MeetingPrejoin` has a new look: the camera with round switches on it, the form beside it, and a block for content of the host below the Join button.
+
+- e21df14: `MeetingPrejoin` asks the camera for a picture of 1280 by 720, so the call is not 640 by 480. The
+  Raise hand control of `MeetingPanel` has a hand icon. On the join screen, a microphone or a camera
+  that is off is red.
+
+  `MeetingPrejoin` has a Picture quality control (360p, 720p, 1080p), and `PrejoinChoice` has the
+  `quality`. New exports: `CAMERA_QUALITIES`, `DEFAULT_CAMERA_QUALITY`, `cameraSize` and
+  `isCameraQuality`. `MeetingPrejoinHarness` has `quality` and `chooseQuality`.
+
+- e21df14: `MeetingPanel` has a new look: the tabs are one row with a line below the open tab, a message shows the name above the text, and the message field has a placeholder and stays at the end of a panel with a height. `@tabs` chooses the tabs and their order (type `MeetingPanelTab`), and the hands tab shows the number of raised hands. The text `ownMessageName` gives a name such as `You` to the messages of the user, and `writeMessage` is the placeholder.
+
+  `MeetingCall` has `@marksOf`: a host puts marks, for example a raised hand, on the tile of a person (type `MeetingCallMark`). `MeetingCallHarness` has `marks()`.
+
+  `MeetingPrejoin` shows a placeholder in the place of the preview when the browser gives no camera. A click on it asks the browser again (text `askAgain`), and the message of the browser state is in the placeholder. `MeetingPrejoinHarness` has `askAgain()`.
+
+- e21df14: The transcript of a meeting works in each browser: a list of engines, and Whisper on the device.
+
+  - `@inlay-ts/whisper` is new. `registerWhisperTranscriber()` adds the engine `whisper`: a Whisper model makes the text in the page, and the audio stays on the device. `speechSegments` and `whisperRecognizer` are the parts that a server can use.
+  - `@inlay-ts/ember`: `<MeetingCall @transcription>` takes a list of configurations and uses the first engine that starts. `@onTranscriber` gives the text that the engine hears now, and tells when no engine started. `<MeetingPanel>` takes that state as `@transcriber`, and has a block `tabsEnd`. The switch of the Transcript tab says "Record", and "Stop" with a red dot while the transcript is on. The `browser` engine ends after 5 seconds with no sign of the browser, so the next engine can start.
+  - `@inlay-ts/test-support`: `MeetingPanelHarness` has `transcriptSwitch`, `hearing` and `transcriptProblem`.
+
+- 873df6e: The meeting setup page. `meeting:info` has the start, the length and the time zone, and an agenda
+  item has minutes. `@inlay-ts/core` has the livery as data, `themeFile`, `contrast` and
+  `proposeLivery`. `@inlay-ts/ember` has `<MeetingSetup>` with a scripted interview agent,
+  `<MeetingHeader>`, and `openRoom`. `@inlay-ts/test-support` has `MeetingSetupHarness` and
+  `MeetingHeaderHarness`.
+- e21df14: Meetings get a transcript. A host or a co-host turns it on, and each person sees a notice.
+
+  - `@inlay-ts/core`: `Meeting` has `transcribing()`, `setTranscribing()`, `transcript()` and `addLine()`, with the `meeting:transcript` map and `TRANSCRIPT_LIMIT`. `registerTranscriber()`, `createTranscriber()` and `transcriberAudio()` are the registry of the engines. The `remote` engine sends the microphone to a server of the host through a WebSocket. An engine that sends the audio to a third party starts only with `allowThirdParty` in the configuration.
+  - `@inlay-ts/ember`: `<MeetingCall>` takes `@transcription` (the engine and its options) and writes the words of the user as lines. `<MeetingPanel>` has a sixth tab, Transcript, with the switch of the host, the lines and a copy button. The `browser` engine uses the speech recognition of the browser.
+  - `@inlay-ts/test-support`: `MeetingPanelHarness` has `transcript`, `transcriptNotice`, `canSetTranscript`, `toggleTranscript()` and `copyTranscript()`. `MeetingCallHarness` has `transcribing`.
+
+- 05e0825: `VersionsHarness`: the versions panel of the storage demo of the guide. It reads the versions,
+  their details and the status, and it adds a note, saves a version and restores a version.
+
 ## 0.5.0
 
 ### Minor Changes
