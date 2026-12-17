@@ -17,6 +17,7 @@ describe('readEnv', () => {
       iceServers: [],
       archiveRetentionMs: 7 * 24 * 60 * 60 * 1000,
       archiveMaxBytes: 200 * 1024 * 1024,
+      archiveBucket: undefined,
     })
   })
 })
@@ -109,6 +110,74 @@ describe('readEnv: the archive of the meeting rooms (ADR 0009)', () => {
     for (const value of ['-1', '1.5', 'seven', '1e3']) {
       assert.throws(() => readEnv({ ...env, INLAY_ARCHIVE_RETENTION_DAYS: value }), /RETENTION/)
       assert.throws(() => readEnv({ ...env, INLAY_ARCHIVE_MAX_BYTES: value }), /MAX_BYTES/)
+    }
+  })
+})
+
+describe('readEnv: the bucket of the archives', () => {
+  const env = { DATABASE_URL: 'postgres://pool', DATABASE_LISTEN_URL: 'postgres://direct' }
+  const bucketOf = (more: Record<string, string>) => readEnv({ ...env, ...more }).archiveBucket
+
+  it('is absent without INLAY_ARCHIVE_BUCKET: the archives stay in Postgres', () => {
+    assert.equal(bucketOf({}), undefined)
+    assert.equal(bucketOf({ INLAY_ARCHIVE_BUCKET: ' ' }), undefined)
+  })
+
+  it('needs only the name for S3: the SDK then finds the credentials', () => {
+    assert.deepEqual(bucketOf({ INLAY_ARCHIVE_BUCKET: 'archives' }), {
+      name: 'archives',
+      region: 'us-east-1',
+      endpoint: undefined,
+      credentials: undefined,
+    })
+  })
+
+  it('reads the region, the endpoint and the credentials', () => {
+    assert.deepEqual(
+      bucketOf({
+        INLAY_ARCHIVE_BUCKET: 'archives',
+        INLAY_ARCHIVE_REGION: 'ca-central-1',
+        INLAY_ARCHIVE_ENDPOINT: 'https://s3.example.org',
+        INLAY_ARCHIVE_ACCESS_KEY_ID: 'id',
+        INLAY_ARCHIVE_SECRET_ACCESS_KEY: 'key',
+      }),
+      {
+        name: 'archives',
+        region: 'ca-central-1',
+        endpoint: 'https://s3.example.org',
+        credentials: { accessKeyId: 'id', secretAccessKey: 'key' },
+      },
+    )
+  })
+
+  it('accepts an http endpoint on this computer only', () => {
+    const at = (url: string) =>
+      bucketOf({ INLAY_ARCHIVE_BUCKET: 'archives', INLAY_ARCHIVE_ENDPOINT: url })
+    assert.equal(at('http://localhost:9000')?.endpoint, 'http://localhost:9000')
+    assert.equal(at('http://127.0.0.1:9000')?.endpoint, 'http://127.0.0.1:9000')
+    for (const url of ['http://s3.example.org', 'http://localhost.example.org', 's3', 'ftp://a']) {
+      assert.throws(() => at(url), /INLAY_ARCHIVE_ENDPOINT/, url)
+    }
+  })
+
+  it('refuses one half of the credentials, and does not show the value', () => {
+    for (const name of ['INLAY_ARCHIVE_ACCESS_KEY_ID', 'INLAY_ARCHIVE_SECRET_ACCESS_KEY']) {
+      assert.throws(
+        () => bucketOf({ INLAY_ARCHIVE_BUCKET: 'archives', [name]: 'private' }),
+        (error: Error) =>
+          /INLAY_ARCHIVE_ACCESS_KEY_ID/.test(error.message) && !/private/.test(error.message),
+      )
+    }
+  })
+
+  it('refuses a setting of the bucket without the bucket, so no archive goes to Postgres', () => {
+    for (const name of [
+      'INLAY_ARCHIVE_REGION',
+      'INLAY_ARCHIVE_ENDPOINT',
+      'INLAY_ARCHIVE_ACCESS_KEY_ID',
+      'INLAY_ARCHIVE_SECRET_ACCESS_KEY',
+    ]) {
+      assert.throws(() => bucketOf({ [name]: 'x' }), /INLAY_ARCHIVE_BUCKET/, name)
     }
   })
 })

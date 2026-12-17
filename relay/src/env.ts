@@ -7,6 +7,16 @@ export interface IceServer {
   credential?: string
 }
 
+/** A bucket of S3, or of an S3-compatible service such as R2 or MinIO. */
+export interface ArchiveBucket {
+  name: string
+  region: string
+  /** The address of a service that is not S3. */
+  endpoint: string | undefined
+  /** Without them, the AWS SDK finds the credentials, for example the role of the host. */
+  credentials: { accessKeyId: string; secretAccessKey: string } | undefined
+}
+
 export interface RelayEnv {
   /** The pooled connection of the queries. */
   url: string
@@ -20,6 +30,8 @@ export interface RelayEnv {
   archiveRetentionMs: number
   /** The bytes of all archives together (`INLAY_ARCHIVE_MAX_BYTES`, 200 MB by default). */
   archiveMaxBytes: number
+  /** The bucket of the archives (`INLAY_ARCHIVE_BUCKET`). Without it, they are in Postgres. */
+  archiveBucket: ArchiveBucket | undefined
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -70,6 +82,44 @@ export function readIceServers(value: string | undefined): IceServer[] {
   return parsed.map(iceServer)
 }
 
+/** True for an `https:` address, and for an `http:` address of this computer. */
+function safeEndpoint(value: string): boolean {
+  if (!URL.canParse(value)) return false
+  const { protocol, hostname } = new URL(value)
+  if (protocol === 'https:') return true
+  return protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+}
+
+/** Reads the bucket of the archives. An error never has the value of a credential. */
+function readArchiveBucket(env: Record<string, string | undefined>): ArchiveBucket | undefined {
+  const read = (name: string) => env[name]?.trim() || undefined
+  const name = read('INLAY_ARCHIVE_BUCKET')
+  const region = read('INLAY_ARCHIVE_REGION')
+  const endpoint = read('INLAY_ARCHIVE_ENDPOINT')
+  const accessKeyId = read('INLAY_ARCHIVE_ACCESS_KEY_ID')
+  const secretAccessKey = read('INLAY_ARCHIVE_SECRET_ACCESS_KEY')
+  if (name === undefined) {
+    if (region ?? endpoint ?? accessKeyId ?? secretAccessKey) {
+      throw new Error('Set INLAY_ARCHIVE_BUCKET, or remove the other settings of the bucket.')
+    }
+    return undefined
+  }
+  if (endpoint !== undefined && !safeEndpoint(endpoint)) {
+    throw new Error('Set INLAY_ARCHIVE_ENDPOINT to an https address. Only localhost can use http.')
+  }
+  if ((accessKeyId === undefined) !== (secretAccessKey === undefined)) {
+    throw new Error(
+      'Set INLAY_ARCHIVE_ACCESS_KEY_ID and INLAY_ARCHIVE_SECRET_ACCESS_KEY together, or none.',
+    )
+  }
+  return {
+    name,
+    region: region ?? 'us-east-1',
+    endpoint,
+    credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
+  }
+}
+
 /** Reads the settings. A missing URL stops the start, with the name of the variable. */
 export function readEnv(env: Record<string, string | undefined>): RelayEnv {
   const url = env['DATABASE_URL']
@@ -85,6 +135,7 @@ export function readEnv(env: Record<string, string | undefined>): RelayEnv {
     iceServers: readIceServers(env['INLAY_ICE_SERVERS']),
     archiveRetentionMs: wholeNumber(env, 'INLAY_ARCHIVE_RETENTION_DAYS', 7) * DAY_MS,
     archiveMaxBytes: wholeNumber(env, 'INLAY_ARCHIVE_MAX_BYTES', 200 * 1024 * 1024),
+    archiveBucket: readArchiveBucket(env),
   }
 }
 

@@ -629,6 +629,9 @@ importers:
 
   relay:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1191.0
+        version: 3.1191.0
       '@dovetail-ts/crdt-yjs':
         specifier: ^2.3.1
         version: 2.3.1

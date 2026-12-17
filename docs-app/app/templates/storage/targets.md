@@ -63,6 +63,9 @@ const storage = createStorage(s3Target({ client, bucket: 'acme-documents' }))
 - **Keep the bucket private.** A key has the owner and the id of a document, and no secret.
 - The target writes only into its bucket. It needs the permissions to put, get, delete and list
   objects.
+- **Look at the versioning of the bucket.** With versioning, `purge` does not delete the old bytes.
+  Keep it off, or add a lifecycle rule for old versions.
+- For R2 and MinIO, give the client an `endpoint`. MinIO also needs `forcePathStyle: true`.
 
 ## Your own target
 
