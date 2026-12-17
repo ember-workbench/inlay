@@ -135,6 +135,65 @@ describe('drawSync', () => {
   })
 })
 
+describe('the geometry of a remote record', () => {
+  const base = { rank: 'V', parent: null, properties: { mode: 'polygon' } }
+  const ring = (length: number): number[][] => Array.from({ length }, (_, at) => [at % 90, 0])
+
+  /** The geometries that `features()` gives for one record with `geometry`. */
+  function read(geometry: JsonObject | null | string): unknown[] {
+    const map = new MemoryMap()
+    map.set(ID1, { ...base, id: ID1, geometry })
+    return drawSync(records(map))
+      .features()
+      .map(feature => feature.geometry)
+  }
+
+  it('ignores a geometry that is not an object', () => {
+    expect(read(null)).toEqual([])
+    expect(read('Point')).toEqual([])
+    const map = new MemoryMap()
+    map.set(ID1, { ...base, id: ID1 })
+    expect(drawSync(records(map)).features()).toEqual([])
+  })
+
+  it('keeps a LineString of 2 positions, and of the most positions', () => {
+    const short = { type: 'LineString', coordinates: ring(2) }
+    const long = { type: 'LineString', coordinates: ring(10_000) }
+    expect(read(short)).toEqual([short])
+    expect(read(long)).toEqual([long])
+  })
+
+  it('ignores a LineString with too many positions', () => {
+    expect(read({ type: 'LineString', coordinates: ring(10_001) })).toEqual([])
+  })
+
+  it('ignores a Polygon that has coordinates that are not an array of rings', () => {
+    expect(read({ type: 'Polygon', coordinates: 'rings' })).toEqual([])
+    expect(read({ type: 'Polygon', coordinates: { length: 1 } })).toEqual([])
+  })
+
+  it('ignores a Polygon with no ring', () => {
+    expect(read({ type: 'Polygon', coordinates: [] })).toEqual([])
+  })
+
+  it('ignores a Polygon with a ring of less than 4 positions', () => {
+    expect(read({ type: 'Polygon', coordinates: [ring(4), ring(3)] })).toEqual([])
+  })
+
+  it('keeps a Polygon with the most positions, and ignores a larger one', () => {
+    const most = { type: 'Polygon', coordinates: [ring(6_000), ring(4_000)] }
+    expect(read(most)).toEqual([most])
+    expect(read({ type: 'Polygon', coordinates: [ring(6_000), ring(4_001)] })).toEqual([])
+  })
+
+  it('ignores the rings of a Polygon under a different type', () => {
+    expect(read({ type: 'LineString', coordinates: [ring(4)] })).toEqual([])
+    expect(read({ type: 'Point', coordinates: [ring(4)] })).toEqual([])
+    expect(read({ type: 'Polygon', coordinates: ring(4) })).toEqual([])
+    expect(read({ type: 'Polygon', coordinates: [0, 0] })).toEqual([])
+  })
+})
+
 describe('the camera', () => {
   const camera = { lng: 2.35, lat: 48.85, zoom: 11, bearing: 0, pitch: 0 }
 
