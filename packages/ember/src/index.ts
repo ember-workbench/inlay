@@ -60,3 +60,37 @@ export type {
   CallRemoteTrack,
   CallTrackKind,
 } from './call.ts'
+export { default as MeetingSetup } from './components/inlay/meeting-setup.gts'
+export type { MeetingSetupSignature } from './components/inlay/meeting-setup.gts'
+export {
+  ACME_LEGAL_LIVERY,
+  DEFAULT_ITEM_MINUTES,
+  DESIGN_ANSWERS,
+  dropRoles,
+  kindLabel,
+  liveryNote,
+  openRoom,
+  roomWhen,
+  SAMPLE_DROPS,
+  ScriptedSetupAgent,
+  SETUP_KINDS,
+  SETUP_LENGTHS,
+  SETUP_QUESTIONS,
+  SETUP_ZONES,
+  SetupDraft,
+  setupWhen,
+  textsFromDefault,
+  TIDEWATER_LIVERY,
+} from './setup.ts'
+export type {
+  AgendaFit,
+  LibraryDocument,
+  MeetingPreset,
+  OpenRoomOptions,
+  SampleDrop,
+  SetupAgendaItem,
+  SetupAgent,
+  SetupDocument,
+  SetupEntry,
+  SetupFill,
+} from './setup.ts'

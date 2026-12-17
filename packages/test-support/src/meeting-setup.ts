@@ -1,0 +1,259 @@
+import { Harness, label, role, testId } from '@harnessed-ts/core'
+import type { Query } from '@harnessed-ts/core'
+import { InlayHarness } from './inlay-harness'
+
+/** Text on one line: each run of white space is one space. */
+const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim()
+
+/** The texts of each match of `query`, each on one line. */
+async function lines(query: Query): Promise<string[]> {
+  return (await query.texts()).map(oneLine)
+}
+
+/**
+ * `<Inlay::MeetingSetup>`: the meeting setup page. `state()` is `draft`, `opening` or `open`.
+ * The interview, the form, the livery card, the preview of the guest and the theme file.
+ */
+@Harness({ host: testId('inlay-meeting-setup') })
+export class MeetingSetupHarness extends InlayHarness {
+  #text(id: string): Promise<string> {
+    return this.elementBy(testId(id)).first().text().then(oneLine)
+  }
+
+  // The interview.
+
+  /** For example `5 of 5 answered`. */
+  async progress(): Promise<string> {
+    return this.#text('inlay-setup-progress')
+  }
+
+  /** Each text of the agent, in order: the questions and the notes. */
+  async agentTexts(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-agent')))
+  }
+
+  /** The last text of the agent. */
+  async lastAgentText(): Promise<string> {
+    return (await this.agentTexts()).at(-1) ?? ''
+  }
+
+  /** Each answer of the person, in order. */
+  async answers(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-answer')))
+  }
+
+  /** The fields that each answer filled, for example `Filled: Name`. */
+  async filled(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-filled')))
+  }
+
+  /** Types `text` in the composer and sends it. */
+  async answer(text: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-composer')).fill(text)
+    await this.elementBy(testId('inlay-setup-send')).click()
+  }
+
+  /** Selects the sample drop `name`, for example `Acme Legal`. */
+  async pickSample(name: string): Promise<void> {
+    await this.elementBy(role('button', { name: new RegExp(name) })).click()
+  }
+
+  /** The name of the sample drop that is selected, or null. */
+  async sample(): Promise<string | null> {
+    const samples = this.elementBy(testId('inlay-setup-sample'))
+    const pressed = await samples.map(sample => sample.attribute('aria-pressed'))
+    const names = await samples.map(sample => sample.attribute('data-test-inlay-setup-sample'))
+    return names[pressed.indexOf('true')] ?? null
+  }
+
+  // The form.
+
+  async name(): Promise<string> {
+    return this.elementBy(testId('inlay-setup-name')).inputValue()
+  }
+
+  async fillName(name: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-name')).fill(name)
+  }
+
+  async date(): Promise<string> {
+    return this.elementBy(testId('inlay-setup-date')).inputValue()
+  }
+
+  async fillDate(date: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-date')).fill(date)
+  }
+
+  async start(): Promise<string> {
+    return this.elementBy(testId('inlay-setup-start')).inputValue()
+  }
+
+  async fillStart(start: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-start')).fill(start)
+  }
+
+  /** The length, as the picker shows it: `45 minutes`. */
+  async length(): Promise<string> {
+    return this.#chosen('inlay-setup-length')
+  }
+
+  /** Chooses the length `label`, for example `60 minutes`. */
+  async chooseLength(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-length')).selectOption(label)
+  }
+
+  /** The time zone, as the picker shows it: `Eastern (New York)`. */
+  async zone(): Promise<string> {
+    return this.#chosen('inlay-setup-zone')
+  }
+
+  async chooseZone(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-zone')).selectOption(label)
+  }
+
+  async #chosen(id: string): Promise<string> {
+    const select = this.elementBy(testId(id))
+    const [value] = await select.selectedOptions()
+    const options = this.elementBy(testId(`${id}-option`))
+    const values = await options.map(option => option.attribute('value'))
+    const labels = await options.texts()
+    return oneLine(labels[values.indexOf(value ?? null)] ?? '')
+  }
+
+  /** Each agenda item as `title, N min`. */
+  async agenda(): Promise<string[]> {
+    const titles = await lines(this.elementBy(testId('inlay-setup-item-title')))
+    const minutes = await lines(this.elementBy(testId('inlay-setup-item-minutes')))
+    return titles.map((title, index) => `${title}, ${minutes[index] ?? ''}`)
+  }
+
+  /** For example `45 of 45 min`. */
+  async total(): Promise<string> {
+    return this.#text('inlay-setup-total')
+  }
+
+  /** The fit of the agenda: `Fits`, `Over by 5 min` or `10 min free`. */
+  async fit(): Promise<string> {
+    return this.#text('inlay-setup-fit')
+  }
+
+  /** Adds the agenda item `title`, with 5 minutes. */
+  async addAgendaItem(title: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-item-input')).fill(title)
+    await this.elementBy(testId('inlay-setup-item-add')).click()
+  }
+
+  async removeAgendaItem(title: string): Promise<void> {
+    await this.#remove('inlay-setup-item-remove', title)
+  }
+
+  /** Clicks the remove button `Remove <title>` of the list `id`. */
+  async #remove(id: string, title: string): Promise<void> {
+    const [button] = await this.elementBy(testId(id)).filter(
+      async query => (await query.attribute('aria-label')) === `Remove ${title}`,
+    )
+    if (!button) throw new Error(`There is no "Remove ${title}" button.`)
+    await button.click()
+  }
+
+  /** Each document as `Kind title, Linked` or `Kind title, New`. */
+  async documents(): Promise<string[]> {
+    const kinds = await lines(this.elementBy(testId('inlay-setup-document-kind')))
+    const titles = await lines(this.elementBy(testId('inlay-setup-document-title')))
+    const froms = await lines(this.elementBy(testId('inlay-setup-document-from')))
+    return titles.map((title, index) => `${kinds[index] ?? ''} ${title}, ${froms[index] ?? ''}`)
+  }
+
+  /** Adds a new, empty document of the kind `kind` (for example `Sheet`). */
+  async addDocument(kind: string, title: string): Promise<void> {
+    await this.elementBy(label('Kind of the new document')).selectOption(kind)
+    await this.elementBy(testId('inlay-setup-document-input')).fill(title)
+    await this.elementBy(testId('inlay-setup-document-add')).click()
+  }
+
+  async removeDocument(title: string): Promise<void> {
+    await this.#remove('inlay-setup-document-remove', title)
+  }
+
+  // The livery card.
+
+  /** The five colour tokens, in order: accent, text on accent, background, text, tile. */
+  async tokens(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-token-value')))
+  }
+
+  async corners(): Promise<string> {
+    return this.#text('inlay-setup-corners')
+  }
+
+  async font(): Promise<string> {
+    return this.#text('inlay-setup-font')
+  }
+
+  /** The contrast pills, for example `Text on accent 11.5:1 passes`. */
+  async checks(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-check')))
+  }
+
+  /** Each dropped colour and its role, as `#1e3a5f Accent: buttons and marks`. */
+  async drops(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-drop')))
+  }
+
+  // The preview of the guest and the theme file.
+
+  /** For example `Browser tab: Q1 planning · Acme Legal`. */
+  async tab(): Promise<string> {
+    return this.#text('inlay-setup-tab')
+  }
+
+  async brand(): Promise<string> {
+    return this.#text('inlay-setup-brand')
+  }
+
+  async previewTitle(): Promise<string> {
+    return this.#text('inlay-setup-room-title')
+  }
+
+  async when(): Promise<string> {
+    return this.#text('inlay-setup-when')
+  }
+
+  /** For example `4 items · 45 min`. */
+  async previewAgenda(): Promise<string> {
+    return this.#text('inlay-setup-room-agenda')
+  }
+
+  /** The agenda items of the preview, as `title N min`. */
+  async previewItems(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-room-item')))
+  }
+
+  /** The documents of the preview, as `title Kind`. */
+  async previewDocuments(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-room-document')))
+  }
+
+  /** The value of the custom property `name` on the preview, for example `--inlay-meeting-accent`. */
+  async previewToken(name: string): Promise<string> {
+    const style = (await this.elementBy(testId('inlay-setup-room')).attribute('style')) ?? ''
+    const match = new RegExp(`${name}:\\s*([^;]+)`).exec(style)
+    return match?.[1]?.trim() ?? ''
+  }
+
+  /** The lines of the theme file, without the white space at the ends. */
+  async themeFile(): Promise<string[]> {
+    const texts = await this.elementBy(testId('inlay-setup-theme-line')).texts()
+    return texts.map(line => line.trimEnd())
+  }
+
+  // The header.
+
+  async openRoom(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-open')).click()
+  }
+
+  async saveDraft(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-save')).click()
+  }
+}

@@ -1,0 +1,262 @@
+import { module, test } from 'qunit'
+import { setupRenderingTest } from 'ember-qunit'
+import { render } from '@ember/test-helpers'
+import { tracked } from '@glimmer/tracking'
+import { testId } from '@harnessed-ts/core'
+import { ember } from '@harnessed-ts/ember'
+import { contrast } from '@inlay-ts/core'
+import { DESIGN_ANSWERS, MeetingSetup, ScriptedSetupAgent, SetupDraft } from '@inlay-ts/ember'
+import type { Meeting } from '@inlay-ts/core'
+import { InlayHarness, MeetingSetupHarness } from '@inlay-ts/test-support'
+import { memoryMeeting } from 'test-app/stories/ember/meeting-fakes'
+import { designSetup, SETUP_LIBRARY } from 'test-app/stories/ember/setup-fakes'
+import { a11yAuditChecked } from '../helpers/a11y-audit-checked.ts'
+
+const ratio = (a: string, b: string) => contrast(a, b).toFixed(1)
+
+module('Ember | <Inlay::MeetingSetup>', function (hooks) {
+  setupRenderingTest(hooks)
+
+  async function showDesign(sample = 'acme') {
+    const { draft, agent } = designSetup(sample)
+    await render(
+      <template>
+        <MeetingSetup
+          @draft={{draft}}
+          @agent={{agent}}
+          @library={{SETUP_LIBRARY}}
+          @sample={{sample}}
+          @hostName="Ana Lima"
+        />
+      </template>,
+    )
+    return { draft, setup: new MeetingSetupHarness(ember()) }
+  }
+
+  test('it shows the meeting of the design, with the Acme Legal livery', async function () {
+    const { setup } = await showDesign()
+    await setup.state.should.equal('draft')
+    await setup.progress.should.equal('5 of 5 answered')
+    await setup.filled.should.deep.equal([
+      'Filled: Name',
+      'Filled: Date, Start, Length, Time zone',
+      'Filled: Agenda, 4 items',
+      'Filled: Documents, 3 (1 new)',
+    ])
+    await setup.sample.should.equal('acme')
+    await setup.name.should.equal('Q1 planning')
+    await setup.date.should.equal('2027-01-14')
+    await setup.start.should.equal('10:00')
+    await setup.length.should.equal('45 minutes')
+    await setup.zone.should.equal('Eastern (New York)')
+    await setup.total.should.equal('45 of 45 min')
+    await setup.fit.should.equal('Fits')
+    await setup.documents.should.deep.equal([
+      'Sheet Q4 numbers, Linked',
+      'Slides Hiring plan, Linked',
+      'Board Denver office options, New',
+    ])
+    await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
+    await setup.corners.should.equal('3px')
+    await setup.font.should.equal('Georgia, serif')
+    await setup.checks.should.deep.equal([
+      'Text on accent 11.5:1 passes',
+      'Text on background 14.8:1 passes',
+    ])
+    await setup.drops.should.deep.equal([
+      '#1e3a5f Accent: buttons and marks',
+      '#b7791f Not used. White text on it is 3.6:1, under 4.5:1.',
+      '#fbf8f3 Background',
+    ])
+    await setup.tab.should.equal('Browser tab: Q1 planning · Acme Legal')
+    await setup.brand.should.equal('Acme Legal')
+    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 10:45 AM Eastern')
+    await setup.previewAgenda.should.equal('4 items · 45 min')
+    await setup.previewDocuments.should.deep.equal([
+      'Q4 numbers Sheet',
+      'Hiring plan Slides',
+      'Denver office options Board',
+    ])
+    await setup.themeFile.should.deep.equal([
+      '/* livery/acme-legal.css · tenant acme-legal */',
+      ':root {',
+      '--inlay-meeting-accent: #1e3a5f;',
+      '--inlay-meeting-accent-foreground: #ffffff;',
+      '--inlay-meeting-background: #fbf8f3;',
+      '--inlay-meeting-foreground: #1b2430;',
+      '--inlay-meeting-tile: #ece6da;',
+      '--inlay-meeting-radius: 3px;',
+      '--inlay-meeting-font: Georgia, serif;',
+      '}',
+    ])
+    await a11yAuditChecked()
+  })
+
+  test('each sample drop changes the tokens, the pills, the preview and the theme file', async function () {
+    const { setup } = await showDesign()
+    await setup.pickSample('Tidewater Clinic')
+    await setup.sample.should.equal('tidewater')
+    await setup.tokens.should.deep.equal(['#0e7490', '#ffffff', '#0b1720', '#e6f1f4', '#13242f'])
+    await setup.corners.should.equal('14px')
+    await setup.font.should.equal('The system sans')
+    await setup.checks.should.deep.equal([
+      `Text on accent ${ratio('#ffffff', '#0e7490')}:1 passes`,
+      `Text on background ${ratio('#e6f1f4', '#0b1720')}:1 passes`,
+    ])
+    await setup.drops.should.deep.equal(['#0e7490 Accent: buttons and marks', '#0b1720 Background'])
+    await setup.previewToken('--inlay-meeting-accent').should.equal('#0e7490')
+    await setup.previewToken('--inlay-meeting-radius').should.equal('14px')
+    await setup.tab.should.equal('Browser tab: Q1 planning · Tidewater Clinic')
+    await setup.lastAgentText.should.equal(
+      'I read 2 colours. #0e7490 is the accent, because white text on it passes the contrast check. I made the text and tile colours from these. Change each one in the form.',
+    )
+    await setup.themeFile.should.contain(
+      '/* livery/tidewater-clinic.css · tenant tidewater-clinic */',
+    )
+
+    await setup.pickSample('No colours')
+    await setup.sample.should.equal('default')
+    await setup.tokens.should.deep.equal(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
+    await setup.drops.should.deep.equal([])
+    await setup.brand.should.equal('Meetings')
+    await setup.lastAgentText.should.equal(
+      'No colours, so the meeting keeps the default livery: plain, with no brand. You can drop colours later. The meeting does not change.',
+    )
+    await setup.themeFile.should.contain('--inlay-meeting-font: system-ui, sans-serif;')
+
+    await setup.pickSample('Acme Legal')
+    await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
+    // One note after the drops: a new drop replaces it.
+    await setup.agentTexts.should.have.length(6)
+  })
+
+  test('the form changes the agenda, the documents and the length, and the preview follows', async function () {
+    const { setup } = await showDesign()
+    await setup.addAgendaItem('Questions')
+    await setup.agenda.should.deep.equal([
+      'Review of Q4 numbers, 10 min',
+      'Hiring plan, 15 min',
+      'Budget for the Denver office, 15 min',
+      'Next steps, 5 min',
+      'Questions, 5 min',
+    ])
+    await setup.total.should.equal('50 of 45 min')
+    await setup.fit.should.equal('Over by 5 min')
+    await setup.previewAgenda.should.equal('5 items · 50 min')
+    await setup.chooseLength('60 minutes')
+    await setup.total.should.equal('50 of 60 min')
+    await setup.fit.should.equal('10 min free')
+    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 11:00 AM Eastern')
+    await setup.removeAgendaItem('Hiring plan')
+    await setup.total.should.equal('35 of 60 min')
+    await setup.previewItems.should.have.length(4)
+
+    await setup.addDocument('Poll', 'Where to meet')
+    await setup.documents.should.contain('Poll Where to meet, New')
+    await setup.previewDocuments.should.contain('Where to meet Poll')
+    await setup.removeDocument('Q4 numbers')
+    await setup.documents.should.deep.equal([
+      'Slides Hiring plan, Linked',
+      'Board Denver office options, New',
+      'Poll Where to meet, New',
+    ])
+
+    await setup.fillName('Q1 planning, second round')
+    await setup.previewTitle.should.equal('Q1 planning, second round')
+    await setup.tab.should.equal('Browser tab: Q1 planning, second round · Acme Legal')
+    await setup.chooseZone('Pacific (Los Angeles)')
+    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 11:00 AM Pacific')
+  })
+
+  test('the interview and the form write the same draft', async function () {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ library: SETUP_LIBRARY, today: '2026-12-17' })
+    await render(
+      <template>
+        <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} />
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.progress.should.equal('0 of 5 answered')
+    await setup.agentTexts.should.deep.equal(['What is the name of the meeting?'])
+    for (const answer of DESIGN_ANSWERS) await setup.answer(answer)
+    await setup.progress.should.equal('4 of 5 answered')
+    await setup.name.should.equal('Q1 planning')
+    await setup.date.should.equal('2027-01-14')
+    await setup.length.should.equal('45 minutes')
+    await setup.agenda.should.have.length(4)
+    await setup.documents.should.have.length(3)
+    await setup.answer('#1e3a5f #b7791f #fbf8f3')
+    await setup.progress.should.equal('5 of 5 answered')
+    await setup.tokens.should.contain('#1e3a5f')
+    // A change in the form is a change of the same draft.
+    await setup.fillName('Q1 review')
+    await setup.previewTitle.should.equal('Q1 review')
+  })
+
+  test('"Open the room" writes the meeting before the first person joins', async function () {
+    const { draft, agent } = designSetup('acme')
+    const meeting = memoryMeeting()
+    const written = new Written()
+    const onOpenRoom = () => written.read(meeting)
+    const createDocument = (kind: string) => Promise.resolve(`new-${kind}`)
+    let next = 0
+    const newId = () => `r${++next}`
+    await render(
+      <template>
+        <MeetingSetup
+          @draft={{draft}}
+          @agent={{agent}}
+          @meeting={{meeting}}
+          @user="ana"
+          @createDocument={{createDocument}}
+          @newId={{newId}}
+          @onOpenRoom={{onOpenRoom}}
+        />
+        <ol data-test-written>
+          {{#each written.lines as |line|}}
+            <li data-test-written-line>{{line}}</li>
+          {{/each}}
+        </ol>
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.openRoom()
+    await setup.state.should.equal('open')
+    const lines = InlayHarness.at(ember(), testId('written'))
+    await lines.text.should.contain(
+      'info Q1 planning acme-legal 2027-01-14T10:00 45 America/New_York',
+    )
+    await lines.text.should.contain('host ana')
+    await lines.text.should.contain(
+      'agenda Review of Q4 numbers 10, Hiring plan 15, Budget for the Denver office 15, Next steps 5',
+    )
+    await lines.text.should.contain(
+      'documents sheet-q4 Q4 numbers, slides-hiring Hiring plan, new-board Denver office options',
+    )
+  })
+})
+
+/** What the meeting has, line by line, after "Open the room". */
+class Written {
+  @tracked lines: string[] = []
+
+  read(meeting: Meeting) {
+    const { title, tenant, start, minutes, zone } = meeting.info()
+    this.lines = [
+      `info ${title} ${tenant} ${start ?? ''} ${minutes ?? ''} ${zone ?? ''}`,
+      `host ${meeting
+        .roles()
+        .map(role => role.user)
+        .join(' ')}`,
+      `agenda ${meeting
+        .agendaItems()
+        .map(item => `${item.title} ${item.minutes ?? ''}`)
+        .join(', ')}`,
+      `documents ${meeting
+        .documents()
+        .map(document => `${document.doc} ${document.title}`)
+        .join(', ')}`,
+    ]
+  }
+}
