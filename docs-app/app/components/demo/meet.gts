@@ -227,6 +227,9 @@ interface Float {
 }
 const between = (from: number, to: number) => from + Math.random() * (to - from)
 
+/** The colors of the cursors of the people in a document. */
+const CURSOR_COLORS = ['#34d399', '#fbbf24', '#fb7185', '#38bdf8']
+
 /** The document that the workspace shows. */
 interface Shown {
   document: MeetingDocument
@@ -911,7 +914,15 @@ export default class MeetRoom extends Component {
       doc?.stop()
       return null
     }
-    if (doc) this.#docs.set(name, doc)
+    if (doc) {
+      this.#docs.set(name, doc)
+      // A document shows whose cursor or selection it is. The color is from the id of the person.
+      doc.handle.awareness.setLocalStateField('user', {
+        id: this.user,
+        name: this.#choice?.name ?? '',
+        color: CURSOR_COLORS[this.user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399',
+      })
+    }
     return doc
   }
 

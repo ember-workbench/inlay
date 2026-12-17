@@ -11,7 +11,7 @@ import type { Kind } from '@inlay-ts/core'
 import { DEMO_MAP } from '../../demos/room.ts'
 import { DocsPane, seedDocs } from './docs.gts'
 import { BOARD, SHEETS, SLIDES } from './icons.ts'
-import { BoardAppPane, MapPane, WhiteboardPane, seedMap, seedWhiteboard } from './rich.gts'
+import { BoardAppPane, MapPane, seedMap } from './rich.gts'
 import { seedSheet } from './sheet.gts'
 import { SheetPane } from './sheet-pane.gts'
 import {
@@ -25,6 +25,7 @@ import {
   seedPoll,
 } from './simple.gts'
 import { SlidesPane, seedSlides } from './slides.gts'
+import { WhiteboardPane, seedWhiteboard } from './whiteboard.gts'
 
 const path = (d: string) => ['path', { d }] as const
 

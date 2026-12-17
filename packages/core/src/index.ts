@@ -30,8 +30,16 @@ export type {
 export { MemoryAwareness, MemoryMap } from './memory'
 export { Poll } from './poll'
 export type { PollHandle, PollOption, PollState } from './poll'
-export { FALLBACK_COLOR, selections, setSelection, setView, views } from './presence'
-export type { Peer, PeerUser, PresenceAwareness, Selection } from './presence'
+export {
+  FALLBACK_COLOR,
+  cursors,
+  selections,
+  setCursor,
+  setSelection,
+  setView,
+  views,
+} from './presence'
+export type { Cursor, CursorPoint, Peer, PeerUser, PresenceAwareness, Selection } from './presence'
 export { compareRanks, isRank, rankBetween } from './rank'
 export { slideField } from './slides'
 export { Records, records } from './records'

@@ -4,8 +4,14 @@ Two people edit one whiteboard. Each pane is one person: Ana has the first pane,
 
 ## Try it in this page
 
-1. Drag a node on the whiteboard of Ana.
-2. The node moves on the whiteboard of Ben too.
+1. Move the pointer on the whiteboard of Ana. The whiteboard of Ben shows the cursor of Ana.
+2. Drag a note on the whiteboard of Ana. The note moves on the whiteboard of Ben during the drag.
+3. Click **Sticky note** in the tool bar, then click the whiteboard. Type the text of the note.
+4. Double-click a note, a shape or a text to change its text.
+5. Select a note to change its color or to delete it.
+
+The tool bar has these tools: Select, Move the view, Sticky note, Shape, Text, Connector, Section
+and Pen. With the Connector tool, drag from a point of one node to a point of a different node.
 
 ## Try it with a second person
 

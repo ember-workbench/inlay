@@ -1,5 +1,5 @@
-// Selection and view presence (FR-11, FR-14). Each client writes its selection and its view to
-// the awareness fields `selection` and `view`. Remote states are not trusted, so each read checks
+// Selection, view and cursor presence (FR-11, FR-14). Each client writes them to the awareness
+// fields `selection`, `view` and `cursor`. Remote states are not trusted, so each read checks
 // them, and a color that is not a hex color is gray.
 import type { JsonObject, JsonValue } from './map'
 
@@ -91,4 +91,40 @@ export function setView(awareness: PresenceAwareness, view: JsonValue | null): v
 /** The view of each remote client. The kind checks the value. */
 export function views(awareness: PresenceAwareness): Peer<JsonValue>[] {
   return remote(awareness, 'view', value => (value === null ? undefined : value))
+}
+
+/** A point of a canvas, in the units of the canvas (not of the screen). */
+export type CursorPoint = { x: number; y: number }
+
+/** Where the pointer of a person is, and the records that the person drags, by id. */
+export type Cursor = CursorPoint & { drag?: Record<string, CursorPoint> }
+
+function readPoint(value: JsonValue | undefined): CursorPoint | undefined {
+  if (!isObject(value)) return undefined
+  const { x, y } = value
+  return Number.isFinite(x) && Number.isFinite(y) ? { x: x as number, y: y as number } : undefined
+}
+
+function readCursor(value: JsonValue | undefined): Cursor | undefined {
+  const point = readPoint(value)
+  if (!point || !isObject(value)) return undefined
+  if (!isObject(value['drag'])) return point
+  const drag: Record<string, CursorPoint> = {}
+  for (const [id, at] of Object.entries(value['drag'])) {
+    const to = readPoint(at)
+    if (to) drag[id] = to
+  }
+  return { ...point, drag }
+}
+
+/** Writes the local cursor. null removes it, for example when the pointer leaves the canvas. */
+export function setCursor(awareness: PresenceAwareness, cursor: Cursor | null): void {
+  if (cursor === null) return awareness.setLocalStateField('cursor', null)
+  const { x, y, drag } = cursor
+  awareness.setLocalStateField('cursor', drag ? { x, y, drag } : { x, y })
+}
+
+/** The cursor of each remote client. */
+export function cursors(awareness: PresenceAwareness): Peer<Cursor>[] {
+  return remote(awareness, 'cursor', readCursor)
 }
