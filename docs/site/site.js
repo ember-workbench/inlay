@@ -56,20 +56,22 @@ picker?.addEventListener('click', event => {
   }
 })
 
-// The frame of the demos gets the height of its demo, so the page has one scroll bar. The frame
-// is of the same origin (the guide).
-const frame = document.querySelector('[data-site-demos]')
-let observer
-frame?.addEventListener('load', () => {
-  observer?.disconnect()
-  try {
-    const body = frame.contentDocument?.body
-    if (!body || typeof ResizeObserver !== 'function') return
-    observer = new ResizeObserver(() => {
-      if (body.scrollHeight > 0) frame.style.height = `${body.scrollHeight}px`
-    })
-    observer.observe(body)
-  } catch {
-    // The frame is of another origin: it keeps the height of the style sheet.
-  }
-})
+// Each frame of a demo with `data-site-fit` (the frame of the demos, and the frame of the
+// versions demo) gets the height of its demo, so the page has one scroll bar. The frames are of
+// the same origin (the guide).
+for (const frame of document.querySelectorAll('[data-site-demos], [data-site-fit]')) {
+  let observer
+  frame.addEventListener('load', () => {
+    observer?.disconnect()
+    try {
+      const body = frame.contentDocument?.body
+      if (!body || typeof ResizeObserver !== 'function') return
+      observer = new ResizeObserver(() => {
+        if (body.scrollHeight > 0) frame.style.height = `${body.scrollHeight}px`
+      })
+      observer.observe(body)
+    } catch {
+      // The frame is of another origin: it keeps the height of the style sheet.
+    }
+  })
+}

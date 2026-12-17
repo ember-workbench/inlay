@@ -17,6 +17,7 @@ import { WhiteboardDemo } from '../components/demo/whiteboard.gts'
 import { SlidesDemo } from '../components/demo/slides.gts'
 import { SheetDemo } from '../components/demo/sheet.gts'
 import { DocsDemo } from '../components/demo/docs.gts'
+import { VersionsDemo } from '../components/demo/versions.gts'
 
 const MERMAID_URL = 'https://esm.sh/mermaid@12.4.1'
 const REPL_CACHE = Symbol.for('__repl-sdk__compiler__')
@@ -65,6 +66,7 @@ export default class ApplicationRoute extends Route {
         PollDemo,
         SheetDemo,
         SlidesDemo,
+        VersionsDemo,
         WhiteboardDemo,
       },
       rehypePlugins: [

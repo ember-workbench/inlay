@@ -1,0 +1,88 @@
+/* The storage demo: the whiteboard window, and the panel of its versions at its side. */
+.demo-versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .demo-versions {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+}
+
+.demo-versions-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.demo-versions-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.demo-versions-status {
+  margin: 0.25rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.demo-versions-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.demo-versions-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-versions-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.demo-versions-row.newest {
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--accent);
+}
+
+.demo-versions-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.demo-versions-name {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.demo-versions-detail {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+
+.demo-versions-newest {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-weight: 600;
+  font-size: 0.75rem;
+}
