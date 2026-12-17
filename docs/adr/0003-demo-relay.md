@@ -207,6 +207,19 @@ The page has three modes, and the hash keeps the mode of each person (`&mode=sta
 - The call view reads its layout only at the start, and it draws its own controls. So a change
   of mode after the person joins keeps the layout of the call.
 
+### The setup of a meeting on the meet page (added on 2026-12-17, the maintainer approved it)
+
+- The start screen has "Set up a meeting" next to "Start a room". It shows the setup page of a
+  meeting by hand (`<MeetingSetup>`, no agent).
+- "Open the room" makes a new room, as "Start a room" does. Before the kind of the meeting
+  document, the page makes each new document of the setup in the room (`d-<id>`, as the
+  workspace does) and writes the name, the time, the livery, the agenda and the documents. So a
+  guest of the link reads the full meeting.
+- The relay keeps 16 documents in a room, with its meeting. So the setup page takes up to 15
+  documents. The relay, its limits and its origin rules do not change.
+- The room screens take the livery of the meeting (ADR 0006), and the header shows its brand. A
+  livery that is not valid gives no style.
+
 ## Consequences
 
 - The demos work across browsers with no account, and a room goes away after one day.
