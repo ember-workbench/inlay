@@ -165,16 +165,17 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-item-add')).click()
   }
 
+  /** Clicks the button `Remove the agenda item <title>`. */
   async removeAgendaItem(title: string): Promise<void> {
-    await this.#remove('inlay-setup-item-remove', title)
+    await this.#remove('inlay-setup-item-remove', `Remove the agenda item ${title}`)
   }
 
-  /** Clicks the remove button `Remove <title>` of the list `id`. */
-  async #remove(id: string, title: string): Promise<void> {
+  /** Clicks the remove button of the list `id` that has the name `name`. */
+  async #remove(id: string, name: string): Promise<void> {
     const [button] = await this.elementBy(testId(id)).filter(
-      async query => (await query.attribute('aria-label')) === `Remove ${title}`,
+      async query => (await query.attribute('aria-label')) === name,
     )
-    if (!button) throw new Error(`There is no "Remove ${title}" button.`)
+    if (!button) throw new Error(`There is no "${name}" button.`)
     await button.click()
   }
 
@@ -209,8 +210,9 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-link-add')).click()
   }
 
+  /** Clicks the button `Remove the document <title>`. */
   async removeDocument(title: string): Promise<void> {
-    await this.#remove('inlay-setup-document-remove', title)
+    await this.#remove('inlay-setup-document-remove', `Remove the document ${title}`)
   }
 
   // The livery card.

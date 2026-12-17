@@ -9,7 +9,7 @@ import type Owner from '@ember/owner'
 import { Button, Checkbox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
 import { CONTRAST_LIMIT, contrast, themeFile } from '@inlay-ts/core'
 import type { Kind, Meeting } from '@inlay-ts/core'
-import { initials } from '../../meeting.ts'
+import { fillText, initials, meetingTexts } from '../../meeting.ts'
 import {
   dropRoles,
   LIVERY_FONTS,
@@ -166,7 +166,7 @@ const RESET = css(
     'color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none',
 )
 const PRE = css(
-  'margin: 0; padding: 12px 14px; overflow-x: auto; background: #f6f8f9; ' +
+  'margin: 0; padding: 12px 14px; overflow-x: auto; contain: inline-size; background: #f6f8f9; ' +
     `border: 1px solid var(--border); border-radius: 8px; font: 12.5px/1.7 ${MONO}`,
 )
 
@@ -332,11 +332,17 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     return String(this.draft.minutes)
   }
 
+  /** The texts of the livery: the names of the remove buttons. */
+  get texts() {
+    return meetingTexts(this.livery.texts)
+  }
+
   get agenda() {
+    const { removeAgendaItem } = this.texts
     return this.draft.agenda.map((item, index) => ({
       ...item,
       n: index + 1,
-      removeLabel: `Remove ${item.title}`,
+      removeLabel: fillText(removeAgendaItem, { title: item.title }),
     }))
   }
 
@@ -368,7 +374,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       ...document,
       label: kindLabel(document.kind),
       from: document.source === 'linked' ? 'Linked' : 'New',
-      removeLabel: `Remove ${document.title}`,
+      removeLabel: fillText(this.texts.removeDocument, { title: document.title }),
     }))
   }
 
@@ -621,7 +627,9 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             {{this.title}}
           </span>
         </nav>
-        <div style='margin-left: auto; display: flex; align-items: center; gap: 10px'>
+        <div
+          style='margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px'
+        >
           <span
             data-test-inlay-setup-status
             style='padding: 2px 10px; border-radius: 999px; background: #fbf1dd; color: #8a4b0f; font-size: 12.5px; font-weight: 600'
@@ -685,7 +693,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             <section
               data-test-inlay-setup-interview
               aria-labelledby='{{this.id}}-int'
-              style='flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
+              style='flex: 1 1 min(320px, 100%); min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
             >
               <div style='display: flex; align-items: center; gap: 10px'>
                 <h2 id='{{this.id}}-int' style={{H2}}>Interview</h2>
@@ -760,7 +768,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           {{/if}}
 
           <div
-            style='flex: 1.15 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 20px'
+            style='flex: 1.15 1 min(380px, 100%); min-width: 0; display: flex; flex-direction: column; gap: 20px'
           >
             <section data-test-inlay-setup-form aria-labelledby='{{this.id}}-meet' style={{CARD}}>
               <div>
@@ -1172,7 +1180,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           </div>
 
           <div
-            style='flex: 1.3 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 20px'
+            style='flex: 1.3 1 min(420px, 100%); min-width: 0; display: flex; flex-direction: column; gap: 20px'
           >
             <section
               data-test-inlay-setup-preview

@@ -23,3 +23,7 @@ node docs/design/meeting-setup/compare.mjs http://localhost:4310/jig/
 - `room.built.png`: the story "Inlay/Meeting/Room, Acme Legal", 1280 by 800 px.
 
 Playwright is not a dependency of the repo. The script uses the Playwright of the machine.
+
+The end-to-end tests also take these pictures, at the same sizes, and compare each run with
+them: `e2e/tests/screenshots.spec.ts`. They keep the pictures in `e2e/tests/__screenshots__/`.
+The other end-to-end tests do the checks of `compare.mjs` in the browser ([e2e/README.md](../../../e2e/README.md)).

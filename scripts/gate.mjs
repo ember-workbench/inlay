@@ -20,6 +20,8 @@ export const STEPS = [
   ['guide', 'pnpm test:guide'],
   ['conformance', 'pnpm conformance'],
   ['site', 'pnpm site:gate'],
+  // The Playwright tests run on the site that the `site` step builds (e2e/).
+  ['e2e', 'pnpm test:e2e'],
 ]
 
 /** The steps from the step `from` to the end. All the steps without it. */

@@ -127,6 +127,10 @@ export interface MeetingTexts {
   addItem: string
   /** `{title}`: the title of the item. */
   removeItem: string
+  /** The setup page. `{title}`: the title of the agenda item. */
+  removeAgendaItem: string
+  /** The setup page. `{title}`: the title of the document. */
+  removeDocument: string
   /** `{title}`: the title of the item. */
   moveUp: string
   /** `{title}`: the title of the item. */
@@ -246,6 +250,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   newItem: 'New agenda item',
   addItem: 'Add',
   removeItem: 'Remove {title}',
+  removeAgendaItem: 'Remove the agenda item {title}',
+  removeDocument: 'Remove the document {title}',
   moveUp: 'Move {title} up',
   moveDown: 'Move {title} down',
   documents: 'Documents',

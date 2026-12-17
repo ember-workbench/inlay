@@ -18,8 +18,9 @@ volta run --node 24.11.1 pnpm gate
 ```
 
 `pnpm gate` runs each check that CI runs, in the same order: format, build, lint, typecheck,
-unit tests, Ember tests (headless Chrome), guide tests, conformance and the site build (the
-guide, the stories and the site, as `pages.yml` builds them). CI runs `pnpm gate` and nothing
+unit tests, Ember tests (headless Chrome), guide tests, conformance, the site build (the
+guide, the stories and the site, as `pages.yml` builds them) and the end-to-end tests on that site
+(`e2e/`, Playwright). CI runs `pnpm gate` and nothing
 else. [docs/gate.md](docs/gate.md) has the details.
 
 ## Shared files: do not edit them
