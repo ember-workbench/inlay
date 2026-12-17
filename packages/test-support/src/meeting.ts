@@ -149,6 +149,19 @@ export class MeetingPrejoinHarness extends InlayHarness {
  */
 @Harness({ host: testId('inlay-meeting-call') })
 export class MeetingCallHarness extends InlayHarness {
+  /** The caption of each tile, in order: the name and the marks, as `Ana Lima (you) · host`. */
+  async captions(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-tile-caption')).texts()).map(oneLine)
+  }
+
+  /** The background colour of the initials of each tile with no video, in order. */
+  async avatarColours(): Promise<string[]> {
+    return this.elementBy(testId('inlay-meeting-tile-initials')).map(async initials => {
+      const style = (await initials.attribute('style')) ?? ''
+      return /background:\s*([^;]+)/.exec(style)?.[1]?.trim() ?? ''
+    })
+  }
+
   /** The name of each tile, in order. */
   async tiles(): Promise<string[]> {
     return (await this.elementBy(testId('inlay-meeting-tile-name')).texts()).map(oneLine)

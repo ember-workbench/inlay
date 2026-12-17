@@ -42,6 +42,7 @@ export type { MeetingPanelSignature, MeetingPanelTab } from './components/inlay/
 export { browserTranscriber, ensureBrowserTranscriber } from './browser-transcriber.ts'
 export type { SpeechRecognitionLike } from './browser-transcriber.ts'
 export {
+  AVATAR_COLOURS,
   callStatus,
   callTiles,
   DEFAULT_MEETING_TEXTS,
