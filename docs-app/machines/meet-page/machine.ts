@@ -71,6 +71,15 @@ export class Menu extends State {
   static Start = Menu.of('start')
 }
 
+/** The display mode of the page. The page follows the system until the person makes a choice. */
+export class Scheme extends State {
+  declare private readonly brand: never
+  /** The page has the dark colours. */
+  static Dark = Scheme.of('dark')
+  /** The page has the light colours. */
+  static Light = Scheme.of('light')
+}
+
 /** A host presents a document of the meeting. */
 export class Presenter extends State {
   declare private readonly brand: never
@@ -176,6 +185,7 @@ export class MeetMachine extends Machine<{
   mode: Mode
   panel: Panel
   menu: Menu
+  scheme: Scheme
   presenter: Presenter
   screen: Screen
   microphone: Microphone
@@ -189,6 +199,7 @@ export class MeetMachine extends Machine<{
   @region(Mode) declare mode: Mode
   @region(Panel) declare panel: Panel
   @region(Menu) declare menu: Menu
+  @region(Scheme) declare scheme: Scheme
   @region(Presenter) declare presenter: Presenter
   @region(Screen) declare screen: Screen
   @region(Microphone) declare microphone: Microphone
@@ -601,6 +612,28 @@ export class MeetMachine extends Machine<{
   })
   pressEscape() {}
 
+  // ------------------------------------------------------------------ the light and the dark mode
+
+  /** The person chooses the light mode. The page saves the choice. */
+  @transition({ from: Scheme.Dark, to: Scheme.Light })
+  showLight() {
+    this.emit(this.saveScheme, { scheme: 'light' })
+  }
+
+  /** The person chooses the dark mode. The page saves the choice. */
+  @transition({ from: Scheme.Light, to: Scheme.Dark })
+  showDark() {
+    this.emit(this.saveScheme, { scheme: 'dark' })
+  }
+
+  /** The system or the saved choice gives the light scheme. The page saves nothing. */
+  @transition({ from: Scheme.Dark, to: Scheme.Light })
+  schemeIsLight() {}
+
+  /** The system or the saved choice gives the dark scheme. The page saves nothing. */
+  @transition({ from: Scheme.Light, to: Scheme.Dark })
+  schemeIsDark() {}
+
   // ------------------------------------------------------------------ the menus, the hand
 
   /** The React control opens the reactions, and closes them when they are open. */
@@ -776,6 +809,7 @@ export class MeetMachine extends Machine<{
   stopScreen() {}
   saveMode() {}
   sendReaction() {}
+  saveScheme() {}
   flipHand() {}
   createDocument() {}
   loadDocument() {}

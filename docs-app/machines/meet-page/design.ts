@@ -37,6 +37,12 @@ export default defineDesign<MeetMachine>({
       change:
         'The Chat control opens and closes the panel in each mode. One Menu region has the reactions and the start menu, so each menu closes the same way. The reactions and the hand are events.',
     },
+    {
+      date: '2026-12-16',
+      author: 'Inlay',
+      change:
+        'A Scheme region has the light and the dark mode. The mode control saves the choice, and the page follows the system until then.',
+    },
   ],
   machine: MeetMachine,
   links: [{ label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' }],
@@ -71,6 +77,12 @@ export default defineDesign<MeetMachine>({
       closePanel: { say: 'A click on Close, in the panel' },
       pressEscape: { say: 'The Esc key' },
       windowResized: { say: 'The window became narrow (a phone)', args: [true] },
+    },
+    'The light and the dark mode': {
+      showLight: { say: 'A click on the mode control, in the dark mode' },
+      showDark: { say: 'A click on the mode control, in the light mode' },
+      schemeIsLight: { say: 'The system or the saved choice gives the light scheme' },
+      schemeIsDark: { say: 'The system or the saved choice gives the dark scheme' },
     },
     'The menus and the hand': {
       toggleReactions: { say: 'A click on React' },
@@ -136,6 +148,8 @@ export default defineDesign<MeetMachine>({
     saveMode: 'The page writes the mode into its link, so the link keeps the mode.',
     sendReaction:
       'The page writes the reaction of the person into the meeting. Each person sees it go up the screen for some seconds.',
+    saveScheme:
+      'The page saves the mode in the browser (the Joinery colour scheme), and each open tab follows it.',
     flipHand: 'The page raises the hand of the person in the meeting, or lowers a raised hand.',
     wantPanel:
       'The entry of the stage and of the workspace: it records that the panel must open beside the call.',
@@ -397,6 +411,33 @@ export default defineDesign<MeetMachine>({
           say: 'The workspace mode is open now.',
           send: 'showWorkspace',
           expect: { mode: 'workspace', page: 'connected' },
+        },
+      ],
+    },
+    {
+      name: 'The light and the dark mode',
+      steps: [
+        {
+          say: 'The system has the light scheme. The page follows it.',
+          send: 'schemeIsLight',
+          expect: { scheme: 'light' },
+        },
+        {
+          say: 'Click the mode control. The page is dark, and the page saves the choice.',
+          send: 'showDark',
+          expect: { scheme: 'dark' },
+          emits: ['saveScheme'],
+        },
+        {
+          say: 'Click it again. The page is light, and the page saves the choice.',
+          send: 'showLight',
+          expect: { scheme: 'light' },
+          emits: ['saveScheme'],
+        },
+        {
+          say: 'A different tab saved the dark mode. The page follows it and saves nothing.',
+          send: 'schemeIsDark',
+          expect: { scheme: 'dark' },
         },
       ],
     },

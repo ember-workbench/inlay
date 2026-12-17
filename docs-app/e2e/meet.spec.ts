@@ -249,6 +249,66 @@ test('a person leaves the call and joins again', async ({ page }) => {
 })
 
 // One interface: a control, a tab, a menu and the panel look and work the same in each mode.
+test('a document fills the workspace, from the rail to the side and to the end', async ({
+  page,
+}) => {
+  await startRoom(page)
+  await join(page, 'Ada')
+  await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
+  for (const [kind, title] of [
+    ['text', 'doc'],
+    ['board', 'board'],
+    ['sheet', 'sheet'],
+  ] as const) {
+    if (kind !== 'text') await page.getByRole('button', { name: 'New document' }).click()
+    await page.getByRole('button', { name: `New ${title}`, exact: true }).click()
+    const pane = page.locator(`[data-test-meet-document][data-kind="${kind}"]`)
+    await expect(pane).toBeVisible()
+    const frame = await box(pane.locator(':scope > *').first())
+    const rail = await box(page.getByRole('group', { name: 'Meeting controls' }))
+    const side = await box(page.locator('.meet-panel'))
+    const tabs = await box(page.locator('.meet-doc-bar'))
+    // No margin: the window of the document touches the rail, the side, the tabs and the end.
+    expect(Math.abs(frame.x - (rail.x + rail.width)), `${kind}: the left edge`).toBeLessThan(2)
+    expect(Math.abs(frame.x + frame.width - side.x), `${kind}: the right edge`).toBeLessThan(2)
+    expect(Math.abs(frame.y - (tabs.y + tabs.height)), `${kind}: the top edge`).toBeLessThan(2)
+    expect(Math.abs(frame.y + frame.height - 900), `${kind}: the lower edge`).toBeLessThan(2)
+  }
+  await shot(page, 'workspace-full-bleed')
+})
+
+test('the mode control changes the light and the dark mode, and the page keeps the choice', async ({
+  page,
+}) => {
+  const light = async () => {
+    const [r = 0, g = 0, b = 0] = await page
+      .locator('.meet-page')
+      .evaluate(element => getComputedStyle(element).backgroundColor.match(/\d+/g)!.map(Number))
+    return (r + g + b) / 3 > 128
+  }
+  await startRoom(page)
+  // The browser of the tests asks for the dark scheme, so the page starts dark.
+  expect(await light()).toBe(false)
+  // The control is on the join screen too: a person can set the mode before the call.
+  await page.getByRole('button', { name: 'Use the light mode' }).click()
+  await expect(page.getByRole('button', { name: 'Use the dark mode' })).toBeVisible()
+  expect(await light()).toBe(true)
+  await shot(page, 'light-join')
+  await join(page, 'Ada')
+  for (const mode of ['Grid', 'Stage', 'Workspace']) {
+    await page.getByRole('tab', { name: mode, exact: true }).click()
+    await expect(layout(page)).toHaveAttribute('data-state', mode.toLowerCase())
+    if (mode === 'Workspace') await page.getByRole('button', { name: 'New doc' }).click()
+    await shot(page, `light-${mode.toLowerCase()}`)
+  }
+  // The choice stays after a reload.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Use the dark mode' })).toBeVisible()
+  expect(await light()).toBe(true)
+  await page.getByRole('button', { name: 'Use the dark mode' }).click()
+  expect(await light()).toBe(false)
+})
+
 test.describe('one interface in each mode', () => {
   const MODES = ['Grid', 'Stage', 'Workspace'] as const
   const controls = (page: Page) =>

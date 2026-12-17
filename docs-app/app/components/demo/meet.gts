@@ -48,6 +48,7 @@ import type {
 import { machine, send } from '@switchyard-ts/ember'
 import { hasSample, newRoomId, readHash, relayUrl, roomName } from '../../demos/room.ts'
 import { paneCall } from '../../demos/call.ts'
+import { saveScheme } from '../../color-scheme.ts'
 import type { PaneCall } from '../../demos/call.ts'
 import {
   Camera,
@@ -56,6 +57,7 @@ import {
   MeetMachine,
   MeetingDoc,
   Menu,
+  Scheme,
   Microphone,
   Mode,
   MuteRequest,
@@ -126,6 +128,18 @@ const ICONS = {
       'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15',
     ),
   ],
+  sun: [
+    ['circle', { cx: 12, cy: 12, r: 4 }] as const,
+    path('M12 2v2'),
+    path('M12 20v2'),
+    path('m4.93 4.93 1.41 1.41'),
+    path('m17.66 17.66 1.41 1.41'),
+    path('M2 12h2'),
+    path('M20 12h2'),
+    path('m6.34 17.66-1.41 1.41'),
+    path('m19.07 4.93-1.41 1.41'),
+  ],
+  moon: [path('M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z')],
   react: [
     ['circle', { cx: 12, cy: 12, r: 10 }] as const,
     path('M8 14s1.5 2 4 2 4-2 4-2'),
@@ -282,6 +296,14 @@ export default class MeetRoom extends Component {
     narrow()
     NARROW.addEventListener('change', narrow)
     registerDestructor(this, () => NARROW.removeEventListener('change', narrow))
+    // The app follows the system and the saved choice (color-scheme.ts). The machine follows it.
+    const root = document.documentElement
+    const scheme = () =>
+      root.classList.contains('dark') ? this.m.schemeIsDark() : this.m.schemeIsLight()
+    scheme()
+    const schemes = new MutationObserver(scheme)
+    schemes.observe(root, { attributes: true, attributeFilter: ['class'] })
+    registerDestructor(this, () => schemes.disconnect())
     const tick = () => {
       this.clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
@@ -400,6 +422,13 @@ export default class MeetRoom extends Component {
   get reactionsSide(): 'top' | 'right' {
     return this.m.matches(Mode.Workspace) && !this.narrow ? 'right' : 'top'
   }
+
+  get dark(): boolean {
+    return this.m.matches(Scheme.Dark)
+  }
+
+  /** The mode control goes to the other mode. */
+  toggleScheme = () => (this.dark ? this.m.showLight() : this.m.showDark())
 
   get reactionsOpen(): boolean {
     return this.m.matches(Menu.Reactions)
@@ -587,6 +616,7 @@ export default class MeetRoom extends Component {
       }),
       m.on(m.sendReaction, ({ reaction }) => this.#sendReaction(reaction)),
       m.on(m.flipHand, () => this.#flipHand()),
+      m.on(m.saveScheme, ({ scheme }) => saveScheme(scheme === 'light' ? 'light' : 'dark')),
       m.on(m.createDocument, ({ kind }) => void this.#createDocument(String(kind))),
       m.on(m.loadDocument, () => void this.#loadDocument()),
       m.on(m.writeLink, () => void this.#writeLink()),
@@ -869,6 +899,16 @@ export default class MeetRoom extends Component {
               <span class='meet-copy-label'>{{this.copyLabel}}</span>
             </Button>
           {{/if}}
+          <Button
+            class='meet-scheme'
+            @variant='outline'
+            @size='icon'
+            aria-label={{if this.dark 'Use the light mode' 'Use the dark mode'}}
+            title={{if this.dark 'Use the light mode' 'Use the dark mode'}}
+            {{on 'click' this.toggleScheme}}
+          >
+            <Icon @icon={{if this.dark ICONS.sun ICONS.moon}} @size={{18}} />
+          </Button>
         {{/if}}
       </shell.Header>
       <shell.Main class='meet-main'>
