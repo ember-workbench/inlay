@@ -33,6 +33,8 @@ Import a copy from your app by its path, for example
 | `meeting-prejoin` | `<MeetingPrejoin>`, the check before a call ([Meeting Components](../kinds/meeting-components.md)). |
 | `meeting-call`    | `<MeetingCall>`, the call view ([Meeting Components](../kinds/meeting-components.md)).              |
 | `meeting-panel`   | `<MeetingPanel>`, the side panel ([Meeting Components](../kinds/meeting-components.md)).            |
+| `meeting-header`  | `<MeetingHeader>`, the top of a room ([Meeting Setup](../kinds/meeting-setup.md)).                  |
+| `meeting-setup`   | `<MeetingSetup>`, the setup page of a meeting ([Meeting Setup](../kinds/meeting-setup.md)).         |
 | `booking-page`    | `<BookingPage>`, the public booking page ([The public page](../booking/public-page.md)).            |
 | `code`            | `<Code>`, the frame of the code editor ([Code](../kinds/code.md)).                                  |
 | `map-follow`      | `<MapFollow>` and the follow statechart ([Map](../kinds/map.md)).                                   |
