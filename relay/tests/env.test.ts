@@ -15,6 +15,8 @@ describe('readEnv', () => {
       listenUrl: 'postgres://direct',
       cronSecret: 's',
       iceServers: [],
+      archiveRetentionMs: 7 * 24 * 60 * 60 * 1000,
+      archiveMaxBytes: 200 * 1024 * 1024,
     })
   })
 })
@@ -81,5 +83,32 @@ describe('readPort', () => {
     assert.throws(() => readPort({ PORT: 'abc' }), /PORT/)
     assert.throws(() => readPort({ PORT: '70000' }), /PORT/)
     assert.throws(() => readPort({ PORT: '0' }), /PORT/)
+  })
+})
+
+describe('readEnv: the archive of the meeting rooms (ADR 0009)', () => {
+  const env = { DATABASE_URL: 'postgres://pool', DATABASE_LISTEN_URL: 'postgres://direct' }
+  const DAY = 24 * 60 * 60 * 1000
+
+  it('keeps an archive 7 days and all archives to 200 MB by default', () => {
+    assert.equal(readEnv(env).archiveRetentionMs, 7 * DAY)
+    assert.equal(readEnv(env).archiveMaxBytes, 200 * 1024 * 1024)
+  })
+
+  it('reads INLAY_ARCHIVE_RETENTION_DAYS and INLAY_ARCHIVE_MAX_BYTES', () => {
+    const read = readEnv({
+      ...env,
+      INLAY_ARCHIVE_RETENTION_DAYS: '30',
+      INLAY_ARCHIVE_MAX_BYTES: '1000000',
+    })
+    assert.equal(read.archiveRetentionMs, 30 * DAY)
+    assert.equal(read.archiveMaxBytes, 1_000_000)
+  })
+
+  it('refuses a value that is not a whole number of 0 or more', () => {
+    for (const value of ['-1', '1.5', 'seven', '1e3']) {
+      assert.throws(() => readEnv({ ...env, INLAY_ARCHIVE_RETENTION_DAYS: value }), /RETENTION/)
+      assert.throws(() => readEnv({ ...env, INLAY_ARCHIVE_MAX_BYTES: value }), /MAX_BYTES/)
+    }
   })
 })
