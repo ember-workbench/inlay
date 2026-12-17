@@ -142,7 +142,6 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const SMALL_END = css('margin-left: auto; font-size: 13px; color: var(--muted-foreground)')
 const NAME_CONTROL = css(`${TEXT_CONTROL.toString()}; font-size: 16px`)
 const DOC_CONTROL = css(`${TEXT_CONTROL.toString()}; flex: 1 1 140px`)
-const TOKEN_CODE = css(`font: 12.5px ${MONO}; color: var(--muted-foreground)`)
 const DROP_CODE = css(`font: 13px ${MONO}`)
 const DROP_CODE_SOFT = css(`font: 13px ${MONO}; color: var(--muted-foreground)`)
 const PASTE = css(
