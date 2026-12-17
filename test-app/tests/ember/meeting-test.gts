@@ -64,6 +64,8 @@ class TranscriberNow implements TranscriberState {
 /** The configuration of the host app, which the app can change in a call. */
 class HostApp {
   @tracked transcription: TranscriptionConfig | TranscriptionConfig[] | undefined
+  /** The meeting of the call. A real app gets it after the first render. */
+  @tracked meeting: Meeting | undefined
   constructor(transcription: TranscriptionConfig | TranscriptionConfig[] | undefined) {
     this.transcription = transcription
   }
@@ -224,6 +226,8 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       share?: boolean
       transcription?: TranscriptionConfig | TranscriptionConfig[]
       engine?: FakeTranscriber
+      /** The call shows before the app has the meeting. */
+      lateMeeting?: boolean
     } = {},
   ) {
     const devices = new FakeDevices()
@@ -231,6 +235,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     const left = () => out.add('left')
     const { meeting, engine } = options
     const host = new HostApp(options.transcription)
+    if (!options.lateMeeting) host.meeting = meeting
     const said = new Log()
     const line = ({ user, name, text }: { user: string; name: string; text: string }) =>
       text.length > 40 ? `${user} ${text.length}` : `${user} ${name}: ${text}`
@@ -246,7 +251,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @name="Ana Lima"
           @nameOf={{nameOf}}
           @devices={{shareDevices}}
-          @meeting={{meeting}}
+          @meeting={{host.meeting}}
           @user="ana"
           @onLeave={{left}}
           @transcription={{host.transcription}}
@@ -491,6 +496,28 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await settled()
     await view.dismissMuteRequest()
     await view.muteRequest.should.be.null()
+  })
+
+  test('follows a meeting that the app gets after the call shows', async function () {
+    const engine = new FakeTranscriber('fake')
+    try {
+      const meeting = memoryMeeting()
+      const transcription = { engine: 'fake' }
+      const { host } = await show(threePeople(), {
+        meeting,
+        transcription,
+        engine,
+        lateMeeting: true,
+      })
+      host.meeting = meeting
+      await settled()
+      await engineLog().text.should.equal('')
+      meeting.setTranscribing('ana', true)
+      await settled()
+      await engineLog().text.should.equal('start')
+    } finally {
+      engine.remove()
+    }
   })
 
   test('writes the words of the user into the transcript while a host has it on (WI-B15)', async function () {

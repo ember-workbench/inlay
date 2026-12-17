@@ -263,8 +263,9 @@ export default class MeetingCall
       this.changes++
       this.#syncTranscriber()
     }
+    this.#bump = bump
     registerDestructor(this, args.call.subscribe(bump))
-    if (args.meeting) registerDestructor(this, args.meeting.onChange(bump))
+    registerDestructor(this, () => this.#unfollow?.())
     registerDestructor(this, () => this.#screen?.stop())
     registerDestructor(this, () => this.#stopTranscriber())
     ensureBrowserTranscriber()
@@ -428,11 +429,24 @@ export default class MeetingCall
     }
   }
 
+  #bump: () => void = () => undefined
+  #followed: Meeting | undefined
+  #unfollow: (() => void) | undefined
+
+  /** Follows the changes of the meeting. An app can give the meeting after the call shows. */
+  #follow(meeting: Meeting | undefined) {
+    if (meeting === this.#followed) return
+    this.#unfollow?.()
+    this.#followed = meeting
+    this.#unfollow = meeting?.onChange(this.#bump)
+  }
+
   /** Starts or stops the transcriber, so it runs only while the meeting can have the words. */
   #syncTranscriber() {
     if (isDestroying(this)) return
     const call = this.#call
     const { meeting, user, transcription } = this.args
+    this.#follow(meeting)
     const track = call.local('audio')
     const wanted =
       transcription !== undefined &&
