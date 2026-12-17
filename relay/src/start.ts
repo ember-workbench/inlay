@@ -4,6 +4,7 @@
 import pg from 'pg'
 import { migrate, pgListener } from '@dovetail-ts/server/postgres'
 import { RoomArchive } from './archive.ts'
+import { bucketStore, openBucket, postgresStore } from './archive-store.ts'
 import { createRelay } from './relay.ts'
 import type { Relay } from './relay.ts'
 import type { RelayEnv } from './env.ts'
@@ -17,14 +18,16 @@ export interface StartedRelay {
 
 export async function startRelay(env: RelayEnv): Promise<StartedRelay> {
   const { url, listenUrl, cronSecret, iceServers, archiveRetentionMs, archiveMaxBytes } = env
+  const { archiveBucket } = env
   const onError = (error: unknown) => console.error(error)
 
   const db = new pg.Pool({ connectionString: url, max: 5 })
   db.on('error', onError)
   await migrate(db)
   await new Rooms(db).migrate()
-  // The archive of the meeting rooms (ADR 0009, D5): its table comes from `migrateStorage`.
+  // The archive of the meeting rooms (ADR 0009, D5): in the bucket of the settings, or in Postgres.
   const archive = new RoomArchive(db, {
+    store: archiveBucket ? bucketStore(db, await openBucket(archiveBucket)) : postgresStore(db),
     maxBytes: archiveMaxBytes,
     retentionMs: archiveRetentionMs,
   })

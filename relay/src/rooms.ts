@@ -28,6 +28,14 @@ export const ROOMS_SCHEMA = [
   'create index if not exists inlay_relay_rooms_created on inlay_relay_rooms (created_at)',
 ]
 
+/**
+ * The rooms whose row can go: they are older than $1 and have no documents. Documents that are
+ * still there wait for an archive that failed. Without the row, no purge finds them, and a client
+ * can open the room again.
+ */
+const ENDED = `created_at <= $1
+  and not exists (select 1 from dovetail_docs d where d.room = inlay_relay_rooms.room)`
+
 export class Rooms {
   /** The time of the first join of each room that this instance saw, in ms. */
   readonly #created = new Map<string, number>()
@@ -135,7 +143,7 @@ export class Rooms {
 
   /**
    * Deletes the documents of each room that is older than 24 hours, and the archive and the row
-   * of each room that is older than `rowLifetime`. Gives the count of rooms.
+   * of each room that is older than `rowLifetime` and has no documents. Gives the count of rooms.
    */
   async purgeOld(): Promise<number> {
     const before = new Date(this.now() - ROOM_LIFETIME_MS).toISOString()
@@ -149,12 +157,12 @@ export class Rooms {
     const old = new Date(this.now() - this.rowLifetime).toISOString()
     if (this.archive) {
       const { rows: ended } = await this.db.query<{ room: string }>(
-        'select room from inlay_relay_rooms where created_at <= $1',
+        `select room from inlay_relay_rooms where ${ENDED}`,
         [old],
       )
       await this.archive.remove(ended.map(({ room }) => room))
     }
-    await this.db.query('delete from inlay_relay_rooms where created_at <= $1', [old])
+    await this.db.query(`delete from inlay_relay_rooms where ${ENDED}`, [old])
     return rows.length
   }
 

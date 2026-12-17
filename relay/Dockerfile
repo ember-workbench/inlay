@@ -26,6 +26,11 @@ COPY --from=packages /app/packages/storage/package.json packages/storage/
 COPY --from=packages /app/packages/storage/dist packages/storage/dist
 COPY relay/package.json relay/
 RUN pnpm install --frozen-lockfile --prod --filter inlay-relay...
+# The S3 client is an optional peer of `@inlay-ts/storage`, and pnpm does not link such a peer for
+# a package of the workspace. The second command stops the build when the link is wrong.
+RUN mkdir -p packages/storage/node_modules/@aws-sdk \
+  && ln -s ../../../../relay/node_modules/@aws-sdk/client-s3 packages/storage/node_modules/@aws-sdk/client-s3
+RUN node -e "import('/app/packages/storage/dist/s3.js').catch(e => { console.error(e); process.exit(1) })"
 COPY relay/src relay/src
 ENV NODE_ENV=production
 USER node
