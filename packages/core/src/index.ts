@@ -28,3 +28,15 @@ export { compareRanks, isRank, rankBetween } from './rank'
 export { slideField } from './slides'
 export { Records, records } from './records'
 export type { DocRecord, NewRecord, Place } from './records'
+export {
+  CONTRAST_LIMIT,
+  contrast,
+  DEFAULT_LIVERY,
+  hexColour,
+  luminance,
+  mixColours,
+  proposeLivery,
+  themeFile,
+  themeVariables,
+} from './livery'
+export type { Livery, LiveryDrop, LiveryProposal } from './livery'
