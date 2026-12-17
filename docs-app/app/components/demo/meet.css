@@ -687,6 +687,24 @@ body:has(.meet-page) {
 
 .meet-panel-close {
   align-self: flex-end;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+/* The control that closes the panel is at the end of the row of tabs (the artboard TP). A browser
+   with no anchor positioning shows it above the tabs. */
+@supports (anchor-name: --meet-tabs) {
+  .meet-panel:has(> .meet-panel-close) [role='tablist'] {
+    anchor-name: --meet-tabs;
+    /* The panel sets the padding in the style of the row. */
+    padding-inline-end: 2.75rem !important;
+  }
+
+  .meet-panel-close {
+    position: absolute;
+    position-anchor: --meet-tabs;
+    inset: calc(anchor(top) + 0.125rem) anchor(right) auto auto;
+  }
 }
 
 /* A narrow window: the call, the document and the panel are in one column. */
