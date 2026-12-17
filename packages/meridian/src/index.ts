@@ -61,6 +61,16 @@ function isLine(value: unknown, min: number): value is Position[] {
   return Array.isArray(value) && value.length >= min && value.every(isPosition)
 }
 
+/** True for the rings of a Polygon: one or more rings, each of 4 or more positions. */
+function isRings(value: unknown): value is Position[][] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(ring => isLine(ring, 4)) &&
+    (value as Position[][]).reduce((sum, ring) => sum + ring.length, 0) <= MAX_POSITIONS
+  )
+}
+
 /** The geometry, when it is a valid Point, LineString or Polygon. A peer is not trusted. */
 function readGeometry(value: unknown): MapGeometry | null {
   if (typeof value !== 'object' || value === null) return null
@@ -69,15 +79,7 @@ function readGeometry(value: unknown): MapGeometry | null {
   if (type === 'LineString' && isLine(coordinates, 2) && coordinates.length <= MAX_POSITIONS) {
     return { type, coordinates }
   }
-  if (
-    type === 'Polygon' &&
-    Array.isArray(coordinates) &&
-    coordinates.length > 0 &&
-    coordinates.every(ring => isLine(ring, 4)) &&
-    (coordinates as Position[][]).reduce((sum, ring) => sum + ring.length, 0) <= MAX_POSITIONS
-  ) {
-    return { type, coordinates: coordinates as Position[][] }
-  }
+  if (type === 'Polygon' && isRings(coordinates)) return { type, coordinates }
   return null
 }
 
