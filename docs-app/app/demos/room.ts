@@ -31,9 +31,29 @@ export async function createHandle(engine: EngineName): Promise<DocHandle> {
   return yjsEngine().create()
 }
 
-/** The relay of the page: `?relay=` or `RELAY_URL`. */
+/** The hosts of this computer. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** True when `url` is a WebSocket address on this computer, with no user name and no password. */
+function isLocalRelay(url: string): boolean {
+  if (!URL.canParse(url)) return false
+  const { protocol, hostname, username, password } = new URL(url)
+  return (
+    (protocol === 'ws:' || protocol === 'wss:') &&
+    LOCAL_HOSTS.has(hostname) &&
+    username === '' &&
+    password === ''
+  )
+}
+
+/**
+ * The relay of the page: `RELAY_URL`, or the relay of `?relay=` when it is on this computer. The
+ * query comes with a link, and a link can come from anyone. A relay on an other host gets the
+ * documents and the call signals of the room, so the page does not use it.
+ */
 export function relayUrl(search: string): string {
-  return new URLSearchParams(search).get('relay') || RELAY_URL
+  const asked = new URLSearchParams(search).get('relay')
+  return asked && isLocalRelay(asked) ? asked : RELAY_URL
 }
 
 /** The room and the engine in the hash of the page (`#room=<id>&engine=loro`). */
