@@ -925,3 +925,31 @@ main > section#facts {
 .storage-note p {
   margin: 0;
 }
+
+/* The frame of the versions demo: the whiteboard and the panel side by side, or one above the
+   other on a narrow screen. */
+.storage-demo {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.storage-demo iframe {
+  display: block;
+  width: 100%;
+  height: 1000px;
+  border: 0;
+}
+
+@media (min-width: 900px) {
+  .storage-demo iframe {
+    height: 680px;
+  }
+}
+
+.storage-demo-caption {
+  margin-top: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}

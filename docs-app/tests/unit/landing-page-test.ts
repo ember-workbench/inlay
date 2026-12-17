@@ -188,6 +188,16 @@ module('Unit | landing page', function () {
     )
   })
 
+  test('"Storage" shows the versions demo live, with a link to its guide page', function (assert) {
+    const html = section(PAGE, 'storage')
+    assert.true(
+      /<iframe[^>]*src="guide\/#demo=versions"[^>]*data-site-demo/.test(html),
+      'the frame of the versions demo, which follows the theme of the page',
+    )
+    assert.true(/<iframe[^>]*loading="lazy"/.test(html), 'the frame loads when it is near')
+    assert.true(attributes(html, 'href').includes('guide/storage/demo.md'), 'a link to the demo')
+  })
+
   test('"How it works" tells the records, the rank, the engines, the relay and presence', function (assert) {
     const how = text(section(PAGE, 'how-it-works'))
     for (const word of ['record', 'rank', 'Yjs', 'Loro', 'Automerge', 'relay', 'presence'])
