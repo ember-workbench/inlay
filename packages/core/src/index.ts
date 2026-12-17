@@ -29,6 +29,7 @@ export { slideField } from './slides'
 export { Records, records } from './records'
 export type { DocRecord, NewRecord, Place } from './records'
 export {
+  colourRoles,
   CONTRAST_LIMIT,
   contrast,
   DEFAULT_LIVERY,
@@ -36,6 +37,7 @@ export {
   luminance,
   mixColours,
   proposeLivery,
+  tenantOf,
   themeFile,
   themeVariables,
 } from './livery'

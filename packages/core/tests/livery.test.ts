@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  colourRoles,
   CONTRAST_LIMIT,
   contrast,
   DEFAULT_LIVERY,
+  mixColours,
   proposeLivery,
+  tenantOf,
   themeFile,
   themeVariables,
 } from '../src/index.ts'
@@ -83,7 +86,7 @@ describe('the theme file', () => {
 
   it('has a plain default with no brand', () => {
     expect(DEFAULT_LIVERY).toMatchObject({
-      tenant: 'default',
+      tenant: 'meetings',
       brand: 'Meetings',
       accent: '#047857',
       accentForeground: '#ffffff',
@@ -99,7 +102,15 @@ describe('the theme file', () => {
 describe('proposeLivery', () => {
   it('takes the first colour that passes with white text as the only accent', () => {
     const proposal = proposeLivery(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME)
-    expect(proposal.livery).toEqual(ACME)
+    expect(proposal.livery).toMatchObject({
+      accent: '#1e3a5f',
+      accentForeground: '#ffffff',
+      background: '#fbf8f3',
+      foreground: '#172026',
+      tile: mixColours('#fbf8f3', '#172026', 0.08),
+      brand: 'Acme Legal',
+      radius: '3px',
+    })
     expect(proposal.drops).toEqual([
       { hex: '#1e3a5f', role: 'accent', ratio: contrast('#1e3a5f', '#ffffff') },
       { hex: '#b7791f', role: 'unused', reason: 'contrast', ratio: contrast('#b7791f', '#ffffff') },
@@ -108,14 +119,20 @@ describe('proposeLivery', () => {
     expect(proposal.accentFound).toBe(true)
   })
 
-  it('takes a very dark colour as the background, and makes text that passes on it', () => {
+  it('takes a very dark colour as the background, with light text', () => {
     const proposal = proposeLivery(['#0e7490', '#0b1720'])
     expect(proposal.drops.map(drop => drop.role)).toEqual(['accent', 'background'])
-    const { livery } = proposal
-    expect(livery.accent).toBe('#0e7490')
-    expect(livery.background).toBe('#0b1720')
-    expect(contrast(livery.foreground, livery.background)).toBeGreaterThanOrEqual(CONTRAST_LIMIT)
-    expect(livery.tile).not.toBe(livery.background)
+    expect(proposal.livery).toMatchObject({
+      accent: '#0e7490',
+      background: '#0b1720',
+      foreground: '#e6f1f4',
+      tile: mixColours('#0b1720', '#e6f1f4', 0.08),
+    })
+  })
+
+  it('prefers a very light background to a very dark one, and white when there is none', () => {
+    expect(proposeLivery(['#1e3a5f', '#0b1720', '#fbf8f3']).livery.background).toBe('#fbf8f3')
+    expect(proposeLivery(['#1e3a5f', '#b7791f']).livery.background).toBe('#ffffff')
   })
 
   it('uses one accent only: a second colour that passes is not used', () => {
@@ -123,20 +140,36 @@ describe('proposeLivery', () => {
     expect(proposal.drops[1]).toMatchObject({ hex: '#0e7490', role: 'unused', reason: 'accent' })
   })
 
-  it('keeps the accent of the base when no colour passes', () => {
+  it('takes the first colour when none passes, with the text that reads best on it', () => {
     const proposal = proposeLivery(['#b7791f'])
     expect(proposal.accentFound).toBe(false)
-    expect(proposal.livery.accent).toBe(DEFAULT_LIVERY.accent)
-    expect(proposal.drops[0]).toMatchObject({ role: 'unused', reason: 'contrast' })
+    expect(proposal.livery.accent).toBe('#b7791f')
+    expect(proposal.livery.accentForeground).toBe('#172026')
+    expect(proposal.drops[0]).toMatchObject({ role: 'accent' })
   })
 
   it('keeps the base for no colours, and reads capitals', () => {
     expect(proposeLivery([]).livery).toEqual(DEFAULT_LIVERY)
     expect(proposeLivery(['#1E3A5F']).drops[0]?.hex).toBe('#1e3a5f')
   })
+})
 
-  it('gives a tile role to a colour that is the tile of the base', () => {
-    const proposal = proposeLivery(['#1e3a5f', '#ece6da'], ACME)
-    expect(proposal.drops[1]).toMatchObject({ role: 'tile' })
+describe('colourRoles', () => {
+  it('gives each colour its role in a livery', () => {
+    expect(colourRoles(['#1e3a5f', '#b7791f', '#fbf8f3', '#ece6da', '#1b2430'], ACME)).toEqual([
+      { hex: '#1e3a5f', role: 'accent', ratio: contrast('#1e3a5f', '#ffffff') },
+      { hex: '#b7791f', role: 'unused', reason: 'contrast', ratio: contrast('#b7791f', '#ffffff') },
+      { hex: '#fbf8f3', role: 'background', ratio: contrast('#fbf8f3', '#ffffff') },
+      { hex: '#ece6da', role: 'tile', ratio: contrast('#ece6da', '#ffffff') },
+      { hex: '#1b2430', role: 'foreground', ratio: contrast('#1b2430', '#ffffff') },
+    ])
+  })
+})
+
+describe('tenantOf', () => {
+  it('makes the tenant id from the brand', () => {
+    expect(tenantOf('Acme Legal')).toBe('acme-legal')
+    expect(tenantOf('  Tidewater  Clinic! ')).toBe('tidewater-clinic')
+    expect(tenantOf('***')).toBe('default')
   })
 })

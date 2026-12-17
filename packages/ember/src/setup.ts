@@ -2,7 +2,15 @@
 // texts of the time, the port of the interview agent and its scripted implementation, and the
 // function that opens the room. The scripted agent calls no model and needs no network.
 import { tracked } from '@glimmer/tracking'
-import { DEFAULT_LIVERY, proposeLivery } from '@inlay-ts/core'
+import {
+  colourRoles,
+  CONTRAST_LIMIT,
+  contrast,
+  DEFAULT_LIVERY,
+  hexColour,
+  proposeLivery,
+  tenantOf,
+} from '@inlay-ts/core'
 import type { Kind, Livery, LiveryDrop, Meeting, MeetingTime } from '@inlay-ts/core'
 import { DEFAULT_MEETING_TEXTS } from './meeting.ts'
 
@@ -33,6 +41,44 @@ export const SETUP_LENGTHS: readonly number[] = [30, 45, 60, 90]
 
 /** The minutes of an agenda item that has no minutes of its own. */
 export const DEFAULT_ITEM_MINUTES = 5
+
+/** The colours of a livery that the livery card changes. */
+export type LiveryColour = 'accent' | 'accentForeground' | 'background' | 'foreground' | 'tile'
+
+/**
+ * The fonts of the livery card. `file` is the value in the theme file; `css` is the stack of the
+ * preview, as the design shows it.
+ */
+export const LIVERY_FONTS: readonly { key: string; name: string; file: string; css: string }[] = [
+  {
+    key: 'sans',
+    name: 'The system sans',
+    file: 'system-ui, sans-serif',
+    css: "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  },
+  {
+    key: 'serif',
+    name: 'Georgia, serif',
+    file: 'Georgia, serif',
+    css: "Georgia, 'Times New Roman', serif",
+  },
+]
+
+/** The font of a livery in the list, or the first font. */
+export function liveryFont(livery: Livery): (typeof LIVERY_FONTS)[number] {
+  return LIVERY_FONTS.find(font => font.file === livery.font) ?? LIVERY_FONTS[0]!
+}
+
+/** The corners of the livery card. */
+export const LIVERY_RADII: readonly { value: string; label: string }[] = [
+  { value: '0px', label: 'Square, 0 px' },
+  { value: '3px', label: 'Slight, 3 px' },
+  { value: '8px', label: 'Soft, 8 px' },
+  { value: '14px', label: 'Round, 14 px' },
+]
+
+/** A hex colour `#rrggbb` in a text. */
+const HEX_CODE = /#[0-9a-f]{6}\b/gi
 
 const zoneShort = (zone: string) => SETUP_ZONES.find(entry => entry.zone === zone)?.short ?? zone
 
@@ -152,8 +198,10 @@ export class SetupDraft implements SetupFill {
   @tracked agenda: readonly SetupAgendaItem[] = []
   @tracked documents: readonly SetupDocument[] = []
   @tracked livery: Livery = DEFAULT_LIVERY
-  /** The colours of the last drop, with the role of each. */
-  @tracked drops: readonly LiveryDrop[] = []
+  /** The colours of the last drop or paste. `roles` gives the role of each in the livery. */
+  @tracked colours: readonly string[] = []
+  /** The id of the sample drop of the livery, or undefined when the person changed it. */
+  @tracked sample: string | undefined
   #next = 0
 
   #id(prefix: string): string {
@@ -206,10 +254,61 @@ export class SetupDraft implements SetupFill {
     this.documents = this.documents.filter(document => document.id !== id)
   }
 
-  dropColours = (colours: readonly string[], base: Livery = this.livery): void => {
-    const proposal = proposeLivery(colours, base)
-    this.livery = proposal.livery
-    this.drops = proposal.drops
+  /**
+   * Takes dropped colours. With `base` (a sample drop, or a logo file that carries a livery),
+   * the livery is `base`; without it, `proposeLivery` makes the livery from the colours.
+   */
+  dropColours = (colours: readonly string[], base?: Livery): void => {
+    const hexes = [...new Set(colours.map(hexColour))]
+    this.livery = base ?? proposeLivery(hexes, this.livery).livery
+    this.colours = hexes
+    this.sample = undefined
+  }
+
+  /** Takes the hex codes in `text`. False when the text has none. */
+  pasteColours = (text: string): boolean => {
+    const hexes = text.match(HEX_CODE) ?? []
+    if (hexes.length === 0) return false
+    this.dropColours(hexes)
+    return true
+  }
+
+  /** The role of each colour of the last drop in the livery as it is now. */
+  get roles(): LiveryDrop[] {
+    return colourRoles(this.colours, this.livery)
+  }
+
+  #change(patch: Partial<Livery>) {
+    this.livery = { ...this.livery, ...patch }
+    this.sample = undefined
+  }
+
+  /** The brand also gives the mark and the tenant id. */
+  setBrand = (brand: string): void => {
+    this.#change({
+      brand,
+      mark: (brand.trim()[0] ?? 'M').toUpperCase(),
+      tenant: tenantOf(brand),
+    })
+  }
+
+  setColour = (key: LiveryColour, hex: string): void => {
+    this.#change({ [key]: hexColour(hex) })
+  }
+
+  setRadius = (radius: string): void => {
+    this.#change({ radius })
+  }
+
+  setFont = (key: string): void => {
+    const font = LIVERY_FONTS.find(entry => entry.key === key)
+    if (font) this.#change({ font: font.file, fontName: font.name })
+  }
+
+  resetLivery = (): void => {
+    this.livery = DEFAULT_LIVERY
+    this.colours = []
+    this.sample = 'default'
   }
 
   /** The minutes of the agenda together. */
@@ -251,6 +350,8 @@ export function dropRoles(drops: readonly LiveryDrop[]): { hex: string; role: st
         return { hex: drop.hex, role: 'Background' }
       case 'tile':
         return { hex: drop.hex, role: 'Video tile' }
+      case 'foreground':
+        return { hex: drop.hex, role: 'Text' }
       default:
         return {
           hex: drop.hex,
@@ -268,7 +369,7 @@ const colours = (count: number) => `${count} colour${count === 1 ? '' : 's'}`
 /** What the agent says about a drop. */
 export function liveryNote(livery: Livery, drops: readonly LiveryDrop[]): string {
   if (drops.length === 0) {
-    return 'No colours, so the meeting keeps the default livery: plain, with no brand. You can drop colours later. The meeting does not change.'
+    return 'No colours, so the meeting keeps the default livery: plain, with no brand. You can give colours later. The meeting does not change.'
   }
   const unused = (reason: 'contrast' | 'accent') =>
     drops.filter(drop => drop.role === 'unused' && drop.reason === reason).length
@@ -276,9 +377,9 @@ export function liveryNote(livery: Livery, drops: readonly LiveryDrop[]): string
   const extra = unused('accent')
   return [
     `I read ${colours(drops.length)}.`,
-    drops.some(drop => drop.role === 'accent')
+    contrast(livery.accent, '#ffffff') >= CONTRAST_LIMIT
       ? `${livery.accent} is the accent, because white text on it passes the contrast check.`
-      : `No colour passes the contrast check with white text, so the accent stays ${livery.accent}.`,
+      : `No colour passes the contrast check with white text, so ${livery.accent} is the accent, with dark text.`,
     hard ? `I did not use ${colours(hard)}: text on it is hard to read.` : '',
     extra ? `I did not use ${colours(extra)}: the livery has one accent only.` : '',
     'I made the text and tile colours from these. Change each one in the form.',
@@ -423,7 +524,6 @@ const MONTHS = [
   'december',
 ]
 const MONTH = `(${MONTHS.join('|')})`
-const HEX_CODE = /#[0-9a-f]{6}\b/gi
 const pad = (value: number) => String(value).padStart(2, '0')
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -568,9 +668,10 @@ export class ScriptedSetupAgent implements SetupAgent {
 
   drop(colours: readonly string[], fill: SetupFill, base?: Livery): Promise<void> {
     fill.dropColours(colours, base)
-    const proposal = proposeLivery(colours, base ?? fill.livery)
     if (this.answered < SETUP_QUESTIONS.length) this.answered = SETUP_QUESTIONS.length
-    this.#say(liveryNote(proposal.livery, proposal.drops))
+    this.#say(
+      liveryNote(fill.livery, colourRoles([...new Set(colours.map(hexColour))], fill.livery)),
+    )
     return Promise.resolve()
   }
 

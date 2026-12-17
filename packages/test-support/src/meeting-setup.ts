@@ -20,6 +20,25 @@ export class MeetingSetupHarness extends InlayHarness {
     return this.elementBy(testId(id)).first().text().then(oneLine)
   }
 
+  // The mode.
+
+  /** `agent` or `hand`. */
+  async mode(): Promise<string | null> {
+    return this.elementBy(role('group', { name: 'How to set up the meeting' })).attribute(
+      'data-test-inlay-setup-mode',
+    )
+  }
+
+  /** Chooses `With the agent` or `By hand`. */
+  async chooseMode(name: 'With the agent' | 'By hand'): Promise<void> {
+    await this.elementBy(role('button', { name })).click()
+  }
+
+  /** True when the interview shows. */
+  async hasInterview(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-interview')).count()) > 0
+  }
+
   // The interview.
 
   /** For example `5 of 5 answered`. */
@@ -182,12 +201,51 @@ export class MeetingSetupHarness extends InlayHarness {
     return lines(this.elementBy(testId('inlay-setup-token-value')))
   }
 
+  /** The corners, as the picker shows them: `Slight, 3 px`. */
   async corners(): Promise<string> {
-    return this.#text('inlay-setup-corners')
+    return this.#chosen('inlay-setup-corners')
   }
 
+  async chooseCorners(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-corners')).selectOption(label)
+  }
+
+  /** The font, as the picker shows it: `Georgia, serif`. */
   async font(): Promise<string> {
-    return this.#text('inlay-setup-font')
+    return this.#chosen('inlay-setup-font')
+  }
+
+  async chooseFont(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-font')).selectOption(label)
+  }
+
+  /** The brand name of the livery. */
+  async brandName(): Promise<string> {
+    return this.elementBy(testId('inlay-setup-brand-input')).inputValue()
+  }
+
+  async fillBrand(brand: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-brand-input')).fill(brand)
+  }
+
+  /** Pastes `text` in the hex code field, and uses the codes. */
+  async pasteColours(text: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-paste')).fill(text)
+    await this.elementBy(testId('inlay-setup-paste-use')).click()
+  }
+
+  /** Sets the colour of the label `name` (`Accent`, `Text on accent`, `Background`, ...). */
+  async setColour(name: string, hex: string): Promise<void> {
+    await this.elementBy(label(name)).fill(hex)
+  }
+
+  async resetLivery(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-reset')).click()
+  }
+
+  /** For example `English, 73 of 73 from the default catalog`. */
+  async texts(): Promise<string> {
+    return this.#text('inlay-setup-texts')
   }
 
   /** The contrast pills, for example `Text on accent 11.5:1 passes`. */

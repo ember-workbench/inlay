@@ -12,6 +12,9 @@ import type { Kind, Meeting } from '@inlay-ts/core'
 import { initials } from '../../meeting.ts'
 import {
   dropRoles,
+  LIVERY_FONTS,
+  LIVERY_RADII,
+  liveryFont,
   kindLabel,
   openRoom,
   SAMPLE_DROPS,
@@ -25,6 +28,7 @@ import {
 } from '../../setup.ts'
 import type {
   LibraryDocument,
+  LiveryColour,
   MeetingPreset,
   SampleDrop,
   SetupAgent,
@@ -41,6 +45,8 @@ export interface MeetingSetupSignature {
     library?: readonly LibraryDocument[] | undefined
     /** The name of the host, as the preview shows it. */
     hostName?: string | undefined
+    /** `agent` (the default) shows the interview; `hand` shows the form only. */
+    mode?: 'agent' | 'hand' | undefined
     /** The id of the sample drop that shows as selected at the start. */
     sample?: string | undefined
     /** The address of the logo of the tenant. The logo slot shows "Logo" without it. */
@@ -138,6 +144,19 @@ const NAME_CONTROL = css(`${TEXT_CONTROL.toString()}; font-size: 16px`)
 const DOC_CONTROL = css(`${TEXT_CONTROL.toString()}; flex: 1 1 140px`)
 const TOKEN_CODE = css(`font: 12.5px ${MONO}; color: var(--muted-foreground)`)
 const DROP_CODE = css(`font: 13px ${MONO}`)
+const DROP_CODE_SOFT = css(`font: 13px ${MONO}; color: var(--muted-foreground)`)
+const PASTE = css(
+  `${CONTROL.toString()}; flex: 1 1 160px; width: auto; min-width: 0; font-family: ${MONO}; font-size: 13.5px`,
+)
+const SWATCH = css(
+  'width: 52px; height: 44px; padding: 2px; border: 1px solid var(--input); border-radius: 8px; ' +
+    'background: var(--card); cursor: pointer; box-shadow: none',
+)
+const RESET = css(
+  'margin-left: auto; height: auto; min-height: 44px; padding: 0 12px; ' +
+    'border: 1px solid var(--border); border-radius: 8px; background: var(--card); ' +
+    'color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none',
+)
 const PRE = css(
   'margin: 0; padding: 12px 14px; overflow-x: auto; background: #f6f8f9; ' +
     `border: 1px solid var(--border); border-radius: 8px; font: 12.5px/1.7 ${MONO}`,
@@ -161,8 +180,9 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   readonly draft: SetupDraft
   readonly agent: SetupAgent
 
-  @tracked sample: string | undefined
+  @tracked mode: 'agent' | 'hand'
   @tracked composer = ''
+  @tracked paste = ''
   @tracked itemDraft = ''
   @tracked docDraft = ''
   @tracked docKind: Exclude<Kind, 'meeting'> = 'board'
@@ -172,8 +192,27 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     super(owner, args)
     this.draft = args.draft ?? new SetupDraft()
     this.agent = args.agent ?? new ScriptedSetupAgent({ library: args.library ?? [] })
-    this.sample = args.sample
+    if (args.sample !== undefined) this.draft.sample = args.sample
+    this.mode = args.mode ?? 'agent'
   }
+
+  get withAgent(): boolean {
+    return this.mode === 'agent'
+  }
+
+  get segments() {
+    const look = (on: boolean) =>
+      css(
+        'min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; font: inherit; ' +
+          'font-weight: 600; color: var(--foreground); cursor: pointer; ' +
+          (on
+            ? 'background: #ffffff; box-shadow: 0 1px 2px rgb(23 32 38 / 0.18)'
+            : 'background: transparent; box-shadow: none'),
+      )
+    return { agent: look(this.withAgent), hand: look(!this.withAgent) }
+  }
+
+  setMode = (mode: 'agent' | 'hand') => (this.mode = mode)
 
   fieldId = (field: string) => `${this.id}-${field}`
 
@@ -207,7 +246,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   get samples() {
     return SAMPLE_DROPS.map(sample => {
-      const on = sample.id === this.sample
+      const on = sample.id === this.draft.sample
       return {
         sample,
         on,
@@ -228,8 +267,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     )
 
   pickSample = async (sample: SampleDrop) => {
-    this.sample = sample.id
     await this.agent.drop(sample.colours, this.draft, sample.livery)
+    this.draft.sample = sample.id
   }
 
   setComposer = (value: string) => (this.composer = value)
@@ -333,19 +372,42 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   // The livery card.
 
   get tokens() {
-    const { accent, accentForeground, background, foreground, tile } = this.livery
-    return [
-      { label: 'Accent', value: accent },
-      { label: 'Text on accent', value: accentForeground },
-      { label: 'Background', value: background },
-      { label: 'Text', value: foreground },
-      { label: 'Video tile', value: tile },
-    ].map(token => ({
+    const tokens: { key: LiveryColour; label: string }[] = [
+      { key: 'accent', label: 'Accent' },
+      { key: 'accentForeground', label: 'Text on accent' },
+      { key: 'background', label: 'Background' },
+      { key: 'foreground', label: 'Text' },
+      { key: 'tile', label: 'Video tile' },
+    ]
+    return tokens.map(token => ({
       ...token,
-      style: css(
-        `height: 44px; border-radius: 8px; border: 1px solid var(--input); background: ${token.value}`,
-      ),
+      id: this.fieldId(`colour-${token.key}`),
+      value: this.livery[token.key],
     }))
+  }
+
+  setColour = (key: LiveryColour, value: string) => this.draft.setColour(key, value)
+  setBrand = (value: string) => this.draft.setBrand(value)
+  setRadius = (value: string) => this.draft.setRadius(value)
+  setFont = (value: string) => this.draft.setFont(value)
+  resetLivery = () => this.draft.resetLivery()
+  setPaste = (value: string) => (this.paste = value)
+
+  usePaste = (event: Event) => {
+    event.preventDefault()
+    if (this.draft.pasteColours(this.paste)) this.paste = ''
+  }
+
+  readonly fonts = LIVERY_FONTS
+
+  get radiusOptions(): readonly { value: string; label: string }[] {
+    return LIVERY_RADII.some(radius => radius.value === this.livery.radius)
+      ? LIVERY_RADII
+      : [...LIVERY_RADII, { value: this.livery.radius, label: this.livery.radius }]
+  }
+
+  get fontKey(): string {
+    return liveryFont(this.livery).key
   }
 
   get textsLine(): string {
@@ -375,7 +437,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   }
 
   get drops() {
-    return dropRoles(this.draft.drops).map(drop => ({
+    return dropRoles(this.draft.roles).map(drop => ({
       ...drop,
       style: css(
         `width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--input); background: ${drop.hex}`,
@@ -391,7 +453,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       `--inlay-meeting-accent: ${l.accent}; --inlay-meeting-accent-foreground: ${l.accentForeground}; ` +
         `--inlay-meeting-background: ${l.background}; --inlay-meeting-foreground: ${l.foreground}; ` +
         `--inlay-meeting-tile: ${l.tile}; --inlay-meeting-radius: ${l.radius}; ` +
-        `--inlay-meeting-font: ${l.font}; ` +
+        `--inlay-meeting-font: ${liveryFont(l).css}; ` +
         '--line: color-mix(in srgb, var(--inlay-meeting-foreground) 22%, var(--inlay-meeting-background)); ' +
         '--soft: color-mix(in srgb, var(--inlay-meeting-foreground) 72%, var(--inlay-meeting-background)); ' +
         'display: flex; flex-direction: column; gap: 14px; padding: 20px; ' +
@@ -533,85 +595,109 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         <h1 style='margin: 0; font-size: 30px; line-height: 1.2; letter-spacing: -0.02em'>
           Set up the meeting
         </h1>
-        <p style='margin: 6px 0 24px; max-width: 70ch; color: var(--muted-foreground)'>
-          Answer the interview, or type in the form. Both write the same meeting. The guest opens a
+        <p style='margin: 6px 0 16px; max-width: 70ch; color: var(--muted-foreground)'>
+          Type in the form, or let the agent ask. Both write the same meeting. The guest opens a
           room that already has the name, the time, the agenda, the documents and your colours.
         </p>
+        <div
+          role='group'
+          aria-label='How to set up the meeting'
+          data-test-inlay-setup-mode={{this.mode}}
+          style='display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 20px; background: #e1e8ec; border-radius: 10px'
+        >
+          <button
+            type='button'
+            aria-pressed={{if this.withAgent 'true' 'false'}}
+            style={{this.segments.agent}}
+            {{on 'click' (fn this.setMode 'agent')}}
+          >With the agent</button>
+          <button
+            type='button'
+            aria-pressed={{if this.withAgent 'false' 'true'}}
+            style={{this.segments.hand}}
+            {{on 'click' (fn this.setMode 'hand')}}
+          >By hand</button>
+        </div>
 
         <div style='display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start'>
 
-          <section
-            data-test-inlay-setup-interview
-            aria-labelledby='{{this.id}}-int'
-            style='flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
-          >
-            <div style='display: flex; align-items: center; gap: 10px'>
-              <h2 id='{{this.id}}-int' style={{H2}}>Interview</h2>
-              <span
-                style='padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
-              >Agent</span>
-              <span data-test-inlay-setup-progress style={{SMALL_END}}>
-                {{this.progress}}
-              </span>
-            </div>
+          {{#if this.withAgent}}
+            <section
+              data-test-inlay-setup-interview
+              aria-labelledby='{{this.id}}-int'
+              style='flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
+            >
+              <div style='display: flex; align-items: center; gap: 10px'>
+                <h2 id='{{this.id}}-int' style={{H2}}>Interview</h2>
+                <span
+                  style='padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
+                >Agent</span>
+                <span data-test-inlay-setup-progress style={{SMALL_END}}>
+                  {{this.progress}}
+                </span>
+              </div>
 
-            {{#each this.entries key='id' as |entry|}}
-              {{#if (this.isFrom entry 'agent')}}
-                <p data-test-inlay-setup-agent style={{AGENT}}>{{entry.text}}</p>
-              {{else if (this.isFrom entry 'person')}}
-                <div style='align-self: flex-end; max-width: 88%; text-align: right'>
-                  <p data-test-inlay-setup-answer style={{PERSON}}>{{entry.text}}</p>
-                  {{#if entry.filled}}
-                    <span
-                      data-test-inlay-setup-filled
-                      style='font-size: 12.5px; color: var(--muted-foreground)'
-                    >
-                      {{entry.filled}}
-                    </span>
-                  {{/if}}
-                </div>
-              {{else}}
-                <div
-                  style='display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px dashed var(--input); border-radius: 10px'
-                >
-                  <span style={{SMALL}}>Sample drops. Select one to see what the agent does with it.</span>
-                  {{#each this.samples key='sample.id' as |item|}}
-                    <button
-                      type='button'
-                      data-test-inlay-setup-sample={{item.sample.id}}
-                      aria-pressed={{if item.on 'true' 'false'}}
-                      style={{item.style}}
-                      {{on 'click' (fn this.pickSample item.sample)}}
-                    >
-                      <span aria-hidden='true' style='display: flex'>
-                        {{#each item.chips as |hex|}}
-                          <span style={{this.chip hex}}></span>
-                        {{/each}}
+              {{#each this.entries key='id' as |entry|}}
+                {{#if (this.isFrom entry 'agent')}}
+                  <p data-test-inlay-setup-agent style={{AGENT}}>{{entry.text}}</p>
+                {{else if (this.isFrom entry 'person')}}
+                  <div style='align-self: flex-end; max-width: 88%; text-align: right'>
+                    <p data-test-inlay-setup-answer style={{PERSON}}>{{entry.text}}</p>
+                    {{#if entry.filled}}
+                      <span
+                        data-test-inlay-setup-filled
+                        style='font-size: 12.5px; color: var(--muted-foreground)'
+                      >
+                        {{entry.filled}}
                       </span>
-                      <span style='margin-left: 6px; font-weight: 600'>{{item.sample.label}}</span>
-                      <span style={{SMALL_END}}>{{item.sample.kind}}</span>
-                    </button>
-                  {{/each}}
-                </div>
-              {{/if}}
-            {{/each}}
+                    {{/if}}
+                  </div>
+                {{else}}
+                  <div
+                    style='display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px dashed var(--input); border-radius: 10px'
+                  >
+                    <span style={{SMALL}}>Sample drops. Select one to see what the agent does with
+                      it.</span>
+                    {{#each this.samples key='sample.id' as |item|}}
+                      <button
+                        type='button'
+                        data-test-inlay-setup-sample={{item.sample.id}}
+                        aria-pressed={{if item.on 'true' 'false'}}
+                        style={{item.style}}
+                        {{on 'click' (fn this.pickSample item.sample)}}
+                      >
+                        <span aria-hidden='true' style='display: flex'>
+                          {{#each item.chips as |hex|}}
+                            <span style={{this.chip hex}}></span>
+                          {{/each}}
+                        </span>
+                        <span
+                          style='margin-left: 6px; font-weight: 600'
+                        >{{item.sample.label}}</span>
+                        <span style={{SMALL_END}}>{{item.sample.kind}}</span>
+                      </button>
+                    {{/each}}
+                  </div>
+                {{/if}}
+              {{/each}}
 
-            <form style='display: flex; gap: 8px; margin-top: 4px' {{on 'submit' this.send}}>
-              <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Answer the agent</label>
-              <Textarea
-                id={{this.fieldId 'composer'}}
-                data-test-inlay-setup-composer
-                rows='1'
-                autocomplete='off'
-                placeholder='Answer, or ask for a change'
-                style={{COMPOSER}}
-                @value={{this.composer}}
-                @onValueChange={{this.setComposer}}
-                {{on 'keydown' this.sendOnEnter}}
-              />
-              <Button type='submit' data-test-inlay-setup-send style={{PRIMARY}}>Send</Button>
-            </form>
-          </section>
+              <form style='display: flex; gap: 8px; margin-top: 4px' {{on 'submit' this.send}}>
+                <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Answer the agent</label>
+                <Textarea
+                  id={{this.fieldId 'composer'}}
+                  data-test-inlay-setup-composer
+                  rows='1'
+                  autocomplete='off'
+                  placeholder='Answer, or ask for a change'
+                  style={{COMPOSER}}
+                  @value={{this.composer}}
+                  @onValueChange={{this.setComposer}}
+                  {{on 'keydown' this.sendOnEnter}}
+                />
+                <Button type='submit' data-test-inlay-setup-send style={{PRIMARY}}>Send</Button>
+              </form>
+            </section>
+          {{/if}}
 
           <div
             style='flex: 1.15 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 20px'
@@ -860,33 +946,117 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                   {{/if}}
                 </div>
               </div>
+              <div style={{FIELD}}>
+                <label for={{this.fieldId 'brand'}} style={{LABEL}}>Brand name</label>
+                <Input
+                  id={{this.fieldId 'brand'}}
+                  data-test-inlay-setup-brand-input
+                  type='text'
+                  autocomplete='off'
+                  style={{CONTROL}}
+                  @value={{this.livery.brand}}
+                  @onValueChange={{this.setBrand}}
+                />
+              </div>
+              <form style={{FIELD}} {{on 'submit' this.usePaste}}>
+                <label for={{this.fieldId 'paste'}} style={{LABEL}}>Paste hex codes</label>
+                <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+                  <Input
+                    id={{this.fieldId 'paste'}}
+                    data-test-inlay-setup-paste
+                    type='text'
+                    autocomplete='off'
+                    placeholder='#1e3a5f, #b7791f, #fbf8f3'
+                    aria-describedby='{{this.id}}-paste-hint'
+                    style={{PASTE}}
+                    @value={{this.paste}}
+                    @onValueChange={{this.setPaste}}
+                  />
+                  <Button type='submit' data-test-inlay-setup-paste-use style={{SECONDARY}}>
+                    Use these
+                  </Button>
+                </div>
+                <span id='{{this.id}}-paste-hint' style={{SMALL}}>The page gives each colour a role.
+                  Then change each one below.</span>
+              </form>
               <div
-                style='display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px'
+                style='display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px'
               >
-                {{#each this.tokens key='label' as |token|}}
+                {{#each this.tokens key='key' as |token|}}
                   <div
                     data-test-inlay-setup-token
                     style='display: flex; flex-direction: column; gap: 4px'
                   >
-                    <span style={{token.style}}></span>
-                    <span style='font-size: 13px; font-weight: 600'>{{token.label}}</span>
-                    <code
-                      data-test-inlay-setup-token-value
-                      style={{TOKEN_CODE}}
-                    >{{token.value}}</code>
+                    <label for={{token.id}} style={{LABEL}}>{{token.label}}</label>
+                    <div style='display: flex; align-items: center; gap: 8px'>
+                      <Input
+                        id={{token.id}}
+                        data-test-inlay-setup-colour={{token.key}}
+                        type='color'
+                        style={{SWATCH}}
+                        @value={{token.value}}
+                        @onValueChange={{fn this.setColour token.key}}
+                      />
+                      <code
+                        data-test-inlay-setup-token-value
+                        style={{DROP_CODE_SOFT}}
+                      >{{token.value}}</code>
+                    </div>
                   </div>
                 {{/each}}
               </div>
-              <dl
-                style='margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px'
+              <div
+                style='display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px'
               >
-                <dt style='color: var(--muted-foreground)'>Corners</dt>
-                <dd data-test-inlay-setup-corners style='margin: 0'>{{this.livery.radius}}</dd>
-                <dt style='color: var(--muted-foreground)'>Font</dt>
-                <dd data-test-inlay-setup-font style='margin: 0'>{{this.livery.fontName}}</dd>
-                <dt style='color: var(--muted-foreground)'>Texts</dt>
-                <dd style='margin: 0'>{{this.textsLine}}</dd>
-              </dl>
+                <div data-inlay-setup-wide style={{FIELD}}>
+                  <label for={{this.fieldId 'radius'}} style={{LABEL}}>Corners</label>
+                  <NativeSelect
+                    id={{this.fieldId 'radius'}}
+                    data-test-inlay-setup-corners
+                    style={{SELECT}}
+                    @value={{this.livery.radius}}
+                    @onValueChange={{this.setRadius}}
+                    as |s|
+                  >
+                    {{#each this.radiusOptions key='value' as |radius|}}
+                      <s.Option
+                        @value={{radius.value}}
+                        data-test-inlay-setup-corners-option
+                      >{{radius.label}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+                <div data-inlay-setup-wide style={{FIELD}}>
+                  <label for={{this.fieldId 'font'}} style={{LABEL}}>Font</label>
+                  <NativeSelect
+                    id={{this.fieldId 'font'}}
+                    data-test-inlay-setup-font
+                    style={{SELECT}}
+                    @value={{this.fontKey}}
+                    @onValueChange={{this.setFont}}
+                    as |s|
+                  >
+                    {{#each this.fonts key='key' as |font|}}
+                      <s.Option
+                        @value={{font.key}}
+                        data-test-inlay-setup-font-option
+                      >{{font.name}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+              </div>
+              <div
+                style='display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px'
+              >
+                <span style='color: var(--muted-foreground)'>Texts</span>
+                <span data-test-inlay-setup-texts>{{this.textsLine}}</span>
+                <Button
+                  @variant='outline'
+                  data-test-inlay-setup-reset
+                  style={{RESET}}
+                  {{on 'click' this.resetLivery}}
+                >Reset to the default</Button>
+              </div>
               <div style='display: flex; flex-wrap: wrap; gap: 8px'>
                 {{#each this.checks as |check|}}
                   <span
@@ -900,7 +1070,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                 <div
                   style='display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border)'
                 >
-                  <h3 style={{H3}}>What you dropped, and where it went</h3>
+                  <h3 style={{H3}}>The colours you gave, and where each went</h3>
                   {{#each this.drops as |drop|}}
                     <div
                       data-test-inlay-setup-drop

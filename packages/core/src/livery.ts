@@ -34,7 +34,7 @@ export const CONTRAST_LIMIT = 4.5
 
 /** The default livery: plain, with no brand. */
 export const DEFAULT_LIVERY: Readonly<Livery> = Object.freeze({
-  tenant: 'default',
+  tenant: 'meetings',
   brand: 'Meetings',
   mark: 'M',
   accent: '#047857',
@@ -127,9 +127,19 @@ function check(value: string, form: RegExp, name: string): string {
   return value
 }
 
-/** What the proposal did with one dropped colour. */
+/** The tenant id of a brand: its letters and digits in lower case, with `-` between words. */
+export function tenantOf(brand: string): string {
+  const slug = brand
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return slug || 'default'
+}
+
+/** The role of one dropped colour in a livery. `ratio` is white text on the colour. */
 export type LiveryDrop =
-  | { hex: string; role: 'accent' | 'background' | 'tile'; ratio: number }
+  | { hex: string; role: 'accent' | 'background' | 'tile' | 'foreground'; ratio: number }
   | {
       hex: string
       role: 'unused'
@@ -140,60 +150,60 @@ export type LiveryDrop =
 
 export interface LiveryProposal {
   livery: Livery
-  /** Each dropped colour, in the order of the drop. `ratio` is white text on the colour. */
+  /** Each dropped colour, in the order of the drop, with its role. */
   drops: LiveryDrop[]
-  /** False when no colour passes with white text, so the accent of the base stays. */
+  /** False when no colour passes with white text: the first colour is the accent then. */
   accentFound: boolean
 }
 
-/** A colour so light or so dark that it is a background. */
-const isBackground = (hex: string) =>
-  contrast(hex, '#000000') >= 15 || contrast(hex, '#ffffff') >= 15
+/** The role of each colour in `livery`. A colour that the livery does not use is `unused`. */
+export function colourRoles(colours: readonly string[], livery: Livery): LiveryDrop[] {
+  const roles: [string, 'accent' | 'background' | 'tile' | 'foreground'][] = [
+    [hexColour(livery.accent), 'accent'],
+    [hexColour(livery.background), 'background'],
+    [hexColour(livery.tile), 'tile'],
+    [hexColour(livery.foreground), 'foreground'],
+  ]
+  return colours.map(hexColour).map((hex): LiveryDrop => {
+    const ratio = contrast(hex, WHITE)
+    const role = roles.find(([value]) => value === hex)?.[1]
+    if (role) return { hex, role, ratio }
+    return { hex, role: 'unused', reason: ratio >= CONTRAST_LIMIT ? 'accent' : 'contrast', ratio }
+  })
+}
+
+const WHITE = '#ffffff'
+/** The text colours of a proposal: dark text on a light background, light text on a dark one. */
+const DARK_TEXT = '#172026'
+const LIGHT_TEXT = '#e6f1f4'
 
 /**
- * Proposes a livery from dropped hex colours. The accent is the first colour that passes with
- * white text (4.5:1). A very light or very dark colour is the background. A colour that is the
- * tile of `base` is the tile. Each other colour is not used. The text and the tile colours come
- * from `base` when they pass on the background, else from the background.
+ * Proposes a livery from dropped hex colours, on `base` (the brand, the corners, the font and
+ * the texts stay). The accent is the first colour that passes with white text (4.5:1); with no
+ * such colour, the first colour, with the text colour that reads best on it. One accent only.
+ * The background is the first other colour that is very light, else very dark, else white. The
+ * text is dark on a light background and light on a dark one, and the tile is 8% of the way from
+ * the background to the text.
  */
 export function proposeLivery(
   colours: readonly string[],
   base: Livery = DEFAULT_LIVERY,
 ): LiveryProposal {
-  const hexes = colours.map(hexColour)
-  const white = (hex: string) => contrast(hex, '#ffffff')
-  let accent: string | undefined
-  let background: string | undefined
-  const drops = hexes.map((hex): LiveryDrop => {
-    const ratio = white(hex)
-    if (hex === hexColour(base.tile)) return { hex, role: 'tile', ratio }
-    if (accent === undefined && ratio >= CONTRAST_LIMIT) {
-      accent = hex
-      return { hex, role: 'accent', ratio }
-    }
-    if (background === undefined && isBackground(hex)) {
-      background = hex
-      return { hex, role: 'background', ratio }
-    }
-    return { hex, role: 'unused', reason: ratio >= CONTRAST_LIMIT ? 'accent' : 'contrast', ratio }
-  })
-  const newBackground = background ?? hexColour(base.background)
-  const dark = luminance(newBackground) < 0.2
-  const foreground =
-    contrast(base.foreground, newBackground) >= CONTRAST_LIMIT
-      ? base.foreground
-      : mixColours(newBackground, dark ? '#ffffff' : '#000000', 0.9)
-  const tile =
-    newBackground === hexColour(base.background)
-      ? base.tile
-      : mixColours(newBackground, foreground, 0.08)
+  const hexes = [...new Set(colours.map(hexColour))]
+  if (hexes.length === 0) return { livery: base, drops: [], accentFound: false }
+  const passing = hexes.find(hex => contrast(hex, WHITE) >= CONTRAST_LIMIT)
+  const accent = passing ?? hexes[0]!
+  const rest = hexes.filter(hex => hex !== accent)
+  const background =
+    rest.find(hex => luminance(hex) >= 0.8) ?? rest.find(hex => luminance(hex) <= 0.03) ?? WHITE
+  const foreground = luminance(background) > 0.4 ? DARK_TEXT : LIGHT_TEXT
   const livery: Livery = {
     ...base,
-    accent: accent ?? base.accent,
-    accentForeground: accent === undefined ? base.accentForeground : '#ffffff',
-    background: newBackground,
+    accent,
+    accentForeground: contrast(accent, WHITE) >= contrast(accent, DARK_TEXT) ? WHITE : DARK_TEXT,
+    background,
     foreground,
-    tile,
+    tile: mixColours(background, foreground, 0.08),
   }
-  return { livery, drops, accentFound: accent !== undefined }
+  return { livery, drops: colourRoles(hexes, livery), accentFound: passing !== undefined }
 }

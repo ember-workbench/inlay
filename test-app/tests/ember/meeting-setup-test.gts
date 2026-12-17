@@ -4,7 +4,7 @@ import { render } from '@ember/test-helpers'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
-import { contrast } from '@inlay-ts/core'
+import { contrast, mixColours } from '@inlay-ts/core'
 import { DESIGN_ANSWERS, MeetingSetup, ScriptedSetupAgent, SetupDraft } from '@inlay-ts/ember'
 import type { Meeting } from '@inlay-ts/core'
 import { InlayHarness, MeetingSetupHarness } from '@inlay-ts/test-support'
@@ -57,7 +57,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       'Board Denver office options, New',
     ])
     await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
-    await setup.corners.should.equal('3px')
+    await setup.corners.should.equal('Slight, 3 px')
     await setup.font.should.equal('Georgia, serif')
     await setup.checks.should.deep.equal([
       'Text on accent 11.5:1 passes',
@@ -97,7 +97,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.pickSample('Tidewater Clinic')
     await setup.sample.should.equal('tidewater')
     await setup.tokens.should.deep.equal(['#0e7490', '#ffffff', '#0b1720', '#e6f1f4', '#13242f'])
-    await setup.corners.should.equal('14px')
+    await setup.corners.should.equal('Round, 14 px')
     await setup.font.should.equal('The system sans')
     await setup.checks.should.deep.equal([
       `Text on accent ${ratio('#ffffff', '#0e7490')}:1 passes`,
@@ -120,7 +120,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.drops.should.deep.equal([])
     await setup.brand.should.equal('Meetings')
     await setup.lastAgentText.should.equal(
-      'No colours, so the meeting keeps the default livery: plain, with no brand. You can drop colours later. The meeting does not change.',
+      'No colours, so the meeting keeps the default livery: plain, with no brand. You can give colours later. The meeting does not change.',
     )
     await setup.themeFile.should.contain('--inlay-meeting-font: system-ui, sans-serif;')
 
@@ -128,6 +128,54 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
     // One note after the drops: a new drop replaces it.
     await setup.agentTexts.should.have.length(6)
+  })
+
+  test('by hand: the livery card changes the brand, the colours, the corners and the font', async function () {
+    const { setup } = await showDesign()
+    await setup.mode.should.equal('agent')
+    await setup.chooseMode('By hand')
+    await setup.mode.should.equal('hand')
+    await setup.hasInterview.should.be.false()
+    await setup.brandName.should.equal('Acme Legal')
+
+    await setup.fillBrand('Harbour Dental')
+    await setup.sample.should.be.null()
+    await setup.tab.should.equal('Browser tab: Q1 planning · Harbour Dental')
+    await setup.themeFile.should.contain('/* livery/harbour-dental.css · tenant harbour-dental */')
+
+    await setup.setColour('Accent', '#b7791f')
+    await setup.checks.should.deep.equal([
+      `Text on accent ${ratio('#ffffff', '#b7791f')}:1 fails`,
+      'Text on background 14.8:1 passes',
+    ])
+    await setup.drops.should.contain(`#1e3a5f Not used. The livery has one accent only.`)
+    await setup.drops.should.contain('#b7791f Accent: buttons and marks')
+    await setup.previewToken('--inlay-meeting-accent').should.equal('#b7791f')
+
+    await setup.chooseCorners('Square, 0 px')
+    await setup.chooseFont('The system sans')
+    await setup.themeFile.should.contain('--inlay-meeting-radius: 0px;')
+    await setup.themeFile.should.contain('--inlay-meeting-font: system-ui, sans-serif;')
+    await setup.previewToken('--inlay-meeting-radius').should.equal('0px')
+
+    await setup.pasteColours('#0e7490, #0b1720')
+    await setup.tokens.should.deep.equal([
+      '#0e7490',
+      '#ffffff',
+      '#0b1720',
+      '#e6f1f4',
+      mixColours('#0b1720', '#e6f1f4', 0.08),
+    ])
+    await setup.drops.should.deep.equal(['#0e7490 Accent: buttons and marks', '#0b1720 Background'])
+
+    await setup.resetLivery()
+    await setup.tokens.should.deep.equal(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
+    await setup.brandName.should.equal('Meetings')
+    await setup.drops.should.deep.equal([])
+
+    await setup.chooseMode('With the agent')
+    await setup.hasInterview.should.be.true()
+    await a11yAuditChecked()
   })
 
   test('the form changes the agenda, the documents and the length, and the preview follows', async function () {

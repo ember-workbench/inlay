@@ -87,7 +87,7 @@ describe('SetupDraft', () => {
     const draft = new SetupDraft()
     draft.dropColours(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
     expect(draft.livery).toEqual(ACME_LEGAL_LIVERY)
-    expect(dropRoles(draft.drops)).toEqual([
+    expect(dropRoles(draft.roles)).toEqual([
       { hex: '#1e3a5f', role: 'Accent: buttons and marks' },
       { hex: '#b7791f', role: 'Not used. White text on it is 3.6:1, under 4.5:1.' },
       { hex: '#fbf8f3', role: 'Background' },
@@ -95,15 +95,56 @@ describe('SetupDraft', () => {
   })
 })
 
+describe('the livery of the draft', () => {
+  it('changes the brand, the mark and the tenant together, and forgets the sample', () => {
+    const draft = new SetupDraft()
+    draft.dropColours([], ACME_LEGAL_LIVERY)
+    draft.sample = 'acme'
+    draft.setBrand('Harbour Dental')
+    expect(draft.livery).toMatchObject({
+      brand: 'Harbour Dental',
+      mark: 'H',
+      tenant: 'harbour-dental',
+    })
+    expect(draft.sample).toBeUndefined()
+  })
+
+  it('changes a colour, the corners and the font, and the roles follow the livery', () => {
+    const draft = new SetupDraft()
+    draft.dropColours(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
+    draft.setColour('accent', '#B7791F')
+    draft.setRadius('14px')
+    draft.setFont('sans')
+    expect(draft.livery).toMatchObject({
+      accent: '#b7791f',
+      radius: '14px',
+      font: 'system-ui, sans-serif',
+      fontName: 'The system sans',
+    })
+    expect(draft.roles.map(role => role.role)).toEqual(['unused', 'accent', 'background'])
+  })
+
+  it('takes pasted hex codes once each, and resets to the default', () => {
+    const draft = new SetupDraft()
+    expect(draft.pasteColours('no codes')).toBe(false)
+    expect(draft.pasteColours('#0e7490, #0B1720 and #0e7490')).toBe(true)
+    expect(draft.colours).toEqual(['#0e7490', '#0b1720'])
+    expect(draft.livery).toMatchObject({ accent: '#0e7490', background: '#0b1720' })
+    draft.resetLivery()
+    expect(draft.livery).toEqual(DEFAULT_LIVERY)
+    expect(draft.colours).toEqual([])
+  })
+})
+
 describe('liveryNote', () => {
   it('says what the agent did with the colours, as the design says it', () => {
     const draft = new SetupDraft()
     draft.dropColours(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
-    expect(liveryNote(draft.livery, draft.drops)).toBe(
+    expect(liveryNote(draft.livery, draft.roles)).toBe(
       'I read 3 colours. #1e3a5f is the accent, because white text on it passes the contrast check. I did not use 1 colour: text on it is hard to read. I made the text and tile colours from these. Change each one in the form.',
     )
     expect(liveryNote(DEFAULT_LIVERY, [])).toBe(
-      'No colours, so the meeting keeps the default livery: plain, with no brand. You can drop colours later. The meeting does not change.',
+      'No colours, so the meeting keeps the default livery: plain, with no brand. You can give colours later. The meeting does not change.',
     )
   })
 })
@@ -226,6 +267,6 @@ describe('openRoom', () => {
       host: 'ana',
       createDocument: () => Promise.resolve('x'),
     })
-    expect(meeting.info()).toEqual({ title: 'Standup', tenant: 'default' })
+    expect(meeting.info()).toEqual({ title: 'Standup', tenant: 'meetings' })
   })
 })

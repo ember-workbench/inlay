@@ -68,6 +68,9 @@ export {
   DESIGN_ANSWERS,
   dropRoles,
   kindLabel,
+  LIVERY_FONTS,
+  LIVERY_RADII,
+  liveryFont,
   liveryNote,
   openRoom,
   roomWhen,
@@ -85,6 +88,7 @@ export {
 export type {
   AgendaFit,
   LibraryDocument,
+  LiveryColour,
   MeetingPreset,
   OpenRoomOptions,
   SampleDrop,
