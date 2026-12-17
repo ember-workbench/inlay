@@ -7,12 +7,15 @@
 // Each event changes one region. A region that must follow a different region uses `@always`
 // with a guard, so the body of each event runs one time and emits its work one time.
 import { Machine, State, always, onEntry, region, transition } from '@switchyard-ts/core'
+import type { MeetingPreset } from '@inlay-ts/ember'
 
 /** Which screen the page shows: from no room, through the join screen and the call, to the end. */
 export class Page extends State {
   declare private readonly brand: never
-  /** The page has no room. It shows Start a room. */
+  /** The page has no room. It shows Start a room and Set up a meeting. */
   static Home = Page.of('home')
+  /** The setup page: the person gives the name, the time, the agenda, the documents and the livery. */
+  static Setup = Page.of('setup')
   /** The join screen: the person checks the camera and the microphone, and gives a name. */
   static Check = Page.of('check')
   /** The person pressed Join now. The call did not connect yet. */
@@ -226,6 +229,8 @@ export class MeetMachine extends Machine<{
   presenterName: string | null = null
   /** The title of the document that the host presents. */
   presentedTitle = ''
+  /** The setup that the page writes into the new room, until the relay gives its meeting. */
+  preset: MeetingPreset | null = null
 
   // ------------------------------------------------------------------ guards and values
 
@@ -238,7 +243,12 @@ export class MeetMachine extends Machine<{
 
   /** The page has no reason to keep a camera: no room, or the person left, or the call was full. */
   get needsNoDevices(): boolean {
-    return this.matches(Page.Home) || this.matches(Page.Left) || this.matches(Page.Full)
+    return (
+      this.matches(Page.Home) ||
+      this.matches(Page.Setup) ||
+      this.matches(Page.Left) ||
+      this.matches(Page.Full)
+    )
   }
 
   /** The join screen shows. */
@@ -306,6 +316,26 @@ export class MeetMachine extends Machine<{
   /** The person starts a room: the page makes it and shows the join screen. */
   @transition({ from: [Page.Home, Page.Left, Page.Full], to: Page.Check })
   startRoom() {
+    this.preset = null
+    this.emit(this.makeRoom)
+    this.emit(this.askDevices)
+  }
+
+  /** The person sets up a meeting before the room opens. The page shows the setup page. */
+  @transition({ from: Page.Home, to: Page.Setup })
+  setUp() {}
+
+  /** The person goes back from the setup page. Nothing of the setup stays. */
+  @transition({ from: Page.Setup, to: Page.Home })
+  closeSetup() {}
+
+  /**
+   * The person opens the room of the setup: the page makes the room and shows the join screen.
+   * The page writes the setup into the meeting of the room when the relay gives it.
+   */
+  @transition({ from: Page.Setup, to: Page.Check })
+  openSetupRoom(preset: MeetingPreset) {
+    this.preset = preset
     this.emit(this.makeRoom)
     this.emit(this.askDevices)
   }
@@ -325,9 +355,11 @@ export class MeetMachine extends Machine<{
     this.emit(this.openMeeting)
   }
 
-  /** The relay gave the meeting. The panel and the workspace can show. */
+  /** The relay gave the meeting, with the setup in it. The panel and the workspace can show. */
   @transition({ from: MeetingDoc.Opening, to: MeetingDoc.Ready })
-  meetingOpened() {}
+  meetingOpened() {
+    this.preset = null
+  }
 
   /** The relay gave no meeting. The call still works, and the page offers Retry. */
   @transition({ from: MeetingDoc.Opening, to: MeetingDoc.Unavailable })

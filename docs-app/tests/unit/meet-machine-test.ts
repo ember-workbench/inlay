@@ -1,0 +1,80 @@
+import { module, test } from 'qunit'
+import { DEFAULT_LIVERY } from '@inlay-ts/core'
+import type { MeetingPreset } from '@inlay-ts/ember'
+import {
+  Camera,
+  MeetMachine,
+  MeetingDoc,
+  Microphone,
+  Page,
+} from '../../machines/meet-page/machine.ts'
+
+/** The setup of a meeting, as `<MeetingSetup>` gives it to "Open the room". */
+const PRESET: MeetingPreset = {
+  title: 'Board review',
+  tenant: 'acme-legal',
+  time: { start: '2027-03-02T14:30', minutes: 60, zone: 'America/Denver' },
+  agenda: [{ title: 'Budget', minutes: 5 }],
+  documents: [{ id: 'd1', kind: 'slides', title: 'Budget deck', source: 'new' }],
+  livery: { ...DEFAULT_LIVERY, brand: 'Acme Legal' },
+}
+
+/** A machine, and the names of the work that it emits, in order. */
+function meetPage(): { m: MeetMachine; emitted: string[] } {
+  const m = new MeetMachine()
+  const emitted: string[] = []
+  for (const work of [m.makeRoom, m.askDevices, m.openMeeting] as const)
+    m.on(work, ({ type }) => emitted.push(type))
+  return { m, emitted }
+}
+
+module('Unit | MeetMachine | the setup of a meeting', function () {
+  test('Set up a meeting shows the setup page with no camera, and Back goes to the start', function (assert) {
+    const { m, emitted } = meetPage()
+    m.setUp()
+    assert.true(m.matches(Page.Setup), 'the setup page shows')
+    assert.true(m.matches(Microphone.Idle) && m.matches(Camera.Idle), 'no device is asked')
+    assert.true(m.matches(MeetingDoc.Closed), 'no room is open')
+    assert.deepEqual(emitted, [])
+    m.closeSetup()
+    assert.true(m.matches(Page.Home), 'the start screen shows again')
+  })
+
+  test('Open the room makes a room, and keeps the setup until the relay gives the meeting', function (assert) {
+    const { m, emitted } = meetPage()
+    m.setUp()
+    m.openSetupRoom(PRESET)
+    assert.true(m.matches(Page.Check), 'the join screen shows')
+    assert.deepEqual(emitted, ['makeRoom', 'askDevices'])
+    assert.strictEqual(m.preset, PRESET, 'the page writes this setup into the new room')
+    m.roomChanged()
+    assert.true(m.matches(MeetingDoc.Opening))
+    assert.deepEqual(emitted.slice(2), ['openMeeting'])
+    // The relay did not give the meeting: Retry writes the same setup.
+    m.meetingFailed()
+    assert.strictEqual(m.preset, PRESET, 'the setup stays for Retry')
+    m.retryMeeting()
+    m.meetingOpened()
+    assert.true(m.matches(MeetingDoc.Ready))
+    assert.strictEqual(m.preset, null, 'the room has the setup now')
+  })
+
+  test('a room of Start a room has no setup', function (assert) {
+    const { m } = meetPage()
+    m.setUp()
+    m.openSetupRoom(PRESET)
+    m.join('Ana')
+    m.leave()
+    m.startRoom()
+    assert.strictEqual(m.preset, null)
+  })
+
+  test('the setup page opens only from the start screen', function (assert) {
+    const { m } = meetPage()
+    m.startRoom()
+    m.setUp()
+    assert.true(m.matches(Page.Check), 'the join screen stays')
+    m.openSetupRoom(PRESET)
+    assert.strictEqual(m.preset, null, 'Open the room needs the setup page')
+  })
+})

@@ -1,6 +1,8 @@
 // The meet page (meet.inlay.ember-workbench.dev): one person in each browser. "Start a room" puts
 // a new room in the hash, and the link of the page is then the link to send. A person with the
-// link checks the camera, then joins the call of the room on the relay.
+// link checks the camera, then joins the call of the room on the relay. "Set up a meeting" shows
+// the setup page first: "Open the room" writes its name, time, agenda, documents and livery into
+// the meeting of the new room, so each guest of the link sees them.
 //
 // The page runs `MeetMachine` (machines/meet-page): the machine decides which screen shows, the
 // mode, the panel and the state of each control. This component sends it the clicks and the
@@ -33,23 +35,27 @@ import type { IconNode } from '@ember-joinery/ember'
 import { modifier } from 'ember-modifier'
 import { throwConfetti } from './confetti.ts'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
-import type { Meeting, MeetingDocument, ReactionId } from '@inlay-ts/core'
+import { Meeting, REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
+import type { Livery, MeetingDocument, ReactionId } from '@inlay-ts/core'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
   MeetingCall,
   MeetingPanel,
   MeetingPrejoin,
+  MeetingSetup,
   REACTION_SYMBOLS,
   callStatus,
   cameraSize,
   isCameraQuality,
+  liveryStyle,
   meetingTexts,
+  openRoom,
 } from '@inlay-ts/ember'
 import type {
   MeetingCallMark,
   MeetingDevices,
+  MeetingPreset,
   MeetingPanelTab,
   TranscriberState,
   PrejoinChoice,
@@ -245,6 +251,12 @@ interface ShellCapture {
 /** The name of the meeting document of a room on the relay. */
 const MEETING_DOC = 'meeting'
 
+/** The title of the meeting of a room that has no setup. */
+const PLAIN_TITLE = 'Meeting'
+
+/** The most documents of a setup: the relay keeps 16 documents in a room, with its meeting. */
+const SETUP_DOCUMENTS = 15
+
 /** The texts of the join screen of this page. */
 const JOIN_TEXTS = { prejoinTitle: 'Ready to join?' }
 
@@ -371,6 +383,44 @@ export default class MeetRoom extends Component {
 
   get atCheck(): boolean {
     return this.m.matches(Page.Check)
+  }
+
+  get atSetup(): boolean {
+    return this.m.matches(Page.Setup)
+  }
+
+  /** "Open the room" of the setup page: the page makes the room and writes the setup into it. */
+  openSetupRoom = (preset: MeetingPreset) => this.m.openSetupRoom(preset)
+
+  /**
+   * The livery of the room, from its meeting. Undefined when the meeting has none, or when a
+   * value is not valid: each person can write the meeting, so `Meeting.livery` checks each value.
+   */
+  get roomLivery(): Livery | undefined {
+    void this.meetingChanges
+    return this.meeting?.livery()
+  }
+
+  /** The style of the room in its livery: the meeting tokens and the Joinery tokens. */
+  get roomStyle(): SafeString | undefined {
+    const livery = this.roomLivery
+    return livery ? htmlSafe(liveryStyle(livery)) : undefined
+  }
+
+  /** The brand of the room, in place of the Inlay mark of the header. */
+  get brand(): string {
+    return this.roomLivery?.brand.trim() ?? ''
+  }
+
+  /** The meeting of a room with a setup, so the join screen shows its name and its time. */
+  get setUpMeeting(): Meeting | undefined {
+    void this.meetingChanges
+    const meeting = this.meeting
+    const info = meeting?.info()
+    if (!meeting || !info) return undefined
+    return info.start !== undefined || (info.title !== '' && info.title !== PLAIN_TITLE)
+      ? meeting
+      : undefined
   }
 
   get inCall(): boolean {
@@ -843,27 +893,37 @@ export default class MeetRoom extends Component {
     }
   }
 
+  /**
+   * Makes a new document of `kindId` in the room, with its first content, and gives its name
+   * (`d-<id>`) and its handle. Null when the relay does not give it.
+   */
+  async #newDocument(kindId: string): Promise<{ id: string; handle: DocHandle } | null> {
+    const found = meetKind(kindId)
+    if (!found) return null
+    // shortcut: the relay keeps 16 documents in a room, and refuses the next one. The page then
+    // shows the failed state of the document.
+    const id = `d-${crypto.randomUUID().slice(0, 8)}`
+    const doc = await this.#open(id)
+    if (!doc || isDestroying(this)) return null
+    found.seed(doc.handle)
+    return { id, handle: doc.handle }
+  }
+
   /** Makes a document of `kind` in the meeting, and shows it. */
   async #createDocument(kindId: string): Promise<void> {
     const meeting = this.meeting
     const found = meetKind(kindId)
-    if (!found) return this.m.documentFailed()
-    const { id: kind, seed } = found
+    if (!meeting || !found) return this.m.documentFailed()
+    const kind = found.id
     // A second document of a kind gets a number: "Board 2".
-    const same = meeting?.documents().filter(document => document.kind === kind).length ?? 0
+    const same = meeting.documents().filter(document => document.kind === kind).length
     const title = same ? `${found.title} ${same + 1}` : found.title
-    // shortcut: the relay keeps 16 documents in a room, and refuses the next one. The page then
-    // shows the failed state of the document.
-    const id = `d-${crypto.randomUUID().slice(0, 8)}`
-    const doc = meeting ? await this.#open(id) : null
+    const made = await this.#newDocument(kind)
     if (isDestroying(this)) return
-    if (!meeting || !doc) return this.m.documentFailed()
-    seed(doc.handle)
+    if (!made) return this.m.documentFailed()
+    const { id, handle } = made
     meeting.openDocument({ id, doc: id, kind, title })
-    this.shown = {
-      document: { id, rank: '', doc: id, kind, title },
-      handle: doc.handle,
-    }
+    this.shown = { document: { id, rank: '', doc: id, kind, title }, handle }
     this.m.documentOpened()
   }
 
@@ -926,7 +986,12 @@ export default class MeetRoom extends Component {
     return doc
   }
 
-  /** Opens the meeting of `room`. The first person in the room writes it, and is the host. */
+  /**
+   * Opens the meeting of `room`. The first person in the room writes it, and is the host. A new
+   * room of the setup page gets the setup (`openRoom`): the page first makes each new document of
+   * the setup in the room, then writes the name, the time, the livery, the agenda and the
+   * documents, and the kind of the document last, so a guest reads the full meeting.
+   */
   async #openRoom(room: string | null): Promise<void> {
     this.#close()
     if (!room) return
@@ -934,9 +999,26 @@ export default class MeetRoom extends Component {
     const doc = await this.#open(MEETING_DOC)
     if (load !== this.#load || isDestroying(this)) return
     if (!doc) return this.m.meetingFailed()
-    if (!hasSample(doc.handle)) {
+    const preset = this.m.preset
+    if (!hasSample(doc.handle) && preset) {
+      try {
+        await openRoom(new Meeting(doc.handle), preset, {
+          host: this.user,
+          createDocument: async kind => {
+            const made = await this.#newDocument(kind)
+            if (!made) throw new Error('The relay did not give a new document.')
+            return made.id
+          },
+        })
+      } catch {
+        if (load === this.#load && !isDestroying(this)) this.m.meetingFailed()
+        return
+      }
+      if (load !== this.#load || isDestroying(this)) return
       createDoc(doc.handle, 'meeting')
-      openDoc(doc.handle, 'meeting').setup({ title: 'Meeting', tenant: 'meet', host: this.user })
+    } else if (!hasSample(doc.handle)) {
+      createDoc(doc.handle, 'meeting')
+      openDoc(doc.handle, 'meeting').setup({ title: PLAIN_TITLE, tenant: 'meet', host: this.user })
     }
     const meeting = openDoc(doc.handle, 'meeting')
     this.meeting = meeting
@@ -958,7 +1040,14 @@ export default class MeetRoom extends Component {
   <template>
     <AppShell @name='meet' data-test-meet-shell as |shell|>
       <shell.Header class='meet-header'>
-        <h1><span class='meet-mark'>Inlay</span><span class='meet-title'>Meet</span></h1>
+        <h1>
+          {{#if this.brand}}
+            <span class='meet-mark meet-brand' data-test-meet-brand>{{this.brand}}</span>
+          {{else}}
+            <span class='meet-mark'>Inlay</span>
+          {{/if}}
+          <span class='meet-title'>Meet</span>
+        </h1>
         {{#if this.ready}}
           {{#if this.room}}
             <span class='meet-room-id'>{{this.roomLabel}}</span>
@@ -1017,7 +1106,12 @@ export default class MeetRoom extends Component {
         {{/if}}
       </shell.Header>
       <shell.Main class='meet-main'>
-        <section class='demo-room' aria-label='Meet room'>
+        <section
+          class='demo-room'
+          aria-label='Meet room'
+          data-livery={{if this.roomStyle 'room'}}
+          style={{this.roomStyle}}
+        >
           {{#if this.ready}}
             {{#if this.offline}}
               <Alert role='status' data-test-meet-offline as |a|>
@@ -1081,12 +1175,30 @@ export default class MeetRoom extends Component {
               <Empty as |e|>
                 <e.Header>
                   <e.Title>No room yet</e.Title>
-                  <e.Description>Start a room, then send its link to the other people.</e.Description>
+                  <e.Description>Start a room, then send its link to the other people. Or set up a
+                    meeting first: its name, time, agenda, documents and colours.</e.Description>
                 </e.Header>
                 <e.Content>
-                  <Button {{on 'click' (send this.m 'startRoom')}}>Start a room</Button>
+                  <div class='meet-start'>
+                    <Button {{on 'click' (send this.m 'startRoom')}}>Start a room</Button>
+                    <Button @variant='outline' {{on 'click' (send this.m 'setUp')}}>Set up a meeting</Button>
+                  </div>
                 </e.Content>
               </Empty>
+            {{else if this.atSetup}}
+              <div class='meet-setup' data-test-meet-setup>
+                <Button
+                  class='meet-setup-back'
+                  @variant='outline'
+                  {{on 'click' (send this.m 'closeSetup')}}
+                >Back</Button>
+                <MeetingSetup
+                  @level={{2}}
+                  @hostName='You'
+                  @maxDocuments={{SETUP_DOCUMENTS}}
+                  @onOpenRoom={{this.openSetupRoom}}
+                />
+              </div>
             {{else}}
               <div
                 class='meet-layout'
@@ -1101,6 +1213,7 @@ export default class MeetRoom extends Component {
                     {{#if this.devices}}
                       <MeetingPrejoin
                         @devices={{this.devices}}
+                        @meeting={{this.setUpMeeting}}
                         @name={{this.name}}
                         @onJoin={{fn this.join shell}}
                         @texts={{JOIN_TEXTS}}
