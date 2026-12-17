@@ -192,6 +192,43 @@ body:has(.meet-page) {
   margin: 0;
 }
 
+/* A room in the livery of its meeting (2026-12-17): the host chose it on the setup page. The
+   style of the room has the tokens of the livery, so the room takes its colours and its font. */
+.meet-main .demo-room[data-livery] {
+  --meet-raised: color-mix(in srgb, var(--foreground) 9%, var(--card));
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--inlay-meeting-font);
+}
+
+/* The brand of a room is a name, so it is smaller than the Inlay mark, and it stays on one line. */
+.meet-brand {
+  max-width: 18ch;
+  overflow: hidden;
+  font-size: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The start screen: Start a room, and Set up a meeting. */
+.meet-start {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* The setup page of a meeting, with Back above it. */
+.meet-setup {
+  display: flex;
+  flex-direction: column;
+}
+
+.meet-setup-back {
+  align-self: flex-start;
+  margin: 0.75rem 1.5rem;
+}
+
 /* The notices are above the room. */
 .meet-main .demo-room > .jn-alert,
 .meet-main .demo-room > .meet-link {

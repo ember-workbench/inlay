@@ -71,8 +71,13 @@ export {
   luminance,
   mixColours,
   proposeLivery,
+  ROOM_BRAND_LIMIT,
+  ROOM_FONTS,
+  ROOM_RADII,
+  roomLivery,
+  roomLiveryValue,
   tenantOf,
   themeFile,
   themeVariables,
 } from './livery'
-export type { Livery, LiveryDrop, LiveryProposal } from './livery'
+export type { Livery, LiveryDrop, LiveryProposal, RoomLiveryValue } from './livery'

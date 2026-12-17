@@ -194,6 +194,17 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-document-add')).click()
   }
 
+  /** True when the form can take one more document (`@maxDocuments`). */
+  async canAddDocument(): Promise<boolean> {
+    return this.elementBy(testId('inlay-setup-document-add')).isEnabled()
+  }
+
+  /** The note on the most documents of a room, or null when the form can take more. */
+  async documentLimit(): Promise<string | null> {
+    const note = this.elementBy(testId('inlay-setup-document-limit'))
+    return (await note.count()) > 0 ? oneLine(await note.text()) : null
+  }
+
   /** True when the form can link an existing document: the page has a library. */
   async hasLinkControl(): Promise<boolean> {
     return (await this.elementBy(testId('inlay-setup-link-input')).count()) > 0
@@ -327,6 +338,11 @@ export class MeetingSetupHarness extends InlayHarness {
   }
 
   // The header.
+
+  /** True when "Open the room" can be clicked. */
+  async canOpenRoom(): Promise<boolean> {
+    return this.elementBy(testId('inlay-setup-open')).isEnabled()
+  }
 
   async openRoom(): Promise<void> {
     await this.elementBy(testId('inlay-setup-open')).click()

@@ -6,10 +6,18 @@ import { render } from '@ember/test-helpers'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
-import { contrast, createDoc, MemoryMap, proposeLivery, themeFile } from '@inlay-ts/core'
+import {
+  contrast,
+  createDoc,
+  MemoryMap,
+  proposeLivery,
+  roomLiveryValue,
+  themeFile,
+} from '@inlay-ts/core'
 import type { Meeting, RecordMap } from '@inlay-ts/core'
 import {
   ACME_LEGAL_LIVERY,
+  liveryStyle,
   MeetingHeader,
   MeetingSetup,
   openRoom,
@@ -120,6 +128,46 @@ module('Guide | meeting setup', function (hooks) {
     await header.title.should.equal('Q1 planning')
     await header.when.should.equal('Thursday 14 January · 10:00 to 10:45 AM Eastern')
     await header.left.should.equal('32 min left')
+  })
+
+  test('the livery of a room: each guest reads it, and ignores a value that is not valid', async function () {
+    const shown = new Shown()
+    await render(
+      <template>
+        <ul data-test-shown>
+          {{#each shown.lines as |line|}}
+            <li>{{line}}</li>
+          {{/each}}
+        </ul>
+      </template>,
+    )
+    const draft = new SetupDraft()
+    draft.dropColours([], ACME_LEGAL_LIVERY)
+    const meeting = memoryMeeting()
+    await openRoom(meeting, draft.preset(), {
+      host: 'ana',
+      createDocument: () => Promise.reject(new Error('The draft has no new document.')),
+    })
+    // #region room-livery
+    // The page of each guest: the livery of the room, or undefined.
+    const livery = meeting.livery()
+    const style = livery ? liveryStyle(livery) : ''
+    // #endregion
+    // A person writes CSS into the meeting by hand. No page reads it.
+    meeting.infoMap.set('livery', {
+      ...roomLiveryValue(ACME_LEGAL_LIVERY),
+      accent: 'red; background: url(x)',
+    })
+    shown.lines = [
+      `brand ${livery?.brand ?? ''}`,
+      style,
+      `after a bad write ${meeting.livery()?.brand ?? 'no livery'}`,
+    ]
+    const text = InlayHarness.at(ember(), testId('shown'))
+    await text.text.should.contain('brand Acme Legal')
+    await text.text.should.contain('--inlay-meeting-accent: #1e3a5f')
+    await text.text.should.contain('--background: #fbf8f3')
+    await text.text.should.contain('after a bad write no livery')
   })
 
   test('an agent of your own fills the same draft as the form', async function () {

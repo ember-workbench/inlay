@@ -21,7 +21,12 @@ that runs on that port.
 | `room.spec.ts`        | "Open the room": the title, the time, the agenda, the documents, livery   |
 | `keyboard.spec.ts`    | FR-B5: each control has a name, and the Tab key reaches it                |
 | `phone.spec.ts`       | At 390 px the columns stack and nothing goes past the edge                |
+| `meet-setup.spec.ts`  | The meet page: "Set up a meeting" by hand, Back, and the setup at 390 px  |
 | `screenshots.spec.ts` | The pictures at the sizes of the design, in `tests/__screenshots__/`      |
+
+The site has no relay, so these tests open no room. The test of a room that a host sets up and a
+guest opens is in `docs-app/e2e/meet-setup.spec.ts`: it runs with the relay in memory of the meet
+page tests (`pnpm --filter docs-app test:e2e`).
 
 The tests use the Chrome of the machine, as the Ember tests do: `CHROME_BIN`, or Google Chrome.
 

@@ -9,6 +9,8 @@
 import { KINDS } from './kinds'
 import type { Kind } from './kinds'
 import { Records } from './records'
+import { roomLivery, roomLiveryValue } from './livery'
+import type { Livery } from './livery'
 import type { JsonObject, JsonValue, RecordMap } from './map'
 import type { Place } from './records'
 
@@ -141,6 +143,9 @@ export interface Presentation {
   at: number
 }
 
+/** The key of the livery of the room in `meeting:info` (2026-12-17). */
+const LIVERY_KEY = 'livery'
+
 /** The key of the presentation in `meeting:present`. */
 const PRESENTATION_KEY = 'current'
 
@@ -262,6 +267,24 @@ export class Meeting {
     this.infoMap.set('start', start, origin)
     this.infoMap.set('minutes', minutes, origin)
     this.infoMap.set('zone', zone, origin)
+  }
+
+  /**
+   * Writes the livery of the room into the key `livery` of `meeting:info` (2026-12-17): the
+   * brand, the five colours, the corners and the font. Throws for a value that a reader would
+   * not take, and then writes nothing.
+   */
+  setLivery(livery: Livery, origin?: unknown): void {
+    this.infoMap.set(LIVERY_KEY, { ...roomLiveryValue(livery) }, origin)
+  }
+
+  /**
+   * The livery of the room, or undefined when the meeting has none or when a value is not valid.
+   * A page puts it in a style, and each person can write the document, so it reads only hex
+   * colours and the corners and the fonts of the setup page (`roomLivery`).
+   */
+  livery(): Livery | undefined {
+    return roomLivery(this.infoMap.get(LIVERY_KEY))
   }
 
   info(): MeetingInfo {

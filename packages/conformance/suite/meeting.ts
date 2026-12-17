@@ -1,7 +1,7 @@
 // Meetings on each engine (ADR 0006): the agenda, the chat, the transcript, the hands, the
 // reactions, the documents, the roles and the requests of two offline peers converge.
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDoc, openDoc } from '@inlay-ts/core'
+import { createDoc, DEFAULT_LIVERY, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
 import type { DocEngine, DocHandle } from '@dovetail-ts/crdt'
 import { sync } from '../src/index.ts'
@@ -161,6 +161,36 @@ export function meetingSuite(engine: () => DocEngine): void {
       })
       expect(shown[1]).toEqual(shown[0])
       expect(shown[2]).toEqual(shown[0])
+    })
+
+    it('converge on one livery of the room, and each peer ignores one that is not valid (2026-12-17)', () => {
+      const [ana, ben, chi] = three()
+      expect(openDoc(ben, 'meeting').livery()).toBeUndefined()
+      const acme = { ...DEFAULT_LIVERY, brand: 'Acme Legal', accent: '#1e3a5f', radius: '3px' }
+      const tide = { ...DEFAULT_LIVERY, brand: 'Tidewater', background: '#0b1720', radius: '14px' }
+      openDoc(ana, 'meeting').setLivery(acme)
+      openDoc(ben, 'meeting').setLivery(tide)
+      syncAll([ana, ben, chi])
+      const shown = [ana, ben, chi].map(handle => openDoc(handle, 'meeting').livery())
+      expect(['Acme Legal', 'Tidewater']).toContain(shown[0]?.brand)
+      expect(shown[1]).toEqual(shown[0])
+      expect(shown[2]).toEqual(shown[0])
+      // A peer writes a value by hand, with CSS in a colour. No peer reads it.
+      openDoc(chi, 'meeting').infoMap.set('livery', {
+        brand: 'Acme Legal',
+        accent: 'red; background: url(x)',
+        accentForeground: '#ffffff',
+        background: '#ffffff',
+        foreground: '#172026',
+        tile: '#f4f7f8',
+        radius: '3px',
+        font: 'Georgia, serif',
+      })
+      syncAll([ana, ben, chi])
+      for (const handle of [ana, ben, chi]) {
+        expect(openDoc(handle, 'meeting').livery()).toBeUndefined()
+        expect(openDoc(handle, 'meeting').info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+      }
     })
 
     it('keep the lines of the transcript of three offline peers in one order', () => {

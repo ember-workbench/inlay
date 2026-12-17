@@ -1,5 +1,6 @@
 // Meet page: the words and the wiring that the model does not carry.
 import { defineDesign } from '@switchyard-ts/cli/design'
+import { DEFAULT_LIVERY } from '@inlay-ts/core'
 import { MeetMachine, Menu, Mode, Page, Panel, Screen } from './machine'
 
 /** The steps that bring a person with a link into the call, with the meeting, a camera and a microphone. */
@@ -48,6 +49,12 @@ export default defineDesign<MeetMachine>({
       change:
         'A Scheme region has the light and the dark mode. The mode control saves the choice, and the page follows the system until then.',
     },
+    {
+      date: '2026-12-17',
+      author: 'Inlay',
+      change:
+        'A Setup state has the meeting setup page. setUp and closeSetup go to it and back. openSetupRoom makes the room and keeps the setup until the relay gives the meeting.',
+    },
   ],
   machine: MeetMachine,
   links: [{ label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' }],
@@ -56,6 +63,21 @@ export default defineDesign<MeetMachine>({
   events: {
     'The room': {
       startRoom: { say: 'A click on Start a room, or on Start a new room' },
+      setUp: { say: 'A click on Set up a meeting' },
+      closeSetup: { say: 'A click on Back, on the setup page' },
+      openSetupRoom: {
+        say: 'A click on Open the room, on the setup page',
+        args: [
+          {
+            title: 'Board review',
+            tenant: 'meetings',
+            time: undefined,
+            agenda: [],
+            documents: [],
+            livery: DEFAULT_LIVERY,
+          },
+        ],
+      },
       openLink: { say: 'The page loads with a room in its link' },
       copyLink: { say: 'A click on Copy link' },
     },
@@ -143,7 +165,7 @@ export default defineDesign<MeetMachine>({
     askDevices:
       'The page asks the browser for the camera and the microphone. It sends microphoneReady or microphoneBlocked, and cameraReady or cameraBlocked.',
     openMeeting:
-      'The page opens the meeting document of the room on the relay. It sends meetingOpened or meetingFailed.',
+      'The page opens the meeting document of the room on the relay. In a new room with a setup, it makes the documents of the setup and writes the setup into the meeting (openRoom). It sends meetingOpened or meetingFailed.',
     joinCall:
       'The page publishes the tracks of the join screen and joins the call. It tells the app shell that the capture started. The call sends callConnected or callFull.',
     leaveCall:
@@ -177,13 +199,15 @@ export default defineDesign<MeetMachine>({
     Screen: m =>
       m.matches(Page.Home)
         ? 'Start a room'
-        : m.matches(Page.Check)
-          ? 'The join screen'
-          : m.matches(Page.Left)
-            ? 'You left'
-            : m.matches(Page.Full)
-              ? 'This meeting is full'
-              : `The call, in the ${m.mode.value} mode`,
+        : m.matches(Page.Setup)
+          ? 'The setup page'
+          : m.matches(Page.Check)
+            ? 'The join screen'
+            : m.matches(Page.Left)
+              ? 'You left'
+              : m.matches(Page.Full)
+                ? 'This meeting is full'
+                : `The call, in the ${m.mode.value} mode`,
     People: m => String(m.people),
     Tiles: m =>
       m.matches(Screen.Mine) || m.matches(Screen.Theirs)
@@ -270,6 +294,45 @@ export default defineDesign<MeetMachine>({
         { say: 'The browser gives the camera.', send: 'cameraReady', expect: { camera: 'on' } },
         { say: 'Click Join now.', send: 'join', args: ['Dara Park'], expect: { page: 'joining' } },
         { say: 'The call connects.', send: 'callConnected', expect: { page: 'connected' } },
+      ],
+    },
+    {
+      name: 'Set up a meeting, then open its room',
+      steps: [
+        {
+          say: 'Click Set up a meeting. The setup page shows, with no camera.',
+          send: 'setUp',
+          expect: { page: 'setup', camera: 'idle', meeting: 'closed' },
+        },
+        { say: 'Click Back.', send: 'closeSetup', expect: { page: 'home' } },
+        { say: 'Click Set up a meeting again.', send: 'setUp', expect: { page: 'setup' } },
+        {
+          say: 'Fill the form, then click Open the room. The page makes the room and asks for the camera.',
+          send: 'openSetupRoom',
+          args: [
+            {
+              title: 'Board review',
+              tenant: 'meetings',
+              time: undefined,
+              agenda: [],
+              documents: [],
+              livery: DEFAULT_LIVERY,
+            },
+          ],
+          expect: { page: 'check', camera: 'asking' },
+          emits: ['makeRoom', 'askDevices'],
+        },
+        {
+          say: 'The link has the new room. The page opens its meeting, and writes the setup into it.',
+          send: 'roomChanged',
+          expect: { meeting: 'opening' },
+          emits: ['openMeeting'],
+        },
+        {
+          say: 'The relay gives the meeting. The join screen shows its name and time.',
+          send: 'meetingOpened',
+          expect: { meeting: 'ready', page: 'check' },
+        },
       ],
     },
     {

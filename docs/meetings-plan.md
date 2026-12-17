@@ -172,6 +172,18 @@ Biscuit. B7 to B11 come last.
   - A document of the setup is an existing Inlay document or a new empty one. There is no import
     of outside files.
 
+- **2026-12-17: the setup page on the meet page, and the livery of a room.** The maintainer
+  approved it. The changes:
+  - The meet page has "Set up a meeting" next to "Start a room". It shows `<MeetingSetup>` by
+    hand only. "Open the room" makes a new room on the demo relay, makes each new document of the
+    setup in the room, and writes the setup with `openRoom`. A setup has up to 15 documents
+    (`@maxDocuments`), because the relay keeps 16 documents in a room with its meeting.
+  - A livery for each room. This goes one step past DEC-9 ("one brand for each deployment"):
+    `meeting:info` can keep the livery of the room, and the page of each guest applies it with
+    `liveryStyle`. A reader takes only hex colours, the corners and the fonts of the setup page,
+    and a brand of plain text; for any other value it reads no livery.
+    [ADR 0006](adr/0006-meeting-kind.md) records the change.
+
 ## Where the tracks meet
 
 - Track B builds on the call core of Track C (WI-C3), and on the connectors and tools of
