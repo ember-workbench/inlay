@@ -212,6 +212,8 @@ export class MeetMachine extends Machine<{
   name = 'Guest'
   /** The count of people in the call, with this person. */
   people = 1
+  /** The picture quality of the camera: the height of the picture. */
+  quality = '720'
   /** The kind of document that the person makes. */
   documentKind = 'board'
   /** The tab that the drawer shows. */
@@ -358,6 +360,16 @@ export class MeetMachine extends Machine<{
   join(name: string) {
     this.name = name || 'Guest'
     this.emit(this.joinCall)
+  }
+
+  /**
+   * The person chooses a picture quality, on the join screen or in the call. The camera changes
+   * its picture size, and the call goes on.
+   */
+  @transition({ from: [Page.Check, Page.Connected] })
+  chooseQuality(quality: string) {
+    this.quality = quality
+    this.emit(this.applyQuality, { quality })
   }
 
   /** The call connected, at the join or after a dropped connection. */
@@ -813,6 +825,7 @@ export class MeetMachine extends Machine<{
   saveMode() {}
   sendReaction() {}
   saveScheme() {}
+  applyQuality() {}
   flipHand() {}
   createDocument() {}
   loadDocument() {}

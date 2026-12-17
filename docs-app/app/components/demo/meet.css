@@ -154,6 +154,19 @@ body:has(.meet-page) {
   border-radius: 8px;
 }
 
+/* The picture quality of the camera. A phone has this choice on the join screen only. */
+.meet-page .meet-quality {
+  width: auto;
+  height: 2.25rem;
+  font-size: 0.875rem;
+}
+
+@media (width < 48rem) {
+  .meet-page .meet-quality {
+    display: none;
+  }
+}
+
 .meet-page .meet-copy {
   height: 2.25rem;
   gap: 0.5rem;

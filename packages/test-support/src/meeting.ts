@@ -62,7 +62,17 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return this.#chosen('microphone')
   }
 
-  async #chosen(picker: 'camera' | 'microphone'): Promise<string> {
+  /** The label of the chosen picture quality. */
+  async quality(): Promise<string> {
+    return this.#chosen('quality')
+  }
+
+  /** Chooses the picture quality `label`, for example `1080p`. */
+  async chooseQuality(label: string): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-quality')).selectOption(label)
+  }
+
+  async #chosen(picker: 'camera' | 'microphone' | 'quality'): Promise<string> {
     const [value] = await this.elementBy(testId(`inlay-meeting-${picker}`)).selectedOptions()
     const options = this.elementBy(testId(`inlay-meeting-${picker}-option`))
     const values = await options.map(option => option.attribute('value'))

@@ -7,8 +7,15 @@ import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
 import { Button, Icon, Input, Label, NativeSelect, Spinner, Toggle } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
-import { deviceOptions, meetingTexts } from '../../meeting.ts'
-import type { DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
+import {
+  CAMERA_QUALITIES,
+  DEFAULT_CAMERA_QUALITY,
+  cameraSize,
+  deviceOptions,
+  isCameraQuality,
+  meetingTexts,
+} from '../../meeting.ts'
+import type { CameraQuality, DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
 
 /** What a person chose in the pre-join check. The app publishes the tracks and joins the call. */
@@ -24,6 +31,8 @@ export interface PrejoinChoice {
   camera: boolean
   microphoneId: string | undefined
   cameraId: string | undefined
+  /** The picture quality that the camera track has. */
+  quality: CameraQuality
 }
 
 export interface MeetingPrejoinSignature {
@@ -95,9 +104,11 @@ const SWITCH_ON = htmlSafe(
   'width: 3.5rem; height: 3.5rem; padding: 0; border-radius: 50%; ' +
     'background: var(--foreground); color: var(--background); border: 1px solid var(--foreground)',
 )
+// A microphone or a camera that is off is red, so a person sees it before the call.
 const SWITCH_OFF = htmlSafe(
   'width: 3.5rem; height: 3.5rem; padding: 0; border-radius: 50%; ' +
-    'background: var(--background); color: var(--foreground); border: 1px solid var(--border)',
+    'background: var(--destructive); color: var(--background); ' +
+    'border: 1px solid var(--destructive)',
 )
 
 const FORM_STYLE = htmlSafe(
@@ -114,11 +125,7 @@ const JOIN_STYLE = htmlSafe(
 
 // The shapes of the `lucide` icons, drawn here: the package does not depend on `lucide`.
 const SLASH = ['path', { d: 'M2 2l20 20' }] as const
-/**
- * The picture that the page asks the camera for. With no size, a browser gives 640 by 480. A
- * camera that cannot give this size gives its nearest one.
- */
-const CAMERA_SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } }
+const QUALITY_OPTIONS = Object.entries(CAMERA_QUALITIES).map(([id, { label }]) => ({ id, label }))
 
 const MICROPHONE: IconNode = [
   ['path', { d: 'M12 19v3' }],
@@ -153,6 +160,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   @tracked microphoneId: string | undefined
   @tracked video: MediaStreamTrack | undefined
   @tracked audio: MediaStreamTrack | undefined
+  @tracked quality: CameraQuality = DEFAULT_CAMERA_QUALITY
   @tracked cameraOn = true
   @tracked microphoneOn = true
   @tracked name: string
@@ -213,7 +221,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   async start() {
     const { devices } = this.args
     try {
-      const stream = await devices.getUserMedia({ audio: true, video: CAMERA_SIZE })
+      const stream = await devices.getUserMedia({ audio: true, video: cameraSize(this.quality) })
       if (isDestroying(this)) {
         for (const track of stream.getTracks()) track.stop()
         return
@@ -248,7 +256,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     this.#setId(kind, id)
     try {
       const stream = await this.args.devices.getUserMedia({
-        [kind]: { deviceId: { exact: id }, ...(kind === 'video' ? CAMERA_SIZE : {}) },
+        [kind]: { deviceId: { exact: id }, ...(kind === 'video' ? cameraSize(this.quality) : {}) },
       })
       const next = kind === 'video' ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0]
       if (isDestroying(this)) {
@@ -273,6 +281,13 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     this.video?.stop()
     next.enabled = this.cameraOn
     this.video = next
+  }
+
+  /** The camera that runs changes its picture size. A camera that cannot keeps its size. */
+  chooseQuality = (quality: string) => {
+    if (!isCameraQuality(quality)) return
+    this.quality = quality
+    void this.video?.applyConstraints(cameraSize(quality)).catch(() => undefined)
   }
 
   chooseMicrophone = async (id: string) => {
@@ -314,6 +329,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       camera: this.video !== undefined && this.cameraOn,
       microphoneId: this.audio ? this.microphoneId : undefined,
       cameraId: this.video ? this.cameraId : undefined,
+      quality: this.quality,
     })
   }
 
@@ -443,6 +459,23 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
               {{#each this.cameras key='id' as |camera|}}
                 <s.Option @value={{camera.id}} data-test-inlay-meeting-camera-option>
                   {{camera.label}}
+                </s.Option>
+              {{/each}}
+            </NativeSelect>
+          </div>
+          <div style={{FIELD_STYLE}}>
+            <Label for={{this.fieldId 'quality'}}>{{this.texts.quality}}</Label>
+            <NativeSelect
+              id={{this.fieldId 'quality'}}
+              data-test-inlay-meeting-quality
+              style={{CONTROL_STYLE}}
+              @value={{this.quality}}
+              @onValueChange={{this.chooseQuality}}
+              as |s|
+            >
+              {{#each QUALITY_OPTIONS key='id' as |option|}}
+                <s.Option @value={{option.id}} data-test-inlay-meeting-quality-option>
+                  {{option.label}}
                 </s.Option>
               {{/each}}
             </NativeSelect>

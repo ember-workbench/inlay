@@ -46,6 +46,7 @@ const choiceLine = (choice: PrejoinChoice) =>
     `join ${choice.name}`,
     `camera ${choice.camera ? 'on' : 'off'} ${choice.cameraId ?? '-'} ${choice.video ? 'track' : 'no track'}`,
     `microphone ${choice.microphone ? 'on' : 'off'} ${choice.microphoneId ?? '-'} ${choice.audio ? 'track' : 'no track'}`,
+    `quality ${choice.quality}`,
   ].join(', ')
 
 /** The `start` and `stop` of the fake engine, as the test shows them next to the call. */
@@ -112,6 +113,21 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await log().text.should.contain(
       'join Ana Lima, camera on cam-usb track, microphone off mic-headset track',
     )
+  })
+
+  test('asks the camera for the chosen picture quality, and joins with it', async function () {
+    const devices = new FakeDevices()
+    const check = await show(devices, 'Ana Lima')
+    await check.state.should.equal('ready')
+    await check.quality.should.equal('720p')
+    await log().text.should.contain('video default 720')
+    await check.chooseQuality('1080p')
+    await check.quality.should.equal('1080p')
+    // A new camera gets the chosen size too.
+    await check.chooseCamera('Camera 2')
+    await log().text.should.contain('video cam-usb 1080')
+    await check.join()
+    await log().text.should.contain('quality 1080')
   })
 
   test('keeps the camera when the browser refuses the new one', async function () {

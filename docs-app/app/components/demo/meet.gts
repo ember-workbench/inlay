@@ -23,6 +23,7 @@ import {
   Icon,
   Input,
   Label,
+  NativeSelect,
   Popover,
   RailButton,
   RailTabs,
@@ -34,11 +35,14 @@ import type { DocHandle } from '@dovetail-ts/crdt'
 import { REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting, MeetingDocument, ReactionId } from '@inlay-ts/core'
 import {
+  CAMERA_QUALITIES,
   MeetingCall,
   MeetingPanel,
   MeetingPrejoin,
   REACTION_SYMBOLS,
   callStatus,
+  cameraSize,
+  isCameraQuality,
   meetingTexts,
 } from '@inlay-ts/ember'
 import type {
@@ -209,6 +213,7 @@ const REACTION_ITEMS = REACTIONS.map(id => ({
   label: TEXTS[id],
   symbol: REACTION_SYMBOLS[id],
 }))
+const QUALITY_OPTIONS = Object.entries(CAMERA_QUALITIES).map(([id, { label }]) => ({ id, label }))
 const HAND_MARK: MeetingCallMark = { symbol: '✋', label: 'Hand raised' }
 
 /** A reaction that goes up the screen. The party reaction has confetti. */
@@ -378,6 +383,19 @@ export default class MeetRoom extends Component {
   get name(): string {
     void this.changes
     return this.m.name
+  }
+
+  get quality(): string {
+    void this.changes
+    return this.m.quality
+  }
+
+  chooseQuality = (quality: string) => this.m.chooseQuality(quality)
+
+  /** The camera of the call changes its picture size. A camera that cannot keeps its size. */
+  #applyQuality(quality: unknown): void {
+    if (!isCameraQuality(quality)) return
+    void this.#choice?.video?.applyConstraints(cameraSize(quality)).catch(() => undefined)
   }
 
   get people(): number {
@@ -573,6 +591,7 @@ export default class MeetRoom extends Component {
     if (choice.video) m.cameraReady()
     else m.cameraBlocked()
     if (choice.video && !choice.camera) m.stopCamera()
+    m.chooseQuality(choice.quality)
     m.join(choice.name)
   }
 
@@ -684,6 +703,7 @@ export default class MeetRoom extends Component {
       }),
       m.on(m.sendReaction, ({ reaction }) => this.#sendReaction(reaction)),
       m.on(m.flipHand, () => this.#flipHand()),
+      m.on(m.applyQuality, ({ quality }) => this.#applyQuality(quality)),
       m.on(m.saveScheme, ({ scheme }) => saveScheme(scheme === 'light' ? 'light' : 'dark')),
       m.on(m.createDocument, ({ kind }) => void this.#createDocument(String(kind))),
       m.on(m.loadDocument, () => void this.#loadDocument()),
@@ -963,6 +983,20 @@ export default class MeetRoom extends Component {
                 {{/each}}
               </RailTabs>
             </div>
+            {{#if this.hasCamera}}
+              <NativeSelect
+                class='meet-quality'
+                aria-label='Picture quality'
+                title='Picture quality'
+                @value={{this.quality}}
+                @onValueChange={{this.chooseQuality}}
+                as |s|
+              >
+                {{#each QUALITY_OPTIONS key='id' as |option|}}
+                  <s.Option @value={{option.id}}>{{option.label}}</s.Option>
+                {{/each}}
+              </NativeSelect>
+            {{/if}}
             <Button class='meet-copy' {{on 'click' (send this.m 'copyLink')}}>
               <Icon @icon={{if this.copied ICONS.check ICONS.copy}} @size={{18}} />
               <span class='meet-copy-label'>{{this.copyLabel}}</span>

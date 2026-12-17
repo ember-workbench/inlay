@@ -28,6 +28,11 @@ export default defineDesign<MeetMachine>({
     {
       date: '2026-12-16',
       author: 'Inlay',
+      change: 'A new event, chooseQuality, sets the picture size of the camera.',
+    },
+    {
+      date: '2026-12-16',
+      author: 'Inlay',
       change:
         'One event, newDocument, makes a document of each kind. It replaces newBoard and newSlides.',
     },
@@ -77,6 +82,9 @@ export default defineDesign<MeetMachine>({
       closePanel: { say: 'A click on Close, in the panel' },
       pressEscape: { say: 'The Esc key' },
       windowResized: { say: 'The window became narrow (a phone)', args: [true] },
+    },
+    'The picture quality': {
+      chooseQuality: { say: 'A choice in the Picture quality control', args: ['1080'] },
     },
     'The light and the dark mode': {
       showLight: { say: 'A click on the mode control, in the dark mode' },
@@ -148,6 +156,8 @@ export default defineDesign<MeetMachine>({
     saveMode: 'The page writes the mode into its link, so the link keeps the mode.',
     sendReaction:
       'The page writes the reaction of the person into the meeting. Each person sees it go up the screen for some seconds.',
+    applyQuality:
+      'The page asks the camera for the picture size of the choice. A camera that cannot give it gives its nearest size.',
     saveScheme:
       'The page saves the mode in the browser (the Joinery colour scheme), and each open tab follows it.',
     flipHand: 'The page raises the hand of the person in the meeting, or lowers a raised hand.',
@@ -411,6 +421,27 @@ export default defineDesign<MeetMachine>({
           say: 'The workspace mode is open now.',
           send: 'showWorkspace',
           expect: { mode: 'workspace', page: 'connected' },
+        },
+      ],
+    },
+    {
+      name: 'The picture quality',
+      steps: [
+        { say: 'Start a room.', send: 'startRoom', expect: { page: 'check' } },
+        {
+          say: 'Choose 1080p on the join screen. The page asks the camera for that size.',
+          send: 'chooseQuality',
+          args: ['1080'],
+          emits: ['applyQuality'],
+        },
+        { say: 'Join the call.', send: 'join', args: ['Ada'], expect: { page: 'joining' } },
+        { say: 'The call connects.', send: 'callConnected', expect: { page: 'connected' } },
+        {
+          say: 'Choose 360p in the call. The camera changes with no new join.',
+          send: 'chooseQuality',
+          args: ['360'],
+          expect: { page: 'connected' },
+          emits: ['applyQuality'],
         },
       ],
     },

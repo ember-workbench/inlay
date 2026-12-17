@@ -112,7 +112,10 @@ export class FakeDevices implements MeetingDevices {
     }
     if (constraints.video) {
       const camera = id(constraints.video)
-      this.log = [...this.log, `video ${camera}`]
+      // The height that the page asked for, when it asked for one: `video cam-usb 720`.
+      const height = typeof constraints.video === 'object' ? constraints.video.height : undefined
+      const ideal = typeof height === 'object' ? ` ${height.ideal ?? ''}` : ''
+      this.log = [...this.log, `video ${camera}${ideal}`]
       const label = camera === 'cam-usb' ? 'USB camera' : 'Front camera'
       tracks.push(fakeVideo(label, COLOURS[camera] ?? '#1e3a8a'))
     }

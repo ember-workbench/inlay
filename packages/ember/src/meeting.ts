@@ -36,6 +36,7 @@ export interface MeetingTexts {
   yourName: string
   nameProblem: string
   camera: string
+  quality: string
   microphone: string
   /** `{number}`: the number of a camera that has no label. */
   cameraNumber: string
@@ -152,6 +153,7 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   yourName: 'Your name',
   nameProblem: 'Type your name.',
   camera: 'Camera',
+  quality: 'Picture quality',
   microphone: 'Microphone',
   cameraNumber: 'Camera {number}',
   microphoneNumber: 'Microphone {number}',
@@ -322,6 +324,30 @@ export function speakerTile(tiles: readonly CallTile[]): CallTile | undefined {
   return (
     tiles.find(tile => tile.screen !== undefined) ?? tiles.find(tile => !tile.local) ?? tiles[0]
   )
+}
+
+/** The picture sizes that a person can choose for the camera, by their height. */
+export const CAMERA_QUALITIES = Object.freeze({
+  '360': { label: '360p', width: 640, height: 360 },
+  '720': { label: '720p', width: 1280, height: 720 },
+  '1080': { label: '1080p', width: 1920, height: 1080 },
+} as const)
+
+export type CameraQuality = keyof typeof CAMERA_QUALITIES
+
+/** Without a choice, a browser gives 640 by 480, so the default is 720p. */
+export const DEFAULT_CAMERA_QUALITY: CameraQuality = '720'
+
+export const isCameraQuality = (value: unknown): value is CameraQuality =>
+  typeof value === 'string' && value in CAMERA_QUALITIES
+
+/**
+ * The constraints of the camera for `quality`. The sizes are `ideal`, so a camera that cannot
+ * give the size gives its nearest one.
+ */
+export function cameraSize(quality: CameraQuality): MediaTrackConstraints {
+  const { width, height } = CAMERA_QUALITIES[quality]
+  return { width: { ideal: width }, height: { ideal: height } }
 }
 
 /** The devices of `kind`. A device with no label gets `fallback` with its number. */

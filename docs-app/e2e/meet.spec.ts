@@ -69,6 +69,49 @@ test('a person starts a room, checks the camera and joins the call', async ({ pa
     await expect(control(page, name)).toBeVisible()
 })
 
+test('a person chooses the picture quality, on the join screen and in the call', async ({
+  page,
+}) => {
+  await startRoom(page)
+  const width = (video: Locator) =>
+    expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth))
+  const quality = page.getByLabel('Picture quality')
+  await expect(quality).toHaveValue('720')
+  await quality.selectOption('1080p')
+  await width(page.locator('video').first()).toBe(1920)
+  await join(page, 'Ada')
+  const tile = tiles(page).first().locator('video')
+  await width(tile).toBe(1920)
+  // The control of the call keeps the choice of the join screen, and it changes the camera.
+  await expect(quality).toHaveValue('1080')
+  await quality.selectOption('360p')
+  await width(tile).toBe(640)
+})
+
+test('on the join screen, a microphone or a camera that is off is red, as in the call', async ({
+  page,
+}) => {
+  await startRoom(page)
+  const microphone = page.getByRole('button', { name: 'Mute microphone' })
+  const camera = page.getByRole('button', { name: 'Turn off camera' })
+  // The red of the page: the colour that the Leave control of the call has.
+  const red = await microphone.evaluate(element => {
+    const probe = element.parentElement!.appendChild(document.createElement('i'))
+    probe.style.background = 'var(--destructive)'
+    const colour = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return colour
+  })
+  await microphone.click()
+  await camera.click()
+  await expect(microphone).toHaveCSS('background-color', red)
+  await expect(camera).toHaveCSS('background-color', red)
+  await shot(page, 'join-off')
+  await camera.click()
+  await join(page, 'Ada')
+  await expect(control(page, 'Leave')).toHaveCSS('background-color', red)
+})
+
 test('the grid follows the artboard: the tiles fill the page above a bar of controls', async ({
   page,
 }) => {
