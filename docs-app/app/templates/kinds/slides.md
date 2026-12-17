@@ -60,6 +60,7 @@ const chart = toMermaid(toGraph(FollowMachine))
 
 ```mermaid
 stateDiagram-v2
+  accTitle: The follow statechart
   [*] --> idle
   state "idle" as idle
   state "following" as following

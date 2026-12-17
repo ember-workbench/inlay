@@ -145,7 +145,7 @@ local link). Proposed versions:
 
 The I1 scaffold has these parts:
 
-- `CLAUDE.md`
+- `AGENTS.md`
 - `release-kit.json`
 - `workbench-footer.json`
 - `.skillsaw/config.json`

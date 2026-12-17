@@ -130,7 +130,7 @@ Tests in `packages/crdt/tests/`:
 
 **Not run:**
 
-- The full `pnpm gate`. `CLAUDE.md` asks for Node 24.
+- The full `pnpm gate`. `AGENTS.md` asks for Node 24.
 - A browser check of the PRD page and the mock-ups. Open them before review.
 
 ## Corrections to the earlier plan
@@ -151,7 +151,7 @@ Tests in `packages/crdt/tests/`:
 
 ## Approvals that the repo needs
 
-`CLAUDE.md`: do not edit shared files, and ask the maintainer for each new dependency.
+`AGENTS.md`: do not edit shared files, and ask the maintainer for each new dependency.
 
 - **A1. Root `tsconfig.json`.** 0008 adds `packages/sheet` and 0020 adds
   `packages/transport-socketio`. The Types patches add no package (Types DEC-5): they use
