@@ -193,7 +193,11 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
 const TRANSCRIPTION = { engine: 'browser', allowThirdParty: true }
 
 /** The texts of the panel of this page. */
-const PANEL_TEXTS = { ownMessageName: 'You', documents: 'Docs' }
+const PANEL_TEXTS = {
+  ownMessageName: 'You',
+  documents: 'Docs',
+  noTranscript: 'No transcript yet.',
+}
 
 const TEXTS = meetingTexts(undefined)
 /** The reactions of the menu of the React control. */

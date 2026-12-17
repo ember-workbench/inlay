@@ -273,7 +273,7 @@ module('Acceptance | the meet page', function (hooks) {
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await panel().tabs.should.deep.equal(['Chat', 'Hands', 'Agenda', 'Docs', 'Transcript'])
     await panel().open('Transcript')
-    await panel().empty.should.equal('The transcript has no lines.')
+    await panel().empty.should.equal('No transcript yet.')
     await panel().toggleTranscript()
     await panel().transcriptNotice.should.equal('This meeting writes a transcript.')
     await a11yAudit()

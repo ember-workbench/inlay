@@ -47,6 +47,13 @@ body:has(.meet-page) {
   transition-property: color, background-color;
 }
 
+/* Five tabs are in the narrow side of the workspace and in the panel of a phone: a tab with a
+   long name is wider than a tab with a short name. */
+.meet-page .meet-panel [role='tab'] {
+  /* The panel sets equal widths in the style of each tab. */
+  flex-basis: auto !important;
+}
+
 .meet-page .meet-doc-tabs [role='tab']:hover,
 .meet-page .meet-panel [role='tab']:hover {
   background: var(--meet-raised);
@@ -861,6 +868,34 @@ body:has(.meet-page) {
   .meet-layout[data-state='workspace'] .meet-call > p {
     inset-inline-start: 5.5rem;
   }
+
+  /* The note of the transcript is one quiet line above the people, with a dot in the accent
+     colour (the artboards TA, TB and TC). On a phone it stays a label on the tile. */
+  .meet-call > p[data-test-inlay-meeting-transcribing] {
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0;
+    background: none;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+
+  .meet-call > p[data-test-inlay-meeting-transcribing]::before {
+    content: '';
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--primary);
+  }
+
+  .meet-call:has(> p[data-test-inlay-meeting-transcribing]) > :is([data-columns], figure) {
+    margin-block-start: 1.75rem;
+  }
 }
 
 /* The modes are in the header. On a phone they are a row below it (see the narrow window). */
@@ -872,6 +907,13 @@ body:has(.meet-page) {
    document or the panel, the reactions, and the bar of controls at the end. The call takes all
    the rows, as in the wide window, so the bar that it owns is the last row. */
 @media (max-width: 860px) {
+  /* The note of the transcript is a small label on the tile (the artboard TP). */
+  .meet-call > p[data-test-inlay-meeting-transcribing] {
+    inset-inline: 1.5rem;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
   .meet-header {
     position: relative;
     flex-wrap: nowrap;

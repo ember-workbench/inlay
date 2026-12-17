@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import type { Browser, Locator, Page } from '@playwright/test'
 
-const RELAY = 'ws://localhost:5196'
+const RELAY = `ws://localhost:${process.env['MEET_RELAY_PORT'] ?? 5196}`
 
 const call = (page: Page) => page.locator('[data-test-inlay-meeting-call]')
 const tiles = (page: Page) => page.locator('[data-test-inlay-meeting-tile]')
@@ -181,7 +181,7 @@ test('the stage follows the artboard: the panel is at the side, above a bar with
 
   // The tabs of the panel are in one row, and the message field is at the end of the panel.
   const tabs = panel(page).getByRole('tab')
-  await expect(tabs).toHaveCount(4)
+  await expect(tabs).toHaveCount(5)
   const first = await box(tabs.first())
   const last = await box(tabs.last())
   expect(last.y).toBeCloseTo(first.y, 0)
@@ -665,5 +665,204 @@ test.describe('on a phone', () => {
     expect(first.width).toBeGreaterThan(340)
     await shot(page, 'phone-two-people')
     await other.context().close()
+  })
+})
+
+// The transcript follows the artboards of the row "Transcript" of the design board.
+test.describe('the transcript', () => {
+  /** A speech recognition that hears what the test gives to `__say`. */
+  const fakeSpeech = () => {
+    type Fake = { on: boolean; onresult?: (event: unknown) => void }
+    const made: Fake[] = []
+    const target = window as unknown as Record<string, unknown>
+    target['SpeechRecognition'] = class {
+      on = false
+      constructor() {
+        made.push(this)
+      }
+      start() {
+        this.on = true
+      }
+      stop() {
+        this.on = false
+      }
+    }
+    target['__say'] = (text: string) => {
+      const results = [Object.assign([{ transcript: text }], { isFinal: true })]
+      for (const one of made) if (one.on) one.onresult?.({ resultIndex: 0, results })
+    }
+  }
+  const say = (page: Page, text: string) =>
+    page.evaluate(
+      heard => (window as unknown as { __say: (text: string) => void }).__say(heard),
+      text,
+    )
+
+  const host = async (page: Page): Promise<string> => {
+    await page.addInitScript(fakeSpeech)
+    const link = await startRoom(page)
+    await join(page, 'Ada')
+    return link
+  }
+  const guest = async (browser: Browser, link: string): Promise<Page> => {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.addInitScript(fakeSpeech)
+    await page.goto(link)
+    await join(page, 'Ben')
+    return page
+  }
+  const openTranscript = async (page: Page) => {
+    if ((await panel(page).count()) === 0) await control(page, 'Chat').click()
+    await panel(page).getByRole('tab', { name: 'Transcript' }).click()
+  }
+  const note = (page: Page) => page.locator('[data-test-inlay-meeting-transcribing]')
+  const notice = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-notice]')
+  const onSwitch = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-switch]')
+  const copy = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-copy]')
+  const lines = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-line]')
+  const names = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-name]')
+  const colour = (locator: Locator, property = 'color') =>
+    locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property)
+
+  test('a host turns the transcript on, and each person sees the lines and the notices', async ({
+    page,
+    browser,
+  }) => {
+    const link = await host(page)
+    await mode(page, 'Stage').click()
+    await openTranscript(page)
+
+    // Artboard TB2: the transcript is off. The panel has five tabs, an empty text and the switch.
+    await expect(panel(page).getByRole('tab')).toHaveText([
+      'Chat',
+      'Hands',
+      'Agenda',
+      'Docs',
+      'Transcript',
+    ])
+    await expect(panel(page).getByText('No transcript yet.')).toBeVisible()
+    await expect(onSwitch(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(notice(page)).toHaveCount(0)
+    await expect(note(page)).toHaveCount(0)
+    await expect(copy(page)).toHaveCount(0)
+    await shot(page, 'transcript-stage-off')
+
+    // Artboard TB: the transcript is on.
+    await onSwitch(page).click()
+    await expect(onSwitch(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(notice(page)).toHaveText('This meeting writes a transcript.')
+    await expect(note(page)).toContainText('The meeting writes a transcript of your words.')
+
+    const ben = await guest(browser, link)
+    await mode(ben, 'Stage').click()
+    await openTranscript(ben)
+    await expect(note(ben)).toBeVisible()
+    await say(page, 'Welcome. Today we plan January.')
+    await say(ben, 'I share the plan now.')
+    await say(page, 'The invoice card is correct.')
+    await expect(lines(page)).toHaveCount(3)
+    await expect(lines(ben)).toHaveCount(3)
+
+    // The name is above the text. The own lines have the name "You" in the accent colour, which
+    // is also the colour of the switch while the transcript is on.
+    await expect(names(page)).toHaveText(['You', 'Ben', 'You'])
+    await expect(names(ben)).toHaveText(['Ada', 'You', 'Ada'])
+    const accent = await colour(onSwitch(page), 'background-color')
+    expect(await colour(names(page).first())).toBe(accent)
+    expect(await colour(names(page).nth(1))).not.toBe(accent)
+    const name = await box(names(page).first())
+    const text = await box(page.locator('[data-test-inlay-meeting-transcript-text]').first())
+    expect(text.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
+
+    // The switch and the copy button are one row at the end of the panel, above the bar.
+    const bar = await box(page.getByRole('group', { name: 'Meeting controls' }))
+    const toggle = await box(onSwitch(page))
+    const copyBox = await box(copy(page))
+    expect(copyBox.y).toBeCloseTo(toggle.y, 0)
+    expect(toggle.height).toBeGreaterThanOrEqual(44)
+    expect(toggle.y + toggle.height).toBeGreaterThan(bar.y - 40)
+    // The notice is above the tabs.
+    const noticeBox = await box(notice(page))
+    const tab = await box(panel(page).getByRole('tab').first())
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(tab.y + 1)
+    await shot(page, 'transcript-stage-host')
+
+    // Artboard TB3: a guest has the lines, the notice and the copy button, and no switch.
+    await expect(notice(ben)).toBeVisible()
+    await expect(onSwitch(ben)).toHaveCount(0)
+    await expect(copy(ben)).toBeVisible()
+    await shot(ben, 'transcript-stage-guest')
+
+    // The host turns the transcript off: the notices go away, and the lines stay.
+    await onSwitch(page).click()
+    await expect(note(page)).toHaveCount(0)
+    await expect(note(ben)).toHaveCount(0)
+    await expect(notice(ben)).toHaveCount(0)
+    await expect(lines(ben)).toHaveCount(3)
+    await ben.context().close()
+  })
+
+  test('in each mode the note of the call is one line above the people', async ({ page }) => {
+    await host(page)
+    await mode(page, 'Stage').click()
+    await openTranscript(page)
+    await onSwitch(page).click()
+    const header = await box(page.locator('.meet-header'))
+    for (const name of ['Grid', 'Stage', 'Workspace']) {
+      await mode(page, name).click()
+      await openTranscript(page)
+      await expect(notice(page)).toBeVisible()
+      await expect(onSwitch(page)).toHaveAttribute('aria-pressed', 'true')
+      const line = await box(note(page))
+      const tile = await box(tiles(page).first())
+      expect(line.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
+      expect(line.height).toBeLessThan(30)
+      // The name of each tab is in its tab, also in the narrow side of the workspace.
+      const cut = await panel(page)
+        .getByRole('tab')
+        .evaluateAll(all =>
+          all.filter(tab => tab.scrollWidth > tab.clientWidth).map(tab => tab.textContent),
+        )
+      expect(cut, name).toEqual([])
+      // The note does not cover a tile.
+      expect(line.y + line.height).toBeLessThanOrEqual(tile.y + 1)
+      await shot(page, `transcript-${name.toLowerCase()}`)
+    }
+  })
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+    test('the five tabs are in one row, and the note of the call is a label on the tile', async ({
+      page,
+    }) => {
+      await host(page)
+      await mode(page, 'Stage').click()
+      await openTranscript(page)
+      await onSwitch(page).click()
+      await say(page, 'Welcome. Today we plan January.')
+      await expect(lines(page)).toHaveCount(1)
+
+      const tabs = panel(page).getByRole('tab')
+      await expect(tabs).toHaveCount(5)
+      const first = await box(tabs.first())
+      const last = await box(tabs.last())
+      expect(last.y).toBeCloseTo(first.y, 0)
+      expect(last.x + last.width).toBeLessThanOrEqual(390)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      )
+      expect((await box(onSwitch(page))).height).toBeGreaterThanOrEqual(44)
+      const copyBox = await box(copy(page))
+      expect(copyBox.x + copyBox.width).toBeLessThanOrEqual(390)
+      // Artboard TP: the note is a label in the tile.
+      const label = await box(note(page))
+      const tile = await box(tiles(page).first())
+      expect(label.y).toBeGreaterThanOrEqual(tile.y)
+      expect(label.y + label.height).toBeLessThanOrEqual(tile.y + tile.height)
+      expect(label.x + label.width).toBeLessThanOrEqual(390)
+      await shot(page, 'transcript-phone')
+    })
   })
 })
