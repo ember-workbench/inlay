@@ -315,11 +315,10 @@ test('the camera has a sharp picture, and the content of a doc fills its pane', 
   await startRoom(page)
   await join(page, 'Ada')
   // The page asks the camera for 1280 by 720, not for the small picture of the browser default.
-  const width = await tiles(page)
-    .first()
-    .locator('video')
-    .evaluate((video: HTMLVideoElement) => video.videoWidth)
-  expect(width).toBeGreaterThanOrEqual(1280)
+  const video = tiles(page).first().locator('video')
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth))
+    .toBeGreaterThanOrEqual(1280)
   await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
   await page.getByRole('button', { name: 'New doc', exact: true }).click()
   const pane = await box(page.locator('[data-test-meet-document][data-kind="text"]'))
