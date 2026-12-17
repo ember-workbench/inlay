@@ -114,6 +114,12 @@ const JOIN_STYLE = htmlSafe(
 
 // The shapes of the `lucide` icons, drawn here: the package does not depend on `lucide`.
 const SLASH = ['path', { d: 'M2 2l20 20' }] as const
+/**
+ * The picture that the page asks the camera for. With no size, a browser gives 640 by 480. A
+ * camera that cannot give this size gives its nearest one.
+ */
+const CAMERA_SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } }
+
 const MICROPHONE: IconNode = [
   ['path', { d: 'M12 19v3' }],
   ['path', { d: 'M19 10v2a7 7 0 0 1-14 0v-2' }],
@@ -207,7 +213,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   async start() {
     const { devices } = this.args
     try {
-      const stream = await devices.getUserMedia({ audio: true, video: true })
+      const stream = await devices.getUserMedia({ audio: true, video: CAMERA_SIZE })
       if (isDestroying(this)) {
         for (const track of stream.getTracks()) track.stop()
         return
@@ -241,7 +247,9 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     const before = kind === 'video' ? this.cameraId : this.microphoneId
     this.#setId(kind, id)
     try {
-      const stream = await this.args.devices.getUserMedia({ [kind]: { deviceId: { exact: id } } })
+      const stream = await this.args.devices.getUserMedia({
+        [kind]: { deviceId: { exact: id }, ...(kind === 'video' ? CAMERA_SIZE : {}) },
+      })
       const next = kind === 'video' ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0]
       if (isDestroying(this)) {
         next?.stop()

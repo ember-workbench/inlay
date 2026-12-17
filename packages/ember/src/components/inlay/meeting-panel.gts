@@ -6,7 +6,8 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Button, Checkbox, Input, Label, Tabs, Toggle } from '@ember-joinery/ember'
+import { Button, Checkbox, Icon, Input, Label, Tabs, Toggle } from '@ember-joinery/ember'
+import type { IconNode } from '@ember-joinery/ember'
 import { CHAT_LIMIT, REACTION_MS, REACTIONS } from '@inlay-ts/core'
 import type {
   AgendaItem,
@@ -71,6 +72,19 @@ const VISUALLY_HIDDEN = htmlSafe(
 
 // The panel is a column. When the host gives it a height, the open tab takes the free height, so
 // the message field of the chat is at the end of the panel.
+/** The hand of the Raise hand control. */
+const HAND: IconNode = [
+  ['path', { d: 'M18 11V6a2 2 0 0 0-4 0' }],
+  ['path', { d: 'M14 10V4a2 2 0 0 0-4 0v2' }],
+  ['path', { d: 'M10 10.5V6a2 2 0 0 0-4 0v8' }],
+  [
+    'path',
+    {
+      d: 'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15',
+    },
+  ],
+]
+
 const STYLE = htmlSafe(
   'position: relative; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; ' +
     'min-height: 0; padding: var(--inlay-meeting-padding, 0.75rem); ' +
@@ -620,6 +634,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
               @onPressedChange={{this.setHand}}
               data-test-inlay-meeting-raise-hand
             >
+              <Icon @icon={{HAND}} @size={{16}} />
               {{this.texts.raiseHand}}
             </Toggle>
           </div>

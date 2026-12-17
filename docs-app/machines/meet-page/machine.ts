@@ -658,8 +658,11 @@ export class MeetMachine extends Machine<{
   @transition({ from: [Menu.Reactions, Menu.Start], to: Menu.Closed })
   closeMenu() {}
 
-  /** The person chooses a reaction. The meeting shows it to each person, and the menu closes. */
-  @transition({ from: Menu.Reactions, to: Menu.Closed })
+  /**
+   * The person chooses a reaction. The meeting shows it to each person. The menu stays open, so
+   * the person can choose many reactions. A click out of the menu closes it.
+   */
+  @transition({ from: Menu.Reactions })
   react(reaction: string) {
     this.emit(this.sendReaction, { reaction })
   }

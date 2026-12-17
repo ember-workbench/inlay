@@ -10,6 +10,8 @@ import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
+import { htmlSafe } from '@ember/template'
+import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import { service } from '@ember/service'
 import {
@@ -207,6 +209,17 @@ const REACTION_ITEMS = REACTIONS.map(id => ({
   symbol: REACTION_SYMBOLS[id],
 }))
 const HAND_MARK: MeetingCallMark = { symbol: '✋', label: 'Hand raised' }
+
+/** A reaction that goes up the screen. The party reaction has confetti. */
+interface Float {
+  key: number
+  symbol: string
+  name: string
+  style: SafeString
+  confetti: SafeString[]
+}
+const CONFETTI = ['#34d399', '#fbbf24', '#fb7185', '#60a5fa', '#c084fc', '#f97316']
+const between = (from: number, to: number) => from + Math.random() * (to - from)
 
 /** The document that the workspace shows. */
 interface Shown {
@@ -583,16 +596,54 @@ export default class MeetRoom extends Component {
     else this.m.toggleStart()
   }
 
-  /** The reactions that show now. Each one goes up the screen with the name of its person. */
-  get floats(): { key: string; symbol: string; name: string; style: string }[] {
-    void this.meetingChanges
-    return (this.meeting?.reactions(Date.now()) ?? []).map(({ user, name, reaction, at }) => ({
-      key: `${user}-${at}`,
-      symbol: REACTION_SYMBOLS[reaction],
-      name: user === this.user ? 'You' : name,
-      // Each reaction has its own place, so two reactions at one time do not cover each other.
-      style: `inset-inline-start: ${2 + (at % 7) * 3}rem`,
-    }))
+  /** The reactions that go up the screen now, each with the name of its person. */
+  @tracked floats: Float[] = []
+  #floatKey = 0
+  /** The time of the last reaction of each other person that the page showed. */
+  readonly #shown = new Map<string, number>()
+
+  /**
+   * Sends one reaction up the screen. Each one has its own place, path, size and time, so many
+   * clicks give a cloud of reactions and not one pile.
+   */
+  #float(reaction: ReactionId, name: string): void {
+    const key = this.#floatKey++
+    const life = between(3, 4.5)
+    const style = htmlSafe(
+      `inset-inline-start: ${between(3, 38).toFixed(1)}%; font-size: ${between(0.85, 1.3).toFixed(2)}em; ` +
+        `--meet-sway: ${between(-3, 3).toFixed(2)}rem; --meet-turn: ${between(-18, 18).toFixed(0)}deg; ` +
+        `--meet-life: ${life.toFixed(2)}s`,
+    )
+    const confetti =
+      reaction === 'party'
+        ? Array.from({ length: 28 }, (_, piece) =>
+            htmlSafe(
+              `--meet-x: ${between(-10, 10).toFixed(1)}rem; --meet-y: ${between(-14, -4).toFixed(1)}rem; ` +
+                `--meet-spin: ${between(-540, 540).toFixed(0)}deg; ` +
+                `background: ${CONFETTI[piece % CONFETTI.length] ?? ''}`,
+            ),
+          )
+        : []
+    this.floats = [
+      ...this.floats,
+      { key, symbol: REACTION_SYMBOLS[reaction], name, style, confetti },
+    ]
+    setTimeout(() => {
+      if (!isDestroying(this)) this.floats = this.floats.filter(float => float.key !== key)
+    }, life * 1000)
+  }
+
+  /** Shows each new reaction of an other person. The person's own ones show at the click. */
+  #floatOthers(meeting: Meeting): void {
+    for (const { user, name, reaction, at } of meeting.reactions(Date.now())) {
+      if (user === this.user || this.#shown.get(user) === at) continue
+      this.#shown.set(user, at)
+      this.#float(reaction, name)
+    }
+  }
+
+  get peopleLabel(): string {
+    return this.people === 1 ? '1 person' : `${this.people} people`
   }
 
   startDocument = (kind: string) => this.m.newDocument(kind)
@@ -758,6 +809,7 @@ export default class MeetRoom extends Component {
     const reaction = REACTIONS.find(id => id === chosen)
     if (!meeting || !reaction) return
     const at = Date.now()
+    this.#float(reaction, 'You')
     meeting.react({ user, name: this.m.name, reaction, at })
     setTimeout(() => {
       // A newer reaction of the person stays.
@@ -820,6 +872,7 @@ export default class MeetRoom extends Component {
   /** Tells the machine a request of a host to this person, and a presentation of an other person. */
   #meetingChanged(meeting: Meeting): void {
     this.meetingChanges++
+    this.#floatOthers(meeting)
     const m = this.m
     const request = meeting.requestsFor(this.user).findLast(({ type }) => type === 'mute')
     if (request && request.id !== this.#request && m.matches(MuteRequest.None)) {
@@ -890,8 +943,7 @@ export default class MeetRoom extends Component {
           <span class='meet-grow'></span>
           {{#if this.inCall}}
             <span class='meet-people' data-test-meet-people>
-              {{this.people}}
-              of 4<span class='meet-wide'> people</span>
+              {{this.peopleLabel}}
             </span>
           {{/if}}
           {{! A person sees the modes and the link control only in the call. }}
@@ -1080,6 +1132,7 @@ export default class MeetRoom extends Component {
                             <RailButton
                               @icon={{if this.microphoneMuted ICONS.microphoneOff ICONS.microphone}}
                               @label='Mute'
+                              class={{if this.microphoneMuted 'meet-off'}}
                               aria-label='Mute microphone'
                               aria-pressed={{if this.microphoneMuted 'true' 'false'}}
                               data-test-inlay-meeting-mute
@@ -1090,6 +1143,7 @@ export default class MeetRoom extends Component {
                             <RailButton
                               @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
                               @label='Camera'
+                              class={{if this.cameraOff 'meet-off'}}
                               aria-label='Turn off camera'
                               aria-pressed={{if this.cameraOff 'true' 'false'}}
                               data-test-inlay-meeting-camera-off
@@ -1173,6 +1227,9 @@ export default class MeetRoom extends Component {
                         <span class='meet-float' style={{float.style}} data-test-meet-float>
                           <span class='meet-float-symbol'>{{float.symbol}}</span>
                           <span class='meet-float-name'>{{float.name}}</span>
+                          {{#each float.confetti as |piece|}}
+                            <i class='meet-confetti' style={{piece}} data-test-meet-confetti></i>
+                          {{/each}}
                         </span>
                       {{/each}}
                     </div>

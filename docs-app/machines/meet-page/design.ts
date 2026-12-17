@@ -472,13 +472,19 @@ export default defineDesign<MeetMachine>({
           expect: { menu: 'reactions' },
         },
         {
-          say: 'Click a reaction. The meeting gets it, and the menu closes.',
+          say: 'Click a reaction. The meeting gets it, and the menu stays for the next one.',
           send: 'react',
           args: ['clap'],
-          expect: { menu: 'closed' },
+          expect: { menu: 'reactions' },
           emits: ['sendReaction'],
         },
-        { say: 'Click React again.', send: 'toggleReactions', expect: { menu: 'reactions' } },
+        {
+          say: 'Click it again. The meeting gets one more.',
+          send: 'react',
+          args: ['clap'],
+          expect: { menu: 'reactions' },
+          emits: ['sendReaction'],
+        },
         {
           say: 'Click out of the menu. The menu closes, and nothing else changes.',
           send: 'closeMenu',

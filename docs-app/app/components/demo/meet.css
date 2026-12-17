@@ -278,6 +278,20 @@ body:has(.meet-page) {
   min-height: 0;
 }
 
+/* The page of a doc has no desk and no paper edge here: the text fills the pane. */
+.meet-page .meet-document .demo-docs-desk {
+  padding: 0;
+  background: var(--background);
+}
+
+.meet-page .meet-document .demo-docs-page {
+  max-width: none;
+  padding: 2rem 2.5rem;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .meet-page .meet-document .demo-window {
   height: auto;
   border: 0;
@@ -500,7 +514,7 @@ body:has(.meet-page) {
   gap: 0.25rem;
 }
 
-.meet-page .meet-reactions button {
+.meet-page .meet-reactions-menu .meet-reactions button {
   display: grid;
   place-items: center;
   width: 2.75rem;
@@ -522,8 +536,15 @@ body:has(.meet-page) {
   scale: 1.25;
 }
 
-.meet-reactions button:focus-visible {
+.meet-page .meet-reactions button:focus-visible {
   outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* The size is on the symbol: the button text of the page is small. */
+.meet-reactions button span {
+  font-size: 1.5rem;
+  line-height: 1;
 }
 
 /* A reaction goes up the side of the screen with the name of its person, then it fades. */
@@ -542,12 +563,41 @@ body:has(.meet-page) {
   justify-items: center;
   gap: 0.25rem;
   opacity: 0;
-  animation: meet-float 4s ease-out forwards;
+  animation: meet-float var(--meet-life, 4s) ease-out forwards;
 }
 
 .meet-float-symbol {
-  font-size: 2.5rem;
+  font-size: 2.5em;
   line-height: 1;
+}
+
+/* The confetti of the party reaction: each piece goes out from the symbol and falls. */
+.meet-confetti {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-start: 50%;
+  width: 0.5rem;
+  height: 0.75rem;
+  border-radius: 2px;
+  opacity: 0;
+  animation: meet-confetti 1.6s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes meet-confetti {
+  0% {
+    opacity: 1;
+  }
+
+  60% {
+    opacity: 1;
+    translate: var(--meet-x) var(--meet-y);
+  }
+
+  100% {
+    opacity: 0;
+    translate: var(--meet-x) calc(var(--meet-y) + 7rem);
+    rotate: var(--meet-spin);
+  }
 }
 
 .meet-float-name {
@@ -575,20 +625,29 @@ body:has(.meet-page) {
     scale: 1;
   }
 
+  50% {
+    translate: var(--meet-sway, 0) -30vh;
+    rotate: var(--meet-turn, 0deg);
+  }
+
   75% {
     opacity: 1;
   }
 
   100% {
     opacity: 0;
-    translate: 0 -60vh;
+    translate: calc(var(--meet-sway, 0rem) * -0.5) -62vh;
+    rotate: calc(var(--meet-turn, 0deg) * -1);
   }
 }
 
-/* With less motion, a reaction shows in its place and then fades. */
 @media (prefers-reduced-motion: reduce) {
   .meet-float {
     animation-name: meet-fade;
+  }
+
+  .meet-confetti {
+    display: none;
   }
 }
 
@@ -930,8 +989,7 @@ body:has(.meet-page) {
     padding-inline-start: 0.625rem;
   }
 
-  .meet-room-id,
-  .meet-wide {
+  .meet-room-id {
     display: none;
   }
 
@@ -1209,4 +1267,12 @@ body:has(.meet-page) {
 .meet-link-row input {
   flex: 1;
   min-width: 0;
+}
+
+/* A microphone or a camera that is off is red, as Leave is. The rule is last, so it wins over the
+   pressed colours of the wide and the narrow window. */
+.meet-page .meet-controls button.meet-off {
+  background: var(--destructive);
+  color: var(--background);
+  border-color: var(--destructive);
 }

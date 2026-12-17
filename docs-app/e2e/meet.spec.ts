@@ -56,7 +56,7 @@ test('a person starts a room, checks the camera and joins the call', async ({ pa
 
   await expect(tiles(page)).toHaveCount(1)
   await expect(tiles(page).first().locator('video')).toBeVisible()
-  await expect(page.locator('[data-test-meet-people]')).toHaveText('1 of 4 people')
+  await expect(page.locator('[data-test-meet-people]')).toHaveText('1 person')
   for (const name of [
     'Mute microphone',
     'Turn off camera',
@@ -96,7 +96,7 @@ test('two people are in one call and send messages', async ({ page, browser }) =
 
   await expect(tiles(page)).toHaveCount(2)
   await expect(tiles(ben)).toHaveCount(2)
-  await expect(page.locator('[data-test-meet-people]')).toHaveText('2 of 4 people')
+  await expect(page.locator('[data-test-meet-people]')).toHaveText('2 people')
 
   await control(page, 'Chat').click()
   await panel(page).getByPlaceholder('Write a message').fill('Hello Ben')
@@ -309,6 +309,28 @@ test('the mode control changes the light and the dark mode, and the page keeps t
   expect(await light()).toBe(false)
 })
 
+test('the camera has a sharp picture, and the content of a doc fills its pane', async ({
+  page,
+}) => {
+  await startRoom(page)
+  await join(page, 'Ada')
+  // The page asks the camera for 1280 by 720, not for the small picture of the browser default.
+  const width = await tiles(page)
+    .first()
+    .locator('video')
+    .evaluate((video: HTMLVideoElement) => video.videoWidth)
+  expect(width).toBeGreaterThanOrEqual(1280)
+  await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
+  await page.getByRole('button', { name: 'New doc', exact: true }).click()
+  const pane = await box(page.locator('[data-test-meet-document][data-kind="text"]'))
+  const sheet = await box(page.locator('.demo-docs-page'))
+  expect(Math.abs(sheet.x - pane.x)).toBeLessThan(2)
+  expect(Math.abs(sheet.width - pane.width)).toBeLessThan(2)
+  // The Raise hand control of the panel has the hand icon of the bar.
+  await panel(page).getByRole('tab', { name: 'Hands' }).click()
+  await expect(panel(page).getByRole('button', { name: 'Raise hand' }).locator('svg')).toBeVisible()
+})
+
 test.describe('one interface in each mode', () => {
   const MODES = ['Grid', 'Stage', 'Workspace'] as const
   const controls = (page: Page) =>
@@ -346,6 +368,19 @@ test.describe('one interface in each mode', () => {
       await shot(page, `controls-${name.toLowerCase()}`)
     }
     expect(seen[0]!.names).toEqual(['Mute', 'Camera', 'Share', 'Hand', 'React', 'Chat', 'Leave'])
+
+    // A microphone or a camera that is off is red, as Leave is, in each mode.
+    const colour = (locator: Locator) =>
+      locator.evaluate(element => getComputedStyle(element).backgroundColor)
+    await control(page, 'Mute microphone').click()
+    await control(page, 'Turn off camera').click()
+    for (const name of ['Grid', 'Stage', 'Workspace']) {
+      await mode(page, name).click()
+      await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+      const red = await colour(control(page, 'Leave'))
+      await expect(control(page, 'Mute microphone')).toHaveCSS('background-color', red)
+      await expect(control(page, 'Turn off camera')).toHaveCSS('background-color', red)
+    }
     for (const other of seen.slice(1)) expect(other).toEqual(seen[0])
     // Each control has one size.
     expect(new Set(seen[0]!.sizes).size).toBe(1)
@@ -386,7 +421,7 @@ test.describe('one interface in each mode', () => {
     await mode(page, 'Stage').click()
     await expect(panel(page)).toBeVisible()
 
-    // The reactions: a click on a reaction sends it and closes the menu.
+    // The reactions: a click on a reaction sends it, and the menu stays for the next one.
     await control(page, 'React').click()
     await expect(reactions(page)).toBeVisible()
     await expect(control(page, 'React')).toHaveAttribute('aria-expanded', 'true')
@@ -395,13 +430,27 @@ test.describe('one interface in each mode', () => {
     const react = await box(control(page, 'React'))
     expect(bar.y + bar.height).toBeLessThanOrEqual(react.y)
     expect(Math.abs(bar.x + bar.width / 2 - (react.x + react.width / 2))).toBeLessThan(40)
-    await reactions(page).getByRole('button', { name: 'Clap' }).click()
-    await expect(reactions(page)).toHaveCount(0)
-    await expect(page.locator('[data-test-meet-float]').first()).toContainText('You')
+    const clap = reactions(page).getByRole('button', { name: 'Clap' })
+    // A symbol is large enough to see.
+    const size = await clap
+      .locator('span')
+      .evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+    expect(size).toBeGreaterThanOrEqual(24)
+    // A person can click a reaction many times: each click sends one more up the screen.
+    for (let count = 0; count < 4; count++) await clap.click()
+    await expect(reactions(page)).toBeVisible()
+    const floats = page.locator('[data-test-meet-float]')
+    await expect(floats).toHaveCount(4)
+    await expect(floats.first()).toContainText('You')
+    const places = await floats.evaluateAll(all => all.map(one => one.getBoundingClientRect().x))
+    expect(new Set(places.map(Math.round)).size).toBeGreaterThan(1)
+    // The party reaction throws confetti.
+    await expect(page.locator('[data-test-meet-confetti]')).toHaveCount(0)
+    await reactions(page).getByRole('button', { name: 'Party' }).click()
+    await expect(page.locator('[data-test-meet-confetti]').first()).toBeAttached()
+    await shot(page, 'reactions-many')
 
     // A click out of the menu closes it.
-    await control(page, 'React').click()
-    await expect(reactions(page)).toBeVisible()
     await tiles(page)
       .first()
       .click({ position: { x: 40, y: 40 } })
@@ -535,8 +584,7 @@ test.describe('on a phone', () => {
     expect(header.height).toBeLessThanOrEqual(60)
     expect(copy.y).toBeGreaterThanOrEqual(header.y)
     expect(copy.y + copy.height).toBeLessThanOrEqual(header.y + header.height)
-    await expect(page.locator('[data-test-meet-people]')).toContainText('of 4')
-    await expect(page.locator('[data-test-meet-people] .meet-wide')).toBeHidden()
+    await expect(page.locator('[data-test-meet-people]')).toHaveText('1 person')
 
     // The modes are one row below the header, as wide as the page.
     const modes = await box(page.getByRole('tablist', { name: 'Mode' }))
