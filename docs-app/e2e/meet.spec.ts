@@ -14,8 +14,8 @@ const control = (page: Page, name: string) =>
 const mode = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
 
 /** Starts a new room and gives its link. */
-async function startRoom(page: Page): Promise<string> {
-  await page.goto(`/meet?relay=${RELAY}`)
+async function startRoom(page: Page, query = ''): Promise<string> {
+  await page.goto(`/meet?relay=${RELAY}${query}`)
   await page.getByRole('button', { name: 'Start a room' }).click()
   // The join screen shows the id of the meeting only. The link of the page is the link to send.
   await expect(page.getByLabel('Meeting ID')).toHaveValue(/^[a-z0-9-]{36}$/)
@@ -762,7 +762,7 @@ test.describe('on a phone', () => {
 test.describe('the transcript', () => {
   /** A speech recognition that hears what the test gives to `__say`. */
   const fakeSpeech = () => {
-    type Fake = { on: boolean; onresult?: (event: unknown) => void }
+    type Fake = { on: boolean; onstart?: () => void; onresult?: (event: unknown) => void }
     const made: Fake[] = []
     const target = window as unknown as Record<string, unknown>
     target['SpeechRecognition'] = class {
@@ -772,25 +772,29 @@ test.describe('the transcript', () => {
       }
       start() {
         this.on = true
+        // A browser with a speech service says that it listens.
+        setTimeout(() => (this as Fake).onstart?.())
       }
       stop() {
         this.on = false
       }
     }
-    target['__say'] = (text: string) => {
-      const results = [Object.assign([{ transcript: text }], { isFinal: true })]
+    target['__say'] = (text: string, final = true) => {
+      const results = [Object.assign([{ transcript: text }], { isFinal: final })]
       for (const one of made) if (one.on) one.onresult?.({ resultIndex: 0, results })
     }
   }
-  const say = (page: Page, text: string) =>
+  const say = (page: Page, text: string, final = true) =>
     page.evaluate(
-      heard => (window as unknown as { __say: (text: string) => void }).__say(heard),
-      text,
+      ([heard, last]) =>
+        (window as unknown as { __say: (text: string, final: boolean) => void }).__say(heard, last),
+      [text, final] as const,
     )
 
   const host = async (page: Page): Promise<string> => {
     await page.addInitScript(fakeSpeech)
-    const link = await startRoom(page)
+    // The page has more than one engine. These tests use the fake speech of the browser.
+    const link = await startRoom(page, '&transcriber=browser')
     await join(page, 'Ada')
     return link
   }
@@ -811,6 +815,7 @@ test.describe('the transcript', () => {
   const onSwitch = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-switch]')
   const copy = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-copy]')
   const lines = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-line]')
+  const hearing = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-hearing]')
   const names = (page: Page) => page.locator('[data-test-inlay-meeting-transcript-name]')
   const colour = (locator: Locator, property = 'color') =>
     locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property)
@@ -833,6 +838,7 @@ test.describe('the transcript', () => {
     ])
     await expect(panel(page).getByText('No transcript yet.')).toBeVisible()
     await expect(onSwitch(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(onSwitch(page)).toHaveText('Record')
     await expect(notice(page)).toHaveCount(0)
     await expect(note(page)).toHaveCount(0)
     await expect(copy(page)).toHaveCount(0)
@@ -841,6 +847,7 @@ test.describe('the transcript', () => {
     // Artboard TB: the transcript is on.
     await onSwitch(page).click()
     await expect(onSwitch(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(onSwitch(page)).toHaveText('Stop')
     await expect(notice(page)).toHaveText('This meeting writes a transcript.')
     await expect(note(page)).toContainText('The meeting writes a transcript of your words.')
 
@@ -848,19 +855,21 @@ test.describe('the transcript', () => {
     await mode(ben, 'Stage').click()
     await openTranscript(ben)
     await expect(note(ben)).toBeVisible()
+    // The words show while the person speaks, before they are a line.
+    await say(page, 'Welcome. Today', false)
+    await expect(hearing(page)).toContainText('Welcome. Today')
+    await expect(lines(page)).toHaveCount(0)
     await say(page, 'Welcome. Today we plan January.')
+    await expect(hearing(page)).toHaveCount(0)
     await say(ben, 'I share the plan now.')
     await say(page, 'The invoice card is correct.')
     await expect(lines(page)).toHaveCount(3)
     await expect(lines(ben)).toHaveCount(3)
 
-    // The name is above the text. The own lines have the name "You" in the accent colour, which
-    // is also the colour of the switch while the transcript is on.
+    // The name is above the text. The own lines have the name "You" in the accent colour.
     await expect(names(page)).toHaveText(['You', 'Ben', 'You'])
     await expect(names(ben)).toHaveText(['Ada', 'You', 'Ada'])
-    const accent = await colour(onSwitch(page), 'background-color')
-    expect(await colour(names(page).first())).toBe(accent)
-    expect(await colour(names(page).nth(1))).not.toBe(accent)
+    expect(await colour(names(page).first())).not.toBe(await colour(names(page).nth(1)))
     const name = await box(names(page).first())
     const text = await box(page.locator('[data-test-inlay-meeting-transcript-text]').first())
     expect(text.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
@@ -960,9 +969,7 @@ test.describe('the transcript', () => {
       expect(close.x + close.width).toBeLessThanOrEqual(390)
       expect(close.y + close.height / 2).toBeGreaterThan(first.y)
       expect(close.y + close.height / 2).toBeLessThan(first.y + first.height)
-      // Artboard TP: the switch that is on has the accent colour, as on a wide window.
-      // The colour changes with a transition, so the check waits for the end of it.
-      await expect(onSwitch(page)).toHaveCSS('background-color', await colour(names(page).first()))
+      await expect(onSwitch(page)).toHaveText('Stop')
       await shot(page, 'transcript-phone')
     })
   })

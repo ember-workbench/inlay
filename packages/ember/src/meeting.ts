@@ -103,7 +103,10 @@ export interface MeetingTexts {
   transcriptOn: string
   /** Said in the live region. */
   transcriptOff: string
+  /** The switch while the transcript is off. */
   writeTranscript: string
+  /** The switch while the transcript is on. */
+  stopTranscript: string
   copyTranscript: string
   raiseHand: string
   handsList: string
@@ -208,7 +211,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   noTranscript: 'The transcript has no lines.',
   transcriptOn: 'This meeting writes a transcript.',
   transcriptOff: 'The transcript is off.',
-  writeTranscript: 'Write a transcript',
+  writeTranscript: 'Record',
+  stopTranscript: 'Stop',
   copyTranscript: 'Copy the transcript',
   raiseHand: 'Raise hand',
   handsList: 'Raised hands',
@@ -374,4 +378,15 @@ export function initials(name: string): string {
     .map(word => word[0]!.toUpperCase())
     .join('')
   return letters || '?'
+}
+
+/**
+ * The state of the transcriber of the user. `<MeetingCall @onTranscriber>` gives it, and
+ * `<MeetingPanel @transcriber>` shows it.
+ */
+export interface TranscriberState {
+  /** The text that the engine hears now. It can change, and it is not a line yet. */
+  readonly hearing: string | undefined
+  /** No engine of the configuration started, or the last engine ended. */
+  readonly failed: boolean
 }

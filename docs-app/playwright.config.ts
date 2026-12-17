@@ -6,6 +6,7 @@ import { defineConfig } from '@playwright/test'
 // A second checkout sets the ports, so its tests do not use the servers of the first one.
 const APP_PORT = Number(process.env['MEET_APP_PORT'] ?? 5199)
 const RELAY_PORT = Number(process.env['MEET_RELAY_PORT'] ?? 5196)
+const TRANSCRIBE_PORT = Number(process.env['MEET_TRANSCRIBE_PORT'] ?? 5197)
 
 export default defineConfig({
   testDir: 'e2e',
@@ -31,7 +32,15 @@ export default defineConfig({
       reuseExistingServer: !process.env['CI'],
     },
     {
+      // The transcript server, with its real decoder and its real model.
+      command: 'node ../transcribe/src/main.ts',
+      env: { PORT: String(TRANSCRIBE_PORT) },
+      port: TRANSCRIBE_PORT,
+      reuseExistingServer: !process.env['CI'],
+    },
+    {
       command: `vite --port ${APP_PORT} --strictPort`,
+      env: { VITE_MEET_TRANSCRIBE: `ws://localhost:${TRANSCRIBE_PORT}` },
       port: APP_PORT,
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,

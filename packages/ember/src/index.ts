@@ -61,6 +61,7 @@ export type {
   MeetingDeviceInfo,
   MeetingDevices,
   MeetingTexts,
+  TranscriberState,
 } from './meeting.ts'
 export type {
   CallLike,

@@ -9,6 +9,11 @@ RUN pnpm install --frozen-lockfile
 # The relay of the page (`wss://<host>`). Railway gives the service variable as a build argument.
 ARG VITE_INLAY_RELAY
 ENV VITE_INLAY_RELAY=$VITE_INLAY_RELAY
+# The transcript server of the page (`wss://<host>`), and the engines as JSON. The two are optional.
+ARG VITE_MEET_TRANSCRIBE
+ENV VITE_MEET_TRANSCRIBE=$VITE_MEET_TRANSCRIBE
+ARG VITE_MEET_TRANSCRIPTION
+ENV VITE_MEET_TRANSCRIPTION=$VITE_MEET_TRANSCRIPTION
 RUN pnpm build && pnpm --filter docs-app exec vite build --outDir dist-meet --emptyOutDir
 # A shared room link shows as a meeting, not as the guide.
 RUN node docs-app/meet/head.mjs docs-app/dist-meet/index.html

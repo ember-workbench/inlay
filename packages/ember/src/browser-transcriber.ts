@@ -22,12 +22,19 @@ export interface SpeechRecognitionLike {
       }) => void)
     | null
   onend: (() => void) | null
+  onstart: (() => void) | null
   onerror: ((event: { readonly error: string }) => void) | null
   start(): void
   stop(): void
 }
 
 type Recognition = new () => SpeechRecognitionLike
+
+/**
+ * The time in ms in which the recognition must start. Some browsers have the interface and no
+ * speech service: their recognition gives no event at all, also no error.
+ */
+const START_MS = 5000
 
 /** The errors after which the recognition can start again: a silence, and its own stop. */
 const PASSING_ERRORS = new Set(['no-speech', 'aborted'])
@@ -52,11 +59,21 @@ export function browserTranscriber(
 ): Transcriber {
   if (!Recognition) throw new Error('This browser has no speech recognition.')
   let recognition: SpeechRecognitionLike | undefined
+  let wait: ReturnType<typeof setTimeout> | undefined
   return {
     start(_track, onText, onEnd) {
       const heard = new Recognition()
       recognition = heard
       const live = () => recognition === heard
+      const end = () => {
+        if (!live()) return
+        recognition = undefined
+        clearTimeout(wait)
+        heard.stop()
+        onEnd?.()
+      }
+      wait = setTimeout(end, START_MS)
+      heard.onstart = () => clearTimeout(wait)
       heard.continuous = true
       heard.interimResults = true
       if (config.language !== undefined) heard.lang = config.language
@@ -71,10 +88,7 @@ export function browserTranscriber(
       // An other error comes back on each start (no permission, no microphone, no network), so
       // a new start is a loop with no end.
       heard.onerror = event => {
-        if (!live() || PASSING_ERRORS.has(event.error)) return
-        recognition = undefined
-        heard.stop()
-        onEnd?.()
+        if (!PASSING_ERRORS.has(event.error)) end()
       }
       // The browser ends the recognition after a silence.
       heard.onend = () => {
@@ -85,6 +99,7 @@ export function browserTranscriber(
     stop() {
       const heard = recognition
       recognition = undefined
+      clearTimeout(wait)
       heard?.stop()
     },
   }

@@ -64,6 +64,7 @@
     "@inlay-ts/meridian": "workspace:*",
     "@inlay-ts/spline": "workspace:*",
     "@inlay-ts/test-support": "workspace:*",
+    "@inlay-ts/whisper": "workspace:*",
     "@meridian-ts/draw": "^1.4.0",
     "@meridian-ts/ember": "^1.4.0",
     "@playwright/test": "^1.66.0",

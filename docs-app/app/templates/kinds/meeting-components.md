@@ -188,8 +188,9 @@ The presenter sees "Stop presenting" in place of the follow switch.
 
 ## The transcript
 
-A host or a co-host turns the transcript on in the Transcript tab of the panel. Then each
-person has a notice on each tab, and the live region says the change. The tab shows each line
+A host or a co-host turns the transcript on with "Record" in the Transcript tab of the panel,
+and off with "Stop". Then each person has a notice on each tab, and the live region says the
+change. The tab shows each line
 with its speaker. "Copy the transcript" writes the lines to the clipboard, or gives the text to
 `@onCopyTranscript`.
 
@@ -207,7 +208,22 @@ with no change of code.
 | --------- | ----------------------------------------- | ---------------------------------- |
 | `remote`  | A server of the host, through a WebSocket | The host                           |
 | `browser` | The speech recognition of the browser     | A third party (the browser vendor) |
+| `whisper` | A Whisper model in the page               | Nowhere: it stays on the device    |
 | Your id   | The engine that you register              | You say                            |
+
+`@transcription` can be a list too. The call uses the first engine of the list that starts. An
+engine that cannot start, or that ends, gives its place to the next one:
+
+```ts
+const transcription: TranscriptionConfig[] = [
+  { engine: 'remote', options: { url: 'wss://meet.example.com/speech' } },
+  { engine: 'browser', allowThirdParty: true },
+  { engine: 'whisper' },
+]
+```
+
+The notice of the call names the place of the audio of the engine that runs. When no engine of
+the list starts, the call view says that the transcript did not start.
 
 The `remote` engine takes the address of your server:
 
@@ -221,7 +237,7 @@ transcriberAudio(remote) // 'host'
 ```
 
 Your server can be a Whisper server, or a proxy to a paid service that keeps the key of the
-service. The protocol has three parts:
+service. The Inlay repo has a Whisper server in `transcribe/`, with a Dockerfile. The protocol has three parts:
 
 1. The client sends one text frame:
    `{"type":"start","language":"en-US","mimeType":"audio/webm;codecs=opus"}`.
@@ -244,9 +260,34 @@ const browser: TranscriptionConfig = { engine: 'browser', allowThirdParty: true 
 transcriberAudio(browser) // 'third-party'
 ```
 
-The `browser` engine does not work in Firefox, which has no speech recognition. It listens to
-the default microphone of the browser, not to the microphone that the person chose in the
-check.
+The `browser` engine does not work in Firefox, which has no speech recognition. Some Chromium
+browsers have the interface and no speech service: the engine then gets no sign, and it ends
+after 5 seconds, so the next engine of the list can start. It listens to the default microphone
+of the browser, not to the microphone that the person chose in the check.
+
+### Whisper on the device
+
+`@inlay-ts/whisper` has the `whisper` engine. Register it one time:
+
+```ts
+import { registerWhisperTranscriber } from '@inlay-ts/whisper'
+
+registerWhisperTranscriber()
+transcriberAudio({ engine: 'whisper' }) // 'device'
+```
+
+The browser gets the model (40 MB or more) on the first use. The text of a sentence comes after
+the sentence ends. A phone is slow with the model.
+
+### Show what the engine hears
+
+`<MeetingCall @onTranscriber>` gives the state of the engine of the user: the text that is not
+final yet (`hearing`), and `failed` when no engine started. Give that state to
+`<MeetingPanel @transcriber>`. The Transcript tab then shows the words while the person speaks,
+and a message when the words of the person are not in the transcript.
+
+`<MeetingPanel>` has a block `tabsEnd` for a control of your app at the end of the row of tabs,
+for example a button that closes the panel on a phone.
 
 ### Write your own engine
 
@@ -407,8 +448,7 @@ await panel.hands.should.deep.equal(['Ana Lima'])
   beside the call. The components do not show the document in the call view.
 - **The transcript has limits.** The server does not check who writes a line or who turns the
   transcript on (WI-B3). There are no live captions on the video: a text that can change is not
-  in the document. No engine runs on the device yet (Whisper is planned). The guide has no
-  `remote` server.
+  in the document. The server of `transcribe/` checks only the origin of the page.
 - No recording and no background blur.
 
 Nothing in the components calls a third-party meeting service.

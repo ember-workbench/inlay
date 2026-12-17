@@ -19,7 +19,7 @@ import type {
   TranscriptLine,
 } from '@inlay-ts/core'
 import { fillText, meetingTexts, REACTION_SYMBOLS } from '../../meeting.ts'
-import type { MeetingTexts } from '../../meeting.ts'
+import type { MeetingTexts, TranscriberState } from '../../meeting.ts'
 
 export interface MeetingPanelSignature {
   Args: {
@@ -53,6 +53,12 @@ export interface MeetingPanelSignature {
      * it, the panel writes the text to the clipboard.
      */
     onCopyTranscript?: ((text: string) => void) | undefined
+    /** The state of the transcriber of the user, from `<MeetingCall @onTranscriber>`. */
+    transcriber?: TranscriberState | undefined
+  }
+  Blocks: {
+    /** A control of the host app at the end of the row of tabs, for example one that closes the panel. */
+    tabsEnd: []
   }
   Element: HTMLElement
 }
@@ -98,9 +104,11 @@ const TABS_STYLE = htmlSafe(
   'display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0',
 )
 /** The tabs are one row with a line under the open tab. Each tab has the same width. */
+const TAB_ROW_STYLE = htmlSafe(
+  'display: flex; align-items: center; border-bottom: 1px solid var(--border)',
+)
 const TAB_LIST_STYLE = htmlSafe(
-  'display: flex; width: 100%; max-width: 100%; height: auto; gap: 0; padding: 0; ' +
-    'border-bottom: 1px solid var(--border)',
+  'display: flex; flex: 1; min-width: 0; height: auto; gap: 0; padding: 0',
 )
 const TAB_STYLE = htmlSafe(
   'flex: 1 1 0; min-width: 0; height: 3rem; padding-inline: 0.25rem; font-size: 0.875rem',
@@ -134,13 +142,15 @@ const FIELD_STYLE = htmlSafe('flex: 1; min-width: 0')
 
 /** The controls of the transcript have the height of the composer of the chat. */
 const TRANSCRIPT_CONTROL_STYLE = htmlSafe('flex: 1; min-width: 0; height: 2.75rem')
-/** The switch while the transcript is on: the accent colour, as the send button of the chat. */
-const TRANSCRIPT_ON_STYLE = htmlSafe(
-  'flex: 1; min-width: 0; height: 2.75rem; font-weight: 700; ' +
-    'background: var(--inlay-meeting-accent, var(--primary)); ' +
-    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
-    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+/** The dot of the switch while the meeting records: the colour of an alert, as a record light. */
+const RECORD_DOT_STYLE = htmlSafe(
+  'width: 0.625rem; height: 0.625rem; border-radius: 50%; ' + 'background: var(--destructive)',
 )
+/** The text that the engine hears now: the look of a line, but quiet, because it can change. */
+const HEARING_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; gap: 0.125rem; margin: 0; color: var(--muted-foreground); font-style: italic',
+)
+const PROBLEM_STYLE = htmlSafe('margin: 0; font-size: 0.875rem; color: var(--destructive)')
 /** The notice of the transcript: a dot in the accent colour, and a quiet text. */
 const NOTICE_STYLE = htmlSafe(
   'display: flex; align-items: center; gap: 0.5rem; margin: 0; ' +
@@ -260,6 +270,20 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   }
 
   /** A host or a co-host has the switch of the transcript. */
+  /** The text that the engine of the user hears now, while the transcript is on. */
+  get hearing(): string | undefined {
+    return this.transcribing ? this.args.transcriber?.hearing : undefined
+  }
+
+  /** True when the transcript is on and the words of the user do not go into it. */
+  get transcriptFailed(): boolean {
+    return this.transcribing && this.args.transcriber?.failed === true
+  }
+
+  get ownName(): string {
+    return this.texts.ownMessageName || this.args.name
+  }
+
   get canSetTranscript(): boolean {
     void this.changes
     return this.args.meeting.isHost(this.args.user)
@@ -559,11 +583,14 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
         </div>
       {{/if}}
       <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} style={{TABS_STYLE}} as |t|>
-        <t.List @variant='line' style={{TAB_LIST_STYLE}}>
-          {{#each this.tabs key='id' as |tab|}}
-            <t.Trigger style={{TAB_STYLE}} @value={{tab.id}}>{{tab.label}}</t.Trigger>
-          {{/each}}
-        </t.List>
+        <div style={{TAB_ROW_STYLE}}>
+          <t.List @variant='line' style={{TAB_LIST_STYLE}}>
+            {{#each this.tabs key='id' as |tab|}}
+              <t.Trigger style={{TAB_STYLE}} @value={{tab.id}}>{{tab.label}}</t.Trigger>
+            {{/each}}
+          </t.List>
+          {{yield to='tabsEnd'}}
+        </div>
 
         <t.Content @value='chat' style={{CONTENT_STYLE}}>
           {{#if this.messages.length}}
@@ -797,11 +824,26 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                 {{/each}}
               </ol>
             </div>
+          {{else if this.hearing}}
+            <span style='flex: 1'></span>
           {{else}}
             <p
               data-test-inlay-meeting-empty
               style={{EMPTY_FILL_STYLE}}
             >{{this.texts.noTranscript}}</p>
+          {{/if}}
+          {{#if this.hearing}}
+            <p data-test-inlay-meeting-transcript-hearing style={{HEARING_STYLE}}>
+              <span style={{OWN_NAME_STYLE}}>{{this.ownName}}</span>
+              <span style={{TEXT_STYLE}}>{{this.hearing}}</span>
+            </p>
+          {{/if}}
+          {{#if this.transcriptFailed}}
+            <p
+              role='alert'
+              data-test-inlay-meeting-transcript-problem
+              style={{PROBLEM_STYLE}}
+            >{{this.texts.transcriptFailed}}</p>
           {{/if}}
           <div style='display: flex; flex-wrap: wrap; gap: 0.5rem'>
             {{#if this.canSetTranscript}}
@@ -809,10 +851,15 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                 @variant='outline'
                 @pressed={{this.transcribing}}
                 @onPressedChange={{this.setTranscribing}}
-                style={{if this.transcribing TRANSCRIPT_ON_STYLE TRANSCRIPT_CONTROL_STYLE}}
+                style={{TRANSCRIPT_CONTROL_STYLE}}
                 data-test-inlay-meeting-transcript-switch
               >
-                {{this.texts.writeTranscript}}
+                {{#if this.transcribing}}
+                  <span aria-hidden='true' style={{RECORD_DOT_STYLE}}></span>
+                  {{this.texts.stopTranscript}}
+                {{else}}
+                  {{this.texts.writeTranscript}}
+                {{/if}}
               </Toggle>
             {{/if}}
             {{#if this.lines.length}}

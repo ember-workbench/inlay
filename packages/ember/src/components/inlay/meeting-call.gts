@@ -26,8 +26,17 @@ import {
   meetingTexts,
   speakerTile,
 } from '../../meeting.ts'
-import type { CallStatus, CallTile, MeetingDevices, MeetingTexts } from '../../meeting.ts'
+import type {
+  CallStatus,
+  CallTile,
+  MeetingDevices,
+  MeetingTexts,
+  TranscriberState,
+} from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
+
+/** One engine, or a list: the view uses the first engine of the list that starts. */
+type Transcription = TranscriptionConfig | readonly TranscriptionConfig[]
 
 export interface MeetingCallSignature {
   Args: {
@@ -62,7 +71,12 @@ export interface MeetingCallSignature {
      * writes the words of the user into the transcript of `@meeting` while a host has the
      * transcript on. It needs `@meeting` and `@user`. Without it, the view starts no engine.
      */
-    transcription?: TranscriptionConfig | undefined
+    transcription?: TranscriptionConfig | readonly TranscriptionConfig[] | undefined
+    /**
+     * The view calls this when the state of the transcriber of the user changes: the text that
+     * the engine hears now, and a failure. Give the state to `<MeetingPanel @transcriber>`.
+     */
+    onTranscriber?: ((state: TranscriberState) => void) | undefined
     /** The clock, for the time of a line. `Date.now` without it. */
     now?: (() => number) | undefined
     /** Makes the id of a line. `crypto.randomUUID` without it. */
@@ -231,9 +245,13 @@ export default class MeetingCall
   // must not read a tracked field before it writes it.
   #transcriber: Transcriber | undefined
   /** The configuration and the track of the engine that runs. */
-  #heardWith: { config: TranscriptionConfig; track: MediaStreamTrack } | undefined
-  /** The configuration of the engine that did not start, or that ended. */
-  #failedWith: TranscriptionConfig | undefined
+  #heardWith: { config: Transcription; track: MediaStreamTrack } | undefined
+  /** The configuration of which no engine started, or of which the last engine ended. */
+  #failedWith: Transcription | undefined
+  /** The text that the engine hears now. It is not a line of the transcript yet. */
+  #hearing: string | undefined
+  /** The state that the host app has. */
+  #told: TranscriberState = { hearing: undefined, failed: false }
   #call: CallLike
 
   constructor(owner: Owner, args: MeetingCallSignature['Args']) {
@@ -432,28 +450,57 @@ export default class MeetingCall
       this.#failedWith = undefined
       this.transcriptFailed = false
     }
-    if (!wanted || this.#transcriber || this.#failedWith) return
-    const fail = () => {
-      this.#stopTranscriber()
+    if (wanted && !this.#transcriber && !this.#failedWith) {
+      this.#startTranscriber(transcription, track, 0)
+    }
+    this.#tellTranscriber()
+  }
+
+  /**
+   * Starts engine `at` of the configuration. An engine that does not start, or that ends, gives
+   * its place to the next engine. The transcript of the user failed when no engine is left.
+   */
+  #startTranscriber(transcription: Transcription, track: MediaStreamTrack, at: number) {
+    const config = Array.isArray(transcription)
+      ? transcription[at]
+      : at === 0
+        ? transcription
+        : undefined
+    if (!config) {
       this.#failedWith = transcription
       this.transcriptFailed = true
+      return
+    }
+    const next = () => {
+      this.#stopTranscriber()
+      this.#startTranscriber(transcription, track, at + 1)
+      this.#tellTranscriber()
     }
     try {
-      const transcriber = createTranscriber(transcription)
+      const transcriber = createTranscriber(config)
       this.#transcriber = transcriber
       this.#heardWith = { config: transcription, track }
       transcriber.start(
         track,
         text => this.#heard(transcriber, text),
         () => {
-          if (this.#transcriber === transcriber) fail()
+          if (this.#transcriber === transcriber) next()
         },
       )
-      this.transcribingTo = transcriberAudio(transcription)
+      this.transcribingTo = transcriberAudio(config)
     } catch {
       // An unknown engine, the privacy guard, or a browser with no engine.
-      fail()
+      next()
     }
+  }
+
+  /** Gives the state of the transcriber to the host app, when it changed. */
+  #tellTranscriber() {
+    const state = { hearing: this.#hearing, failed: this.#failedWith !== undefined }
+    if (state.hearing === this.#told.hearing && state.failed === this.#told.failed) return
+    this.#told = state
+    // After the render: the host app writes the state to a tracked field.
+    queueMicrotask(() => this.args.onTranscriber?.(state))
   }
 
   #stopTranscriber() {
@@ -461,6 +508,7 @@ export default class MeetingCall
     if (!transcriber) return
     this.#transcriber = undefined
     this.#heardWith = undefined
+    this.#hearing = undefined
     this.transcribingTo = undefined
     transcriber.stop()
   }
@@ -479,7 +527,10 @@ export default class MeetingCall
   #heard(from: Transcriber, heard: TranscriptText) {
     const { meeting, user, name } = this.args
     const text = heard.text.trim()
-    if (from !== this.#transcriber || !heard.final || text === '') return
+    if (from !== this.#transcriber) return
+    this.#hearing = heard.final || text === '' ? undefined : text
+    this.#tellTranscriber()
+    if (!heard.final || text === '') return
     if (!meeting?.transcribing() || user === undefined) return
     const at = (this.args.now ?? Date.now)()
     const newId = this.args.newId ?? (() => crypto.randomUUID())

@@ -9,6 +9,7 @@
     { "path": "./packages/lattice" },
     { "path": "./packages/meridian" },
     { "path": "./packages/spline" },
-    { "path": "./packages/test-support" }
+    { "path": "./packages/test-support" },
+    { "path": "./packages/whisper" }
   ]
 }

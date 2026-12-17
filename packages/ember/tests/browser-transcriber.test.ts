@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTranscriber, transcriberAudio, TRANSCRIBERS } from '@inlay-ts/core'
 import type { TranscriptText } from '@inlay-ts/core'
 import { browserTranscriber, ensureBrowserTranscriber } from '../src/browser-transcriber.ts'
@@ -13,6 +13,7 @@ class FakeRecognition implements SpeechRecognitionLike {
   onresult: SpeechRecognitionLike['onresult'] = null
   onend: SpeechRecognitionLike['onend'] = null
   onerror: SpeechRecognitionLike['onerror'] = null
+  onstart: SpeechRecognitionLike['onstart'] = null
   starts = 0
   stopped = false
 
@@ -48,6 +49,53 @@ function started(language?: string) {
 }
 
 describe('the browser transcriber', () => {
+  it('ends when the browser gives no sign in 5 seconds, as a browser with no speech service', () => {
+    vi.useFakeTimers()
+    try {
+      FakeRecognition.made = []
+      let ended = 0
+      const transcriber = browserTranscriber({ engine: 'browser' }, FakeRecognition)
+      transcriber.start(
+        track,
+        () => undefined,
+        () => ended++,
+      )
+      vi.advanceTimersByTime(4999)
+      expect(ended).toBe(0)
+      vi.advanceTimersByTime(1)
+      expect(ended).toBe(1)
+      expect(FakeRecognition.made[0]!.stopped).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('continues when the recognition starts in that time, and a stop ends the wait', () => {
+    vi.useFakeTimers()
+    try {
+      FakeRecognition.made = []
+      let ended = 0
+      const first = browserTranscriber({ engine: 'browser' }, FakeRecognition)
+      first.start(
+        track,
+        () => undefined,
+        () => ended++,
+      )
+      FakeRecognition.made[0]!.onstart?.()
+      const second = browserTranscriber({ engine: 'browser' }, FakeRecognition)
+      second.start(
+        track,
+        () => undefined,
+        () => ended++,
+      )
+      second.stop()
+      vi.advanceTimersByTime(60_000)
+      expect(ended).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('listens without end, with interim results, in the language of the configuration', () => {
     const { recognition } = started('fr-CA')
     expect(recognition.continuous).toBe(true)

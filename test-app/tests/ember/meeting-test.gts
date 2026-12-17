@@ -6,7 +6,7 @@ import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
-import type { MeetingTexts, PrejoinChoice } from '@inlay-ts/ember'
+import type { MeetingTexts, PrejoinChoice, TranscriberState } from '@inlay-ts/ember'
 import type { Meeting, MeetingDocument, TranscriptionConfig } from '@inlay-ts/core'
 import {
   InlayHarness,
@@ -55,10 +55,16 @@ const engineLog = () => InlayHarness.at(ember(), testId('engine'))
 /** The lines of the transcript of the meeting, as the test shows them next to the call. */
 const spoken = () => InlayHarness.at(ember(), testId('spoken'))
 
+/** The state of the transcriber of the user, which the call view gives to the host app. */
+class TranscriberNow implements TranscriberState {
+  @tracked hearing: string | undefined
+  @tracked failed = false
+}
+
 /** The configuration of the host app, which the app can change in a call. */
 class HostApp {
-  @tracked transcription: TranscriptionConfig | undefined
-  constructor(transcription: TranscriptionConfig | undefined) {
+  @tracked transcription: TranscriptionConfig | TranscriptionConfig[] | undefined
+  constructor(transcription: TranscriptionConfig | TranscriptionConfig[] | undefined) {
     this.transcription = transcription
   }
 }
@@ -216,7 +222,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     options: {
       meeting?: Meeting
       share?: boolean
-      transcription?: TranscriptionConfig
+      transcription?: TranscriptionConfig | TranscriptionConfig[]
       engine?: FakeTranscriber
     } = {},
   ) {
@@ -230,6 +236,9 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       text.length > 40 ? `${user} ${text.length}` : `${user} ${name}: ${text}`
     meeting?.onChange(() => (said.lines = meeting.transcript().map(line)))
     const shareDevices = options.share === false ? undefined : devices
+    const states = new Log()
+    const state = (now: TranscriberState) =>
+      states.add(`${now.hearing ?? '-'}${now.failed ? ' failed' : ''}`)
     await render(
       <template>
         <MeetingCall
@@ -241,12 +250,14 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @user="ana"
           @onLeave={{left}}
           @transcription={{host.transcription}}
+          @onTranscriber={{state}}
           @now={{now}}
           @newId={{newId}}
         />
         <p data-test-log>{{lines call.log out.lines}}</p>
         <p data-test-engine>{{logOf engine}}</p>
         <p data-test-spoken>{{lines said.lines}}</p>
+        <p data-test-states>{{lines states.lines}}</p>
       </template>,
     )
     return { view: new MeetingCallHarness(ember()), devices, host }
@@ -534,6 +545,43 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     }
   })
 
+  test('uses the first engine of a list that starts, and tells the host app what it hears', async function () {
+    const cloud = new FakeTranscriber('fake-cloud', 'third-party')
+    const broken = new FakeTranscriber('fake-broken')
+    const engine = new FakeTranscriber('fake')
+    const states = () => InlayHarness.at(ember(), testId('states'))
+    try {
+      const meeting = memoryMeeting()
+      meeting.setTranscribing('ana', true)
+      // The first engine has no permission, and the second engine ends with an error.
+      const transcription = [
+        { engine: 'fake-cloud' },
+        { engine: 'fake-broken' },
+        { engine: 'fake' },
+      ]
+      const { view } = await show(threePeople(), { meeting, transcription, engine })
+      broken.end()
+      await settled()
+      await engineLog().text.should.equal('start')
+      await view.transcribing.should.equal(
+        'The meeting writes a transcript of your words. The audio stays on this device.',
+      )
+      engine.say('Hello', false)
+      engine.say('Hello all')
+      await settled()
+      await states().text.should.equal('Hello | -')
+      // The last engine of the list ends: the transcript of the user failed.
+      engine.end()
+      await settled()
+      await view.message.should.equal('The transcript of your words did not start.')
+      await states().text.should.equal('Hello | - | - failed')
+    } finally {
+      cloud.remove()
+      broken.remove()
+      engine.remove()
+    }
+  })
+
   test('starts an engine that sends the audio to a third party only when the configuration permits it', async function () {
     const engine = new FakeTranscriber('fake-cloud', 'third-party')
     try {
@@ -605,7 +653,12 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
 module('Ember | <Inlay::MeetingPanel>', function (hooks) {
   setupRenderingTest(hooks)
 
-  async function show(meeting: Meeting, user = 'ana', name = 'Ana Lima') {
+  async function show(
+    meeting: Meeting,
+    user = 'ana',
+    name = 'Ana Lima',
+    transcriber?: TranscriberState,
+  ) {
     const out = new Log()
     await render(
       <template>
@@ -613,6 +666,7 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
           @meeting={{meeting}}
           @user={{user}}
           @name={{name}}
+          @transcriber={{transcriber}}
           @now={{now}}
           @newId={{newId}}
           @onCopyTranscript={{out.add}}
@@ -709,7 +763,9 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     await panel.open('Transcript')
     await panel.state.should.equal('transcript')
     await panel.empty.should.equal('The transcript has no lines.')
+    await panel.transcriptSwitch.should.equal('Record')
     await panel.toggleTranscript()
+    await panel.transcriptSwitch.should.equal('Stop')
     await panel.transcriptNotice.should.equal('This meeting writes a transcript.')
     meeting.addLine({
       id: 'l2',
@@ -728,6 +784,29 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     await panel.transcriptNotice.should.be.null()
     // The lines stay after the transcript goes off.
     await panel.transcript.should.deep.equal(['Ana Lima: Hello all', 'Ben Okafor: Hi <b>Ana</b>'])
+  })
+
+  test('shows the text that the engine of the user hears now, and says when the engine failed', async function () {
+    const meeting = memoryMeeting()
+    meeting.setTranscribing('ana', true)
+    const state = new TranscriberNow()
+    const panel = await show(meeting, 'ana', 'Ana Lima', state)
+    await panel.open('Transcript')
+    await panel.hearing.should.be.null()
+    await panel.transcriptProblem.should.be.null()
+    state.hearing = 'Hello a'
+    await settled()
+    await panel.hearing.should.equal('Ana Lima Hello a')
+    await a11yAuditChecked()
+    state.hearing = undefined
+    state.failed = true
+    await settled()
+    await panel.hearing.should.be.null()
+    await panel.transcriptProblem.should.equal('The transcript of your words did not start.')
+    // With the transcript off, the engine does not run, so it has no failure to show.
+    meeting.setTranscribing('ana', false)
+    await settled()
+    await panel.transcriptProblem.should.be.null()
   })
 
   test('a guest sees the transcript and its notice on each tab, with no switch', async function () {

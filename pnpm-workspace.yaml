@@ -4,10 +4,15 @@ packages:
   - 'docs-app'
   # The demo relay (ADR 0003): a private app, not a package.
   - 'relay'
+  # The transcript server of the demo (the `remote` transcriber): a private app.
+  - 'transcribe'
 
 allowBuilds:
   core-js: false
   esbuild: true
+  # `@inlay-ts/whisper`: the CPU binaries are in the package, and the script gets only GPU files.
+  onnxruntime-node: false
+  protobufjs: false
 
 minimumReleaseAgeExclude:
   - '@dovetail-ts/crdt-automerge@1.1.2 || 2.0.0 || 2.3.0'

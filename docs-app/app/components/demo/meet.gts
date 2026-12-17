@@ -34,6 +34,7 @@ import { modifier } from 'ember-modifier'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting, MeetingDocument, ReactionId } from '@inlay-ts/core'
+import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
   MeetingCall,
@@ -49,6 +50,7 @@ import type {
   MeetingCallMark,
   MeetingDevices,
   MeetingPanelTab,
+  TranscriberState,
   PrejoinChoice,
 } from '@inlay-ts/ember'
 import { machine, send } from '@switchyard-ts/ember'
@@ -74,6 +76,7 @@ import {
 } from '../../../machines/meet-page/machine.ts'
 import { PLUS } from './icons.ts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
+import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
 import type DemoMediaService from '../../services/demo-media.ts'
 import type MeetDocsService from '../../services/meet-docs.ts'
@@ -193,11 +196,9 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
   'transcript',
 ]
 
-/**
- * The transcript of this page uses the speech recognition of the browser. The browser sends the
- * audio to its vendor, so the page permits a third party, and the call tells each person.
- */
-const TRANSCRIPTION = { engine: 'browser', allowThirdParty: true }
+/** The engines of the transcript, from the build variables and the link. */
+registerWhisperTranscriber()
+const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 
 /** The texts of the panel of this page. */
 const PANEL_TEXTS = {
@@ -264,6 +265,9 @@ export default class MeetRoom extends Component {
   readonly m = new MeetMachine()
   /** False until the machine runs. The page reads the machine only after that. */
   @tracked ready = false
+  /** What the transcriber of this person hears, and if it failed. The panel shows it. */
+  @tracked transcriber: TranscriberState | undefined
+  setTranscriber = (state: TranscriberState) => (this.transcriber = state)
 
   @tracked room: string | null = null
   @tracked meeting: Meeting | undefined
@@ -1159,6 +1163,7 @@ export default class MeetRoom extends Component {
                       @meeting={{this.meeting}}
                       @user={{this.user}}
                       @transcription={{TRANSCRIPTION}}
+                      @onTranscriber={{this.setTranscriber}}
                     >
                       <:controls>
                         <div class='meet-controls'>
@@ -1339,25 +1344,29 @@ export default class MeetRoom extends Component {
                   {{#if this.panelInView}}
                     {{#if this.meeting}}
                       <div class='meet-panel'>
-                        {{#if this.narrow}}
-                          <Button
-                            class='meet-panel-close'
-                            @size='icon'
-                            @variant='ghost'
-                            aria-label='Close the panel'
-                            {{on 'click' (send this.m 'closePanel')}}
-                          >
-                            <Icon @icon={{ICONS.chevronDown}} @size={{18}} />
-                          </Button>
-                        {{/if}}
                         <MeetingPanel
                           @meeting={{this.meeting}}
                           @user={{this.user}}
                           @name={{this.name}}
                           @tabs={{PANEL_TABS}}
                           @texts={{PANEL_TEXTS}}
+                          @transcriber={{this.transcriber}}
                           @onOpenDocument={{this.openDocument}}
-                        />
+                        >
+                          <:tabsEnd>
+                            {{#if this.narrow}}
+                              <Button
+                                class='meet-panel-close'
+                                @size='icon'
+                                @variant='ghost'
+                                aria-label='Close the panel'
+                                {{on 'click' (send this.m 'closePanel')}}
+                              >
+                                <Icon @icon={{ICONS.chevronDown}} @size={{18}} />
+                              </Button>
+                            {{/if}}
+                          </:tabsEnd>
+                        </MeetingPanel>
                       </div>
                     {{/if}}
                   {{/if}}

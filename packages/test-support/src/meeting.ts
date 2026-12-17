@@ -384,6 +384,21 @@ export class MeetingPanelHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-transcript-switch')).click()
   }
 
+  /** The text of the switch of the transcript: `Record` or `Stop`. */
+  async transcriptSwitch(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-switch')))
+  }
+
+  /** The text that the engine of the user hears now, before it is a line, or null. */
+  async hearing(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-hearing')))
+  }
+
+  /** The text that says that the words of the user are not in the transcript, or null. */
+  async transcriptProblem(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-transcript-problem')))
+  }
+
   /** Copies the transcript as text. */
   async copyTranscript(): Promise<void> {
     await this.elementBy(testId('inlay-meeting-transcript-copy')).click()
