@@ -59,6 +59,17 @@ The meet page is not on `main`. It is in the pull request 42.
   targets runs on it in the browser tests.
 - **The meet page uses the browser Drive first.** Its owner is the fixed text `me`. This does
   not need WI-B3. A Drive with an account on a server waits for WI-B3.
+- **The relay keeps an archive of each room in its Postgres.** The owner chose this on
+  2026-12-17 (D5). The owner of the archive is the room. The relay sets it from
+  the room that it serves, and never reads it from a client. A person with the link of the room
+  can already read its documents live, so the archive adds no new reader. The archive is in the
+  table `inlay_storage_blobs` of `migrateStorage`, in the database of `DATABASE_URL`.
+  - The room id is the key of the archive, so the Drive of a room is at the link of the room.
+    The HTTP handler (DR-6) takes the owner from the room in the path and checks it with the
+    pattern of ADR 0003.
+  - The limits and the retention time are in the settings of the relay. The deploy waits for
+    them.
+  - This archive is in addition to the browser Drive. It does not replace D1.
 - **A finished meeting puts its documents in the Drive.** The meet page calls `archiveMeeting`
   when the host ends the meeting and when a person leaves. It also calls it on `pagehide`, so a
   closed tab saves what it can. The result is one folder for the meeting, with the meeting
@@ -68,8 +79,8 @@ The meet page is not on `main`. It is in the pull request 42.
   - A second archive of the same meeting writes new versions and no second folder, because the
     ids are the same.
   - With the browser Drive, each person gets the archive in the Drive of that person. With a
-    Drive on a server, the server hook of the relay archives one time for the owner of the
-    meeting (ST-6 of ADR 0008, after WI-B3).
+    Drive on a server, the server hook of the relay archives one time, with the room as the
+    owner (ST-6 of ADR 0008, with D5 in place of WI-B3).
 - **The meet page tells the person.** The end screen lists what the archive saved and what it
   skipped, with a link to the folder in the Drive.
 - **The Drive shows the new archive.** Meetings lists the archive folders with the newest first,
@@ -93,25 +104,24 @@ The meet page is not on `main`. It is in the pull request 42.
 
 ## Open decisions
 
-| #   | Decision                                     | Recommendation                                                                                                                                                                              |
-| --- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | The first Drive of the meet page             | The browser Drive (IndexedDB).                                                                                                                                                              |
-| D2  | Add to meeting: the same document, or a copy | The same document, with "Make a copy" in the Drive.                                                                                                                                         |
-| D4  | A test dependency for IndexedDB in Vitest    | None. The suite runs in the browser tests of `test-app`.                                                                                                                                    |
-| D5  | The Drive on the Postgres of the relay       | The relay archives each room into `inlay_storage_blobs`, with the room as the owner. This needs a time limit and a size limit for each room, because ADR 0003 purges demo rooms after 24 h. |
+| #   | Decision                                     | Recommendation                                           |
+| --- | -------------------------------------------- | -------------------------------------------------------- |
+| D1  | The first Drive of the meet page             | The browser Drive (IndexedDB).                           |
+| D2  | Add to meeting: the same document, or a copy | The same document, with "Make a copy" in the Drive.      |
+| D4  | A test dependency for IndexedDB in Vitest    | None. The suite runs in the browser tests of `test-app`. |
 
 ## Work items
 
-| #    | Item                                                                                                               | Depends on                            |
-| ---- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
-| DR-1 | `put` and `get` with bytes in the catalog                                                                          | This ADR                              |
-| DR-2 | The IndexedDB target, with the behaviour suite in the browser tests                                                | This ADR                              |
-| DR-3 | `<Inlay::Drive>`, `DriveHarness`, the stories and the guide page                                                   | This ADR                              |
-| DR-4 | `addToMeeting`, and "Add from Drive" in the meeting panel                                                          | DR-1, DR-3                            |
-| DR-5 | The meet page: the archive when a meeting ends, the end screen, and the Drive in the workspace                     | DR-2, DR-4, the pull request 42       |
-| DR-6 | The HTTP handler and client, with a security page in the guide                                                     | DR-1                                  |
-| DR-7 | The site section and a Drive demo                                                                                  | DR-3                                  |
-| DR-8 | The relay: `migrateStorage` at the start, the archive hook with the room as the owner, the limits, then the deploy | D5, DR-6, the pull requests 37 and 42 |
+| #    | Item                                                                                                               | Depends on                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| DR-1 | `put` and `get` with bytes in the catalog                                                                          | This ADR                          |
+| DR-2 | The IndexedDB target, with the behaviour suite in the browser tests                                                | This ADR                          |
+| DR-3 | `<Inlay::Drive>`, `DriveHarness`, the stories and the guide page                                                   | This ADR                          |
+| DR-4 | `addToMeeting`, and "Add from Drive" in the meeting panel                                                          | DR-1, DR-3                        |
+| DR-5 | The meet page: the archive when a meeting ends, the end screen, and the Drive in the workspace                     | DR-2, DR-4, the pull request 42   |
+| DR-6 | The HTTP handler and client, with a security page in the guide                                                     | DR-1                              |
+| DR-7 | The site section and a Drive demo                                                                                  | DR-3                              |
+| DR-8 | The relay: `migrateStorage` at the start, the archive hook with the room as the owner, the limits, then the deploy | DR-6, the pull requests 37 and 42 |
 
 ## Alternatives
 
