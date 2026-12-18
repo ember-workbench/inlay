@@ -167,7 +167,8 @@ on a value with no meeting.
 ## On the meet page
 
 The meet page (`https://meet.inlay.ember-workbench.dev`) has "Set up a meeting" next to "Start a
-room". It shows `<MeetingSetup>` by hand only: no agent, and no library of documents. "Open the
+room". It shows `<MeetingSetup>` with the interview of `ScriptedSetupAgent`, and "By hand" for
+the form only. It has no library of documents, so the agent makes new documents only. "Open the
 room" makes a new room on the demo relay and writes the setup into its meeting. A new document of
 the setup is a document of the room, as the workspace makes it. The relay keeps 16 documents in a
 room with its meeting, so the setup has up to 15 documents. Then the camera check shows, with the
