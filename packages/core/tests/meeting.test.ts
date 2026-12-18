@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createDoc,
+  DEFAULT_LIVERY,
   KINDS,
   Meeting,
   MemoryMap,
@@ -448,5 +449,53 @@ describe('the minutes of an agenda item (2026-12-17)', () => {
     expect(() => weekly().addAgendaItem({ id: 'a', title: 'News', minutes: 2.5 })).toThrow(
       /minutes/,
     )
+  })
+})
+
+describe('the livery of a room (2026-12-17)', () => {
+  const acme = {
+    ...DEFAULT_LIVERY,
+    tenant: 'acme-legal',
+    brand: 'Acme Legal',
+    mark: 'A',
+    accent: '#1e3a5f',
+    background: '#fbf8f3',
+    tile: '#ece6da',
+    radius: '14px',
+    font: 'Georgia, serif',
+    fontName: 'Georgia, serif',
+  }
+
+  it('keeps the livery in meeting:info, and tells the listener', () => {
+    const meeting = weekly()
+    let changes = 0
+    meeting.onChange(() => changes++)
+    meeting.setLivery(acme)
+    expect(meeting.livery()).toEqual(acme)
+    expect(meeting.infoMap.get('livery')).toMatchObject({ brand: 'Acme Legal', radius: '14px' })
+    expect(changes).toBe(1)
+    // The title, the tenant and the time stay as they are.
+    expect(meeting.info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+  })
+
+  it('reads an old document with no livery as none', () => {
+    expect(weekly().livery()).toBeUndefined()
+  })
+
+  it('ignores a livery that a person wrote into the document by hand, when it is not valid', () => {
+    const meeting = weekly()
+    meeting.setLivery(acme)
+    const stored = meeting.infoMap.get('livery') as Record<string, string>
+    meeting.infoMap.set('livery', { ...stored, background: 'url(https://example.com/x.png)' })
+    expect(meeting.livery()).toBeUndefined()
+    meeting.infoMap.set('livery', 'Acme Legal')
+    expect(meeting.livery()).toBeUndefined()
+  })
+
+  it('refuses to write a livery that is not valid, and keeps the old one', () => {
+    const meeting = weekly()
+    meeting.setLivery(acme)
+    expect(() => meeting.setLivery({ ...acme, font: 'Papyrus' })).toThrow(/font/)
+    expect(meeting.livery()).toEqual(acme)
   })
 })

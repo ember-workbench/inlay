@@ -6,6 +6,11 @@ import {
   DEFAULT_LIVERY,
   mixColours,
   proposeLivery,
+  ROOM_BRAND_LIMIT,
+  ROOM_FONTS,
+  ROOM_RADII,
+  roomLivery,
+  roomLiveryValue,
   tenantOf,
   themeFile,
   themeVariables,
@@ -171,5 +176,77 @@ describe('tenantOf', () => {
     expect(tenantOf('Acme Legal')).toBe('acme-legal')
     expect(tenantOf('  Tidewater  Clinic! ')).toBe('tidewater-clinic')
     expect(tenantOf('***')).toBe('default')
+  })
+})
+
+describe('the livery of a room (2026-12-17)', () => {
+  const stored = {
+    brand: 'Acme Legal',
+    accent: '#1e3a5f',
+    accentForeground: '#ffffff',
+    background: '#fbf8f3',
+    foreground: '#1b2430',
+    tile: '#ece6da',
+    radius: '3px',
+    font: 'Georgia, serif',
+  }
+
+  it('keeps the brand, the five colours, the corners and the font, and nothing else', () => {
+    expect(roomLiveryValue({ ...ACME, texts: { join: 'Join' } })).toEqual(stored)
+  })
+
+  it('reads the stored value as a livery: the tenant, the mark and the font name follow', () => {
+    expect(roomLivery(stored)).toEqual(ACME)
+    expect(roomLivery({ ...stored, accent: '#1E3A5F', extra: 'x' })?.accent).toBe('#1e3a5f')
+    expect(roomLivery({ ...stored, brand: '' })).toMatchObject({
+      brand: '',
+      mark: 'M',
+      tenant: 'default',
+    })
+  })
+
+  it('offers the corners and the fonts of the setup page only', () => {
+    expect(ROOM_RADII).toEqual(['0px', '3px', '8px', '14px'])
+    expect(ROOM_FONTS).toEqual([
+      { font: 'system-ui, sans-serif', name: 'The system sans' },
+      { font: 'Georgia, serif', name: 'Georgia, serif' },
+    ])
+    expect(roomLivery(roomLiveryValue(DEFAULT_LIVERY))).toEqual(DEFAULT_LIVERY)
+  })
+
+  // Each person can write the meeting document, and a page puts these values in a style.
+  const bad: [string, unknown][] = [
+    ['a colour name', { ...stored, accent: 'red' }],
+    ['a short hex colour', { ...stored, background: '#fff' }],
+    ['a colour with more CSS', { ...stored, tile: '#ece6da; background: url(x)' }],
+    ['a colour that is not text', { ...stored, foreground: 0x1b2430 }],
+    ['corners that the page does not offer', { ...stored, radius: '99px' }],
+    ['corners with more CSS', { ...stored, radius: '3px; color: red' }],
+    ['a font that the page does not offer', { ...stored, font: 'Comic Sans MS' }],
+    ['a font with more CSS', { ...stored, font: 'Georgia, serif; color: red' }],
+    ['a brand that is too long', { ...stored, brand: 'A'.repeat(ROOM_BRAND_LIMIT + 1) }],
+    ['a brand with a control character', { ...stored, brand: 'Acme\u0000Legal' }],
+    ['a brand with a new line', { ...stored, brand: 'Acme\nLegal' }],
+    ['a brand that turns the text direction', { ...stored, brand: 'Acme \u202eLegal' }],
+    ['a brand that is not text', { ...stored, brand: ['Acme'] }],
+    ['a missing value', { ...stored, tile: undefined }],
+  ]
+
+  it.each(bad)('reads no livery for %s', (_name, value) => {
+    expect(roomLivery(value)).toBeUndefined()
+  })
+
+  it.each([null, 'Acme', 3, [], ['#1e3a5f']])('reads no livery from %j', value => {
+    expect(roomLivery(value)).toBeUndefined()
+  })
+
+  it('refuses to keep a livery that a page would not read', () => {
+    for (const [, value] of bad.slice(0, 12)) {
+      const livery = { ...ACME, ...(value as Partial<Livery>) }
+      expect(() => roomLiveryValue(livery)).toThrow(/not valid/)
+    }
+    expect(roomLiveryValue({ ...ACME, brand: 'A'.repeat(ROOM_BRAND_LIMIT) }).brand).toHaveLength(
+      ROOM_BRAND_LIMIT,
+    )
   })
 })

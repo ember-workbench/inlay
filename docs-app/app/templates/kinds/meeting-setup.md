@@ -131,7 +131,48 @@ await openRoom(meeting, draft.preset(), {
 ```
 
 `<MeetingSetup>` does this for "Open the room" when it has `@meeting`, `@user` and
-`@createDocument`. Then it calls `@onOpenRoom` with the preset.
+`@createDocument`. Then it calls `@onOpenRoom` with the preset. Without `@meeting`, it only calls
+`@onOpenRoom`, and the host app opens the room and calls `openRoom` itself.
+
+`openRoom` also writes the livery of the preset into the meeting (`Meeting.setLivery`). It checks
+the livery first: for a livery that a room does not keep, it throws before it makes a document.
+
+A room on a relay keeps a limited number of documents. `@maxDocuments` is the most documents that
+the setup can have. At that count, the form adds no more documents and says why. "Open the room"
+waits while the meeting has more documents, for example from an agent.
+
+## The livery of a room
+
+The livery of a deployment is one theme file (DEC-9). A room can also keep its own livery, in the
+key `livery` of `meeting:info`: the brand, the five colours, the corners and the font. The page of
+each guest reads it with `Meeting.livery()` and puts it in a style with `liveryStyle`:
+
+```ts
+// The page of each guest: the livery of the room, or undefined.
+const livery = meeting.livery()
+const style = livery ? liveryStyle(livery) : ''
+```
+
+Each person can write the meeting document, and the page puts these values in a style. So
+`Meeting.livery()` reads only:
+
+- hex colours `#rrggbb`,
+- the corners of the setup page (`ROOM_RADII`) and its fonts (`ROOM_FONTS`),
+- a brand of plain text, up to `ROOM_BRAND_LIMIT` (60) characters, with no control character.
+
+When one value is not valid, it gives no livery, and the page keeps its own look.
+`Meeting.setLivery` refuses the same values. `roomLiveryValue` and `roomLivery` do the same checks
+on a value with no meeting.
+
+## On the meet page
+
+The meet page (`https://meet.inlay.ember-workbench.dev`) has "Set up a meeting" next to "Start a
+room". It shows `<MeetingSetup>` by hand only: no agent, and no library of documents. "Open the
+room" makes a new room on the demo relay and writes the setup into its meeting. A new document of
+the setup is a document of the room, as the workspace makes it. The relay keeps 16 documents in a
+room with its meeting, so the setup has up to 15 documents. Then the camera check shows, with the
+name and the time of the meeting, in the livery of the setup. The link of the page is the link to
+send: each guest sees the name, the time, the agenda, the documents and the livery.
 
 ## The room
 

@@ -616,6 +616,100 @@ test.describe('one interface in each mode', () => {
   })
 })
 
+// A phone that is open flat: as wide as a small desktop window, and low. It has the wide layout.
+test.describe('in a wide and low window', () => {
+  test.use({ viewport: { width: 957, height: 540 }, hasTouch: true })
+
+  /** Moves a finger up on `target`, `times` times, as a person scrolls. */
+  async function swipe(page: Page, target: Locator, times = 6): Promise<void> {
+    const { x, y, width, height } = await box(target)
+    const client = await page.context().newCDPSession(page)
+    const at = (part: number) => [
+      { x: Math.round(x + width / 2), y: Math.round(y + height * part) },
+    ]
+    for (let time = 0; time < times; time++) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0.8) })
+      for (const part of [0.7, 0.6, 0.5, 0.4, 0.3, 0.2])
+        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(part) })
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await client.detach()
+  }
+
+  test('a finger scrolls the start menu to the last kind of document', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    await mode(page, 'Workspace').click()
+    const last = page.getByRole('button', { name: /^New / }).last()
+    await expect(last).not.toBeInViewport({ ratio: 1 })
+    await shot(page, 'low-start')
+    await swipe(page, page.locator('.meet-doc'))
+    await expect(last).toBeInViewport({ ratio: 1 })
+    // Only the menu moves. The page and the controls stay.
+    expect((await box(page.getByRole('banner'))).y).toBe(0)
+    await shot(page, 'low-start-end')
+    await last.click()
+    await expect(page.locator('[data-test-meet-document]')).toBeVisible()
+
+    // With a document open, the start menu is a popover. It fits the window too.
+    await page.getByRole('button', { name: 'New document' }).click()
+    const kinds = page.getByRole('list', { name: 'Kinds of document' })
+    await expect(kinds).toBeVisible()
+    await swipe(page, kinds)
+    await expect(kinds.getByRole('button').last()).toBeInViewport({ ratio: 1 })
+    await shot(page, 'low-start-popover')
+  })
+
+  test('the panel has more than half of the side, and a finger scrolls the chat', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    await mode(page, 'Workspace').click()
+    await expect(panel(page)).toBeVisible()
+    const side = await box(page.locator('.meet-panel'))
+    expect(side.height).toBeGreaterThan((540 - 56) / 2)
+    expect(side.y + side.height).toBeLessThanOrEqual(541)
+    const message = panel(page).getByPlaceholder('Write a message')
+    for (let index = 1; index <= 12; index++) {
+      await message.fill(`Message ${index}`)
+      await message.press('Enter')
+    }
+    const log = panel(page).getByRole('log')
+    const newest = log.getByText('Message 12', { exact: true })
+    await log.evaluate(element => element.scrollTo(0, 0))
+    await swipe(page, log)
+    await expect(newest).toBeInViewport({ ratio: 1 })
+    await expect(message).toBeInViewport({ ratio: 1 })
+    await shot(page, 'low-chat')
+  })
+
+  test('each control is in the window in each mode, and a finger can hit it', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    const group = page.getByRole('group', { name: 'Meeting controls' })
+    for (const name of ['Grid', 'Stage', 'Workspace']) {
+      await mode(page, name).click()
+      await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+      for (const one of await group.getByRole('button').all()) {
+        await expect(one).toBeInViewport({ ratio: 1 })
+        const { width, height } = await box(one)
+        expect(width).toBeGreaterThanOrEqual(44)
+        expect(height).toBeGreaterThanOrEqual(44)
+      }
+      await shot(page, `low-${name.toLowerCase()}`)
+    }
+    // With the toolbars of a browser, the window is lower. Leave stays in it.
+    await page.setViewportSize({ width: 957, height: 460 })
+    for (const one of await group.getByRole('button').all())
+      await expect(one).toBeInViewport({ ratio: 1 })
+    // In a window that is lower than the rail, a finger scrolls to Leave.
+    await page.setViewportSize({ width: 957, height: 380 })
+    await swipe(page, group)
+    await expect(control(page, 'Leave')).toBeInViewport({ ratio: 1 })
+  })
+})
+
 // The phone layouts (the "Phone" artboards): one column, the modes below the header, the controls
 // in a bar at the end, and the panel between the people and the bar.
 test.describe('on a phone', () => {

@@ -7,7 +7,8 @@ import { PostgresDocPersistence } from '@dovetail-ts/server/postgres'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { archiveMeeting, createStorage } from '@inlay-ts/storage'
 import type { MeetingArchive, Storage } from '@inlay-ts/storage'
-import { PostgresTarget, migrateStorage } from '@inlay-ts/storage/postgres'
+import { postgresStore } from './archive-store.ts'
+import type { ArchiveStore } from './archive-store.ts'
 
 type YjsHandle = ReturnType<ReturnType<typeof yjsEngine>['create']>
 
@@ -25,6 +26,8 @@ export function ownerOf(room: string): string {
 }
 
 export interface RoomArchiveOptions {
+  /** The place of the archives. The default is the table of `@inlay-ts/storage` in `db`. */
+  store?: ArchiveStore
   /** The bytes of all archives together (`INLAY_ARCHIVE_MAX_BYTES`). */
   maxBytes: number
   /** The bytes of the archive of one room. `MAX_ROOM_BYTES` without it. */
@@ -37,8 +40,7 @@ export interface RoomArchiveOptions {
 }
 
 export class RoomArchive {
-  readonly db: PgQueryable
-  readonly target: PostgresTarget
+  readonly store: ArchiveStore
   readonly storage: Storage
   readonly docs: PostgresDocPersistence
   readonly maxBytes: number
@@ -48,9 +50,8 @@ export class RoomArchive {
   readonly engine = yjsEngine()
 
   constructor(db: PgQueryable, options: RoomArchiveOptions) {
-    this.db = db
-    this.target = new PostgresTarget(db)
-    this.storage = createStorage(this.target, options.now ? { clock: options.now } : {})
+    this.store = options.store ?? postgresStore(db)
+    this.storage = createStorage(this.store.target, options.now ? { clock: options.now } : {})
     this.docs = new PostgresDocPersistence(db)
     this.maxBytes = options.maxBytes
     this.maxRoomBytes = options.maxRoomBytes ?? MAX_ROOM_BYTES
@@ -58,9 +59,9 @@ export class RoomArchive {
     this.log = options.log ?? (line => console.warn(line))
   }
 
-  /** Makes the table of the archives when it is not there. */
+  /** Makes the tables of the archives when they are not there. */
   async migrate(): Promise<void> {
-    await migrateStorage(this.db)
+    await this.store.migrate()
   }
 
   /**
@@ -81,7 +82,7 @@ export class RoomArchive {
     try {
       const meeting = await this.#meeting(room, open)
       if (!meeting) return null
-      if ((await this.#bytes()) >= this.maxBytes) {
+      if ((await this.store.bytes()) >= this.maxBytes) {
         this.log(`The archives are at their limit of ${this.maxBytes} bytes: ${room} is not kept.`)
         return null
       }
@@ -107,16 +108,10 @@ export class RoomArchive {
     }
   }
 
-  /**
-   * Deletes the archives of `rooms` in one statement: the daily purge can end many rooms. A key of
-   * `@inlay-ts/storage` starts with the owner and a slash (ADR 0008).
-   */
+  /** Deletes the archives of `rooms`. The daily purge can end many rooms. */
   async remove(rooms: readonly string[]): Promise<void> {
     if (rooms.length === 0) return
-    await this.db.query(
-      "delete from inlay_storage_blobs where split_part(key, '/', 1) = any($1::text[])",
-      [rooms.map(ownerOf)],
-    )
+    await this.store.remove(rooms.map(ownerOf))
   }
 
   /** The Yjs meeting of `room`, or undefined when the room has none that the relay can read. */
@@ -149,12 +144,5 @@ export class RoomArchive {
       throw error
     }
     return handle
-  }
-
-  async #bytes(): Promise<number> {
-    const { rows } = await this.db.query<{ n: string | number | null }>(
-      'select coalesce(sum(octet_length(bytes)), 0) as n from inlay_storage_blobs',
-    )
-    return Number(rows[0]?.n ?? 0)
   }
 }

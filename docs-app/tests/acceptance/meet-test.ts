@@ -9,7 +9,9 @@ import {
   InlayHarness,
   MeetingCallHarness,
   MeetingPrejoinHarness,
+  MeetingSetupHarness,
 } from '@inlay-ts/test-support'
+import { createDoc, openDoc } from '@inlay-ts/core'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
@@ -50,7 +52,10 @@ class FakeMedia extends Service {
 /** The documents of the room, in memory: one document for each name, with no relay. */
 class FakeDocs extends Service {
   #handles = new Map<string, DocHandle>()
+  /** The names of the documents that the page opened, in order. */
+  opened: string[] = []
   open(_url: string, _room: string, doc: string) {
+    this.opened.push(doc)
     const handle = this.#handles.get(doc) ?? yjsEngine().create()
     this.#handles.set(doc, handle)
     return Promise.resolve({ handle, stop: () => {} })
@@ -102,6 +107,25 @@ class MeetShellHarness extends InlayHarness {
   }
 }
 const shell = () => MeetShellHarness.at(ember(), testId('meet-shell'))
+
+/** The room of the page, with the livery of the room in its style. */
+class MeetRoomHarness extends InlayHarness {
+  /** The value of `--inlay-meeting-<name>` in the style of the room, or null. */
+  async livery(name: string): Promise<string | null> {
+    const style = (await this.self.attribute('style')) ?? ''
+    return (
+      new RegExp(`(?:^|;)\\s*--inlay-meeting-${name}:\\s*([^;]+)`).exec(style)?.[1]?.trim() ?? null
+    )
+  }
+
+  /** `room` when the room has the livery of its meeting. */
+  async liveryFrom(): Promise<string | null> {
+    return this.self.attribute('data-livery')
+  }
+}
+const room = () => MeetRoomHarness.at(ember(), ROOM)
+const brand = () => InlayHarness.at(ember(), testId('meet-brand'))
+const setupPage = () => MeetingSetupHarness.at(ember(), testId('inlay-meeting-setup'), [ROOM])
 
 const ROOM_HASH = '#room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'
 const layout = () => InlayHarness.at(ember(), testId('meet-layout'), [ROOM])
@@ -167,6 +191,111 @@ module('Acceptance | the meet page', function (hooks) {
     if (!/^[a-z0-9-]{36}$/.test(id)) throw new Error(`The field is not a meeting id: ${id}`)
     await InlayHarness.at(ember(), role('navigation', { name: 'Guide' })).should.be.absent()
     await a11yAudit()
+  })
+
+  test('a person sets up a meeting by hand, and goes back to the start', async function () {
+    await visit('/meet')
+    await button('Set up a meeting').self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Set up a meeting').self.click()
+    const setup = setupPage()
+    await setup.self.waitFor('visible', { timeout: TIMEOUT })
+    // By hand only: no agent on this page, and no library of documents to link.
+    await setup.mode.should.equal('hand')
+    await setup.hasModeSwitch.should.be.false()
+    await setup.hasLinkControl.should.be.false()
+    await prejoin().should.be.absent()
+    await a11yAudit()
+    await button('Back').self.click()
+    await setup.should.be.absent()
+    await button('Start a room').self.waitFor('visible', { timeout: TIMEOUT })
+  })
+
+  test('"Open the room" writes the setup into a new room, and a guest of the link sees it', async function () {
+    const location = this.owner.lookup('service:demo-location')
+    const docs = this.owner.lookup('service:meet-docs')
+    if (!(docs instanceof FakeDocs)) throw new Error('The test has no documents in memory.')
+    await visit('/meet')
+    await button('Set up a meeting').self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Set up a meeting').self.click()
+    const setup = setupPage()
+    await setup.self.waitFor('visible', { timeout: TIMEOUT })
+    await setup.fillName('Board review')
+    await setup.fillDate('2027-03-02')
+    await setup.fillStart('14:30')
+    await setup.chooseLength('60 minutes')
+    await setup.chooseZone('Mountain (Denver)')
+    for (const item of ['Minutes of the last meeting', 'Budget', 'Questions'])
+      await setup.addAgendaItem(item)
+    await setup.addDocument('Slides', 'Budget deck')
+    await setup.fillBrand('Acme Legal')
+    await setup.pasteColours('#1e3a5f #fbf8f3')
+    await setup.chooseCorners('Round, 14 px')
+    await setup.chooseFont('Georgia, serif')
+    await setup.openRoom()
+
+    // The host: the join screen of the new room, with the name, the time and the livery.
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().meetingTitle.should.equal('Board review')
+    await prejoin().meetingWhen.should.equal('Tuesday 2 March · 2:30 to 3:30 PM Mountain')
+    const id = await meetingId().self.inputValue()
+    if (location.hash !== `#room=${id}` || !/^[a-z0-9-]{36}$/.test(id))
+      throw new Error(`The link has no room of the setup: ${location.hash}`)
+    await room().liveryFrom.should.equal('room')
+    await room().livery('accent').should.equal('#1e3a5f')
+    await room().livery('radius').should.equal('14px')
+    await brand().text.should.equal('Acme Legal')
+    // The new document of the setup is a document of the room, as the workspace makes them.
+    const made = docs.opened.filter(name => name !== 'meeting')
+    if (made.length !== 1 || !/^d-[a-z0-9]{8}$/.test(made[0] ?? ''))
+      throw new Error(`The room has no new document: ${made.join(', ')}`)
+    await a11yAudit()
+
+    // A guest opens the link: a new page on the same room.
+    await visit('/')
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().meetingTitle.should.equal('Board review')
+    await prejoin().meetingWhen.should.equal('Tuesday 2 March · 2:30 to 3:30 PM Mountain')
+    await room().livery('background').should.equal('#fbf8f3')
+    await room().livery('font').should.equal("Georgia, 'Times New Roman', serif")
+    await brand().text.should.equal('Acme Legal')
+    await join()
+    await button('Chat').self.click()
+    await panel().self.waitFor('visible', { timeout: TIMEOUT })
+    await panel().open('Agenda')
+    await panel().agenda.should.deep.equal([
+      '[ ] Minutes of the last meeting',
+      '[ ] Budget',
+      '[ ] Questions',
+    ])
+    await panel().agendaSummary.should.equal('3 items · 15 min')
+    await panel().open('Docs')
+    await panel().documents.should.deep.equal(['Budget deck'])
+    await a11yAudit()
+  })
+
+  test('a room keeps the look of the page when its livery is not valid', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    const docs = this.owner.lookup('service:meet-docs')
+    if (!(docs instanceof FakeDocs)) throw new Error('The test has no documents in memory.')
+    const { handle } = await docs.open('', '', 'meeting')
+    createDoc(handle, 'meeting').setup({ title: 'Board review', tenant: 'acme', host: 'ana' })
+    openDoc(handle, 'meeting').infoMap.set('livery', {
+      brand: 'Acme Legal',
+      accent: 'red; background: url(https://example.com/x.png)',
+      accentForeground: '#ffffff',
+      background: '#ffffff',
+      foreground: '#172026',
+      tile: '#f4f7f8',
+      radius: '3px',
+      font: 'Georgia, serif',
+    })
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().meetingTitle.should.equal('Board review')
+    await room().liveryFrom.should.be.null()
+    await room().livery('accent').should.be.null()
+    await brand().should.be.absent()
   })
 
   test('a person joins the call, leaves to the "You left" screen and joins again', async function () {

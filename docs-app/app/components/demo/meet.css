@@ -192,6 +192,43 @@ body:has(.meet-page) {
   margin: 0;
 }
 
+/* A room in the livery of its meeting (2026-12-17): the host chose it on the setup page. The
+   style of the room has the tokens of the livery, so the room takes its colours and its font. */
+.meet-main .demo-room[data-livery] {
+  --meet-raised: color-mix(in srgb, var(--foreground) 9%, var(--card));
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--inlay-meeting-font);
+}
+
+/* The brand of a room is a name, so it is smaller than the Inlay mark, and it stays on one line. */
+.meet-brand {
+  max-width: 18ch;
+  overflow: hidden;
+  font-size: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The start screen: Start a room, and Set up a meeting. */
+.meet-start {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* The setup page of a meeting, with Back above it. */
+.meet-setup {
+  display: flex;
+  flex-direction: column;
+}
+
+.meet-setup-back {
+  align-self: flex-start;
+  margin: 0.75rem 1.5rem;
+}
+
 /* The notices are above the room. */
 .meet-main .demo-room > .jn-alert,
 .meet-main .demo-room > .meet-link {
@@ -462,6 +499,13 @@ body:has(.meet-page) {
 
 .meet-start-menu {
   width: min(30rem, calc(100vw - 2rem));
+}
+
+/* The menu is below the header and the tabs. In a low window its list scrolls. */
+.meet-start-menu .meet-start {
+  max-height: calc(100dvh - 10rem);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .meet-start-kind {
@@ -883,6 +927,12 @@ body:has(.meet-page) {
     overflow: hidden;
   }
 
+  /* The start menu can be higher than the window. Then it scrolls, as an open document does. */
+  .meet-layout[data-state='workspace'] > .meet-doc:has(> .meet-doc-empty) {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
   /* The document is full bleed: only the tabs and the start menu have room at their sides. */
   .meet-layout[data-state='workspace'] .meet-doc-bar {
     padding-inline: 1rem;
@@ -894,6 +944,7 @@ body:has(.meet-page) {
 
   .meet-layout[data-state='workspace'] .meet-document {
     overflow: auto;
+    overscroll-behavior: contain;
   }
 
   .meet-layout[data-state='workspace'] .meet-call > figure {
@@ -955,6 +1006,88 @@ body:has(.meet-page) {
 
   .meet-call:has(> p[data-test-inlay-meeting-transcribing]) > :is([data-columns], figure) {
     margin-block-start: 1.75rem;
+  }
+}
+
+/* A wide and low window, for example a phone that is open flat. The people are small, so the panel
+   has most of the side, and the controls of the rail are lower. */
+@media (min-width: 861px) and (max-height: 700px) {
+  /* The header stays one row: the id of the room gets shorter first. */
+  .meet-header,
+  .meet-header h1 {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .meet-header > * {
+    flex: none;
+  }
+
+  .meet-header > :has(.meet-room-id) {
+    flex: 0 1 auto;
+  }
+
+  .meet-room-id {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meet-layout[data-state='workspace'] {
+    min-height: 0;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call {
+    --inlay-meeting-tile-ratio: 16 / 9;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    padding: 0.75rem 1rem 0;
+  }
+
+  .meet-layout[data-state='workspace'][data-view='speaker'] .meet-call > [data-columns] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] figure > span[aria-hidden] {
+    font-size: 1.5rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > figure {
+    aspect-ratio: auto !important;
+    height: 8rem;
+    margin-block-start: 0.75rem !important;
+  }
+
+  /* In a window that is lower than the rail, the rail scrolls, so a person can always leave. */
+  .meet-layout[data-state='workspace'] .meet-call > [role='group'] {
+    min-height: 0;
+    padding-block: 0.5rem;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+
+  .meet-page .meet-layout[data-state='workspace'] .meet-controls button {
+    height: 3.25rem;
+    gap: 0.125rem;
+  }
+
+  .meet-layout[data-state='workspace'] > .meet-panel {
+    padding-block-end: 0.75rem;
+  }
+
+  /* The five tabs stay in one row: a second row takes the height of the panel. */
+  .meet-layout[data-state='workspace'] > .meet-panel [role='tab'] {
+    padding-inline: 0.25rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] figcaption {
+    inset: auto auto 0.375rem 0.375rem !important;
+    padding: 0.125rem 0.375rem !important;
+    font-size: 0.75rem !important;
   }
 }
 

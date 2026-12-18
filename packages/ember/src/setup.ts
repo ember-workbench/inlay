@@ -9,6 +9,8 @@ import {
   DEFAULT_LIVERY,
   hexColour,
   proposeLivery,
+  ROOM_BRAND_LIMIT,
+  roomLiveryValue,
   tenantOf,
   themeVariables,
 } from '@inlay-ts/core'
@@ -371,8 +373,9 @@ export class SetupDraft implements SetupFill {
     this.sample = undefined
   }
 
-  /** The brand also gives the mark and the tenant id. */
-  setBrand = (brand: string): void => {
+  /** The brand also gives the mark and the tenant id. A room keeps up to `ROOM_BRAND_LIMIT` characters. */
+  setBrand = (value: string): void => {
+    const brand = value.slice(0, ROOM_BRAND_LIMIT)
     this.#change({
       brand,
       mark: (brand.trim()[0] ?? 'M').toUpperCase(),
@@ -847,7 +850,8 @@ export interface OpenRoomOptions {
 
 /**
  * Writes the preset into the meeting before the first person joins: `Meeting.setup` with the
- * title, the tenant, the host and the time, then the agenda with minutes and the documents.
+ * title, the tenant, the host and the time, then the livery of the room, the agenda with minutes
+ * and the documents. A livery that a room does not keep throws before a document is made.
  */
 export async function openRoom(
   meeting: Meeting,
@@ -855,6 +859,7 @@ export async function openRoom(
   options: OpenRoomOptions,
 ): Promise<void> {
   const newId = options.newId ?? (() => crypto.randomUUID())
+  roomLiveryValue(preset.livery)
   const documents = []
   for (const document of preset.documents) {
     const doc = document.doc ?? (await options.createDocument(document.kind, document.title))
@@ -865,6 +870,7 @@ export async function openRoom(
     { title: preset.title, tenant: preset.tenant, host: options.host, ...preset.time },
     origin,
   )
+  meeting.setLivery(preset.livery, origin)
   for (const item of preset.agenda) meeting.addAgendaItem({ id: newId(), ...item }, {}, origin)
   for (const document of documents) meeting.openDocument({ id: newId(), ...document }, {}, origin)
 }

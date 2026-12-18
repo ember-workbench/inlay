@@ -8,6 +8,10 @@ const APP_PORT = Number(process.env['MEET_APP_PORT'] ?? 5199)
 const RELAY_PORT = Number(process.env['MEET_RELAY_PORT'] ?? 5196)
 const TRANSCRIBE_PORT = Number(process.env['MEET_TRANSCRIBE_PORT'] ?? 5197)
 
+// The browser, as the end-to-end tests of the site choose it (e2e/playwright.config.ts): CHROME_BIN
+// names a Chrome or a Chromium; without it, the Chromium of Playwright.
+const chrome = process.env['CHROME_BIN']
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
@@ -20,6 +24,7 @@ export default defineConfig({
     colorScheme: 'dark',
     permissions: ['camera', 'microphone'],
     launchOptions: {
+      ...(chrome ? { executablePath: chrome } : {}),
       // A fake camera and a fake microphone, and no question about them.
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     },

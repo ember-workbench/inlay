@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LIVERY, Meeting, MemoryMap } from '@inlay-ts/core'
+import {
+  DEFAULT_LIVERY,
+  Meeting,
+  MemoryMap,
+  ROOM_BRAND_LIMIT,
+  ROOM_FONTS,
+  ROOM_RADII,
+} from '@inlay-ts/core'
 import type { RecordMap } from '@inlay-ts/core'
 import {
   ACME_LEGAL_LIVERY,
   DESIGN_ANSWERS,
   dropRoles,
+  LIVERY_FONTS,
+  LIVERY_RADII,
   liveryNote,
   liveryStyle,
   minutesLeft,
@@ -110,6 +119,17 @@ describe('the livery of the draft', () => {
       tenant: 'harbour-dental',
     })
     expect(draft.sample).toBeUndefined()
+  })
+
+  it('keeps a brand name of up to ROOM_BRAND_LIMIT characters, as a room can keep it', () => {
+    const draft = new SetupDraft()
+    draft.setBrand('A'.repeat(ROOM_BRAND_LIMIT + 10))
+    expect(draft.livery.brand).toHaveLength(ROOM_BRAND_LIMIT)
+  })
+
+  it('offers the corners and the fonts that a room livery takes', () => {
+    expect(LIVERY_RADII.map(radius => radius.value)).toEqual(ROOM_RADII)
+    expect(LIVERY_FONTS.map(({ file, name }) => ({ font: file, name }))).toEqual(ROOM_FONTS)
   })
 
   it('changes a colour, the corners and the font, and the roles follow the livery', () => {
@@ -259,6 +279,28 @@ describe('openRoom', () => {
       ['slides-hiring', 'slides', 'Hiring plan'],
       ['new-board', 'board', 'Denver office options'],
     ])
+    // The livery of the room, so the page of each guest shows it (2026-12-17).
+    expect(meeting.livery()).toEqual(ACME_LEGAL_LIVERY)
+  })
+
+  it('makes no document and writes nothing when the livery is not one that a room keeps', async () => {
+    const draft = new SetupDraft()
+    draft.setName('Standup')
+    draft.newDocument('board', 'Notes')
+    draft.livery = { ...draft.livery, radius: '99px' }
+    const meeting = memoryMeeting()
+    const made: string[] = []
+    await expect(
+      openRoom(meeting, draft.preset(), {
+        host: 'ana',
+        createDocument: kind => {
+          made.push(kind)
+          return Promise.resolve('x')
+        },
+      }),
+    ).rejects.toThrow(/radius/)
+    expect(made).toEqual([])
+    expect(meeting.info()).toEqual({ title: '', tenant: '' })
   })
 
   it('writes no time when the draft has no date', async () => {

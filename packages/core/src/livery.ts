@@ -207,3 +207,94 @@ export function proposeLivery(
   }
   return { livery, drops: colourRoles(hexes, livery), accentFound: passing !== undefined }
 }
+
+// The livery of one room (added on 2026-12-17, the maintainer approved it for the demo meet page).
+// The setup page writes it into the meeting document, and the page of each guest puts it in a
+// style. Each person can write the meeting document, so a reader takes a value only when it is
+// one that the setup page can give: hex colours, and the corners and the fonts of its lists.
+
+/** The most characters in the brand name of a room. */
+export const ROOM_BRAND_LIMIT = 60
+
+/** The corners that a room can have: the corners of the setup page. */
+export const ROOM_RADII: readonly string[] = Object.freeze(['0px', '3px', '8px', '14px'])
+
+/** The fonts that a room can have: the fonts of the setup page, with their names. */
+export const ROOM_FONTS: readonly { font: string; name: string }[] = Object.freeze([
+  Object.freeze({ font: 'system-ui, sans-serif', name: 'The system sans' }),
+  Object.freeze({ font: 'Georgia, serif', name: 'Georgia, serif' }),
+])
+
+/** The livery of a room as the meeting document keeps it. */
+export interface RoomLiveryValue {
+  brand: string
+  accent: string
+  accentForeground: string
+  background: string
+  foreground: string
+  tile: string
+  radius: string
+  font: string
+}
+
+const ROOM_COLOURS = ['accent', 'accentForeground', 'background', 'foreground', 'tile'] as const
+
+/** A control character, a format character (for example a change of the text direction), or a line break. */
+const NOT_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+
+/** The value of `field`, or the reason why it is not valid. */
+function roomField(field: keyof RoomLiveryValue, value: unknown): string | Error {
+  const invalid = () =>
+    new Error(`The ${field} "${String(value)}" of the room livery is not valid.`)
+  if (typeof value !== 'string') return invalid()
+  switch (field) {
+    case 'brand':
+      return value.length <= ROOM_BRAND_LIMIT && !NOT_TEXT.test(value) ? value : invalid()
+    case 'radius':
+      return ROOM_RADII.includes(value) ? value : invalid()
+    case 'font':
+      return ROOM_FONTS.some(entry => entry.font === value) ? value : invalid()
+    default:
+      return HEX.test(value) ? value.toLowerCase() : invalid()
+  }
+}
+
+/** The fields of a room livery, each checked; the first problem when one is not valid. */
+function roomFields(source: Record<string, unknown>): RoomLiveryValue | Error {
+  const value: Partial<RoomLiveryValue> = {}
+  for (const field of ['brand', ...ROOM_COLOURS, 'radius', 'font'] as const) {
+    const checked = roomField(field, source[field])
+    if (checked instanceof Error) return checked
+    value[field] = checked
+  }
+  return value as RoomLiveryValue
+}
+
+/**
+ * The value that the meeting document keeps for the livery of a room: the brand, the five
+ * colours, the corners and the font. Throws for a value that a reader would not take.
+ */
+export function roomLiveryValue(livery: Livery): RoomLiveryValue {
+  const value = roomFields({ ...livery })
+  if (value instanceof Error) throw value
+  return value
+}
+
+/**
+ * The livery of a room from the value of the meeting document. Undefined when the value is not
+ * valid in any part: the page then keeps its own look. The tenant and the mark come from the
+ * brand, and the texts are the default texts.
+ */
+export function roomLivery(value: unknown): Livery | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const fields = roomFields(value as Record<string, unknown>)
+  if (fields instanceof Error) return undefined
+  const brand = fields.brand
+  return {
+    ...fields,
+    tenant: tenantOf(brand),
+    mark: (brand.trim()[0] ?? 'M').toUpperCase(),
+    fontName: ROOM_FONTS.find(entry => entry.font === fields.font)!.name,
+    texts: {},
+  }
+}

@@ -1,6 +1,6 @@
 # 0006: The meeting kind
 
-Status: accepted (2026-12-14). Proposed on 2026-12-12. Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). Changed on 2026-12-17: `meeting:info` has the time, and an agenda item has minutes (the meeting setup page). The owner accepted it on 2026-12-14. Work items WI-B1 and WI-B2 of the meetings plan
+Status: accepted (2026-12-14). Proposed on 2026-12-12. Changed on 2026-12-14: the layout has `meeting:present` (WI-B4). Changed on 2026-12-17: `meeting:info` has the time, and an agenda item has minutes (the meeting setup page). Changed again on 2026-12-17: `meeting:info` can keep the livery of the room (the meet page). The owner accepted it on 2026-12-14. Work items WI-B1 and WI-B2 of the meetings plan
 (`docs/prd/2026-12-11-calendar-and-meetings-plan.md` in the Biscuit repo, Track B). The maintainer
 asked for the plan to be done. This ADR records the change to the closed kind registry of
 [ADR 0004](0004-kind-registry.md), and the first slice of the meeting module.
@@ -35,6 +35,15 @@ npm, so Inlay cannot depend on it yet.
     is an IANA time zone, for example `America/New_York`. `Meeting.setup` writes them when the
     setup has all three, and `Meeting.setTime` changes them. A reader ignores a value that is not
     valid. An old document has no time, and `info()` gives only the title and the tenant.
+    **Added on 2026-12-17 (the maintainer approved it):** `meeting:info` can also have the key
+    `livery`, one object with the livery of the room: `brand`, `accent`, `accentForeground`,
+    `background`, `foreground`, `tile`, `radius` and `font`. `Meeting.setLivery` writes it and
+    `Meeting.livery()` reads it. A page puts these values in a style, and each person can write
+    the document, so a reader takes the livery only when each value is valid: a hex colour
+    `#rrggbb`, corners of `ROOM_RADII`, a font of `ROOM_FONTS` (the lists of the setup page), and
+    a brand of plain text with up to 60 characters and no control or format character. Else it
+    reads no livery, and the page keeps its own look. One key with one object, so two writes
+    converge to one livery. An old document has no livery. `info()` does not change.
   - `meeting:agenda`: ranked records (ADR 0001) with a `title` and `done`, all under the root.
     **Changed on 2026-12-17:** an item can also have `minutes`, a whole number over 0
     (`setAgendaMinutes`). An old item has no minutes, and a reader ignores minutes that are not

@@ -96,6 +96,12 @@ bus (Lumberyard ADR-0007).
   archive stays after its room ends; the row of the room stays as long, so the name stays
   refused. `INLAY_ARCHIVE_MAX_BYTES` (200 MB by default) limits all archives together, and one
   room keeps 5 MB. When an archive fails, the documents of the room stay for the next purge.
+- **A bucket for the archives (added on 2026-12-17, the owner asked for it).** With
+  `INLAY_ARCHIVE_BUCKET`, the archives go into a bucket of S3 or of an S3-compatible service, and
+  not into Postgres. See the section "The bucket of the archives".
+- **A room with documents keeps its row (added on 2026-12-17).** The purge deletes the row of a
+  room only when the room has no documents. Before, an archive that failed until the row went left
+  documents that no purge found, and a client could open the room again.
 - **Tests.** The tests use PGlite for Postgres, and a real HTTP server on a free port. They run
   with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
   gate script is a shared file. `pnpm gate` type-checks the relay.
@@ -119,6 +125,48 @@ call on Railway first. The Vercel relay and its domain do not change for now.
   has no pooler.
 - The demo pages use a different relay with `?relay=wss://<host>`. So a trial needs no change of
   the domain.
+
+## The bucket of the archives (added on 2026-12-17, the owner asked for it)
+
+The bytes of an archive do not have to be in Postgres. The relay uses the `s3Target` of
+`@inlay-ts/storage` ([ADR 0008](0008-storage-module.md)). The owner approved the dependency
+`@aws-sdk/client-s3` of `relay`.
+
+| Variable                          | Value                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------- |
+| `INLAY_ARCHIVE_BUCKET`            | The name of the bucket. Without it, the archives are in Postgres.             |
+| `INLAY_ARCHIVE_REGION`            | The region. The default is `us-east-1`.                                       |
+| `INLAY_ARCHIVE_ENDPOINT`          | The address of R2, MinIO or a different service. Leave it out for S3.         |
+| `INLAY_ARCHIVE_ACCESS_KEY_ID`     | The credentials. Set the two together, or none.                               |
+| `INLAY_ARCHIVE_SECRET_ACCESS_KEY` | Without them, the AWS SDK finds the credentials, for example the role of AWS. |
+
+- **Bad settings stop the start.** A setting of the bucket without `INLAY_ARCHIVE_BUCKET` is an
+  error, so a wrong name of a variable does not send the archives to Postgres. The endpoint must be
+  an `https:` address. Only an address of the same computer can use `http:`.
+- **Postgres keeps a list of the objects.** The table `inlay_relay_archive_objects` has the key,
+  the owner and the size of each object, and no bytes of a document. So the limit of all archives
+  and the end of the retention time need no list of the bucket.
+- **The row comes first and goes last.** The relay writes the row before the object, and deletes
+  it after the object. So each object has a row, also after a stop between the two steps. A write
+  that failed can leave a row with no object. It counts for the limit until the archive ends.
+- **When the bucket fails,** the documents of the room stay in Postgres for the next purge. A
+  delete that fails keeps the row of the room, and the next purge tries again. A request to the
+  bucket stops after 30 s.
+- **A change from Postgres to a bucket** needs no step. The relay still counts and deletes the
+  archives that are in Postgres, and it does not move them.
+- **A change from a bucket to Postgres, or to a different bucket,** leaves the objects in the old
+  bucket. Delete them by hand, or wait for the retention time before the change.
+
+The rules for the host:
+
+- Keep the bucket private, and give the credentials only the permissions to put, get, delete and
+  list objects in this bucket.
+- Turn on the encryption of the bucket. Inlay does not encrypt the bytes.
+- Keep the versioning of the bucket off, or add a lifecycle rule for old versions. With
+  versioning, a delete of the relay keeps the old bytes.
+
+The live documents of a room stay in Postgres for 24 hours. A bucket for them is step 2 of
+[ADR 0010](0010-short-ranks-and-snapshot-store.md), and it needs its own ADR.
 
 ## The meet page (added on 2026-12-15, the owner asked for it)
 
@@ -158,6 +206,19 @@ The page has three modes, and the hash keeps the mode of each person (`&mode=sta
   trust.
 - The call view reads its layout only at the start, and it draws its own controls. So a change
   of mode after the person joins keeps the layout of the call.
+
+### The setup of a meeting on the meet page (added on 2026-12-17, the maintainer approved it)
+
+- The start screen has "Set up a meeting" next to "Start a room". It shows the setup page of a
+  meeting by hand (`<MeetingSetup>`, no agent).
+- "Open the room" makes a new room, as "Start a room" does. Before the kind of the meeting
+  document, the page makes each new document of the setup in the room (`d-<id>`, as the
+  workspace does) and writes the name, the time, the livery, the agenda and the documents. So a
+  guest of the link reads the full meeting.
+- The relay keeps 16 documents in a room, with its meeting. So the setup page takes up to 15
+  documents. The relay, its limits and its origin rules do not change.
+- The room screens take the livery of the meeting (ADR 0006), and the header shows its brand. A
+  livery that is not valid gives no style.
 
 ## Consequences
 

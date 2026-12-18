@@ -7,7 +7,7 @@ import { htmlSafe } from '@ember/template'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import { Button, Checkbox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
-import { CONTRAST_LIMIT, contrast, themeFile } from '@inlay-ts/core'
+import { CONTRAST_LIMIT, contrast, ROOM_BRAND_LIMIT, themeFile } from '@inlay-ts/core'
 import type { Kind, Meeting } from '@inlay-ts/core'
 import { fillText, initials, meetingTexts } from '../../meeting.ts'
 import {
@@ -58,6 +58,12 @@ export interface MeetingSetupSignature {
     sample?: string | undefined
     /** The address of the logo of the tenant. The logo slot shows "Logo" without it. */
     logo?: string | undefined
+    /**
+     * The most documents that the room keeps, for example 15 on a relay that keeps 16 documents
+     * in a room with its meeting. At that count the form adds no document, and "Open the room"
+     * waits until the meeting has no more than that. No limit without it.
+     */
+    maxDocuments?: number | undefined
     /** The meeting that "Open the room" writes. */
     meeting?: Meeting | undefined
     /** The id of the host, for `Meeting.setup`. */
@@ -387,9 +393,26 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   setDocDraft = (value: string) => (this.docDraft = value)
 
+  /** The most documents of the room, or undefined. */
+  get maxDocuments(): number | undefined {
+    return this.args.maxDocuments
+  }
+
+  /** The meeting has as many documents as the room keeps: the form adds no more. */
+  get atDocumentLimit(): boolean {
+    const max = this.maxDocuments
+    return max !== undefined && this.draft.documents.length >= max
+  }
+
+  /** The meeting has more documents than the room keeps, for example from an agent. */
+  get overDocumentLimit(): boolean {
+    const max = this.maxDocuments
+    return max !== undefined && this.draft.documents.length > max
+  }
+
   addDocument = (event: Event) => {
     event.preventDefault()
-    if (this.docDraft.trim() === '') return
+    if (this.docDraft.trim() === '' || this.atDocumentLimit) return
     this.draft.newDocument(this.docKind, this.docDraft)
     this.docDraft = ''
   }
@@ -417,6 +440,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   /** Links the chosen document of the library, as the agent's `linkDocument` does. */
   linkDocument = (event: Event) => {
     event.preventDefault()
+    if (this.atDocumentLimit) return
     const document = this.linkable.find(entry => entry.doc === this.linkValue)
     if (document)
       this.draft.linkDocument({ doc: document.doc, kind: document.kind, title: document.title })
@@ -558,9 +582,17 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     return this.status === 'opening'
   }
 
+  /** "Open the room" waits while the room opens, and while the meeting has too many documents. */
+  get cannotOpen(): boolean {
+    return this.opening || this.overDocumentLimit
+  }
+
+  readonly brandLimit = ROOM_BRAND_LIMIT
+
   saveDraft = () => this.args.onSaveDraft?.(this.draft.preset())
 
   openTheRoom = async () => {
+    if (this.cannotOpen) return
     const preset = this.draft.preset()
     const { meeting, createDocument, newId } = this.args
     if (meeting) {
@@ -642,7 +674,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           >Save the draft</Button>
           <Button
             data-test-inlay-setup-open
-            disabled={{this.opening}}
+            disabled={{this.cannotOpen}}
             style='height: auto; min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 15px; font-weight: 600; box-shadow: none'
             {{on 'click' this.openTheRoom}}
           >Open the room</Button>
@@ -984,10 +1016,22 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                     @value={{this.docDraft}}
                     @onValueChange={{this.setDocDraft}}
                   />
-                  <Button type='submit' data-test-inlay-setup-document-add style={{SECONDARY}}>
+                  <Button
+                    type='submit'
+                    data-test-inlay-setup-document-add
+                    disabled={{this.atDocumentLimit}}
+                    style={{SECONDARY}}
+                  >
                     Add
                   </Button>
                 </form>
+                {{#if this.atDocumentLimit}}
+                  <p data-test-inlay-setup-document-limit role='status' style={{HINT}}>
+                    A room keeps up to
+                    {{this.maxDocuments}}
+                    documents.
+                  </p>
+                {{/if}}
                 {{#if this.linkable.length}}
                   <form style={{LINK_ROW}} {{on 'submit' this.linkDocument}}>
                     <label for={{this.fieldId 'link'}} style={{HIDDEN}}>Existing document to link</label>
@@ -1008,7 +1052,12 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                         {{/each}}
                       </NativeSelect>
                     </div>
-                    <Button type='submit' data-test-inlay-setup-link-add style={{SECONDARY}}>
+                    <Button
+                      type='submit'
+                      data-test-inlay-setup-link-add
+                      disabled={{this.atDocumentLimit}}
+                      style={{SECONDARY}}
+                    >
                       Link
                     </Button>
                   </form>
@@ -1046,6 +1095,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                   data-test-inlay-setup-brand-input
                   type='text'
                   autocomplete='off'
+                  maxlength={{this.brandLimit}}
                   style={{CONTROL}}
                   @value={{this.livery.brand}}
                   @onValueChange={{this.setBrand}}
