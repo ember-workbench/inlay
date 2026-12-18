@@ -43,7 +43,6 @@ import {
   MeetingCall,
   MeetingPanel,
   MeetingPrejoin,
-  MeetingSetup,
   REACTION_SYMBOLS,
   callStatus,
   cameraSize,
@@ -83,6 +82,7 @@ import {
 } from '../../../machines/meet-page/machine.ts'
 import { PLUS } from './icons.ts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
+import { MeetSetup } from './meet-setup.gts'
 import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
 import type DemoMediaService from '../../services/demo-media.ts'
@@ -1192,12 +1192,7 @@ export default class MeetRoom extends Component {
                   @variant='outline'
                   {{on 'click' (send this.m 'closeSetup')}}
                 >Back</Button>
-                <MeetingSetup
-                  @level={{2}}
-                  @hostName='You'
-                  @maxDocuments={{SETUP_DOCUMENTS}}
-                  @onOpenRoom={{this.openSetupRoom}}
-                />
+                <MeetSetup @maxDocuments={{SETUP_DOCUMENTS}} @onOpenRoom={{this.openSetupRoom}} />
               </div>
             {{else}}
               <div

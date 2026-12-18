@@ -49,8 +49,12 @@ async function setUpAndOpen(page: Page): Promise<string> {
   await page.goto(`/meet?relay=${RELAY}`)
   await page.getByRole('button', { name: 'Set up a meeting' }).click()
   await expect(setup(page)).toBeVisible()
-  // By hand only: the meet page has no agent and no library of documents.
-  await expect(page.getByRole('group', { name: 'How to set up the meeting' })).toHaveCount(0)
+  // The meet page has the interview of the agent and no library of documents. This host works
+  // by hand.
+  await page
+    .getByRole('group', { name: 'How to set up the meeting' })
+    .getByRole('button', { name: 'By hand' })
+    .click()
   await expect(field(page, 'Existing document to link')).toHaveCount(0)
   await field(page, 'Name').fill('Board review')
   await field(page, 'Date').fill('2027-03-02')

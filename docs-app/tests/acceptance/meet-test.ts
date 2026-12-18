@@ -193,16 +193,22 @@ module('Acceptance | the meet page', function (hooks) {
     await a11yAudit()
   })
 
-  test('a person sets up a meeting by hand, and goes back to the start', async function () {
+  test('a person sets up a meeting with the agent or by hand, and goes back to the start', async function () {
     await visit('/meet')
     await button('Set up a meeting').self.waitFor('visible', { timeout: TIMEOUT })
     await button('Set up a meeting').self.click()
     const setup = setupPage()
     await setup.self.waitFor('visible', { timeout: TIMEOUT })
-    // By hand only: no agent on this page, and no library of documents to link.
-    await setup.mode.should.equal('hand')
-    await setup.hasModeSwitch.should.be.false()
+    // The interview of the agent first, and no library of documents to link.
+    await setup.mode.should.equal('agent')
+    await setup.hasModeSwitch.should.be.true()
+    await setup.hasInterview.should.be.true()
+    await setup.progress.should.equal('0 of 5 answered')
     await setup.hasLinkControl.should.be.false()
+    await a11yAudit()
+    await setup.chooseMode('By hand')
+    await setup.mode.should.equal('hand')
+    await setup.hasInterview.should.be.false()
     await prejoin().should.be.absent()
     await a11yAudit()
     await button('Back').self.click()
