@@ -26,6 +26,16 @@ import {
   SETUP_LIBRARY,
 } from 'test-app/stories/ember/setup-fakes'
 import type { FakeReply } from 'test-app/stories/ember/setup-fakes'
+import {
+  ensureFakeVoice,
+  FAKE_VOICE_ENGINE,
+  FakeSpeaker,
+  refusedDevices,
+  say,
+  silentDevices,
+  VOICE_LINES,
+  voiceAgentReply,
+} from 'test-app/stories/ember/voice-fakes'
 import type { AgentTurn } from '@inlay-ts/core'
 import { a11yAuditChecked } from '../helpers/a11y-audit-checked.ts'
 
@@ -572,6 +582,116 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.agentTexts.should.contain(REMOTE_FALLBACK)
     await setup.lastAgentText.should.equal('When does it start, and how long is it?')
     await setup.summary.should.contain('Name Q1 planning')
+  })
+
+  test('each step of the agent shows while it works, and "Stop" ends the turn', async function () {
+    const hold = new Promise<void>(() => {})
+    const { setup } = await showModelAgent(demoAgentReply, hold)
+    await setup.activity.should.equal('')
+    await setup.send('Use the livery of www.throughline.run')
+    await setup.shownStep('Reading www.throughline.run')
+    await setup.steps.should.deep.equal([{ text: 'Reading www.throughline.run', done: false }])
+    await setup.activity.should.equal('Working')
+    await setup.canStop.should.be.true()
+    await setup.stop()
+    await setup.agentDone()
+    await setup.lastAgentText.should.equal('Stopped.')
+    await setup.steps.should.deep.equal([{ text: 'Reading www.throughline.run', done: true }])
+    await setup.canStop.should.be.false()
+    await setup.activity.should.equal('')
+    await a11yAuditChecked()
+  })
+
+  async function showVoice(devices = silentDevices) {
+    ensureFakeVoice()
+    const draft = new SetupDraft()
+    const speaker = new FakeSpeaker()
+    const agent = new RemoteSetupAgent({
+      url: 'https://agent.example',
+      library: SETUP_LIBRARY,
+      today: '2026-12-19',
+      zone: 'America/New_York',
+      fetch: fakeAgentServer(voiceAgentReply).fetch,
+    })
+    const transcription = { engine: FAKE_VOICE_ENGINE }
+    const read = () => speaker.said.join(' / ')
+    await render(
+      <template>
+        <MeetingSetup
+          @draft={{draft}}
+          @agent={{agent}}
+          @transcription={{transcription}}
+          @devices={{devices}}
+          @speaker={{speaker}}
+        />
+        <p data-test-log>{{(read)}}</p>
+      </template>,
+    )
+    return { setup: new MeetingSetupHarness(ember()) }
+  }
+
+  test('"Talk": the host talks, the agent gets it after a pause, and reads its reply aloud', async function () {
+    const { setup } = await showVoice()
+    await setup.canTalk.should.be.true()
+    await setup.voiceState.should.equal(null)
+    await setup.talk()
+    await setup.voiceState.should.equal('listening')
+    await setup.hasVoiceBar.should.be.true()
+    await setup.activity.should.equal('Listening')
+    await setup.orbLabel.should.equal('Mute')
+    await setup.voiceLine.should.equal('Talk naturally. Pause, and the agent answers.')
+    await setup.voiceAudio.should.equal('Your voice goes to the transcript server of this site.')
+    await a11yAuditChecked()
+
+    await say(VOICE_LINES[0])
+    await setup.hearing.should.equal(VOICE_LINES[0])
+    await setup.voiceIn('speaking')
+    await setup.answers.should.deep.equal([VOICE_LINES[0]])
+    await setup.summary.should.contain('Name Throughline weekly')
+    await setup.orbLabel.should.equal('Skip the rest')
+    await turnLog().text.should.equal(
+      'Thursday the 24th, 10:00 to 10:45, with three items that fill the slot. Do you want colours from your site?',
+    )
+    await setup.pressOrb()
+    await setup.voiceIn('listening')
+
+    // Reading aloud can be off; the reply still shows.
+    await setup.readsAloud.should.be.true()
+    await setup.toggleReadAloud()
+    await setup.readsAloud.should.be.false()
+    await say(VOICE_LINES[1])
+    await setup.shownStep('Reading throughline.run')
+    await setup.agentDone()
+    await setup.voiceIn('listening')
+    await setup.summary.should.contain('Colours Throughline')
+    await setup.steps.should.deep.equal([{ text: 'Reading throughline.run', done: true }])
+
+    // Mute: the agent does not hear the person.
+    await setup.pressOrb()
+    await setup.orbLabel.should.equal('Unmute')
+    await setup.activity.should.equal('Muted')
+    await say('Not this.')
+    await setup.hearing.should.equal('')
+
+    await setup.endVoice()
+    await setup.hasVoiceBar.should.be.false()
+    await setup.voiceState.should.equal('off')
+  })
+
+  test('"Talk" says so when the page cannot use the microphone, and the composer stays', async function () {
+    const { setup } = await showVoice(refusedDevices)
+    await setup.talk()
+    await setup.voiceState.should.equal('failed')
+    await setup.voiceError.should.equal(
+      'The page cannot use your microphone. Allow it in the browser, or type instead.',
+    )
+    await setup.hasVoiceBar.should.be.false()
+    await setup.canTalk.should.be.true()
+  })
+
+  test('without the engines of the transcript, the page has no "Talk"', async function () {
+    const { setup } = await showModelAgent(demoAgentReply)
+    await setup.canTalk.should.be.false()
   })
 
   test('the scripted agent takes the colours of an image', async function () {

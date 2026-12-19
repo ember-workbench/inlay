@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerTranscriber } from '@inlay-ts/core'
+import type { Transcriber, TranscriptText } from '@inlay-ts/core'
+import { SetupVoice } from '../src/setup-voice.ts'
+import type { SetupSpeaker } from '../src/setup-voice.ts'
+
+/** A transcriber of the tests: `say` gives it text, as a person who talks. */
+class FakeEngine implements Transcriber {
+  static last: FakeEngine | undefined
+  onText: ((text: TranscriptText) => void) | undefined
+  onEnd: (() => void) | undefined
+  track: MediaStreamTrack | undefined
+  stopped = false
+  start(track: MediaStreamTrack, onText: (text: TranscriptText) => void, onEnd?: () => void) {
+    FakeEngine.last = this
+    this.track = track
+    this.onText = onText
+    this.onEnd = onEnd
+  }
+  stop() {
+    this.stopped = true
+  }
+  say(text: string, final = true) {
+    this.onText?.({ text, final })
+  }
+}
+
+class FakeTrack {
+  enabled = true
+  stopped = false
+  stop() {
+    this.stopped = true
+  }
+}
+
+function fakeMicrophone() {
+  const track = new FakeTrack()
+  const stream = {
+    getAudioTracks: () => [track],
+    getTracks: () => [track],
+  } as unknown as MediaStream
+  return { track, open: vi.fn(async () => stream) }
+}
+
+class FakeSpeaker implements SetupSpeaker {
+  said: string[] = []
+  #end: (() => void) | undefined
+  speak(text: string) {
+    this.said.push(text)
+    return new Promise<void>(resolve => (this.#end = resolve))
+  }
+  cancel() {
+    this.#end?.()
+  }
+  finish() {
+    this.#end?.()
+  }
+}
+
+let removers: (() => void)[] = []
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  FakeEngine.last = undefined
+  removers = [
+    registerTranscriber('voice-fake', { audio: 'host', create: () => new FakeEngine() }),
+    registerTranscriber('voice-broken', {
+      audio: 'device',
+      create: () => {
+        throw new Error('No engine.')
+      },
+    }),
+  ]
+})
+
+afterEach(() => {
+  for (const remove of removers) remove()
+  vi.useRealTimers()
+})
+
+const flush = async () => {
+  for (let index = 0; index < 5; index++) await Promise.resolve()
+}
+
+describe('SetupVoice', () => {
+  it('listens, sends what the person said after a pause, and reads the reply', async () => {
+    const microphone = fakeMicrophone()
+    const speaker = new FakeSpeaker()
+    const sent: string[] = []
+    const voice = new SetupVoice({
+      transcription: [{ engine: 'voice-broken' }, { engine: 'voice-fake' }],
+      microphone: microphone.open,
+      speaker,
+      send: async text => {
+        sent.push(text)
+        return 'Thursday at ten. What is on the agenda?'
+      },
+    })
+    await voice.start()
+    expect(voice.state).toBe('listening')
+    expect(voice.audio).toBe('host')
+    const engine = FakeEngine.last!
+    engine.say('Throughline weekly', false)
+    expect(voice.hearing).toBe('Throughline weekly')
+    engine.say('Throughline weekly.')
+    engine.say('Thursday at ten', false)
+    expect(voice.hearing).toBe('Throughline weekly. Thursday at ten')
+    engine.say('Thursday at ten.')
+    vi.advanceTimersByTime(1000)
+    expect(sent).toEqual([])
+    vi.advanceTimersByTime(300)
+    await flush()
+    expect(sent).toEqual(['Throughline weekly. Thursday at ten.'])
+    expect(voice.hearing).toBe('')
+    expect(voice.state).toBe('speaking')
+    expect(speaker.said).toEqual(['Thursday at ten. What is on the agenda?'])
+    // The page does not take its own reply as speech of the person.
+    engine.say('Thursday at ten. What is on the agenda?')
+    speaker.finish()
+    await flush()
+    expect(voice.state).toBe('listening')
+    vi.advanceTimersByTime(2000)
+    await flush()
+    expect(sent).toHaveLength(1)
+  })
+
+  it('skips the rest of a reply', async () => {
+    const speaker = new FakeSpeaker()
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: fakeMicrophone().open,
+      speaker,
+      send: async () => 'A long reply.',
+    })
+    await voice.start()
+    FakeEngine.last!.say('Hello.')
+    vi.advanceTimersByTime(1300)
+    await flush()
+    expect(voice.state).toBe('speaking')
+    voice.skip()
+    await flush()
+    expect(voice.state).toBe('listening')
+  })
+
+  it('does not read the reply when reading is off, and takes no speech while muted', async () => {
+    const microphone = fakeMicrophone()
+    const speaker = new FakeSpeaker()
+    const sent: string[] = []
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      speaker,
+      send: async text => {
+        sent.push(text)
+        return 'Done.'
+      },
+    })
+    await voice.start()
+    voice.setReadAloud(false)
+    voice.setMuted(true)
+    expect(microphone.track.enabled).toBe(false)
+    FakeEngine.last!.say('Not this.')
+    vi.advanceTimersByTime(2000)
+    await flush()
+    expect(sent).toEqual([])
+    voice.setMuted(false)
+    FakeEngine.last!.say('This.')
+    vi.advanceTimersByTime(1300)
+    await flush()
+    expect(sent).toEqual(['This.'])
+    expect(speaker.said).toEqual([])
+    expect(voice.state).toBe('listening')
+  })
+
+  it('stops the engine and the microphone', async () => {
+    const microphone = fakeMicrophone()
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      send: async () => '',
+    })
+    await voice.start()
+    const engine = FakeEngine.last!
+    voice.stop()
+    expect(voice.state).toBe('off')
+    expect(engine.stopped).toBe(true)
+    expect(microphone.track.stopped).toBe(true)
+  })
+
+  it('takes the next engine when one ends, and fails when none is left', async () => {
+    const voice = new SetupVoice({
+      transcription: [{ engine: 'voice-fake' }, { engine: 'voice-fake' }],
+      microphone: fakeMicrophone().open,
+      send: async () => '',
+    })
+    await voice.start()
+    const first = FakeEngine.last!
+    first.onEnd?.()
+    expect(FakeEngine.last).not.toBe(first)
+    expect(voice.state).toBe('listening')
+    FakeEngine.last!.onEnd?.()
+    expect(voice.state).toBe('failed')
+    expect(voice.error).toBe('Talking does not work in this browser. Type instead.')
+  })
+
+  it('says so when the page cannot use the microphone', async () => {
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: async () => {
+        throw new DOMException('Permission denied', 'NotAllowedError')
+      },
+      send: async () => '',
+    })
+    await voice.start()
+    expect(voice.state).toBe('failed')
+    expect(voice.error).toBe(
+      'The page cannot use your microphone. Allow it in the browser, or type instead.',
+    )
+  })
+})

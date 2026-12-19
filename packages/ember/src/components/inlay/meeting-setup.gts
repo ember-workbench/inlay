@@ -16,9 +16,12 @@ import {
   ROOM_BRAND_LIMIT,
   themeFile,
 } from '@inlay-ts/core'
-import type { AgentImage, AgentImageType, Kind, Meeting } from '@inlay-ts/core'
+import type { AgentImage, AgentImageType, Kind, Meeting, TranscriptionConfig } from '@inlay-ts/core'
 import { mainColours } from '../../remote-setup-agent.ts'
+import { browserSpeaker, SetupVoice } from '../../setup-voice.ts'
+import type { SetupSpeaker } from '../../setup-voice.ts'
 import { fillText, initials, meetingTexts } from '../../meeting.ts'
+import type { MeetingDevices } from '../../meeting.ts'
 import {
   dropRoles,
   missingText,
@@ -92,6 +95,18 @@ export interface MeetingSetupSignature {
     onOpenRoom?: ((preset: MeetingPreset) => void) | undefined
     /** Called by "Save the draft", with the preset. */
     onSaveDraft?: ((preset: MeetingPreset) => void) | undefined
+    /**
+     * The engines that make text from the voice of the host, in order, as for the call. With it
+     * and `devices`, the interview has "Talk": the host talks to the agent (ADR 0012).
+     */
+    transcription?: TranscriptionConfig | readonly TranscriptionConfig[] | undefined
+    /** The microphone of "Talk". */
+    devices?: Pick<MeetingDevices, 'getUserMedia'> | undefined
+    /**
+     * Reads the replies of the agent aloud in "Talk". Default: the speech of the browser. `null`:
+     * the page reads nothing aloud.
+     */
+    speaker?: SetupSpeaker | null | undefined
   }
   Element: HTMLElement
 }
@@ -145,10 +160,16 @@ function pageTokens(appearance: 'light' | 'dark' | 'auto'): string {
     .map(name => `--${name}: ${value(name)}; `)
     .join('')}--radius: 8px; ${scheme}`
 }
-const PAGE_BASE =
-  'min-height: 100vh; background: var(--background); color: var(--foreground); ' +
+const PAGE_LOOK =
+  'background: var(--background); color: var(--foreground); ' +
   "font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; " +
   'font-size: 15px; line-height: 1.5'
+const PAGE_BASE = `min-height: 100vh; ${PAGE_LOOK}`
+// In the conversation the page is as high as the window, or as `--inlay-setup-height`: only the
+// conversation scrolls, and the header and the composer stay (ADR 0012).
+const PAGE_TALK =
+  'height: var(--inlay-setup-height, 100dvh); display: flex; flex-direction: column; ' +
+  `overflow: hidden; ${PAGE_LOOK}`
 const HEADER = css(
   'display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 32px; ' +
     'background: var(--card); border-bottom: 1px solid var(--border)',
@@ -206,7 +227,72 @@ const PERSON = css(
     'overflow-wrap: anywhere',
 )
 const TALK = css(
-  'max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px',
+  'flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 12px',
+)
+const THREAD_BOX = css('position: relative; flex: 1; min-height: 0')
+const THREAD = css(
+  'height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 12px 0; ' +
+    'box-sizing: border-box; scrollbar-gutter: stable',
+)
+const NEW_REPLY = css(
+  'position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; ' +
+    'align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 12px; ' +
+    'border: 1px solid var(--border); border-radius: 999px; background: var(--card); ' +
+    'color: var(--foreground); font: inherit; font-size: 13.5px; font-weight: 600; ' +
+    'white-space: nowrap; cursor: pointer; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25)',
+)
+const STEP = css(
+  'margin-left: 44px; display: flex; align-items: center; gap: 10px; align-self: flex-start; ' +
+    'padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; ' +
+    'background: var(--card); font-size: 14px; color: var(--muted-foreground)',
+)
+/** Text for a screen reader only. */
+const HIDDEN_TEXT = css(
+  'position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); ' +
+    'white-space: nowrap',
+)
+const HEARING = css(
+  'align-self: flex-end; max-width: min(560px, 88%); margin: 18px 0 0; padding: 10px 14px; ' +
+    'border: 1px dashed var(--input); border-radius: 14px 14px 4px 14px; ' +
+    'color: var(--muted-foreground); overflow-wrap: anywhere',
+)
+const WORKING = css(
+  'margin: 14px 0 0 44px; min-height: 20px; display: flex; align-items: center; gap: 10px; ' +
+    'font-size: 13px; color: var(--muted-foreground)',
+)
+const ACTIVITY = css(
+  'display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; ' +
+    'border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12.5px; ' +
+    'font-weight: 600',
+)
+const ICON_BUTTON = css(
+  'display: inline-flex; align-items: center; justify-content: center; min-width: 44px; ' +
+    'min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; ' +
+    'color: var(--muted-foreground); cursor: pointer; box-shadow: none',
+)
+const STOP = css(
+  'display: inline-flex; align-items: center; justify-content: center; gap: 8px; ' +
+    'min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; ' +
+    'background: var(--foreground); color: var(--background); font: inherit; font-size: 15px; ' +
+    'font-weight: 600; cursor: pointer',
+)
+const VOICE_BAR = css(
+  'display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; ' +
+    'padding: 14px 4px 18px; border-top: 1px solid var(--border)',
+)
+const VOICE_SIDE = css(
+  'min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; ' +
+    'background: var(--card); color: var(--foreground); font: inherit; font-size: 14px; ' +
+    'font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer',
+)
+const VOICE_END = css(`justify-self: end; ${VOICE_SIDE.toString()}`)
+const VOICE_MIDDLE = css(
+  'display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center',
+)
+const VOICE_ASIDE = css(
+  'display: none; flex-direction: column; gap: 14px; padding: 20px; ' +
+    'border: 1px solid var(--border); border-radius: 12px; background: var(--card); ' +
+    'align-self: start',
 )
 const LOG = css(
   'margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 18px',
@@ -220,9 +306,6 @@ const FOOT = css('margin: -6px 0 0; font-size: 13px; color: var(--muted-foregrou
 const ATTACHED = css(
   'display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; margin: 4px 0 0; ' +
     'font-size: 13px; color: var(--muted-foreground)',
-)
-const STATUS = css(
-  'margin: 0 0 0 44px; min-height: 20px; font-size: 13px; color: var(--muted-foreground)',
 )
 const COMPOSER_FORM = css(
   'display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--card); ' +
@@ -374,6 +457,12 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   @tracked status: 'draft' | 'opening' | 'open' = 'draft'
   /** With the agent: `talk` shows the interview, `check` the meeting and the preview. */
   @tracked step: 'talk' | 'check' = 'talk'
+  /** New text came while the person had scrolled up in the conversation. */
+  @tracked unseen = false
+  /** "Talk": the voice of the host, after the first start. */
+  @tracked voice: SetupVoice | undefined
+  /** The conversation follows new text: the person is at its end. */
+  #follow = true
 
   constructor(owner: Owner, args: MeetingSetupSignature['Args']) {
     super(owner, args)
@@ -418,14 +507,89 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   /** With the agent, the page is one column in the middle, as the interview is. */
   get bodyStyle(): SafeString {
-    return css(
-      `max-width: ${this.talking ? '824px' : '1500px'}; margin: 0 auto; ` +
-        'padding: 28px 32px 48px; box-sizing: border-box',
-    )
+    if (this.talking)
+      return css(
+        `flex: 1; min-height: 0; width: 100%; max-width: ${this.voiceOn ? '1180px' : '824px'}; ` +
+          'margin: 0 auto; padding: 16px 24px 0; box-sizing: border-box; display: flex; ' +
+          'flex-direction: column',
+      )
+    return css('max-width: 1500px; margin: 0 auto; padding: 28px 32px 48px; box-sizing: border-box')
   }
 
   get pageStyle(): SafeString {
-    return css(`${pageTokens(this.args.appearance ?? 'light')}${PAGE_BASE}`)
+    return css(
+      `${pageTokens(this.args.appearance ?? 'light')}${this.talking ? PAGE_TALK : PAGE_BASE}`,
+    )
+  }
+
+  /** In the conversation the heading and the mode switch are one row, and the intro does not show. */
+  get introStyle(): SafeString {
+    return css(
+      this.talking
+        ? 'display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; ' +
+            'gap: 8px 16px; margin-bottom: 12px'
+        : 'display: block',
+    )
+  }
+
+  get headingStyle(): SafeString {
+    return css(
+      `margin: 0; font-size: ${this.talking ? '22px' : '30px'}; font-weight: 700; ` +
+        'line-height: 1.2; letter-spacing: -0.02em',
+    )
+  }
+
+  get modeStyle(): SafeString {
+    return css(
+      'display: inline-flex; gap: 2px; padding: 3px; background: var(--track); ' +
+        `border-radius: 10px; margin-bottom: ${this.talking ? '0' : '20px'}`,
+    )
+  }
+
+  /** The conversation and, in "Talk" on a wide screen, the meeting so far beside it. */
+  get talkGrid(): SafeString {
+    return css(
+      'flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px',
+    )
+  }
+
+  // The conversation scrolls by itself, and follows new text while the person is at its end.
+
+  get #threadElement(): HTMLElement | null {
+    return document.getElementById(this.fieldId('thread'))
+  }
+
+  /**
+   * The template calls this with what the conversation shows, so it runs after each change of
+   * the conversation. After the render it goes to the end, or shows "New reply" when the person
+   * scrolled up.
+   */
+  followThread = (...watched: unknown[]) => {
+    void watched
+    queueMicrotask(() => {
+      const thread = this.#threadElement
+      if (!thread) return
+      if (this.#follow) thread.scrollTop = thread.scrollHeight
+      else if (!this.unseen) this.unseen = true
+    })
+  }
+
+  /** The person scrolled the conversation: at its end, it follows new text again. */
+  scrolled = (event: Event) => {
+    const thread = event.currentTarget as HTMLElement
+    const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 32
+    this.#follow = atEnd
+    if (atEnd && this.unseen) this.unseen = false
+  }
+
+  /** "New reply": goes to the end of the conversation. */
+  toLatest = () => {
+    const thread = this.#threadElement
+    this.#follow = true
+    this.unseen = false
+    if (!thread) return
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true
+    thread.scrollTo({ top: thread.scrollHeight, behavior: still ? 'auto' : 'smooth' })
   }
 
   /** With the agent, on the interview. */
@@ -497,6 +661,185 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   get agentStatus(): string {
     if (!this.busy) return ''
     return this.agent?.status ?? 'The agent is working'
+  }
+
+  /**
+   * A step row shows the status already: the working row then shows only the dots, and the
+   * status stays for a screen reader.
+   */
+  get stepShowsStatus(): boolean {
+    const last = this.entries.at(-1)
+    return last?.from === 'step' && last.done !== true && last.text === this.agentStatus
+  }
+
+  /** The agent can stop the turn in progress. */
+  get canStop(): boolean {
+    return this.busy && typeof this.agent?.stop === 'function'
+  }
+
+  stopAgent = () => this.agent?.stop?.()
+
+  isDone = (entry: SetupEntry) => entry.done === true
+
+  /** One word for what happens now, beside the heading of the interview, or empty. */
+  get activity(): string {
+    const voice = this.voice
+    if (voice?.on) {
+      if (voice.state === 'starting') return 'Starting'
+      if (voice.state === 'speaking') return 'Speaking'
+      if (voice.state === 'working' || this.busy) return 'Working'
+      return voice.muted ? 'Muted' : 'Listening'
+    }
+    return this.busy ? 'Working' : ''
+  }
+
+  // "Talk" (ADR 0012).
+
+  /** The page has "Talk": an agent, the engines of the transcript and a microphone. */
+  get canTalk(): boolean {
+    return (
+      this.agent !== undefined &&
+      this.args.transcription !== undefined &&
+      this.args.devices !== undefined
+    )
+  }
+
+  get voiceOn(): boolean {
+    return this.voice?.on === true
+  }
+
+  get voiceError(): string {
+    return this.voice?.state === 'failed' ? this.voice.error : ''
+  }
+
+  /** Sends what the host said to the agent, and gives the new text of the agent to read aloud. */
+  sayToAgent = async (text: string): Promise<string> => {
+    const agent = this.agent
+    if (!agent) return ''
+    const before = new Set(agent.transcript.map(entry => entry.id))
+    this.#follow = true
+    await agent.answer(text, this.draft)
+    return agent.transcript
+      .filter(entry => !before.has(entry.id) && entry.from === 'agent')
+      .map(entry => entry.text)
+      .join(' ')
+  }
+
+  startVoice = async () => {
+    const { transcription, devices } = this.args
+    if (!transcription || !devices) return
+    this.voice ??= new SetupVoice({
+      transcription,
+      microphone: () =>
+        devices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        }),
+      speaker: this.args.speaker === null ? undefined : (this.args.speaker ?? browserSpeaker()),
+      send: this.sayToAgent,
+    })
+    await this.voice.start()
+  }
+
+  endVoice = () => this.voice?.stop()
+
+  toggleReadAloud = () => this.voice?.setReadAloud(!this.voice.readAloud)
+
+  /** The big button of "Talk": what it says and does in each state. */
+  get orb(): { label: string; look: SafeString; disabled: boolean } {
+    const voice = this.voice
+    const state = voice?.state ?? 'off'
+    const ring = (background: string, colour: string) =>
+      css(
+        'width: 72px; height: 72px; border-radius: 50%; border: 0; display: grid; ' +
+          `place-items: center; cursor: pointer; background: ${background}; color: ${colour}; ` +
+          `box-shadow: 0 0 0 6px color-mix(in srgb, ${background} 22%, transparent)`,
+      )
+    if (state === 'speaking')
+      return {
+        label: 'Skip the rest',
+        look: ring('var(--primary)', 'var(--primary-foreground)'),
+        disabled: false,
+      }
+    if (state === 'working' || (state === 'listening' && this.busy))
+      return {
+        label: 'Stop the agent',
+        look: ring('var(--foreground)', 'var(--background)'),
+        disabled: !this.canStop,
+      }
+    if (state === 'starting')
+      return {
+        label: 'Starting the microphone',
+        look: ring('var(--muted)', 'var(--muted-foreground)'),
+        disabled: true,
+      }
+    if (voice?.muted)
+      return { label: 'Unmute', look: ring('var(--input)', 'var(--foreground)'), disabled: false }
+    return { label: 'Mute', look: ring('#e5484d', '#ffffff'), disabled: false }
+  }
+
+  pressOrb = () => {
+    const voice = this.voice
+    if (!voice) return
+    if (voice.state === 'speaking') voice.skip()
+    else if (voice.state === 'working' || this.busy) this.stopAgent()
+    else voice.setMuted(!voice.muted)
+  }
+
+  /** The line under the big button. */
+  get voiceLine(): string {
+    const voice = this.voice
+    switch (voice?.state) {
+      case 'starting':
+        return 'Starting the microphone.'
+      case 'speaking':
+        return 'The agent is speaking. Select the button to skip the rest.'
+      case 'working':
+        return this.agentStatus || 'The agent is working.'
+      case 'listening':
+        if (this.busy) return this.agentStatus || 'The agent is working.'
+        return voice.muted
+          ? 'Muted. The agent does not hear you.'
+          : 'Talk naturally. Pause, and the agent answers.'
+      default:
+        return ''
+    }
+  }
+
+  /** Where the voice goes, as the call says it. */
+  get voiceAudio(): string {
+    switch (this.voice?.audio) {
+      case 'device':
+        return 'Your voice stays on this device.'
+      case 'host':
+        return 'Your voice goes to the transcript server of this site.'
+      case 'third-party':
+        return 'Your browser sends your voice to its speech service.'
+      default:
+        return ''
+    }
+  }
+
+  /** The microphone takes speech now. */
+  get listening(): boolean {
+    const voice = this.voice
+    return voice?.state === 'listening' && !voice.muted && !this.busy
+  }
+
+  get hearing(): string {
+    return this.voiceOn ? (this.voice?.hearing ?? '') : ''
+  }
+
+  get readAloud(): boolean {
+    return this.voice?.readAloud === true
+  }
+
+  get canReadAloud(): boolean {
+    return this.voice?.canSpeak === true
+  }
+
+  override willDestroy(): void {
+    super.willDestroy()
+    this.voice?.stop()
   }
 
   addImages = async (files: readonly File[]) => {
@@ -596,6 +939,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     const text = this.composer
     const attachments = this.attachments
     if (text.trim() === '' && attachments.length === 0) return
+    // The person sees the own message and the reply.
+    this.#follow = true
     this.composer = ''
     this.attachments = []
     this.attachError = ''
@@ -911,6 +1256,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       data-state={{this.status}}
       data-mode={{this.mode}}
       data-step={{if this.withAgent this.step}}
+      data-voice={{if this.voice this.voice.state}}
+      data-inlay-meeting-setup-talking={{this.talking}}
       style={{this.pageStyle}}
       ...attributes
     >
@@ -919,9 +1266,92 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         [data-inlay-setup-wide] > .jn-native-select-wrapper {
           width: 100%;
         }
+        @keyframes inlay-setup-pulse {
+          from {
+            opacity: 0.25;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        @keyframes inlay-setup-spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+        @keyframes inlay-setup-ring {
+          from {
+            transform: scale(1);
+            opacity: 0.5;
+          }
+          to {
+            transform: scale(1.4);
+            opacity: 0;
+          }
+        }
+        [data-inlay-setup-dot] {
+          animation: inlay-setup-pulse 0.9s ease-in-out infinite alternate;
+        }
+        [data-inlay-setup-dot='2'] {
+          animation-delay: 0.3s;
+        }
+        [data-inlay-setup-dot='3'] {
+          animation-delay: 0.6s;
+        }
+        [data-inlay-setup-spin] {
+          animation: inlay-setup-spin 1s linear infinite;
+        }
+        [data-inlay-setup-ring] {
+          animation: inlay-setup-ring 1.6s ease-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          [data-inlay-setup-dot],
+          [data-inlay-setup-spin],
+          [data-inlay-setup-ring] {
+            animation: none;
+          }
+        }
+        @media (min-width: 1100px) {
+          [data-inlay-setup-talk-grid][data-voice-on] {
+            grid-template-columns: minmax(0, 1fr) 300px !important;
+          }
+          [data-inlay-setup-talk-grid][data-voice-on] > [data-inlay-setup-voice-aside] {
+            display: flex !important;
+          }
+          [data-inlay-setup-talk-grid][data-voice-on] [data-inlay-setup-thread-summary] {
+            display: none !important;
+          }
+        }
+        @media (max-width: 640px) {
+          [data-inlay-meeting-setup-talking] [data-inlay-setup-brand],
+          [data-inlay-meeting-setup-talking] [data-inlay-setup-foot],
+          [data-inlay-meeting-setup-talking] [data-inlay-setup-int-title] {
+            display: none !important;
+          }
+          [data-inlay-meeting-setup-talking] > header {
+            padding: 8px 12px !important;
+          }
+          [data-inlay-meeting-setup-talking] [data-test-inlay-setup-body] {
+            padding: 10px 12px 0 !important;
+          }
+          [data-test-inlay-setup-voice] {
+            grid-template-columns: auto minmax(0, 1fr) auto !important;
+            gap: 8px !important;
+            padding: 12px 0 14px !important;
+          }
+          [data-test-inlay-setup-voice] [data-inlay-setup-voice-label] {
+            display: none;
+          }
+          [data-test-inlay-setup-voice-read],
+          [data-test-inlay-setup-voice-end] {
+            width: 44px;
+            padding: 0 !important;
+            justify-content: center;
+          }
+        }
       </style>
       <header style={{HEADER}}>
-        <div style='display: flex; align-items: center; gap: 10px'>
+        <div data-inlay-setup-brand style='display: flex; align-items: center; gap: 10px'>
           <svg width='30' height='30' viewBox='0 0 64 64' role='img' aria-label='Inlay'>
             <defs><linearGradient id='{{this.id}}-lg' x1='0' y1='0' x2='1' y2='1'><stop
                   offset='0'
@@ -949,6 +1379,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           >Meets</span>
         </div>
         <nav
+          data-inlay-setup-brand
           aria-label='Breadcrumb'
           style='display: flex; gap: 8px; color: var(--muted-foreground); font-size: 14px'
         >
@@ -981,44 +1412,60 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       </header>
 
       <div data-test-inlay-setup-body style={{this.bodyStyle}}>
-        <div
-          role='heading'
-          aria-level={{this.level}}
-          data-test-inlay-setup-heading
-          style='margin: 0; font-size: 30px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em'
-        >
-          Set up the meeting
-        </div>
-        <p style='margin: 6px 0 16px; max-width: 70ch; color: var(--muted-foreground)'>
-          Tell the agent about the meeting, or fill in the form by hand. The guest opens a room that
-          already has the name, the time, the agenda, the documents and your colours.
-        </p>
-        {{#if this.hasAgent}}
+        <div style={{this.introStyle}}>
           <div
-            role='group'
-            aria-label='How to set up the meeting'
-            data-test-inlay-setup-mode={{this.mode}}
-            style='display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 20px; background: var(--track); border-radius: 10px'
+            role='heading'
+            aria-level={{this.level}}
+            data-test-inlay-setup-heading
+            style={{this.headingStyle}}
           >
-            <button
-              type='button'
-              aria-pressed={{if this.withAgent 'true' 'false'}}
-              style={{this.segments.agent}}
-              {{on 'click' (fn this.setMode 'agent')}}
-            >With the agent</button>
-            <button
-              type='button'
-              aria-pressed={{if this.withAgent 'false' 'true'}}
-              style={{this.segments.hand}}
-              {{on 'click' (fn this.setMode 'hand')}}
-            >By hand</button>
+            Set up the meeting
           </div>
-        {{/if}}
+          {{#unless this.talking}}
+            <p style='margin: 6px 0 16px; max-width: 70ch; color: var(--muted-foreground)'>
+              Tell the agent about the meeting, or fill in the form by hand. The guest opens a room
+              that already has the name, the time, the agenda, the documents and your colours.
+            </p>
+          {{/unless}}
+          {{#if this.hasAgent}}
+            <div
+              role='group'
+              aria-label='How to set up the meeting'
+              data-test-inlay-setup-mode={{this.mode}}
+              style={{this.modeStyle}}
+            >
+              <button
+                type='button'
+                aria-pressed={{if this.withAgent 'true' 'false'}}
+                style={{this.segments.agent}}
+                {{on 'click' (fn this.setMode 'agent')}}
+              >With the agent</button>
+              <button
+                type='button'
+                aria-pressed={{if this.withAgent 'false' 'true'}}
+                style={{this.segments.hand}}
+                {{on 'click' (fn this.setMode 'hand')}}
+              >By hand</button>
+            </div>
+          {{/if}}
+        </div>
 
         {{#if this.talking}}
-          <section data-test-inlay-setup-interview aria-labelledby='{{this.id}}-int' style={{TALK}}>
+          <section
+            data-test-inlay-setup-interview
+            data-busy={{if this.busy 'true' 'false'}}
+            aria-labelledby='{{this.id}}-int'
+            style={{TALK}}
+          >
             <div style='display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px'>
-              <h2 id='{{this.id}}-int' style={{H2}}>Interview</h2>
+              <h2 id='{{this.id}}-int' data-inlay-setup-int-title style={{H2}}>Interview</h2>
+              {{#if this.activity}}
+                <span data-test-inlay-setup-activity style={{ACTIVITY}}>
+                  <span
+                    aria-hidden='true'
+                    style='width: 6px; height: 6px; border-radius: 50%; background: currentColor'
+                  ></span>{{this.activity}}</span>
+              {{/if}}
               <span data-test-inlay-setup-progress style={{SMALL}}>
                 {{this.progress}}
               </span>
@@ -1030,11 +1477,188 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
               >Check the meeting</Button>
             </div>
 
-            <ol style={{LOG}} aria-live='polite'>
-              {{#each this.entries key='id' as |entry|}}
-                {{#if (this.isFrom entry 'agent')}}
-                  <li style={{AGENT_ROW}}>
-                    <span aria-hidden='true' style={{AGENT_MARK}}><svg
+            <div data-inlay-setup-talk-grid data-voice-on={{this.voiceOn}} style={{this.talkGrid}}>
+              <div style={{THREAD_BOX}}>
+                <div
+                  data-test-inlay-setup-thread
+                  role='region'
+                  tabindex='0'
+                  aria-label='Conversation'
+                  id={{this.fieldId 'thread'}}
+                  style={{THREAD}}
+                  {{on 'scroll' this.scrolled}}
+                >
+                  {{this.followThread this.entries this.hearing this.agentStatus this.busy}}
+                  <ol style={{LOG}} aria-live='polite'>
+                    {{#each this.entries key='id' as |entry|}}
+                      {{#if (this.isFrom entry 'agent')}}
+                        <li style={{AGENT_ROW}}>
+                          <span aria-hidden='true' style={{AGENT_MARK}}><svg
+                              width='16'
+                              height='16'
+                              viewBox='0 0 24 24'
+                              fill='none'
+                              stroke='currentColor'
+                              stroke-width='2'
+                              stroke-linecap='round'
+                              stroke-linejoin='round'
+                            ><path
+                                d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'
+                              /></svg></span>
+                          <p data-test-inlay-setup-agent style={{AGENT}}>{{entry.text}}</p>
+                        </li>
+                      {{else if (this.isFrom entry 'person')}}
+                        <li style='align-self: flex-end; max-width: min(560px, 88%)'>
+                          <p data-test-inlay-setup-answer style={{PERSON}}>{{entry.text}}</p>
+                          {{#if entry.attached}}
+                            <p data-test-inlay-setup-attached style={{ATTACHED}}>
+                              {{#each entry.attached as |name|}}<span>{{name}}</span>{{/each}}
+                            </p>
+                          {{/if}}
+                        </li>
+                      {{else if (this.isFrom entry 'summary')}}
+                        {{#if (this.isLastSummary entry)}}
+                          <li
+                            data-inlay-setup-thread-summary
+                            style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'
+                          >
+                            <span style={{SMALL}}>The meeting so far</span>
+                            <SetupSummary @setup={{this}} />
+                          </li>
+                        {{/if}}
+                      {{else if (this.isFrom entry 'step')}}
+                        <li
+                          data-test-inlay-setup-step
+                          data-done={{if (this.isDone entry) 'true' 'false'}}
+                          style={{STEP}}
+                        >
+                          {{#if (this.isDone entry)}}
+                            <svg
+                              aria-hidden='true'
+                              width='16'
+                              height='16'
+                              viewBox='0 0 24 24'
+                              fill='none'
+                              stroke='var(--primary)'
+                              stroke-width='2.4'
+                              stroke-linecap='round'
+                              stroke-linejoin='round'
+                            ><path d='M5 12l5 5 9-10' /></svg>
+                          {{else}}
+                            <svg
+                              aria-hidden='true'
+                              data-inlay-setup-spin
+                              width='16'
+                              height='16'
+                              viewBox='0 0 24 24'
+                              fill='none'
+                              stroke='var(--primary)'
+                              stroke-width='2.4'
+                              stroke-linecap='round'
+                            ><path d='M12 3a9 9 0 1 1-9 9' /></svg>
+                          {{/if}}
+                          <span data-test-inlay-setup-step-text>{{entry.text}}</span>
+                        </li>
+                      {{else if (this.isLastDrops entry)}}
+                        <li
+                          style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'
+                        >
+                          <span style={{SMALL}}>Sample drops. Select one to see what the agent does
+                            with it.</span>
+                          <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+                            {{#each this.samples key='sample.id' as |item|}}
+                              <button
+                                type='button'
+                                data-test-inlay-setup-sample={{item.sample.id}}
+                                aria-pressed={{if item.on 'true' 'false'}}
+                                style={{item.style}}
+                                {{on 'click' (fn this.pickSample item.sample)}}
+                              >
+                                <span aria-hidden='true' style='display: flex'>
+                                  {{#each item.chips as |hex|}}
+                                    <span style={{this.chip hex}}></span>
+                                  {{/each}}
+                                </span>
+                                <span
+                                  style='margin-left: 6px; font-weight: 600'
+                                >{{item.sample.label}}</span>
+                                <span style={{SMALL}}>{{item.sample.kind}}</span>
+                              </button>
+                            {{/each}}
+                          </div>
+                        </li>
+                      {{/if}}
+                    {{/each}}
+                  </ol>
+
+                  {{#if this.hearing}}
+                    <p data-test-inlay-setup-hearing style={{HEARING}}>{{this.hearing}}</p>
+                  {{/if}}
+                  <div style={{WORKING}}>
+                    {{#if this.busy}}
+                      <span aria-hidden='true' style='display: flex; gap: 4px'>
+                        <span
+                          data-inlay-setup-dot='1'
+                          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
+                        ></span>
+                        <span
+                          data-inlay-setup-dot='2'
+                          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
+                        ></span>
+                        <span
+                          data-inlay-setup-dot='3'
+                          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
+                        ></span>
+                      </span>
+                    {{/if}}
+                    <span
+                      data-test-inlay-setup-agent-status
+                      role='status'
+                      style={{if this.stepShowsStatus HIDDEN_TEXT}}
+                    >{{this.agentStatus}}</span>
+                  </div>
+                </div>
+                {{#if this.unseen}}
+                  <button
+                    type='button'
+                    data-test-inlay-setup-new-reply
+                    style={{NEW_REPLY}}
+                    {{on 'click' this.toLatest}}
+                  >
+                    <svg
+                      aria-hidden='true'
+                      width='14'
+                      height='14'
+                      viewBox='0 0 24 24'
+                      fill='none'
+                      stroke='currentColor'
+                      stroke-width='2.2'
+                      stroke-linecap='round'
+                      stroke-linejoin='round'
+                    ><path d='M12 5v14M6 13l6 6 6-6' /></svg>
+                    New reply
+                  </button>
+                {{/if}}
+              </div>
+              {{#if this.voiceOn}}
+                <SetupVoiceDraft @setup={{this}} />
+              {{/if}}
+            </div>
+
+            {{#if this.voiceOn}}
+              <div data-test-inlay-setup-voice style={{VOICE_BAR}}>
+                <div style='justify-self: start'>
+                  {{#if this.canReadAloud}}
+                    <button
+                      type='button'
+                      data-test-inlay-setup-voice-read
+                      aria-label='Read replies aloud'
+                      aria-pressed={{if this.readAloud 'true' 'false'}}
+                      style={{VOICE_SIDE}}
+                      {{on 'click' this.toggleReadAloud}}
+                    >
+                      <svg
+                        aria-hidden='true'
                         width='16'
                         height='16'
                         viewBox='0 0 24 24'
@@ -1043,146 +1667,207 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                         stroke-width='2'
                         stroke-linecap='round'
                         stroke-linejoin='round'
-                      ><path
-                          d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'
-                        /></svg></span>
-                    <p data-test-inlay-setup-agent style={{AGENT}}>{{entry.text}}</p>
-                  </li>
-                {{else if (this.isFrom entry 'person')}}
-                  <li style='align-self: flex-end; max-width: min(560px, 88%)'>
-                    <p data-test-inlay-setup-answer style={{PERSON}}>{{entry.text}}</p>
-                    {{#if entry.attached}}
-                      <p data-test-inlay-setup-attached style={{ATTACHED}}>
-                        {{#each entry.attached as |name|}}<span>{{name}}</span>{{/each}}
-                      </p>
-                    {{/if}}
-                  </li>
-                {{else if (this.isFrom entry 'summary')}}
-                  {{#if (this.isLastSummary entry)}}
-                    <li style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'>
-                      <span style={{SMALL}}>The meeting so far</span>
-                      <SetupSummary @setup={{this}} />
-                    </li>
+                      ><path d='M11 5 6 9H3v6h3l5 4zM16 9a4 4 0 0 1 0 6' /></svg>
+                      <span data-inlay-setup-voice-label>Read replies aloud</span>
+                    </button>
                   {{/if}}
-                {{else if (this.isLastDrops entry)}}
-                  <li style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'>
-                    <span style={{SMALL}}>Sample drops. Select one to see what the agent does with
-                      it.</span>
-                    <div style='display: flex; flex-wrap: wrap; gap: 8px'>
-                      {{#each this.samples key='sample.id' as |item|}}
-                        <button
-                          type='button'
-                          data-test-inlay-setup-sample={{item.sample.id}}
-                          aria-pressed={{if item.on 'true' 'false'}}
-                          style={{item.style}}
-                          {{on 'click' (fn this.pickSample item.sample)}}
-                        >
-                          <span aria-hidden='true' style='display: flex'>
-                            {{#each item.chips as |hex|}}
-                              <span style={{this.chip hex}}></span>
-                            {{/each}}
-                          </span>
-                          <span
-                            style='margin-left: 6px; font-weight: 600'
-                          >{{item.sample.label}}</span>
-                          <span style={{SMALL}}>{{item.sample.kind}}</span>
-                        </button>
-                      {{/each}}
-                    </div>
-                  </li>
-                {{/if}}
-              {{/each}}
-            </ol>
-
-            <p
-              data-test-inlay-setup-agent-status
-              role='status'
-              style={{STATUS}}
-            >{{this.agentStatus}}</p>
-
-            <form
-              data-test-inlay-setup-composer-form
-              style={{COMPOSER_FORM}}
-              {{on 'submit' this.send}}
-              {{on 'dragover' this.dragOver}}
-              {{on 'drop' this.dropImages}}
-            >
-              {{#if this.attachments.length}}
-                <ul aria-label='Images of the next message' style={{ATTACHMENTS}}>
-                  {{#each this.attachments as |attachment|}}
-                    <li data-test-inlay-setup-attachment style={{ATTACHMENT}}>
-                      <img src={{attachment.url}} alt='' style={{THUMB}} />
+                </div>
+                <div style={{VOICE_MIDDLE}}>
+                  <span style='position: relative; display: grid; place-items: center'>
+                    {{#if this.listening}}
                       <span
-                        data-test-inlay-setup-attachment-name
-                        style={{ATTACHMENT_NAME}}
-                      >{{this.attachName attachment}}</span>
-                      <button
-                        type='button'
-                        aria-label='Remove {{this.attachName attachment}}'
-                        style={{REMOVE_IMAGE}}
-                        {{on 'click' (fn this.removeAttachment attachment)}}
-                      >×</button>
-                    </li>
-                  {{/each}}
-                </ul>
-              {{/if}}
-              <div style={{COMPOSER_ROW}}>
-                <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Message to the agent</label>
-                <Textarea
-                  id={{this.fieldId 'composer'}}
-                  data-test-inlay-setup-composer
-                  rows='2'
-                  autocomplete='off'
-                  placeholder='Tell the agent, give the address of your site, or paste a screenshot'
-                  style={{COMPOSER}}
-                  @value={{this.composer}}
-                  @onValueChange={{this.setComposer}}
-                  {{on 'keydown' this.sendOnEnter}}
-                  {{on 'paste' this.pasteImages}}
-                />
-                <label style={{ATTACH}} title='Add an image'>
-                  <span style={{HIDDEN}}>Add an image</span>
-                  <input
-                    type='file'
-                    data-test-inlay-setup-image
-                    accept='image/png,image/jpeg,image/webp,image/gif'
-                    multiple
-                    style={{HIDDEN}}
-                    {{on 'change' this.pickImages}}
-                  />
+                        aria-hidden='true'
+                        data-inlay-setup-ring
+                        style='position: absolute; inset: 0; border-radius: 50%; border: 2px solid #e5484d'
+                      ></span>
+                    {{/if}}
+                    <button
+                      type='button'
+                      data-test-inlay-setup-voice-orb
+                      aria-label={{this.orb.label}}
+                      disabled={{this.orb.disabled}}
+                      style={{this.orb.look}}
+                      {{on 'click' this.pressOrb}}
+                    >
+                      <svg
+                        aria-hidden='true'
+                        width='28'
+                        height='28'
+                        viewBox='0 0 24 24'
+                        fill='none'
+                        stroke='currentColor'
+                        stroke-width='2'
+                        stroke-linecap='round'
+                        stroke-linejoin='round'
+                      ><rect x='9' y='3' width='6' height='12' rx='3' /><path
+                          d='M5 11a7 7 0 0 0 14 0M12 18v3'
+                        /></svg>
+                    </button>
+                  </span>
+                  <span
+                    data-test-inlay-setup-voice-line
+                    role='status'
+                    style={{SMALL}}
+                  >{{this.voiceLine}}</span>
+                  {{#if this.voiceAudio}}
+                    <span
+                      data-test-inlay-setup-voice-audio
+                      style='font-size: 12px; color: var(--muted-foreground)'
+                    >{{this.voiceAudio}}</span>
+                  {{/if}}
+                </div>
+                <button
+                  type='button'
+                  data-test-inlay-setup-voice-end
+                  aria-label='Type instead'
+                  style={{VOICE_END}}
+                  {{on 'click' this.endVoice}}
+                >
                   <svg
                     aria-hidden='true'
-                    width='20'
-                    height='20'
+                    width='16'
+                    height='16'
                     viewBox='0 0 24 24'
                     fill='none'
                     stroke='currentColor'
                     stroke-width='2'
                     stroke-linecap='round'
-                    stroke-linejoin='round'
-                  ><rect x='3' y='3' width='18' height='18' rx='2' /><circle
-                      cx='9'
-                      cy='9'
-                      r='2'
-                    /><path d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21' /></svg>
-                </label>
-                <Button
-                  type='submit'
-                  data-test-inlay-setup-send
-                  disabled={{this.busy}}
-                  style={{PRIMARY}}
-                >Send</Button>
+                  ><path d='M6 6l12 12M18 6 6 18' /></svg>
+                  <span data-inlay-setup-voice-label>Type instead</span>
+                </button>
               </div>
-            </form>
-            {{#if this.attachError}}
-              <p
-                data-test-inlay-setup-image-error
-                role='alert'
-                style={{FOOT}}
-              >{{this.attachError}}</p>
+            {{else}}
+
+              <form
+                data-test-inlay-setup-composer-form
+                style={{COMPOSER_FORM}}
+                {{on 'submit' this.send}}
+                {{on 'dragover' this.dragOver}}
+                {{on 'drop' this.dropImages}}
+              >
+                {{#if this.attachments.length}}
+                  <ul aria-label='Images of the next message' style={{ATTACHMENTS}}>
+                    {{#each this.attachments as |attachment|}}
+                      <li data-test-inlay-setup-attachment style={{ATTACHMENT}}>
+                        <img src={{attachment.url}} alt='' style={{THUMB}} />
+                        <span
+                          data-test-inlay-setup-attachment-name
+                          style={{ATTACHMENT_NAME}}
+                        >{{this.attachName attachment}}</span>
+                        <button
+                          type='button'
+                          aria-label='Remove {{this.attachName attachment}}'
+                          style={{REMOVE_IMAGE}}
+                          {{on 'click' (fn this.removeAttachment attachment)}}
+                        >×</button>
+                      </li>
+                    {{/each}}
+                  </ul>
+                {{/if}}
+                <div style={{COMPOSER_ROW}}>
+                  <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Message to the agent</label>
+                  <Textarea
+                    id={{this.fieldId 'composer'}}
+                    data-test-inlay-setup-composer
+                    rows='2'
+                    autocomplete='off'
+                    placeholder='Tell the agent, give the address of your site, or paste a screenshot'
+                    style={{COMPOSER}}
+                    @value={{this.composer}}
+                    @onValueChange={{this.setComposer}}
+                    {{on 'keydown' this.sendOnEnter}}
+                    {{on 'paste' this.pasteImages}}
+                  />
+                  <label style={{ATTACH}} title='Add an image'>
+                    <span style={{HIDDEN}}>Add an image</span>
+                    <input
+                      type='file'
+                      data-test-inlay-setup-image
+                      accept='image/png,image/jpeg,image/webp,image/gif'
+                      multiple
+                      style={{HIDDEN}}
+                      {{on 'change' this.pickImages}}
+                    />
+                    <svg
+                      aria-hidden='true'
+                      width='20'
+                      height='20'
+                      viewBox='0 0 24 24'
+                      fill='none'
+                      stroke='currentColor'
+                      stroke-width='2'
+                      stroke-linecap='round'
+                      stroke-linejoin='round'
+                    ><rect x='3' y='3' width='18' height='18' rx='2' /><circle
+                        cx='9'
+                        cy='9'
+                        r='2'
+                      /><path d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21' /></svg>
+                  </label>
+                  {{#if this.canTalk}}
+                    <button
+                      type='button'
+                      data-test-inlay-setup-talk
+                      aria-label='Talk to the agent'
+                      title='Talk to the agent'
+                      style={{ICON_BUTTON}}
+                      {{on 'click' this.startVoice}}
+                    >
+                      <svg
+                        aria-hidden='true'
+                        width='20'
+                        height='20'
+                        viewBox='0 0 24 24'
+                        fill='none'
+                        stroke='currentColor'
+                        stroke-width='2'
+                        stroke-linecap='round'
+                        stroke-linejoin='round'
+                      ><rect x='9' y='3' width='6' height='12' rx='3' /><path
+                          d='M5 11a7 7 0 0 0 14 0M12 18v3'
+                        /></svg>
+                    </button>
+                  {{/if}}
+                  {{#if this.canStop}}
+                    <button
+                      type='button'
+                      data-test-inlay-setup-stop
+                      style={{STOP}}
+                      {{on 'click' this.stopAgent}}
+                    >
+                      <span
+                        aria-hidden='true'
+                        style='width: 11px; height: 11px; border-radius: 3px; background: currentColor'
+                      ></span>
+                      Stop
+                    </button>
+                  {{else}}
+                    <Button
+                      type='submit'
+                      data-test-inlay-setup-send
+                      disabled={{this.busy}}
+                      style={{PRIMARY}}
+                    >Send</Button>
+                  {{/if}}
+                </div>
+              </form>
+              {{#if this.attachError}}
+                <p
+                  data-test-inlay-setup-image-error
+                  role='alert'
+                  style={{FOOT}}
+                >{{this.attachError}}</p>
+              {{/if}}
+              {{#if this.voiceError}}
+                <p
+                  data-test-inlay-setup-voice-error
+                  role='alert'
+                  style={{FOOT}}
+                >{{this.voiceError}}</p>
+              {{/if}}
+              <p data-inlay-setup-foot style={{FOOT}}>Enter sends. Shift and Enter start a new line.
+                Drop or paste an image for the colours. You check everything before the room opens.</p>
             {{/if}}
-            <p style={{FOOT}}>Enter sends. Shift and Enter start a new line. Drop or paste an image
-              for the colours. You check everything before the room opens.</p>
           </section>
         {{else if this.checking}}
           <div data-test-inlay-setup-check-step style={{CHECK_GRID}}>
@@ -1824,6 +2509,45 @@ const SetupPreview = <template>
 </template> satisfies TOC<{ Args: { setup: MeetingSetup } }>
 
 /** The meeting as the draft has it now, in short: the interview and the check step show it. */
+/** In "Talk", beside the conversation on a wide screen: the meeting so far, short. */
+const SetupVoiceDraft = <template>
+  <aside
+    data-inlay-setup-voice-aside
+    data-test-inlay-setup-voice-draft
+    aria-label='The meeting so far'
+    style={{VOICE_ASIDE}}
+  >
+    <h3 style='margin: 0; font-size: 13px; font-weight: 600; color: var(--muted-foreground)'>The
+      meeting so far</h3>
+    <div style='display: flex; flex-direction: column; gap: 2px'>
+      <span style={{SMALL}}>Name</span>
+      <span style='font-weight: 600'>{{if @setup.title @setup.title 'Not yet'}}</span>
+    </div>
+    <div style='display: flex; flex-direction: column; gap: 2px'>
+      <span style={{SMALL}}>When</span>
+      <span>{{@setup.when}}</span>
+    </div>
+    <div style='display: flex; flex-direction: column; gap: 6px'>
+      <span style={{SMALL}}>Agenda</span>
+      {{#each @setup.agenda key='id' as |item|}}
+        <span style={{SUMMARY_ITEM}}><span>{{item.title}}</span><span
+            style={{SUMMARY_SOFT}}
+          >{{item.minutes}} min</span></span>
+      {{else}}
+        <span style={{SMALL}}>Not yet</span>
+      {{/each}}
+    </div>
+    <div style='display: flex; flex-direction: column; gap: 6px'>
+      <span style={{SMALL}}>Colours</span>
+      <span style='display: flex; gap: 6px'>
+        {{#each @setup.swatches as |swatch|}}
+          <span style={{swatch}}></span>
+        {{/each}}
+      </span>
+    </div>
+  </aside>
+</template> satisfies TOC<{ Args: { setup: MeetingSetup } }>
+
 const SetupSummary = <template>
   <dl data-test-inlay-setup-summary style={{SUMMARY}}>
     <div data-test-inlay-setup-summary-row='name' style={{SUMMARY_ROW}}>

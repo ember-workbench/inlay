@@ -2,7 +2,7 @@
 // a message gives the meeting of the design, and "use the livery of throughline.run" gives the
 // livery of that site. No model and no network.
 import { MeetingSetup, RemoteSetupAgent, SetupDraft } from '@inlay-ts/ember'
-import { demoAgentReply, fakeAgentServer, SETUP_LIBRARY } from './setup-fakes.ts'
+import { demoAgentReply, fakeAgentServer, pause, SETUP_LIBRARY } from './setup-fakes.ts'
 
 const draft = new SetupDraft()
 const agent = new RemoteSetupAgent({
@@ -10,7 +10,7 @@ const agent = new RemoteSetupAgent({
   library: SETUP_LIBRARY,
   today: '2026-12-17',
   zone: 'America/New_York',
-  fetch: fakeAgentServer(demoAgentReply).fetch,
+  fetch: fakeAgentServer(demoAgentReply, pause(1800)).fetch,
 })
 
 export const story = { name: 'Inlay/Meeting/Setup, with a model agent' }

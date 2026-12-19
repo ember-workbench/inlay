@@ -32,11 +32,12 @@ export type FakeReply = AgentEvent[] | 'fail'
 
 /**
  * A fetch that stands for the setup agent server (ADR 0011). `reply` gives the events of each
- * turn. The first event comes at once; the others come when `hold` settles.
+ * turn. The first event comes at once; the others come when `hold` settles. A function `hold`
+ * gives a new wait for each turn, as a slow model does.
  */
 export function fakeAgentServer(
   reply: (turn: AgentTurn) => FakeReply,
-  hold: Promise<void> = Promise.resolve(),
+  hold: Promise<void> | (() => Promise<void>) = Promise.resolve(),
 ): { fetch: typeof globalThis.fetch; turns: AgentTurn[] } {
   const turns: AgentTurn[] = []
   const fetch = (_url: string | URL | Request, init?: RequestInit) => {
@@ -45,11 +46,15 @@ export function fakeAgentServer(
     const events = reply(turn)
     if (events === 'fail') return Promise.reject(new TypeError('Failed to fetch'))
     const line = (event: AgentEvent) => new TextEncoder().encode(`${JSON.stringify(event)}\n`)
+    const signal = init?.signal ?? undefined
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
+        // "Stop" ends the stream, as a real fetch does.
+        signal?.addEventListener('abort', () => controller.error(signal.reason))
         const [first, ...rest] = events
         if (first) controller.enqueue(line(first))
-        await hold
+        await (typeof hold === 'function' ? hold() : hold)
+        if (signal?.aborted) return
         for (const event of rest) controller.enqueue(line(event))
         controller.close()
       },
@@ -65,6 +70,11 @@ export function fakeAgentServer(
  * The replies of the fake server of the story: a site address gives the livery of the site, and
  * another message gives the meeting of the design.
  */
+/** A wait of `ms` milliseconds, for a slow fake agent in a story. */
+export function pause(ms: number): () => Promise<void> {
+  return () => new Promise(resolve => setTimeout(resolve, ms))
+}
+
 export function demoAgentReply(turn: AgentTurn): FakeReply {
   const text = turn.messages.at(-1)?.text ?? ''
   if (/throughline/i.test(text))
