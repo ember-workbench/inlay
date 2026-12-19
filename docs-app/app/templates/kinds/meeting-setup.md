@@ -59,7 +59,7 @@ await setup.summaryItems.should.deep.equal([
   'Hiring plan 15 min',
   'Next steps 5 min',
 ])
-await setup.progress.should.equal('3 of 5 answered')
+await setup.progress.should.equal('Ready to check')
 // The agent asks only for what is missing: the documents, then the colours.
 await setup.answer('no')
 await setup.answer('no')
@@ -69,8 +69,10 @@ await setup.step.should.equal('check')
 
 ## The agent is a port
 
-The interview is an interface, `SetupAgent`. An agent asks a question, takes an answer, fills
-fields and proposes a livery from dropped colours. It fills the fields only through `SetupFill`:
+The interview is an interface, `SetupAgent`. An agent takes each message of the host (with its
+images, when the agent reads images), fills fields and proposes a livery from dropped colours.
+Over the interview, the page shows what the meeting still needs: the name, the time and the
+agenda. It fills the fields only through `SetupFill`:
 the same functions that the form calls. So an agent can do nothing that the host cannot do in the
 form.
 
@@ -110,7 +112,27 @@ class NameAgent implements SetupAgent {
 }
 ```
 
-An agent that calls a model is a different implementation of the same port. It is not in Inlay.
+## An agent that calls a model
+
+`RemoteSetupAgent` is the same port with a model. It sends each message to the setup agent server
+(`meet-agent/` in the repo, ADR 0011), with the conversation, the draft and the images of the
+message. The server runs a Claude tool loop and streams the reply and the changes. The page
+applies each change through `SetupFill`, so the checks of the form apply, and the contrast check
+of the livery too.
+
+```ts
+const agent = new RemoteSetupAgent({
+  url: 'https://agent.example.com',
+  library,
+  // The page sends each turn with this function. The default is the fetch of the browser.
+  fetch: agentServer,
+})
+```
+
+The host can type in any order and in their own words, give the address of a site for the
+livery, or drop, paste or add a screenshot. The page counts the main colours of an image and
+sends them with the image. When the server is not there, refuses or fails, the agent says so and
+continues with `ScriptedSetupAgent`. The server keeps the API key, so a page never has it.
 
 ## The livery
 

@@ -19,13 +19,8 @@ export function kindLabel(kind: Kind): string {
   return SETUP_KINDS.find(entry => entry.kind === kind)?.label ?? kind
 }
 
-/** The time zones of the setup page. `short` is the name in the time texts. */
-export const SETUP_ZONES: readonly { zone: string; label: string; short: string }[] = [
-  { zone: 'America/New_York', label: 'Eastern (New York)', short: 'Eastern' },
-  { zone: 'America/Chicago', label: 'Central (Chicago)', short: 'Central' },
-  { zone: 'America/Denver', label: 'Mountain (Denver)', short: 'Mountain' },
-  { zone: 'America/Los_Angeles', label: 'Pacific (Los Angeles)', short: 'Pacific' },
-]
+/** The time zones of the setup page. The protocol of a setup agent checks a zone with it. */
+export { SETUP_ZONES } from '@inlay-ts/core'
 
 /** The minutes of an agenda item that has no minutes of its own. */
 export const DEFAULT_ITEM_MINUTES = 5

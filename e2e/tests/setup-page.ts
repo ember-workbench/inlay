@@ -141,7 +141,7 @@ export class SetupPage {
 
   /** Types an answer in the box under the interview, and presses Enter to send it. */
   async answer(text: string): Promise<void> {
-    const box = this.root.getByRole('textbox', { name: 'Answer the agent' })
+    const box = this.root.getByRole('textbox', { name: 'Message to the agent' })
     const [first, ...rest] = text.split('\n')
     await box.pressSequentially(first ?? '')
     for (const next of rest) {

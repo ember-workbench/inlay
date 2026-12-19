@@ -6,6 +6,8 @@ packages:
   - 'relay'
   # The transcript server of the demo (the `remote` transcriber): a private app.
   - 'transcribe'
+  # The setup agent of the meet page (ADR 0011): a private app.
+  - 'meet-agent'
   # The end-to-end tests (Playwright), a private app, not a package.
   - 'e2e'
 

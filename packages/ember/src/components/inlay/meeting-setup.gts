@@ -8,11 +8,20 @@ import type { TOC } from '@ember/component/template-only'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import { Button, Checkbox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
-import { CONTRAST_LIMIT, contrast, ROOM_BRAND_LIMIT, themeFile } from '@inlay-ts/core'
-import type { Kind, Meeting } from '@inlay-ts/core'
+import {
+  AGENT_IMAGE_TYPES,
+  AGENT_LIMITS,
+  CONTRAST_LIMIT,
+  contrast,
+  ROOM_BRAND_LIMIT,
+  themeFile,
+} from '@inlay-ts/core'
+import type { AgentImage, AgentImageType, Kind, Meeting } from '@inlay-ts/core'
+import { mainColours } from '../../remote-setup-agent.ts'
 import { fillText, initials, meetingTexts } from '../../meeting.ts'
 import {
   dropRoles,
+  missingText,
   LIVERY_FONTS,
   LIVERY_RADII,
   liveryFont,
@@ -207,11 +216,38 @@ const AGENT_MARK = css(
   'flex: none; width: 32px; height: 32px; display: grid; place-items: center; ' +
     'border-radius: 10px; background: var(--accent); color: var(--primary)',
 )
-const COMPOSER_BAR = css(
-  'display: flex; gap: 8px; align-items: flex-end; padding: 8px; background: var(--card); ' +
+const FOOT = css('margin: -6px 0 0; font-size: 13px; color: var(--muted-foreground)')
+const ATTACHED = css(
+  'display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; margin: 4px 0 0; ' +
+    'font-size: 13px; color: var(--muted-foreground)',
+)
+const STATUS = css(
+  'margin: 0 0 0 44px; min-height: 20px; font-size: 13px; color: var(--muted-foreground)',
+)
+const COMPOSER_FORM = css(
+  'display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--card); ' +
     'border: 1px solid var(--border); border-radius: 14px',
 )
-const FOOT = css('margin: -6px 0 0; font-size: 13px; color: var(--muted-foreground)')
+const COMPOSER_ROW = css('display: flex; gap: 8px; align-items: flex-end')
+const ATTACHMENTS = css(
+  'display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none',
+)
+const ATTACHMENT = css(
+  'display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 4px; ' +
+    'border: 1px solid var(--border); border-radius: 8px; max-width: 240px',
+)
+const THUMB = css('width: 36px; height: 36px; object-fit: cover; border-radius: 5px')
+const ATTACHMENT_NAME = css(
+  'font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap',
+)
+const REMOVE_IMAGE = css(
+  'min-width: 32px; min-height: 32px; border: 0; border-radius: 6px; background: none; ' +
+    'color: var(--muted-foreground); font-size: 18px; cursor: pointer',
+)
+const ATTACH = css(
+  'display: inline-flex; align-items: center; justify-content: center; min-width: 44px; ' +
+    'min-height: 44px; border-radius: 8px; color: var(--muted-foreground); cursor: pointer',
+)
 const CHECK_GRID = css(
   'display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); ' +
     'gap: 20px; align-items: start',
@@ -278,12 +314,59 @@ const BAD = { bg: '#fbeae8', fg: '#a11f15' }
  * The interview is a port (`SetupAgent`). The scripted agent drives the five questions with no
  * model and no network.
  */
+/** An image of the next message, with a URL for its thumbnail. */
+interface Attachment {
+  image: AgentImage
+  url: string
+}
+
+/** The longest side of the copy of an image that the page counts colours on. */
+const COUNT_SIDE = 160
+
+/** Reads a dropped or pasted image: its bytes in base64, and its main colours. */
+async function readImage(file: File): Promise<AgentImage | string> {
+  if (!AGENT_IMAGE_TYPES.includes(file.type as AgentImageType))
+    return `${file.name || 'The file'} is not a PNG, JPEG, WebP or GIF image.`
+  if (file.size > AGENT_LIMITS.imageBytes) return `${file.name || 'The image'} is larger than 5 MB.`
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  let colours: string[] = []
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, COUNT_SIDE / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const context = canvas.getContext('2d')
+    context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+    if (context) colours = mainColours(context.getImageData(0, 0, canvas.width, canvas.height).data)
+  } catch {
+    colours = []
+  }
+  return {
+    mediaType: file.type as AgentImageType,
+    data: btoa(binary),
+    colours: colours.slice(0, AGENT_LIMITS.imageColours),
+    ...(file.name ? { name: file.name.slice(0, 200) } : {}),
+  }
+}
+
+const imageFiles = (list: FileList | null | undefined): File[] =>
+  Array.from(list ?? []).filter(file => file.type.startsWith('image/'))
+
 export default class MeetingSetup extends Component<MeetingSetupSignature> {
   readonly id = guidFor(this)
   readonly draft: SetupDraft
 
   @tracked mode: 'agent' | 'hand'
   @tracked composer = ''
+  /** The images of the next message. */
+  @tracked attachments: readonly Attachment[] = []
+  /** Why the last image was not taken, or empty. */
+  @tracked attachError = ''
   @tracked paste = ''
   @tracked itemDraft = ''
   @tracked docDraft = ''
@@ -401,9 +484,67 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   // The interview.
 
+  /** What the room still needs, for example `Still needed: the time and the agenda`. */
   get progress(): string {
-    const agent = this.agent
-    return agent ? `${agent.answered} of ${agent.questions} answered` : ''
+    return this.agent ? missingText(this.draft.missing) : ''
+  }
+
+  get busy(): boolean {
+    return this.agent?.busy === true
+  }
+
+  /** What the agent does now, while it works. */
+  get agentStatus(): string {
+    if (!this.busy) return ''
+    return this.agent?.status ?? 'The agent is working'
+  }
+
+  addImages = async (files: readonly File[]) => {
+    this.attachError = ''
+    for (const file of files) {
+      if (this.attachments.length >= AGENT_LIMITS.images) {
+        this.attachError = `A message has ${AGENT_LIMITS.images} images or fewer.`
+        return
+      }
+      const read = await readImage(file)
+      if (typeof read === 'string') {
+        this.attachError = read
+        continue
+      }
+      this.attachments = [...this.attachments, { image: read, url: URL.createObjectURL(file) }]
+    }
+  }
+
+  removeAttachment = (attachment: Attachment) => {
+    URL.revokeObjectURL(attachment.url)
+    this.attachments = this.attachments.filter(entry => entry !== attachment)
+  }
+
+  attachName = (attachment: Attachment) => attachment.image.name ?? 'Image'
+
+  pickImages = (event: Event) => {
+    const input = event.target as HTMLInputElement
+    const files = imageFiles(input.files)
+    input.value = ''
+    void this.addImages(files)
+  }
+
+  pasteImages = (event: ClipboardEvent) => {
+    const files = imageFiles(event.clipboardData?.files)
+    if (files.length === 0) return
+    event.preventDefault()
+    void this.addImages(files)
+  }
+
+  dragOver = (event: DragEvent) => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+  }
+
+  dropImages = (event: DragEvent) => {
+    const files = imageFiles(event.dataTransfer?.files)
+    if (files.length === 0) return
+    event.preventDefault()
+    void this.addImages(files)
   }
 
   get entries(): readonly SetupEntry[] {
@@ -450,9 +591,24 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   send = async (event: Event) => {
     event.preventDefault()
+    const agent = this.agent
+    if (!agent || this.busy) return
     const text = this.composer
+    const attachments = this.attachments
+    if (text.trim() === '' && attachments.length === 0) return
     this.composer = ''
-    await this.agent?.answer(text, this.draft)
+    this.attachments = []
+    this.attachError = ''
+    const images = attachments.map(attachment => attachment.image)
+    for (const attachment of attachments) URL.revokeObjectURL(attachment.url)
+    if (agent.takesImages) {
+      await agent.answer(text, this.draft, images)
+      return
+    }
+    // An agent that does not read images takes their colours.
+    if (text.trim() !== '') await agent.answer(text, this.draft)
+    const colours = images.flatMap(image => image.colours)
+    if (colours.length > 0) await agent.drop(colours, this.draft)
   }
 
   // The form.
@@ -868,6 +1024,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
               </span>
               <Button
                 data-test-inlay-setup-review
+                data-ready={{if this.ready 'true' 'false'}}
                 style={{if this.ready REVIEW_READY REVIEW}}
                 {{on 'click' this.review}}
               >Check the meeting</Button>
@@ -894,6 +1051,11 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                 {{else if (this.isFrom entry 'person')}}
                   <li style='align-self: flex-end; max-width: min(560px, 88%)'>
                     <p data-test-inlay-setup-answer style={{PERSON}}>{{entry.text}}</p>
+                    {{#if entry.attached}}
+                      <p data-test-inlay-setup-attached style={{ATTACHED}}>
+                        {{#each entry.attached as |name|}}<span>{{name}}</span>{{/each}}
+                      </p>
+                    {{/if}}
                   </li>
                 {{else if (this.isFrom entry 'summary')}}
                   {{#if (this.isLastSummary entry)}}
@@ -932,23 +1094,95 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
               {{/each}}
             </ol>
 
-            <form style={{COMPOSER_BAR}} {{on 'submit' this.send}}>
-              <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Answer the agent</label>
-              <Textarea
-                id={{this.fieldId 'composer'}}
-                data-test-inlay-setup-composer
-                rows='2'
-                autocomplete='off'
-                placeholder='Answer, or ask for a change: "make it 45 minutes"'
-                style={{COMPOSER}}
-                @value={{this.composer}}
-                @onValueChange={{this.setComposer}}
-                {{on 'keydown' this.sendOnEnter}}
-              />
-              <Button type='submit' data-test-inlay-setup-send style={{PRIMARY}}>Send</Button>
+            <p
+              data-test-inlay-setup-agent-status
+              role='status'
+              style={{STATUS}}
+            >{{this.agentStatus}}</p>
+
+            <form
+              data-test-inlay-setup-composer-form
+              style={{COMPOSER_FORM}}
+              {{on 'submit' this.send}}
+              {{on 'dragover' this.dragOver}}
+              {{on 'drop' this.dropImages}}
+            >
+              {{#if this.attachments.length}}
+                <ul aria-label='Images of the next message' style={{ATTACHMENTS}}>
+                  {{#each this.attachments as |attachment|}}
+                    <li data-test-inlay-setup-attachment style={{ATTACHMENT}}>
+                      <img src={{attachment.url}} alt='' style={{THUMB}} />
+                      <span
+                        data-test-inlay-setup-attachment-name
+                        style={{ATTACHMENT_NAME}}
+                      >{{this.attachName attachment}}</span>
+                      <button
+                        type='button'
+                        aria-label='Remove {{this.attachName attachment}}'
+                        style={{REMOVE_IMAGE}}
+                        {{on 'click' (fn this.removeAttachment attachment)}}
+                      >×</button>
+                    </li>
+                  {{/each}}
+                </ul>
+              {{/if}}
+              <div style={{COMPOSER_ROW}}>
+                <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Message to the agent</label>
+                <Textarea
+                  id={{this.fieldId 'composer'}}
+                  data-test-inlay-setup-composer
+                  rows='2'
+                  autocomplete='off'
+                  placeholder='Tell the agent, give the address of your site, or paste a screenshot'
+                  style={{COMPOSER}}
+                  @value={{this.composer}}
+                  @onValueChange={{this.setComposer}}
+                  {{on 'keydown' this.sendOnEnter}}
+                  {{on 'paste' this.pasteImages}}
+                />
+                <label style={{ATTACH}} title='Add an image'>
+                  <span style={{HIDDEN}}>Add an image</span>
+                  <input
+                    type='file'
+                    data-test-inlay-setup-image
+                    accept='image/png,image/jpeg,image/webp,image/gif'
+                    multiple
+                    style={{HIDDEN}}
+                    {{on 'change' this.pickImages}}
+                  />
+                  <svg
+                    aria-hidden='true'
+                    width='20'
+                    height='20'
+                    viewBox='0 0 24 24'
+                    fill='none'
+                    stroke='currentColor'
+                    stroke-width='2'
+                    stroke-linecap='round'
+                    stroke-linejoin='round'
+                  ><rect x='3' y='3' width='18' height='18' rx='2' /><circle
+                      cx='9'
+                      cy='9'
+                      r='2'
+                    /><path d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21' /></svg>
+                </label>
+                <Button
+                  type='submit'
+                  data-test-inlay-setup-send
+                  disabled={{this.busy}}
+                  style={{PRIMARY}}
+                >Send</Button>
+              </div>
             </form>
-            <p style={{FOOT}}>Enter sends. Shift and Enter start a new line. You check everything
-              before the room opens.</p>
+            {{#if this.attachError}}
+              <p
+                data-test-inlay-setup-image-error
+                role='alert'
+                style={{FOOT}}
+              >{{this.attachError}}</p>
+            {{/if}}
+            <p style={{FOOT}}>Enter sends. Shift and Enter start a new line. Drop or paste an image
+              for the colours. You check everything before the room opens.</p>
           </section>
         {{else if this.checking}}
           <div data-test-inlay-setup-check-step style={{CHECK_GRID}}>

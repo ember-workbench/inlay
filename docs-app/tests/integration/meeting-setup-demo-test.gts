@@ -12,7 +12,7 @@ module('Integration | the meeting setup demo', function (hooks) {
   test('the host fills the form, opens the room, and the room shows the meeting', async function () {
     await render(<template><MeetingSetupDemo /></template>)
     const setup = new MeetingSetupHarness(ember())
-    await setup.progress.should.equal('0 of 5 answered')
+    await setup.progress.should.equal('Still needed: the name, the time and the agenda')
     await setup.chooseMode('By hand')
     await setup.fillName('Q1 planning')
     await setup.fillDate('2027-01-14')

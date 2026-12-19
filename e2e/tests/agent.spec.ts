@@ -13,7 +13,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   const progress = test(setup.interview, 'inlay-setup-progress')
   const agent = test(setup.interview, 'inlay-setup-agent')
 
-  await expectLine(progress, '0 of 5 answered')
+  await expectLine(progress, 'Still needed: the name, the time and the agenda')
   await expectLines(agent, [
     'Tell me about the meeting, as you would in an email: the name, the time, the agenda and the documents. I ask only for what is missing.',
   ])
@@ -23,10 +23,10 @@ it('the agent reads the answers, asks only for what is missing, and the host che
 
   // 1. The name, and a day with a typo in the month. The agent asks for the time.
   await setup.answer('Q1 planning on Thursday 14 Janaury')
-  await expect(setup.root.getByRole('textbox', { name: 'Answer the agent' })).toHaveValue('')
+  await expect(setup.root.getByRole('textbox', { name: 'Message to the agent' })).toHaveValue('')
   await expect.poll(() => setup.summaryRows()).toContain('Name Q1 planning')
   await expect(agent.last()).toHaveText('What time does it start?')
-  await expectLine(progress, '1 of 5 answered')
+  await expectLine(progress, 'Still needed: the time and the agenda')
 
   // 2. An answer with no time gets a hint, and the question stays.
   await setup.answer('Soon')
@@ -37,7 +37,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   await expect
     .poll(() => setup.summaryRows())
     .toContain('When Thursday, January 14 · 10:00 AM to 10:45 AM Eastern')
-  await expectLine(progress, '2 of 5 answered')
+  await expectLine(progress, 'Still needed: the agenda')
 
   // 3. The agenda: one item on each line (Shift and Enter), with minutes or the default 5.
   await setup.answer(
@@ -60,7 +60,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
     'Slides: Hiring plan Linked',
     'Board: Denver office options New',
   ])
-  await expectLine(progress, '4 of 5 answered')
+  await expectLine(progress, 'Ready to check')
   await expect(agent.last()).toHaveText(
     'Do you have brand colours? Drop a logo, paste hex codes, or give the address of your site.',
   )
@@ -70,7 +70,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   await expect(tidewater).toHaveAttribute('aria-pressed', 'false')
   await tidewater.click()
   await expect(tidewater).toHaveAttribute('aria-pressed', 'true')
-  await expectLine(progress, '5 of 5 answered')
+  await expectLine(progress, 'Ready to check')
   await expect(agent.last()).toHaveText('The meeting is ready. Check it, then open the room.')
   await expect.poll(() => setup.summaryRows()).toContain('Colours Tidewater Clinic')
 

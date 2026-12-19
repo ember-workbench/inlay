@@ -26,7 +26,10 @@ it('"Set up a meeting" shows the interview of the agent, and Back goes to the st
   await expect(setup.root).toHaveAttribute('data-mode', 'agent')
   await expect(setup.mode('With the agent')).toHaveAttribute('aria-pressed', 'true')
   await expect(setup.interview).toBeVisible()
-  await expectLine(test(setup.interview, 'inlay-setup-progress'), '0 of 5 answered')
+  await expectLine(
+    test(setup.interview, 'inlay-setup-progress'),
+    'Still needed: the name, the time and the agenda',
+  )
   await expect(test(setup.interview, 'inlay-setup-agent')).toHaveText([
     'Tell me about the meeting, as you would in an email: the name, the time, the agenda and the documents. I ask only for what is missing.',
   ])
@@ -67,7 +70,7 @@ it('a message on the start screen is the first answer, and a new visit starts ag
   const setup = new SetupPage(page)
   await expect(setup.root).toBeVisible()
   const progress = test(setup.interview, 'inlay-setup-progress')
-  await expectLine(progress, '4 of 5 answered')
+  await expectLine(progress, 'Ready to check')
   await expect
     .poll(() => setup.summaryRows())
     .toEqual([
@@ -78,13 +81,13 @@ it('a message on the start screen is the first answer, and a new visit starts ag
       'Colours Meetings',
     ])
   await test(setup.interview, 'inlay-setup-sample', 'acme').click()
-  await expectLine(progress, '5 of 5 answered')
+  await expectLine(progress, 'Ready to check')
   await expect.poll(() => setup.summaryRows()).toContain('Colours Acme Legal')
 
   // Back, then "Set up a meeting" again: a new draft and a new interview.
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.getByRole('button', { name: 'Set up a meeting' }).click()
-  await expectLine(progress, '0 of 5 answered')
+  await expectLine(progress, 'Still needed: the name, the time and the agenda')
   await expect(test(setup.root, 'inlay-setup-summary')).toHaveCount(0)
 })
 

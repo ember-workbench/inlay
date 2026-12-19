@@ -198,6 +198,15 @@ Biscuit. B7 to B11 come last.
   - The start screen of the meet page has "Start a room", "Set up a meeting" and a box: "Or tell
     the agent about the meeting". A message in the box is the first answer to the agent.
 
+- **2026-12-19: a model-backed setup agent.** The maintainer approved it. The scripted agent
+  failed on ordinary messages on the live meet page, and it cannot read a site. The changes:
+  - A private app, `meet-agent/`, runs a Claude tool loop for the interview. It reads a free
+    conversation, the address of a site (`inspect_site`, a headless Chromium) and dropped
+    screenshots, and changes the draft only through the functions of the form.
+  - The protocol is in `@inlay-ts/core`. `RemoteSetupAgent` of `@inlay-ts/ember` uses it. The
+    meet page uses it when `VITE_MEET_AGENT` is set, and the scripted agent otherwise.
+  - [ADR 0011](adr/0011-setup-agent.md) records the design, the limits and the safety rules.
+
 ## Where the tracks meet
 
 - Track B builds on the call core of Track C (WI-C3), and on the connectors and tools of
