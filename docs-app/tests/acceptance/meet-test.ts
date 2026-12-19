@@ -205,7 +205,7 @@ module('Acceptance | the meet page', function (hooks) {
     await setup.hasModeSwitch.should.be.true()
     await setup.hasInterview.should.be.true()
     await setup.hasForm.should.be.false()
-    await setup.progress.should.equal('0 of 5 answered')
+    await setup.progress.should.equal('Still needed: the name, the time and the agenda')
     await a11yAudit()
     await setup.chooseMode('By hand')
     await setup.mode.should.equal('hand')
@@ -231,7 +231,7 @@ module('Acceptance | the meet page', function (hooks) {
     await setup.mode.should.equal('agent')
     await setup.summary.should.contain('Name Board review')
     await setup.summaryItems.should.deep.equal(['Budget 5 min', 'Questions 10 min'])
-    await setup.progress.should.equal('3 of 5 answered')
+    await setup.progress.should.equal('Ready to check')
     await a11yAudit()
   })
 

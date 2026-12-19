@@ -21,6 +21,7 @@ import {
   MeetingHeader,
   MeetingSetup,
   openRoom,
+  RemoteSetupAgent,
   ScriptedSetupAgent,
   SetupDraft,
 } from '@inlay-ts/ember'
@@ -75,7 +76,7 @@ module('Guide | meeting setup', function (hooks) {
       'Hiring plan 15 min',
       'Next steps 5 min',
     ])
-    await setup.progress.should.equal('3 of 5 answered')
+    await setup.progress.should.equal('Ready to check')
     // The agent asks only for what is missing: the documents, then the colours.
     await setup.answer('no')
     await setup.answer('no')
@@ -216,9 +217,40 @@ module('Guide | meeting setup', function (hooks) {
     const agent = new NameAgent()
     await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
     const setup = new MeetingSetupHarness(ember())
-    await setup.progress.should.equal('0 of 1 answered')
+    await setup.progress.should.equal('Still needed: the name, the time and the agenda')
     await setup.answer('Board review')
     // With an agent, the page shows the interview and no form.
     await setup.summary.should.contain('Name Board review')
+  })
+
+  test('an agent that calls a model, through the setup agent server', async function () {
+    const library: LibraryDocument[] = [{ doc: 'sheet-q4', kind: 'sheet', title: 'Q4 numbers' }]
+    // A fake setup agent server: it names the meeting and replies.
+    const agentServer = () => {
+      const events = [
+        { type: 'op', op: { op: 'meeting', name: 'Q1 planning' } },
+        { type: 'text', text: 'Q1 planning it is. When does it start?' },
+        { type: 'done' },
+      ]
+      const body = events.map(event => `${JSON.stringify(event)}\n`).join('')
+      return Promise.resolve(new Response(body))
+    }
+    // #region remote
+    const agent = new RemoteSetupAgent({
+      url: 'https://agent.example.com',
+      library,
+      // The page sends each turn with this function. The default is the fetch of the browser.
+      fetch: agentServer,
+    })
+    // #endregion
+    const draft = new SetupDraft()
+    await render(
+      <template><MeetingSetup @draft={{draft}} @agent={{agent}} @library={{library}} /></template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.answer('Q1 planning')
+    await setup.lastAgentText.should.equal('Q1 planning it is. When does it start?')
+    await setup.summary.should.contain('Name Q1 planning')
+    await setup.progress.should.equal('Still needed: the time and the agenda')
   })
 })

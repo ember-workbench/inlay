@@ -85,6 +85,7 @@ export {
   liveryFont,
   liveryNote,
   liveryStyle,
+  missingText,
   openRoom,
   readAnswer,
   roomWhen,
@@ -120,3 +121,12 @@ export type {
 export { default as MeetingHeader } from './components/inlay/meeting-header.gts'
 export type { MeetingHeaderSignature } from './components/inlay/meeting-header.gts'
 export { minutesLeft, startInstant } from './setup.ts'
+export {
+  agentDraftOf,
+  applyAgentOp,
+  mainColours,
+  REMOTE_FALLBACK,
+  REMOTE_INTRO,
+  RemoteSetupAgent,
+} from './remote-setup-agent.ts'
+export type { RemoteSetupAgentOptions } from './remote-setup-agent.ts'

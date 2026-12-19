@@ -20,6 +20,15 @@ export class MeetingSetupHarness extends InlayHarness {
     return this.elementBy(testId(id)).first().text().then(oneLine)
   }
 
+  /** Waits until `done` gives true. The page does some work after an event, for example a read. */
+  async #until(done: () => Promise<boolean>, what: string, ms = 5000): Promise<void> {
+    const end = Date.now() + ms
+    while (!(await done())) {
+      if (Date.now() > end) throw new Error(`The setup page did not ${what} in ${ms} ms.`)
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+  }
+
   // The mode.
 
   /** `agent` or `hand`. */
@@ -57,6 +66,11 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-review')).click()
   }
 
+  /** True when "Check the meeting" is the main action: the meeting has what the room needs. */
+  async reviewIsMain(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-review')).attribute('data-ready')) === 'true'
+  }
+
   /** "Back to the conversation", from the check step. */
   async backToConversation(): Promise<void> {
     await this.elementBy(testId('inlay-setup-back')).click()
@@ -64,9 +78,61 @@ export class MeetingSetupHarness extends InlayHarness {
 
   // The interview.
 
-  /** For example `5 of 5 answered`. */
+  /** What the room still needs: `Still needed: the time and the agenda`, or `Ready to check`. */
   async progress(): Promise<string> {
     return this.#text('inlay-setup-progress')
+  }
+
+  /** What the agent does now, for example `Reading example.com`, or empty. */
+  async agentStatus(): Promise<string> {
+    return this.#text('inlay-setup-agent-status')
+  }
+
+  /** Waits until the agent shows what it does, and gives it. */
+  async shownAgentStatus(): Promise<string> {
+    await this.#until(async () => (await this.agentStatus()) !== '', 'show a status')
+    return this.agentStatus()
+  }
+
+  /** Waits until the agent has finished its message. */
+  async agentDone(): Promise<void> {
+    await this.#until(async () => !(await this.busy()), 'finish the message')
+  }
+
+  /** True when the agent works on a message: the page does not take another one. */
+  async busy(): Promise<boolean> {
+    return !(await this.elementBy(testId('inlay-setup-send')).isEnabled())
+  }
+
+  /** Adds images to the next message, as "Add an image" does, and waits until the page read them. */
+  async attachImages(files: File | File[]): Promise<void> {
+    const shown = async () =>
+      (await this.elementBy(testId('inlay-setup-attachment')).count()) +
+      (await this.elementBy(testId('inlay-setup-image-error')).count())
+    const before = await shown()
+    await this.elementBy(testId('inlay-setup-image')).upload(files)
+    await this.#until(async () => (await shown()) !== before, 'read the image')
+  }
+
+  /** The names of the images of the next message. */
+  async attachments(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-attachment-name')))
+  }
+
+  /** Removes the image `name` from the next message. */
+  async removeAttachment(name: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Remove ${name}` })).click()
+  }
+
+  /** Why the last image was not taken, or empty. */
+  async imageError(): Promise<string> {
+    const error = this.elementBy(testId('inlay-setup-image-error'))
+    return (await error.count()) > 0 ? oneLine(await error.first().text()) : ''
+  }
+
+  /** The names of the images of each message of the person that had images, one line each. */
+  async attachedTo(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-attached')))
   }
 
   /** Each text of the agent, in order: the questions and the notes. */
@@ -103,10 +169,16 @@ export class MeetingSetupHarness extends InlayHarness {
     return lines(this.elementBy(testId('inlay-setup-summary-document')))
   }
 
-  /** Types `text` in the composer and sends it. */
-  async answer(text: string): Promise<void> {
+  /** Types `text` in the composer and sends it, with the images of the next message. */
+  async send(text: string): Promise<void> {
     await this.elementBy(testId('inlay-setup-composer')).fill(text)
     await this.elementBy(testId('inlay-setup-send')).click()
+  }
+
+  /** Sends `text`, and waits until the agent has finished its reply. */
+  async answer(text: string): Promise<void> {
+    await this.send(text)
+    await this.agentDone()
   }
 
   /** Selects the sample drop `name`, for example `Acme Legal`. */

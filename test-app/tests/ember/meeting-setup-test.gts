@@ -8,6 +8,9 @@ import { contrast, mixColours } from '@inlay-ts/core'
 import {
   DESIGN_ANSWERS,
   MeetingSetup,
+  REMOTE_FALLBACK,
+  REMOTE_INTRO,
+  RemoteSetupAgent,
   ScriptedSetupAgent,
   SETUP_INTRO,
   SETUP_READY,
@@ -16,7 +19,14 @@ import {
 import type { Meeting } from '@inlay-ts/core'
 import { InlayHarness, MeetingSetupHarness } from '@inlay-ts/test-support'
 import { memoryMeeting } from 'test-app/stories/ember/meeting-fakes'
-import { designSetup, SETUP_LIBRARY } from 'test-app/stories/ember/setup-fakes'
+import {
+  demoAgentReply,
+  designSetup,
+  fakeAgentServer,
+  SETUP_LIBRARY,
+} from 'test-app/stories/ember/setup-fakes'
+import type { FakeReply } from 'test-app/stories/ember/setup-fakes'
+import type { AgentTurn } from '@inlay-ts/core'
 import { a11yAuditChecked } from '../helpers/a11y-audit-checked.ts'
 
 const ratio = (a: string, b: string) => contrast(a, b).toFixed(1)
@@ -46,7 +56,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.state.should.equal('draft')
     await setup.step.should.equal('talk')
     await setup.hasForm.should.be.false()
-    await setup.progress.should.equal('5 of 5 answered')
+    await setup.progress.should.equal('Ready to check')
     await setup.sample.should.equal('acme')
     await setup.summary.should.deep.equal([
       'Name Q1 planning',
@@ -351,16 +361,16 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       </template>,
     )
     const setup = new MeetingSetupHarness(ember())
-    await setup.progress.should.equal('0 of 5 answered')
+    await setup.progress.should.equal('Still needed: the name, the time and the agenda')
     await setup.agentTexts.should.deep.equal([SETUP_INTRO])
     await setup.summary.should.deep.equal([])
     for (const answer of DESIGN_ANSWERS) await setup.answer(answer)
-    await setup.progress.should.equal('4 of 5 answered')
+    await setup.progress.should.equal('Ready to check')
     await setup.summary.should.contain('Name Q1 planning')
     await setup.summaryItems.should.have.length(4)
     await setup.summaryDocuments.should.have.length(3)
     await setup.answer('#1e3a5f #b7791f #fbf8f3')
-    await setup.progress.should.equal('5 of 5 answered')
+    await setup.progress.should.equal('Ready to check')
     await setup.lastAgentText.should.equal(SETUP_READY)
     // A change in the form is a change of the same draft.
     await setup.chooseMode('By hand')
@@ -382,7 +392,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.answer(
       "Joe's test meeting, 9 pm today for an hour. Agenda: intros 10 min, the demo 30, questions 20. Open a board for notes.",
     )
-    await setup.progress.should.equal('4 of 5 answered')
+    await setup.progress.should.equal('Ready to check')
     await setup.summary.should.deep.equal([
       "Name Joe's test meeting",
       'When Saturday, December 19 · 9:00 PM to 10:00 PM Eastern',
@@ -438,6 +448,142 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await lines.text.should.contain(
       'documents sheet-q4 Q4 numbers, slides-hiring Hiring plan, new-board Denver office options',
     )
+  })
+
+  /** What the fake server got in each turn, one line each: `roles | name | images`. */
+  class TurnLog {
+    @tracked lines: string[] = []
+    add = (turn: AgentTurn) => {
+      const images = turn.images.map(
+        image => `${image.name} ${image.mediaType} ${image.colours.join(' ')}`,
+      )
+      const roles = turn.messages.map(message => message.role).join(' ')
+      this.lines = [...this.lines, `${roles} | ${turn.draft.name} | ${images.join(', ')}`]
+    }
+    get text() {
+      return this.lines.join(' / ')
+    }
+  }
+  const turnLog = () => InlayHarness.at(ember(), testId('log'))
+
+  /** A PNG of one colour, as a person drops it. */
+  async function png(name: string, colour: string): Promise<File> {
+    const canvas = document.createElement('canvas')
+    canvas.width = 40
+    canvas.height = 20
+    const context = canvas.getContext('2d')!
+    context.fillStyle = colour
+    context.fillRect(0, 0, 40, 20)
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!), 'image/png'))
+    return new File([blob], name, { type: 'image/png' })
+  }
+
+  async function showModelAgent(reply: (turn: AgentTurn) => FakeReply, hold?: Promise<void>) {
+    const draft = new SetupDraft()
+    const received = new TurnLog()
+    const server = fakeAgentServer(turn => {
+      received.add(turn)
+      return reply(turn)
+    }, hold)
+    const agent = new RemoteSetupAgent({
+      url: 'https://agent.example',
+      library: SETUP_LIBRARY,
+      today: '2026-12-17',
+      zone: 'America/New_York',
+      fetch: server.fetch,
+    })
+    await render(
+      <template>
+        <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} />
+        <p data-test-log>{{received.text}}</p>
+      </template>,
+    )
+    return { draft, setup: new MeetingSetupHarness(ember()) }
+  }
+
+  test('a model agent streams its reply, and its changes fill the draft', async function () {
+    const { setup } = await showModelAgent(demoAgentReply)
+    await setup.agentTexts.should.deep.equal([REMOTE_INTRO])
+    await setup.progress.should.equal('Still needed: the name, the time and the agenda')
+    await setup.answer('Q1 planning on Thursday 14 January at 5pm, make it 45 minuters')
+    await setup.lastAgentText.should.equal(
+      'Q1 planning is on Thursday 14 January at 5 PM for 45 minutes. Do you want brand colours? Give the address of your site.',
+    )
+    await setup.progress.should.equal('Ready to check')
+    // The meeting has what the room needs, so "Check the meeting" is the main action.
+    await setup.reviewIsMain.should.be.true()
+    await setup.summary.should.contain('Name Q1 planning')
+    await setup.summaryItems.should.have.length(3)
+    await setup.answers.should.deep.equal([
+      'Q1 planning on Thursday 14 January at 5pm, make it 45 minuters',
+    ])
+    await setup.answer('Use the livery of https://www.throughline.run/')
+    await setup.summary.should.contain('Colours Throughline')
+    // The second turn sends the whole conversation again, with the draft as it is now.
+    await turnLog().text.should.equal('agent host |  |  / agent host agent host | Q1 planning |')
+    await a11yAuditChecked()
+  })
+
+  test('while the agent works, the page shows what it does and takes no other message', async function () {
+    let release = () => {}
+    const hold = new Promise<void>(resolve => (release = resolve))
+    const { setup } = await showModelAgent(demoAgentReply, hold)
+    await setup.send('Use the livery of www.throughline.run')
+    await setup.shownAgentStatus.should.equal('Reading www.throughline.run')
+    await setup.busy.should.be.true()
+    release()
+    await setup.agentDone()
+    await setup.busy.should.be.false()
+    await setup.agentStatus.should.equal('')
+    await setup.lastAgentText.should.equal(
+      'I used the blue of the Throughline site as the accent, on a light background.',
+    )
+  })
+
+  test('an image goes with the next message, with the colours that the page counted', async function () {
+    const { setup } = await showModelAgent(() => [
+      { type: 'text', text: 'Thanks.' },
+      { type: 'done' },
+    ])
+    await setup.attachImages(await png('brand.png', '#6d28d9'))
+    // The page reads the image after the change event.
+    await setup.attachments.should.deep.equal(['brand.png'])
+    await setup.answer('Make it look like this')
+    await setup.attachments.should.deep.equal([])
+    await setup.attachedTo.should.deep.equal(['brand.png'])
+    await turnLog().text.should.equal('agent host |  | brand.png image/png #6d28d9')
+    await a11yAuditChecked()
+  })
+
+  test('an image can be removed before the message goes, and an image over 5 MB is refused', async function () {
+    const { setup } = await showModelAgent(() => [{ type: 'done' }])
+    await setup.attachImages(await png('a.png', '#0e7490'))
+    await setup.attachments.should.deep.equal(['a.png'])
+    await setup.removeAttachment('a.png')
+    await setup.attachments.should.deep.equal([])
+    const large = new File([new Uint8Array(6 * 1024 * 1024)], 'large.png', { type: 'image/png' })
+    await setup.attachImages(large)
+    await setup.imageError.should.equal('large.png is larger than 5 MB.')
+  })
+
+  test('when the server fails, the agent continues with the scripted rules', async function () {
+    const { setup } = await showModelAgent(() => 'fail')
+    await setup.answer('Q1 planning')
+    await setup.agentTexts.should.contain(REMOTE_FALLBACK)
+    await setup.lastAgentText.should.equal('When does it start, and how long is it?')
+    await setup.summary.should.contain('Name Q1 planning')
+  })
+
+  test('the scripted agent takes the colours of an image', async function () {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-17' })
+    await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.attachImages(await png('logo.png', '#1e3a5f'))
+    await setup.attachments.should.deep.equal(['logo.png'])
+    await setup.answer('')
+    await setup.chooseMode('By hand')
+    await setup.tokens.should.contain('#1e3a5f')
   })
 })
 

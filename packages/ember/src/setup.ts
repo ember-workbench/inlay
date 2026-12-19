@@ -14,7 +14,15 @@ import {
   tenantOf,
   themeVariables,
 } from '@inlay-ts/core'
-import type { Kind, Livery, LiveryDrop, Meeting, MeetingTime } from '@inlay-ts/core'
+import type {
+  AgentImage,
+  Kind,
+  Livery,
+  LiveryDrop,
+  Meeting,
+  MeetingTime,
+  MissingField,
+} from '@inlay-ts/core'
 import { DEFAULT_ITEM_MINUTES, HEX_CODE, SETUP_ZONES } from './setup-kinds.ts'
 import type { LibraryDocument } from './setup-kinds.ts'
 import { readAnswer } from './setup-reader.ts'
@@ -237,8 +245,15 @@ export interface AgendaFit {
  */
 export interface SetupFill {
   readonly name: string
+  readonly date: string
+  readonly start: string
+  readonly minutes: number
+  readonly zone: string
   readonly agenda: readonly SetupAgendaItem[]
+  readonly documents: readonly SetupDocument[]
   readonly livery: Livery
+  /** What the room still needs before it can open. */
+  readonly missing: readonly MissingField[]
   setName(name: string): void
   setDate(date: string): void
   setStart(start: string): void
@@ -251,6 +266,8 @@ export interface SetupFill {
   removeDocument(id: string): void
   /** Proposes a livery from dropped colours (`proposeLivery`), on `base`. */
   dropColours(colours: readonly string[], base?: Livery): void
+  /** The brand name of the livery. */
+  setBrand(brand: string): void
 }
 
 /** The draft of a meeting on the setup page. The form and the interview write it. */
@@ -375,6 +392,14 @@ export class SetupDraft implements SetupFill {
     this.livery = DEFAULT_LIVERY
     this.colours = []
     this.sample = 'default'
+  }
+
+  get missing(): MissingField[] {
+    const missing: MissingField[] = []
+    if (this.name.trim() === '') missing.push('name')
+    if (!this.time) missing.push('time')
+    if (this.agenda.length === 0) missing.push('agenda')
+    return missing
   }
 
   /** The minutes of the agenda together. */
@@ -539,26 +564,45 @@ export interface SetupEntry {
   text: string
   /** After an answer: the fields that it filled, for example `Filled: Name`. */
   filled?: string | undefined
+  /** The names of the images of a message of the person. */
+  attached?: readonly string[] | undefined
 }
 
 /**
- * The port of the interview. An agent asks a question, takes an answer, fills fields through
- * `SetupFill` (the functions of the form) and proposes a livery from a drop. The scripted agent
- * implements it with no model. An agent that calls a model is a later work item.
+ * The port of the interview. An agent takes each message of the person, fills fields through
+ * `SetupFill` (the functions of the form) and proposes a livery from a drop. `ScriptedSetupAgent`
+ * reads with fixed rules and calls no model; `RemoteSetupAgent` calls the setup agent server
+ * (ADR 0011).
  */
 export interface SetupAgent {
-  /** The interview so far, in order. */
+  /** The interview so far, in order. An agent that streams changes it during a turn. */
   readonly transcript: readonly SetupEntry[]
-  /** The number of questions. */
-  readonly questions: number
-  /** The number of questions with an answer. */
-  readonly answered: number
-  /** The question to answer now, or undefined when the interview is done. */
+  /** The number of fixed questions, for an agent that has them. */
+  readonly questions?: number
+  /** The number of fixed questions with an answer. */
+  readonly answered?: number
+  /** True while the agent works on a message. */
+  readonly busy?: boolean
+  /** What the agent does now, for example `Reading example.com`, or undefined. */
+  readonly status?: string | undefined
+  /** True when the agent reads images. Without it, the page sends only the colours of an image. */
+  readonly takesImages?: boolean
+  /** The question to answer now, or undefined when the meeting is ready. */
   question(): string | undefined
-  /** Takes the answer of the person, and fills the fields that it names. */
-  answer(text: string, fill: SetupFill): Promise<void>
+  /** Takes the message of the person and its images, and fills the fields that it names. */
+  answer(text: string, fill: SetupFill, images?: readonly AgentImage[]): Promise<void>
   /** Takes dropped colours, and proposes a livery on `base`. */
   drop(colours: readonly string[], fill: SetupFill, base?: Livery): Promise<void>
+}
+
+/** What the room still needs, as the interview says it. */
+export function missingText(missing: readonly MissingField[]): string {
+  if (missing.length === 0) return 'Ready to check'
+  const names = { name: 'the name', time: 'the time', agenda: 'the agenda' }
+  const words = missing.map(field => names[field])
+  const list =
+    words.length === 1 ? words[0]! : `${words.slice(0, -1).join(', ')} and ${words.at(-1)!}`
+  return `Still needed: ${list}`
 }
 
 /** The five questions of the design. */

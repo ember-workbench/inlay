@@ -1,26 +1,45 @@
-// The setup page of the meet page, with the interview of the scripted agent. The meet page makes
-// a new interview (`newInterview`) each time it shows the setup page, so each visit has a new
-// agent and a new draft. A message from the start screen goes to the agent before the setup page
-// shows. The agent calls no model and needs no network.
-import { MeetingSetup, ScriptedSetupAgent, SetupDraft } from '@inlay-ts/ember'
-import type { MeetingPreset } from '@inlay-ts/ember'
+// The setup page of the meet page. The meet page makes a new interview (`newInterview`) each
+// time it shows the setup page, so each visit has a new agent and a new draft. A message from the
+// start screen goes to the agent before the setup page shows.
+//
+// With the build variable `VITE_MEET_AGENT` (the address of the setup agent server,
+// `meet-agent/`), the agent calls a model through that server (ADR 0011), and continues with the
+// scripted agent when the server fails. Without it, the scripted agent calls no model and needs no
+// network: the guide, the stories and the tests use it.
+import { MeetingSetup, RemoteSetupAgent, ScriptedSetupAgent, SetupDraft } from '@inlay-ts/ember'
+import type { MeetingPreset, SetupAgent } from '@inlay-ts/ember'
 import type { TOC } from '@ember/component/template-only'
+
+/** The address of the setup agent server, or undefined. */
+export function meetAgentUrl(
+  env: Record<string, unknown> = import.meta.env as Record<string, unknown>,
+): string | undefined {
+  const value = env['VITE_MEET_AGENT']
+  return typeof value === 'string' && /^https?:\/\//.test(value.trim()) ? value.trim() : undefined
+}
 
 /** The agent and the draft of one visit to the setup page. */
 export interface MeetInterview {
-  agent: ScriptedSetupAgent
+  agent: SetupAgent
   draft: SetupDraft
 }
 
 /**
  * A new agent and a new draft. With `message`, the agent reads it first. Call it in an action,
- * not while the page renders: the answer changes the transcript of the agent.
+ * not while the page renders: the answer changes the transcript of the agent. The agent of the
+ * server streams its reply on the setup page, so this does not wait for it.
  */
-export async function newInterview(message = ''): Promise<MeetInterview> {
+export async function newInterview(message = '', url = meetAgentUrl()): Promise<MeetInterview> {
   // The meet page has no library of documents, so the agent makes new documents only.
-  const interview = { agent: new ScriptedSetupAgent(), draft: new SetupDraft() }
-  if (message.trim() !== '') await interview.agent.answer(message, interview.draft)
-  return interview
+  const draft = new SetupDraft()
+  if (url) {
+    const agent = new RemoteSetupAgent({ url })
+    if (message.trim() !== '') void agent.answer(message, draft)
+    return { agent, draft }
+  }
+  const agent = new ScriptedSetupAgent()
+  if (message.trim() !== '') await agent.answer(message, draft)
+  return { agent, draft }
 }
 
 export const MeetSetup = <template>

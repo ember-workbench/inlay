@@ -81,3 +81,31 @@ export {
   themeVariables,
 } from './livery'
 export type { Livery, LiveryDrop, LiveryProposal, RoomLiveryValue } from './livery'
+export {
+  AGENT_IMAGE_TYPES,
+  AGENT_LIMITS,
+  AgentProtocolError,
+  applySetupOp,
+  emptyAgentDraft,
+  missingFields,
+  parseAgentDraft,
+  parseAgentEvent,
+  parseAgentTurn,
+  parseSetupOp,
+  publicSiteAddress,
+  SETUP_DOCUMENT_KINDS,
+  SETUP_ZONES,
+} from './setup-agent'
+export type {
+  AgentDocument,
+  AgentDraft,
+  AgentEvent,
+  AgentImage,
+  AgentImageType,
+  AgentLibraryDocument,
+  AgentMessage,
+  AgentTurn,
+  MissingField,
+  SetupDocumentKind,
+  SetupOp,
+} from './setup-agent'

@@ -15,6 +15,10 @@ ARG VITE_MEET_TRANSCRIBE
 ENV VITE_MEET_TRANSCRIBE=$VITE_MEET_TRANSCRIBE
 ARG VITE_MEET_TRANSCRIPTION
 ENV VITE_MEET_TRANSCRIPTION=$VITE_MEET_TRANSCRIPTION
+# The address of the setup agent server (`meet-agent/`, ADR 0011). Without it, the setup page
+# uses the scripted agent.
+ARG VITE_MEET_AGENT
+ENV VITE_MEET_AGENT=$VITE_MEET_AGENT
 RUN pnpm build && pnpm --filter docs-app exec vite build --outDir dist-meet --emptyOutDir
 # A shared room link shows as a meeting, not as the guide.
 RUN node docs-app/meet/head.mjs docs-app/dist-meet/index.html

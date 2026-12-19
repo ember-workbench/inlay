@@ -72,7 +72,7 @@ it('each control of the setup page has a name and the Tab key reaches it', async
     'button Save the draft',
     'button Open the room',
     'button Check the meeting',
-    'textbox Answer the agent',
+    'textbox Message to the agent',
     'button Send',
   ])
     expect(withAgent).toContain(control)
