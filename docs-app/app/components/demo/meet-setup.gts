@@ -65,6 +65,7 @@ export const MeetSetup = <template>
     @onOpenRoom={{@onOpenRoom}}
     @transcription={{@transcription}}
     @devices={{@devices}}
+    @onBack={{@onBack}}
   />
 </template> satisfies TOC<{
   Args: {
@@ -78,5 +79,7 @@ export const MeetSetup = <template>
     transcription?: readonly TranscriptionConfig[] | undefined
     /** The microphone, for "Talk". */
     devices?: MeetingDevices | undefined
+    /** Called by Back: the meet page goes back to its start screen. */
+    onBack: () => void
   }
 }>

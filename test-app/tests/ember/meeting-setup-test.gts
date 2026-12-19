@@ -286,6 +286,25 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('with @onBack, the header shows Back in place of the brand, for a page that has its own', async function (assert) {
+    const draft = new SetupDraft()
+    let left = 0
+    const back = () => left++
+    await render(<template><MeetingSetup @draft={{draft}} @onBack={{back}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.hasBrand.should.be.false()
+    await setup.leave()
+    assert.strictEqual(left, 1, 'Back calls @onBack once')
+    await a11yAuditChecked()
+  })
+
+  test('without @onBack, the header shows the brand and no Back', async function () {
+    const draft = new SetupDraft()
+    await render(<template><MeetingSetup @draft={{draft}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.hasBrand.should.be.true()
+  })
+
   test('with no agent, the page works by hand only', async function () {
     const draft = new SetupDraft()
     await render(<template><MeetingSetup @draft={{draft}} /></template>)

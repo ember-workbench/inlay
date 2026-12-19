@@ -28,6 +28,15 @@ describe('parseAgentTurn', () => {
     expect(parsed.today).toBe('2026-12-19')
   })
 
+  it('takes the time zone of any browser, and refuses a zone that does not exist', () => {
+    const draft = { ...emptyAgentDraft(), zone: 'America/Vancouver' }
+    const parsed = parseAgentTurn(turn({ zone: 'Europe/Paris', draft }))
+    expect(parsed.zone).toBe('Europe/Paris')
+    expect(parsed.draft.zone).toBe('America/Vancouver')
+    expect(() => parseAgentTurn(turn({ zone: 'Mars/Base' }))).toThrow(/zone/)
+    expect(() => parseAgentTurn(turn({ zone: '' }))).toThrow(/zone/)
+  })
+
   it('refuses a turn with no message from the host, or with too many messages', () => {
     expect(() => parseAgentTurn(turn({ messages: [] }))).toThrow(AgentProtocolError)
     const many = Array.from({ length: 65 }, () => ({ role: 'host' as const, text: 'hi' }))

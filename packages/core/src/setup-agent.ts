@@ -194,6 +194,20 @@ function zone(value: unknown): string {
   )
 }
 
+// The host and the draft have the zone of the browser, for example America/Toronto: any zone that
+// Intl knows. Only the changes of the model keep to SETUP_ZONES.
+function anyZone(value: unknown): string {
+  if (typeof value === 'string' && value !== '') {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: value })
+      return value
+    } catch {
+      // Not a zone: the error below.
+    }
+  }
+  throw new AgentProtocolError('The zone is not a time zone, for example America/New_York.')
+}
+
 function kind(value: unknown): SetupDocumentKind {
   if (SETUP_DOCUMENT_KINDS.includes(value as SetupDocumentKind)) return value as SetupDocumentKind
   throw new AgentProtocolError(`The kind is not one of ${SETUP_DOCUMENT_KINDS.join(', ')}.`)
@@ -256,7 +270,7 @@ export function parseAgentDraft(value: unknown): AgentDraft {
     date: fields['date'] === '' || fields['date'] === undefined ? '' : date(fields['date'], 'date'),
     start: fields['start'] === '' || fields['start'] === undefined ? '' : start(fields['start']),
     minutes: minutes(fields['minutes'], 5),
-    zone: zone(fields['zone']),
+    zone: anyZone(fields['zone']),
     agenda: list(fields['agenda'] ?? [], 'agenda', AGENT_LIMITS.items).map(agendaItem),
     documents: list(fields['documents'] ?? [], 'documents', AGENT_LIMITS.items).map(document),
     livery: {
@@ -300,7 +314,7 @@ export function parseAgentTurn(value: unknown): AgentTurn {
     images: list(images, 'images', AGENT_LIMITS.images).map(image),
     draft: parseAgentDraft(fields['draft']),
     today: today as string,
-    zone: zone(fields['zone']),
+    zone: anyZone(fields['zone']),
     library: list(fields['library'] ?? [], 'library', 200).map(entry => {
       const doc = document(entry)
       if (doc.doc === undefined) throw new AgentProtocolError('A library document has no id.')

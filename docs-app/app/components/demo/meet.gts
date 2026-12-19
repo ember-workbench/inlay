@@ -1267,11 +1267,6 @@ export default class MeetRoom extends Component {
               </section>
             {{else if this.atSetup}}
               <div class='meet-setup' data-test-meet-setup>
-                <Button
-                  class='meet-setup-back'
-                  @variant='outline'
-                  {{on 'click' (send this.m 'closeSetup')}}
-                >Back</Button>
                 {{#if this.interview}}
                   <MeetSetup
                     @interview={{this.interview}}
@@ -1279,6 +1274,7 @@ export default class MeetRoom extends Component {
                     @onOpenRoom={{this.openSetupRoom}}
                     @transcription={{TRANSCRIPTION}}
                     @devices={{this.devices}}
+                    @onBack={{send this.m 'closeSetup'}}
                   />
                 {{/if}}
               </div>
