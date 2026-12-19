@@ -6,8 +6,15 @@
 // `meet-agent/`), the agent calls a model through that server (ADR 0011), and continues with the
 // scripted agent when the server fails. Without it, the scripted agent calls no model and needs no
 // network: the guide, the stories and the tests use it.
-import { MeetingSetup, RemoteSetupAgent, ScriptedSetupAgent, SetupDraft } from '@inlay-ts/ember'
-import type { MeetingPreset, SetupAgent } from '@inlay-ts/ember'
+import {
+  ensureBrowserTranscriber,
+  MeetingSetup,
+  RemoteSetupAgent,
+  ScriptedSetupAgent,
+  SetupDraft,
+} from '@inlay-ts/ember'
+import type { MeetingDevices, MeetingPreset, SetupAgent } from '@inlay-ts/ember'
+import type { TranscriptionConfig } from '@inlay-ts/core'
 import type { TOC } from '@ember/component/template-only'
 
 /** The address of the setup agent server, or undefined. */
@@ -42,8 +49,13 @@ export async function newInterview(message = '', url = meetAgentUrl()): Promise<
   return { agent, draft }
 }
 
+// "Talk" on the setup page (ADR 0012) uses the engines of the transcript of the call, and the
+// speech recognition of the browser is one of them.
+ensureBrowserTranscriber()
+
 export const MeetSetup = <template>
   <MeetingSetup
+    class='meet-setup-page'
     @agent={{@interview.agent}}
     @draft={{@interview.draft}}
     @appearance='auto'
@@ -51,6 +63,8 @@ export const MeetSetup = <template>
     @hostName='You'
     @maxDocuments={{@maxDocuments}}
     @onOpenRoom={{@onOpenRoom}}
+    @transcription={{@transcription}}
+    @devices={{@devices}}
   />
 </template> satisfies TOC<{
   Args: {
@@ -60,5 +74,9 @@ export const MeetSetup = <template>
     maxDocuments: number
     /** Called after "Open the room", with the preset. */
     onOpenRoom: (preset: MeetingPreset) => void
+    /** The engines of the transcript, for "Talk". */
+    transcription?: readonly TranscriptionConfig[] | undefined
+    /** The microphone, for "Talk". */
+    devices?: MeetingDevices | undefined
   }
 }>

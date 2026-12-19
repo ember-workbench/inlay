@@ -1277,6 +1277,8 @@ export default class MeetRoom extends Component {
                     @interview={{this.interview}}
                     @maxDocuments={{SETUP_DOCUMENTS}}
                     @onOpenRoom={{this.openSetupRoom}}
+                    @transcription={{TRANSCRIPTION}}
+                    @devices={{this.devices}}
                   />
                 {{/if}}
               </div>

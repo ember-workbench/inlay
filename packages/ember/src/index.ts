@@ -130,3 +130,5 @@ export {
   RemoteSetupAgent,
 } from './remote-setup-agent.ts'
 export type { RemoteSetupAgentOptions } from './remote-setup-agent.ts'
+export { browserSpeaker, SetupVoice, VOICE_ERRORS } from './setup-voice.ts'
+export type { SetupSpeaker, SetupVoiceOptions, VoiceState } from './setup-voice.ts'

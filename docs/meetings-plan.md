@@ -206,6 +206,12 @@ Biscuit. B7 to B11 come last.
   - The protocol is in `@inlay-ts/core`. `RemoteSetupAgent` of `@inlay-ts/ember` uses it. The
     meet page uses it when `VITE_MEET_AGENT` is set, and the scripted agent otherwise.
   - [ADR 0011](adr/0011-setup-agent.md) records the design, the limits and the safety rules.
+- **2026-12-19: talk to the setup agent, and a conversation that scrolls.** The maintainer asked
+  for it after the designs of boards 4 to 7. The changes:
+  - Only the conversation scrolls; "New reply" goes to the end when the host scrolled up.
+  - Each step of the agent shows, and "Stop" ends a turn.
+  - "Talk": the engines of the transcript make the message, and the browser reads the reply.
+  - [ADR 0012](adr/0012-setup-talk-and-chat.md) records the decisions.
 
 ## Where the tracks meet
 

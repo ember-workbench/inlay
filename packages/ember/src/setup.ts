@@ -558,10 +558,13 @@ export interface SetupEntry {
   id: number
   /**
    * `drops`: the place of the sample drops. `summary`: the place of the summary of the meeting,
-   * after an answer that filled a field. The page shows the draft as it is now there.
+   * after an answer that filled a field. The page shows the draft as it is now there. `step`: one
+   * thing that the agent does in a turn, for example `Reading example.com`.
    */
-  from: 'agent' | 'person' | 'drops' | 'summary'
+  from: 'agent' | 'person' | 'drops' | 'summary' | 'step'
   text: string
+  /** A step that is done. A step without it is in progress. */
+  done?: boolean | undefined
   /** After an answer: the fields that it filled, for example `Filled: Name`. */
   filled?: string | undefined
   /** The names of the images of a message of the person. */
@@ -593,6 +596,8 @@ export interface SetupAgent {
   answer(text: string, fill: SetupFill, images?: readonly AgentImage[]): Promise<void>
   /** Takes dropped colours, and proposes a livery on `base`. */
   drop(colours: readonly string[], fill: SetupFill, base?: Livery): Promise<void>
+  /** Stops the turn in progress. The reply so far stays. An agent that cannot stop has none. */
+  stop?(): void
 }
 
 /** What the room still needs, as the interview says it. */

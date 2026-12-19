@@ -253,4 +253,30 @@ module('Guide | meeting setup', function (hooks) {
     await setup.summary.should.contain('Name Q1 planning')
     await setup.progress.should.equal('Still needed: the time and the agenda')
   })
+
+  test('the host can talk to the agent', async function () {
+    const agent = new ScriptedSetupAgent()
+    const draft = new SetupDraft()
+    // #region talk
+    // The engines of the transcript, in order, as the call takes them.
+    const transcription = [
+      { engine: 'remote', options: { url: 'wss://transcribe.example.com' } },
+      { engine: 'browser', allowThirdParty: true },
+    ]
+    // The microphone. A page passes `navigator.mediaDevices`.
+    const devices = navigator.mediaDevices
+    await render(
+      <template>
+        <MeetingSetup
+          @draft={{draft}}
+          @agent={{agent}}
+          @transcription={{transcription}}
+          @devices={{devices}}
+        />
+      </template>,
+    )
+    // #endregion
+    const setup = new MeetingSetupHarness(ember())
+    await setup.canTalk.should.be.true()
+  })
 })
