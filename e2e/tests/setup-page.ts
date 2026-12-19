@@ -96,6 +96,16 @@ export class SetupPage {
     return this.region('Interview')
   }
 
+  /** The summary of the meeting: in the interview, the last one; at the check step, the only one. */
+  get summary(): Locator {
+    return test(this.root, 'inlay-setup-summary').last()
+  }
+
+  /** The rows of the summary, as `Name Q1 planning`. */
+  summaryRows(): Promise<string[]> {
+    return lines(test(this.summary, 'inlay-setup-summary-row'))
+  }
+
   mode(name: 'With the agent' | 'By hand'): Locator {
     return this.root
       .getByRole('group', { name: 'How to set up the meeting' })

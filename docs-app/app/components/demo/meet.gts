@@ -82,7 +82,8 @@ import {
 } from '../../../machines/meet-page/machine.ts'
 import { PLUS } from './icons.ts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
-import { MeetSetup } from './meet-setup.gts'
+import { MeetSetup, newInterview } from './meet-setup.gts'
+import type { MeetInterview } from './meet-setup.gts'
 import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
 import type DemoMediaService from '../../services/demo-media.ts'
@@ -116,6 +117,14 @@ const NARROW = window.matchMedia('(max-width: 860px)')
 
 const ICONS = {
   chevronDown: [path('m6 9 6 6 6-6')],
+  video: CAMERA,
+  calendar: [
+    rect({ x: 3, y: 5, width: 18, height: 16, rx: 2 }),
+    path('M3 10h18'),
+    path('M8 3v4'),
+    path('M16 3v4'),
+  ],
+  send: [path('M5 12h14'), path('m13 6 6 6-6 6')],
   microphone: MICROPHONE,
   microphoneOff: [...MICROPHONE, SLASH],
   camera: CAMERA,
@@ -391,6 +400,37 @@ export default class MeetRoom extends Component {
 
   /** "Open the room" of the setup page: the page makes the room and writes the setup into it. */
   openSetupRoom = (preset: MeetingPreset) => this.m.openSetupRoom(preset)
+
+  /** The text of the box of the start screen: the first message to the agent. */
+  @tracked homeMessage = ''
+  /** The agent and the draft of the setup page, new for each visit. */
+  @tracked interview: MeetInterview | undefined
+
+  setHomeMessage = (event: Event) => {
+    this.homeMessage = (event.target as HTMLTextAreaElement).value
+  }
+
+  /** "Set up a meeting": a new interview, from its first question. */
+  setUp = async () => {
+    this.interview = await newInterview()
+    this.m.send('setUp')
+  }
+
+  /** The box of the start screen: a new interview, and the agent reads the message first. */
+  tellAgent = async (event: Event) => {
+    event.preventDefault()
+    const message = this.homeMessage.trim()
+    if (message === '') return
+    this.homeMessage = ''
+    this.interview = await newInterview(message)
+    this.m.send('setUp')
+  }
+
+  /** Enter sends the message; Shift and Enter make a new line. */
+  tellOnEnter = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' || event.shiftKey) return
+    void this.tellAgent(event)
+  }
 
   /**
    * The livery of the room, from its meeting. Undefined when the meeting has none, or when a
@@ -1172,19 +1212,59 @@ export default class MeetRoom extends Component {
             {{/if}}
 
             {{#if this.atHome}}
-              <Empty as |e|>
-                <e.Header>
-                  <e.Title>No room yet</e.Title>
-                  <e.Description>Start a room, then send its link to the other people. Or set up a
-                    meeting first: its name, time, agenda, documents and colours.</e.Description>
-                </e.Header>
-                <e.Content>
-                  <div class='meet-start'>
-                    <Button {{on 'click' (send this.m 'startRoom')}}>Start a room</Button>
-                    <Button @variant='outline' {{on 'click' (send this.m 'setUp')}}>Set up a meeting</Button>
+              <section class='meet-home' data-test-meet-home aria-labelledby='meet-home-title'>
+                <h2 id='meet-home-title' class='meet-home-title'>Start a meeting</h2>
+                <p class='meet-home-lead'>Open a room now and send its link. Or tell the agent about
+                  the meeting, and the room is ready when the people join.</p>
+                <div class='meet-home-choices'>
+                  <button
+                    type='button'
+                    class='meet-home-choice meet-home-choice-main'
+                    aria-labelledby='meet-home-start-title'
+                    aria-describedby='meet-home-start-note'
+                    {{on 'click' (send this.m 'startRoom')}}
+                  >
+                    <Icon @icon={{ICONS.video}} @size={{24}} />
+                    <span id='meet-home-start-title' class='meet-home-choice-title'>Start a room</span>
+                    <span id='meet-home-start-note' class='meet-home-choice-note'>You get a link to
+                      send. Add the agenda and the documents later.</span>
+                  </button>
+                  <button
+                    type='button'
+                    class='meet-home-choice'
+                    aria-labelledby='meet-home-setup-title'
+                    aria-describedby='meet-home-setup-note'
+                    {{on 'click' this.setUp}}
+                  >
+                    <Icon @icon={{ICONS.calendar}} @size={{24}} />
+                    <span id='meet-home-setup-title' class='meet-home-choice-title'>Set up a meeting</span>
+                    <span id='meet-home-setup-note' class='meet-home-choice-note'>The name, the
+                      time, the agenda, the documents and the colours, before anyone joins.</span>
+                  </button>
+                </div>
+                <form
+                  class='meet-home-tell'
+                  data-test-meet-home-tell
+                  {{on 'submit' this.tellAgent}}
+                >
+                  <label for='meet-home-message' class='meet-home-label'>Or tell the agent about the
+                    meeting</label>
+                  <div class='meet-home-box'>
+                    <textarea
+                      id='meet-home-message'
+                      rows='2'
+                      autocomplete='off'
+                      placeholder='Design review tomorrow at 2 pm for 45 minutes. Agenda: recap, the new start screen, questions. Open a board for notes.'
+                      value={{this.homeMessage}}
+                      {{on 'input' this.setHomeMessage}}
+                      {{on 'keydown' this.tellOnEnter}}
+                    ></textarea>
+                    <button type='submit' class='meet-home-send' aria-label='Send to the agent'>
+                      <Icon @icon={{ICONS.send}} @size={{18}} />
+                    </button>
                   </div>
-                </e.Content>
-              </Empty>
+                </form>
+              </section>
             {{else if this.atSetup}}
               <div class='meet-setup' data-test-meet-setup>
                 <Button
@@ -1192,7 +1272,13 @@ export default class MeetRoom extends Component {
                   @variant='outline'
                   {{on 'click' (send this.m 'closeSetup')}}
                 >Back</Button>
-                <MeetSetup @maxDocuments={{SETUP_DOCUMENTS}} @onOpenRoom={{this.openSetupRoom}} />
+                {{#if this.interview}}
+                  <MeetSetup
+                    @interview={{this.interview}}
+                    @maxDocuments={{SETUP_DOCUMENTS}}
+                    @onOpenRoom={{this.openSetupRoom}}
+                  />
+                {{/if}}
               </div>
             {{else}}
               <div

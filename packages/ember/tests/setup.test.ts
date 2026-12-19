@@ -22,6 +22,8 @@ import {
   roomWhen,
   SAMPLE_DROPS,
   ScriptedSetupAgent,
+  SETUP_INTRO,
+  SETUP_READY,
   SetupDraft,
   setupWhen,
   textsFromDefault,
@@ -184,6 +186,7 @@ describe('ScriptedSetupAgent', () => {
   it('asks the five questions of the design, and fills the draft from the answers', async () => {
     const draft = new SetupDraft()
     const agent = new ScriptedSetupAgent({ library: LIBRARY, today: '2026-12-17' })
+    expect(agent.transcript.map(entry => entry.text)).toEqual([SETUP_INTRO])
     expect(agent.question()).toBe('What is the name of the meeting?')
     for (const answer of DESIGN_ANSWERS) await agent.answer(answer, draft)
     expect(agent.question()).toBe(
@@ -219,7 +222,100 @@ describe('ScriptedSetupAgent', () => {
       'Filled: Agenda, 4 items',
       'Filled: Documents, 3 (1 new)',
     ])
-    expect(agent.transcript.at(-1)?.text).toMatch(/^I read 3 colours\./)
+    expect(agent.transcript.at(-2)?.text).toMatch(/^I read 3 colours\./)
+    expect(agent.transcript.at(-1)?.text).toBe(SETUP_READY)
+  })
+
+  it('reads a whole meeting from one message, and asks only for what is missing', async () => {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
+    await agent.answer(
+      "Joe's test meeting, 9 pm today for an hour. Agenda: intros 10 min, the demo 30, questions 20. Open a board for notes.",
+      draft,
+    )
+    expect(draft.name).toBe("Joe's test meeting")
+    expect([draft.date, draft.start, draft.minutes]).toEqual(['2026-12-19', '21:00', 60])
+    expect(draft.agenda.map(({ title, minutes }) => `${title} ${minutes}`)).toEqual([
+      'Intros 10',
+      'The demo 30',
+      'Questions 20',
+    ])
+    expect(draft.documents.map(({ kind, title }) => `${kind} ${title}`)).toEqual(['board Notes'])
+    expect(agent.answered).toBe(4)
+    expect(agent.transcript.map(entry => entry.from)).toEqual([
+      'agent',
+      'person',
+      'summary',
+      'agent',
+      'drops',
+    ])
+    expect(agent.transcript.at(-2)?.text).toBe(
+      'Do you have brand colours? Drop a logo, paste hex codes, or give the address of your site.',
+    )
+
+    // "No" keeps the colours, and the interview is done.
+    await agent.answer('Use my usual colours', draft)
+    expect(agent.answered).toBe(5)
+    expect(agent.question()).toBeUndefined()
+    expect(agent.transcript.at(-1)?.text).toBe(SETUP_READY)
+  })
+
+  it('reads a date with a typing error, and asks for the part of the time that is missing', async () => {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
+    await agent.answer('Weekly sync', draft)
+    await agent.answer('Dev 19th 2026', draft)
+    expect(draft.date).toBe('2026-12-19')
+    expect(agent.question()).toBe('What time does it start?')
+    await agent.answer('9 pm', draft)
+    expect(draft.start).toBe('21:00')
+    expect(agent.question()).toBe('What is on the agenda? Paste a list, or drop a document.')
+  })
+
+  it('gives a hint when it finds no time, and the question stays', async () => {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
+    await agent.answer('Weekly sync', draft)
+    await agent.answer('Soon', draft)
+    expect(agent.answered).toBe(1)
+    expect(agent.transcript.at(-1)?.text).toBe(
+      'I did not find a day or a time. Try: today at 9 pm for an hour, or Thursday 14 January at 10 for 45 minutes.',
+    )
+  })
+
+  it('skips a question that the person says no to', async () => {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
+    await agent.answer('Weekly sync tomorrow at 10 for 30 minutes', draft)
+    expect(agent.question()).toBe('What is on the agenda? Paste a list, or drop a document.')
+    await agent.answer('No', draft)
+    expect(agent.question()).toBe(
+      'Which documents do you need in the meeting? Name them, drop files, or ask for a new one.',
+    )
+    await agent.answer('none', draft)
+    expect(agent.answered).toBe(4)
+    expect(draft.agenda).toEqual([])
+    expect(draft.documents).toEqual([])
+  })
+
+  it('changes a field after the interview', async () => {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
+    await agent.answer(
+      'Weekly sync tomorrow at 10 for 30 minutes. Agenda: news. Add a poll.',
+      draft,
+    )
+    await agent.answer('no', draft)
+    expect(agent.question()).toBeUndefined()
+    await agent.answer('make it 45 minutes', draft)
+    expect(draft.minutes).toBe(45)
+    expect(agent.transcript.at(-1)?.text).toBe(
+      'I changed the length. Check the meeting when it is right.',
+    )
+    await agent.answer('thanks', draft)
+    expect(agent.transcript.at(-1)?.text).toBe(
+      'I did not find a change. Name the time, the length, the agenda, a document or colours.',
+    )
   })
 
   it('takes hex codes that the person types as a drop', async () => {
@@ -239,6 +335,11 @@ describe('ScriptedSetupAgent', () => {
     await agent.answer('acme.example', draft)
     expect(agent.answered).toBe(4)
     expect(agent.transcript.at(-1)?.text).toMatch(/hex codes/)
+  })
+
+  it('takes the date of today on the clock of the host', () => {
+    const agent = new ScriptedSetupAgent({ now: new Date(2026, 11, 19, 21, 30) })
+    expect(agent.today).toBe('2026-12-19')
   })
 })
 

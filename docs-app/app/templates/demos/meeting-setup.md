@@ -1,17 +1,19 @@
 # Meeting setup demo
 
-This is the setup page of a meeting, `<MeetingSetup>`. The host fills the form, or answers the
-interview. Both write the same draft. The scripted agent asks the questions. It calls no model and
-uses no network.
+This is the setup page of a meeting, `<MeetingSetup>`. Tell the agent about the meeting, or fill
+the form by hand. Both write the same draft. The scripted agent reads the message with fixed rules.
+It calls no model and uses no network.
 
 ## Try it
 
-1. Answer the first question in the box under the interview, for example **Q1 planning**. Press
-   **Enter** to send. The name field of the form shows the answer.
-2. Answer the next questions. Type each agenda item on its own line: press **Shift** and
-   **Enter** for a new line.
-3. Select a sample drop, or click **By hand** and paste hex codes in the livery card. The
-   preview, the contrast checks and the theme file change.
+1. Type the meeting in the box under the interview, as you would in an email. For example:
+   **Q1 planning, Thursday 14 January at 10 for 45 minutes. Agenda: Q4 numbers 10 min, hiring
+   15, next steps. Open a board for notes.** Press **Enter** to send. The interview shows the
+   meeting so far.
+2. The agent asks only for what is missing. Answer, or type **no** to go to the next question.
+   You can also ask for a change, for example **make it an hour**.
+3. Select a sample drop, or paste hex codes. Then click **Check the meeting**. The page shows the
+   summary and what the guest sees.
 4. Click **Open the room**. The room below the page shows the title, the time, the agenda with
    minutes and the documents, in the colours of the livery.
 

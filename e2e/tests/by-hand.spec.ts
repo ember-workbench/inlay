@@ -95,9 +95,14 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await expect.poll(() => setup.documents()).toEqual(['Sheet Q4 numbers, New'])
   await expectLines(previewDocuments, ['Q4 numbers Sheet'])
 
-  // By hand and back: the draft stays, and the interview shows again.
+  // By hand and back: the interview shows again, with no form, and the draft stays.
   await setup.mode('With the agent').click()
   await expect(setup.interview).toBeVisible()
+  await expect(setup.form).toHaveCount(0)
+  await setup.root.getByRole('button', { name: 'Check the meeting' }).click()
+  await expect.poll(() => setup.summaryRows()).toContain('Name Q1 planning')
+  await expect(test(setup.summary, 'inlay-setup-summary-item')).toHaveCount(2)
+  await setup.root.getByRole('button', { name: 'Change it by hand' }).click()
   await expect(setup.field('Name')).toHaveValue('Q1 planning')
   await expect.poll(() => setup.agenda()).toHaveLength(2)
 })

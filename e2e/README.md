@@ -13,16 +13,16 @@ pnpm test:e2e
 The tests start `pnpm site:serve` (`docs/site` at http://127.0.0.1:4173/inlay/), or use the server
 that runs on that port.
 
-| File                  | What it tests                                                             |
-| --------------------- | ------------------------------------------------------------------------- |
-| `by-hand.spec.ts`     | The meeting setup by hand: the form, the agenda, the documents            |
-| `livery.spec.ts`      | The livery card by hand: the preview, the contrast checks, the theme file |
-| `agent.spec.ts`       | The five questions of the scripted agent, a sample drop, a hand edit      |
-| `room.spec.ts`        | "Open the room": the title, the time, the agenda, the documents, livery   |
-| `keyboard.spec.ts`    | FR-B5: each control has a name, and the Tab key reaches it                |
-| `phone.spec.ts`       | At 390 px the columns stack and nothing goes past the edge                |
-| `meet-setup.spec.ts`  | The meet page: "Set up a meeting" by hand, Back, and the setup at 390 px  |
-| `screenshots.spec.ts` | The pictures at the sizes of the design, in `tests/__screenshots__/`      |
+| File                  | What it tests                                                              |
+| --------------------- | -------------------------------------------------------------------------- |
+| `by-hand.spec.ts`     | The meeting setup by hand: the form, the agenda, the documents             |
+| `livery.spec.ts`      | The livery card by hand: the preview, the contrast checks, the theme file  |
+| `agent.spec.ts`       | The agent reads each answer and asks for what is missing, the check step   |
+| `room.spec.ts`        | "Open the room": the title, the time, the agenda, the documents, livery    |
+| `keyboard.spec.ts`    | FR-B5: each control has a name, and the Tab key reaches it                 |
+| `phone.spec.ts`       | At 390 px the columns stack and nothing goes past the edge                 |
+| `meet-setup.spec.ts`  | The meet page: the start screen, its message box, Back, the page at 390 px |
+| `screenshots.spec.ts` | The pictures at the sizes of the design, in `tests/__screenshots__/`       |
 
 The site has no relay, so these tests open no room. The test of a room that a host sets up and a
 guest opens is in `docs-app/e2e/meet-setup.spec.ts`: it runs with the relay in memory of the meet

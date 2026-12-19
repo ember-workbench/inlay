@@ -86,12 +86,15 @@ export {
   liveryNote,
   liveryStyle,
   openRoom,
+  readAnswer,
   roomWhen,
   SAMPLE_DROPS,
   ScriptedSetupAgent,
+  SETUP_INTRO,
   SETUP_KINDS,
   SETUP_LENGTHS,
   SETUP_QUESTIONS,
+  SETUP_READY,
   SETUP_ZONES,
   SetupDraft,
   setupWhen,
@@ -100,16 +103,19 @@ export {
 } from './setup.ts'
 export type {
   AgendaFit,
+  FoundFields,
   LibraryDocument,
   LiveryColour,
   MeetingPreset,
   OpenRoomOptions,
+  ReadContext,
   SampleDrop,
   SetupAgendaItem,
   SetupAgent,
   SetupDocument,
   SetupEntry,
   SetupFill,
+  SetupTopic,
 } from './setup.ts'
 export { default as MeetingHeader } from './components/inlay/meeting-header.gts'
 export type { MeetingHeaderSignature } from './components/inlay/meeting-header.gts'

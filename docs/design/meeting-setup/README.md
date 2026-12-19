@@ -9,6 +9,11 @@ The design of the meeting setup page and of the room that a guest opens.
 
 The `.dc.html` files are from a design canvas. They do not run in this repo.
 
+The conversation with the agent and the start screen of the meet page have a later design
+(2026-12-19), the canvas "Inlay Meet: start screen and agent setup redesign": with the agent, the
+page shows the conversation only, then a check step with the summary and the preview of the
+guest. The form shows only "By hand". `Main.dc.html` is still the reference for the form.
+
 ## The pictures of the build
 
 `compare.mjs` takes pictures of the built stories, at the size of the design, and drives the

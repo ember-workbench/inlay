@@ -134,6 +134,7 @@ const prejoin = () => MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-pr
 const call = () => MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
 const meetingId = () => InlayHarness.at(ember(), label('Meeting ID'))
 const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
+const textbox = (name: string) => InlayHarness.at(ember(), label(name))
 const offline = () => InlayHarness.at(ember(), testId('meet-offline'), [ROOM])
 
 /** The relay gives no document. */
@@ -203,17 +204,35 @@ module('Acceptance | the meet page', function (hooks) {
     await setup.mode.should.equal('agent')
     await setup.hasModeSwitch.should.be.true()
     await setup.hasInterview.should.be.true()
+    await setup.hasForm.should.be.false()
     await setup.progress.should.equal('0 of 5 answered')
-    await setup.hasLinkControl.should.be.false()
     await a11yAudit()
     await setup.chooseMode('By hand')
     await setup.mode.should.equal('hand')
     await setup.hasInterview.should.be.false()
+    await setup.hasLinkControl.should.be.false()
     await prejoin().should.be.absent()
     await a11yAudit()
     await button('Back').self.click()
     await setup.should.be.absent()
     await button('Start a room').self.waitFor('visible', { timeout: TIMEOUT })
+  })
+
+  test('a message in the box of the start screen opens the setup with the meeting so far', async function () {
+    await visit('/meet')
+    const box = textbox('Or tell the agent about the meeting')
+    await box.self.waitFor('visible', { timeout: TIMEOUT })
+    await box.self.fill(
+      'Board review, Tuesday 2 March at 14:30 for an hour. Agenda: budget, questions 10',
+    )
+    await button('Send to the agent').self.click()
+    const setup = setupPage()
+    await setup.self.waitFor('visible', { timeout: TIMEOUT })
+    await setup.mode.should.equal('agent')
+    await setup.summary.should.contain('Name Board review')
+    await setup.summaryItems.should.deep.equal(['Budget 5 min', 'Questions 10 min'])
+    await setup.progress.should.equal('3 of 5 answered')
+    await a11yAudit()
   })
 
   test('"Open the room" writes the setup into a new room, and a guest of the link sees it', async function () {
@@ -225,6 +244,7 @@ module('Acceptance | the meet page', function (hooks) {
     await button('Set up a meeting').self.click()
     const setup = setupPage()
     await setup.self.waitFor('visible', { timeout: TIMEOUT })
+    await setup.chooseMode('By hand')
     await setup.fillName('Board review')
     await setup.fillDate('2027-03-02')
     await setup.fillStart('14:30')
