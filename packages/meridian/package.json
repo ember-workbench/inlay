@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/meridian",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Co-edited Meridian map drawings on Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

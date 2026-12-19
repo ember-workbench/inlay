@@ -1,5 +1,13 @@
 # @inlay-ts/lattice
 
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [97907ee]
+- Updated dependencies [44b4d09]
+  - @inlay-ts/core@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes

@@ -1,5 +1,43 @@
 # @inlay-ts/test-support
 
+## 0.7.0
+
+### Minor Changes
+
+- 97907ee: The livery of one room. `Meeting.setLivery` writes the brand, the five colours, the corners and
+  the font into the key `livery` of `meeting:info`, and `Meeting.livery()` reads them. A reader
+  takes only hex colours, the corners of `ROOM_RADII` and the fonts of `ROOM_FONTS`, and a brand of
+  text up to `ROOM_BRAND_LIMIT` characters; for a value that is not valid, it gives no livery.
+  `roomLivery` and `roomLiveryValue` do the same checks. `openRoom` of `@inlay-ts/ember` writes the
+  livery of the preset. `<MeetingSetup @maxDocuments>` takes no more documents than a room keeps.
+  `MeetingSetupHarness` has `canAddDocument`, `documentLimit` and `canOpenRoom`.
+- 44b4d09: A setup agent that calls a model (ADR 0011). `@inlay-ts/core` has the protocol between the setup
+  page and the setup agent server (`setup-agent.ts`): the turn, the changes (`SetupOp`), the events
+  of the stream, and the checks of each. `@inlay-ts/ember` has `RemoteSetupAgent`, which streams the
+  reply of the server and applies each change through the functions of the form, and continues with
+  `ScriptedSetupAgent` when the server fails. The host can add, drop or paste images in the
+  interview: the page counts their main colours (`mainColours`). Over the interview, the page shows
+  what the meeting still needs (`missingText`) in place of a count of the questions. `SetupAgent`
+  takes the images of a message, and `questions` and `answered` are optional.
+  `MeetingSetupHarness` has `send`, `agentDone`, `agentStatus`, `attachImages`, `attachments` and
+  `imageError`.
+- 2ab91d1: The scripted agent of `<MeetingSetup>` reads a message as a person writes it. `readAnswer` finds
+  the name, the day, the start, the length, the time zone, the agenda, the documents and the colours
+  in one message, in any order, and accepts a typo in a month name. `ScriptedSetupAgent` asks only
+  for what is missing and takes a change after the interview. With an agent, the page shows the
+  conversation only; "Check the meeting" shows the summary and the preview of the guest, and
+  "Change it by hand" shows the form. New: `@appearance` (`light`, `dark`, `auto`), `SETUP_INTRO`,
+  `SETUP_READY` and the transcript entry `{ from: 'summary' }`. `MeetingSetupHarness` has
+  `summary`, `summaryItems`, `summaryDocuments`, `hasForm`, `step`, `checkMeeting` and
+  `backToConversation`; `filled` is removed.
+
+### Patch Changes
+
+- 93f246c: Each tab of `<MeetingPanel>` scrolls when the panel is low. The lists of the hands, the reactions,
+  the agenda and the documents scroll, and the controls of the tab stay in view. A person can scroll
+  the chat, the hands, the reactions and the transcript with the keyboard. `MeetingPanelHarness` has
+  `scrollsToEnd`.
+
 ## 0.6.0
 
 ### Minor Changes
