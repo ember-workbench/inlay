@@ -169,19 +169,22 @@ module('Unit | landing page', function () {
     )
   })
 
-  test('"Storage" says that its server part works only on PostgreSQL', function (assert) {
+  test('"Storage" says that its server part needs PostgreSQL, with the archives in Postgres or a bucket', function (assert) {
     const words = text(section(PAGE, 'storage')).replace(/\s+/g, ' ')
     for (const phrase of [
-      'The server part works only on PostgreSQL now.',
+      'The server part needs PostgreSQL.',
       'DATABASE_URL',
       'migrateStorage',
       'inlay_storage_blobs',
+      'INLAY_ARCHIVE_BUCKET',
+      'a bucket of S3, R2 or MinIO',
       '7 days',
       '5 MB',
       '200 MB',
       'no test runs them on a real disk or bucket',
     ])
       assert.true(words.includes(phrase), `it says: ${phrase}`)
+    assert.false(words.includes('works only on PostgreSQL'), 'no stale text: only on PostgreSQL')
     assert.true(
       attributes(section(PAGE, 'storage'), 'href').includes('guide/storage/targets.md'),
       'a link to the targets',

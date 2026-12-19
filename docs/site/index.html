@@ -1251,13 +1251,15 @@
           is in no release.
         </p>
         <aside class="storage-note" aria-labelledby="storage-postgres">
-          <h3 id="storage-postgres">The server part works only on PostgreSQL now.</h3>
+          <h3 id="storage-postgres">The server part needs PostgreSQL.</h3>
           <p>
-            The relay keeps the archive of each meeting room in one PostgreSQL table,
-            <code>inlay_storage_blobs</code>. Set <code>DATABASE_URL</code>, then call
-            <code>migrateStorage</code> one time. The demo relay keeps an archive for 7 days, with 5
-            MB for each room and 200 MB for all the archives. The disk and S3 targets are in the
-            package, but no test runs them on a real disk or bucket yet.
+            The relay keeps the live documents and the list of the archives in PostgreSQL. Set
+            <code>DATABASE_URL</code>, then call <code>migrateStorage</code> one time. The archive
+            of each meeting room goes into the table <code>inlay_storage_blobs</code>, or into a
+            bucket of S3, R2 or MinIO when you set <code>INLAY_ARCHIVE_BUCKET</code>. The demo relay
+            keeps an archive for 7 days, with 5 MB for each room and 200 MB for all the archives.
+            The disk and S3 targets are in the package, but no test runs them on a real disk or
+            bucket yet.
           </p>
         </aside>
         <h3 class="label-above">Try it: save a whiteboard, then restore an old version</h3>
@@ -1290,9 +1292,9 @@
             <div class="jn-card-header group/card-header" data-slot="card-header">
               <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Targets</h3>
               <p class="jn-card-description" data-slot="card-description">
-                A PostgreSQL table on the server. Memory for tests. A folder on a disk and a bucket
-                of S3, R2 or MinIO are a preview. A target is four methods, so a host can write its
-                own.
+                A PostgreSQL table or a bucket of S3, R2 or MinIO on the server, and memory for
+                tests. A folder on a disk is a preview. A target is four methods, so a host can
+                write its own.
               </p>
             </div>
           </article>
