@@ -119,12 +119,26 @@ call on Railway first. The Vercel relay and its domain do not change for now.
 - `GET /healthz` gives 200 and `ok`. It needs no Origin and no secret, and it tells nothing
   about the rooms.
 - `relay/Dockerfile` builds the server from the root of the repo with `node:24-slim`. It installs
-  only the packages of the relay. Railway uses it when the service has
-  `RAILWAY_DOCKERFILE_PATH=relay/Dockerfile`.
+  only the packages of the relay. The service `inlay-relay` of `.railway/railway.ts` uses it.
 - On Railway, `DATABASE_URL` and `DATABASE_LISTEN_URL` are the same URL, because Railway Postgres
   has no pooler.
 - The demo pages use a different relay with `?relay=wss://<host>`. So a trial needs no change of
   the domain.
+
+## All of the meeting on Railway (added on 2026-12-19, the owner asked for it)
+
+`.railway/railway.ts` describes the Railway project `workbench`: the relay, the meet page, the
+setup agent, the transcription and Postgres. `railway config plan` shows the changes, and
+`railway config apply` makes them. Each service deploys from main through Railway's own GitHub
+connection, when a file of its watch paths changes. The GitHub workflow `meet.yml` and its token
+are gone.
+
+- The service `inlay-relay-purge` calls the purge once a day (`17 3 * * *`) over the private
+  network, in place of Vercel Cron.
+- The domain `inlay-relay.ember-workbench.dev` moves from the Vercel project to `inlay-relay`.
+  The rooms in the Postgres of Vercel do not move: they are demo rooms.
+- Secret values (`CRON_SECRET`, `ANTHROPIC_API_KEY`, `INLAY_ICE_SERVERS`) stay in Railway. The
+  file keeps them with `preserve()`.
 
 ## The bucket of the archives (added on 2026-12-17, the owner asked for it)
 

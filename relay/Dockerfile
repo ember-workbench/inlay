@@ -1,6 +1,6 @@
 # The demo relay as one Node server, for Railway (ADR 0003, section "Railway"). Build it from the
-# root of the repo: `docker build -f relay/Dockerfile .`. Railway does this when the service has
-# `RAILWAY_DOCKERFILE_PATH=relay/Dockerfile`.
+# root of the repo: `docker build -f relay/Dockerfile .`. Railway does this for the service
+# `inlay-relay` of `.railway/railway.ts`, on each push to main.
 
 # The relay imports `@inlay-ts/core` and `@inlay-ts/storage` from their `dist` (ADR 0009, D5).
 FROM node:24-slim AS packages

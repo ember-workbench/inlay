@@ -30,5 +30,5 @@ A page uses it with this configuration:
 
 ## Railway
 
-Make a service from this repo with `RAILWAY_DOCKERFILE_PATH=transcribe/Dockerfile`. Give the meet
-page the address as the build variable `VITE_MEET_TRANSCRIBE=wss://<host>`.
+The service `inlay-transcribe` of `.railway/railway.ts` builds this server on each push to
+main. The meet page gets the address as the build variable `VITE_MEET_TRANSCRIBE=wss://<host>`.

@@ -57,6 +57,6 @@ The evals (`evals/cases.ts`) call the Claude API. Run them after each change to 
 
 ## Railway
 
-Make a service from this repo with `RAILWAY_DOCKERFILE_PATH=meet-agent/Dockerfile`, and set
-`ANTHROPIC_API_KEY`. Give the meet page the address as the build variable
-`VITE_MEET_AGENT=https://<host>`.
+The service `meet-agent` of `.railway/railway.ts` builds this server on each push to main. The
+owner sets `ANTHROPIC_API_KEY` in Railway. The meet page gets the address as the build variable
+`VITE_MEET_AGENT`, from the same file.

@@ -1,6 +1,6 @@
 # The transcript server as one Node server, for Railway. Build it from the root of the repo:
-# `docker build -f transcribe/Dockerfile .`. Railway does this when the service has
-# `RAILWAY_DOCKERFILE_PATH=transcribe/Dockerfile`.
+# `docker build -f transcribe/Dockerfile .`. Railway does this for the service
+# `inlay-transcribe` of `.railway/railway.ts`, on each push to main.
 FROM node:24-slim
 # `ffmpeg` decodes the audio of the browser.
 RUN apt-get update \

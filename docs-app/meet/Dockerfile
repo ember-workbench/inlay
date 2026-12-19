@@ -1,7 +1,6 @@
 # The meet page (meet.inlay.ember-workbench.dev) for Railway: the guide build at `/`, served by
 # Caddy. Build it from the root of the repo: `docker build -f docs-app/meet/Dockerfile .`. Railway
-# does this when the service has `RAILWAY_DOCKERFILE_PATH=docs-app/meet/Dockerfile`.
-# .github/workflows/meet.yml deploys it after CI passes on main.
+# does this for the service `inlay-meet` of `.railway/railway.ts`, on each push to main.
 FROM node:24-slim AS build
 WORKDIR /app
 RUN npm install --global pnpm@11.25.0
