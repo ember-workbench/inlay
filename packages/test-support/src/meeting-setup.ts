@@ -42,6 +42,26 @@ export class MeetingSetupHarness extends InlayHarness {
     return (await this.elementBy(testId('inlay-setup-interview')).count()) > 0
   }
 
+  /** True when the form shows. With the agent, the page does not show the form. */
+  async hasForm(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-form')).count()) > 0
+  }
+
+  /** With the agent: `talk` (the interview) or `check` (the meeting and the preview). */
+  async step(): Promise<string | null> {
+    return this.self.attribute('data-step')
+  }
+
+  /** "Check the meeting": the meeting and the preview of the guest, in place of the interview. */
+  async checkMeeting(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-review')).click()
+  }
+
+  /** "Back to the conversation", from the check step. */
+  async backToConversation(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-back')).click()
+  }
+
   // The interview.
 
   /** For example `5 of 5 answered`. */
@@ -64,9 +84,23 @@ export class MeetingSetupHarness extends InlayHarness {
     return lines(this.elementBy(testId('inlay-setup-answer')))
   }
 
-  /** The fields that each answer filled, for example `Filled: Name`. */
-  async filled(): Promise<string[]> {
-    return lines(this.elementBy(testId('inlay-setup-filled')))
+  /**
+   * The summary of the meeting, a line for each row: `Name Q1 planning`, `When Thursday, ...`,
+   * `Agenda ...`, `Documents ...`, `Colours ...`. The interview shows it after an answer that
+   * filled a field, and the check step shows it.
+   */
+  async summary(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-summary-row')))
+  }
+
+  /** The agenda items of the summary, as `title N min`. */
+  async summaryItems(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-summary-item')))
+  }
+
+  /** The documents of the summary, as `Kind: title New` or `Kind: title Linked`. */
+  async summaryDocuments(): Promise<string[]> {
+    return lines(this.elementBy(testId('inlay-setup-summary-document')))
   }
 
   /** Types `text` in the composer and sends it. */

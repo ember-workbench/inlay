@@ -51,7 +51,7 @@ class Shown {
 module('Guide | meeting setup', function (hooks) {
   setupRenderingTest(hooks)
 
-  test('the host answers the interview, and the form shows the answers', async function () {
+  test('the host tells the agent about the meeting in one message', async function () {
     // #region render
     const library: LibraryDocument[] = [
       { doc: 'sheet-q4', kind: 'sheet', title: 'Q4 numbers' },
@@ -65,14 +65,22 @@ module('Guide | meeting setup', function (hooks) {
     // #endregion
     // #region harness
     const setup = new MeetingSetupHarness(ember())
-    await setup.answer('Q1 planning')
-    await setup.answer('Thursday 14 January at 10, for 45 minutes. Eastern time.')
-    await setup.answer('Review of Q4 numbers, 10 min\nHiring plan, 15\nNext steps')
-    await setup.name.should.equal('Q1 planning')
-    await setup.date.should.equal('2027-01-14')
-    await setup.total.should.equal('30 of 45 min')
-    await setup.fit.should.equal('15 min free')
+    await setup.answer(
+      'Q1 planning, Thursday 14 January at 10 for 45 minutes, Eastern time.\n' +
+        'Agenda: review of Q4 numbers 10 min, hiring plan 15, next steps',
+    )
+    await setup.summary.should.contain('Name Q1 planning')
+    await setup.summaryItems.should.deep.equal([
+      'Review of Q4 numbers 10 min',
+      'Hiring plan 15 min',
+      'Next steps 5 min',
+    ])
     await setup.progress.should.equal('3 of 5 answered')
+    // The agent asks only for what is missing: the documents, then the colours.
+    await setup.answer('no')
+    await setup.answer('no')
+    await setup.checkMeeting()
+    await setup.step.should.equal('check')
     // #endregion
   })
 
@@ -172,7 +180,10 @@ module('Guide | meeting setup', function (hooks) {
 
   test('an agent of your own fills the same draft as the form', async function () {
     // #region agent
-    /** An agent with one question. It fills the name, through the functions of the form. */
+    /**
+     * An agent with one question. It fills the name, through the functions of the form. A
+     * `summary` entry shows the meeting so far in the interview.
+     */
     class NameAgent implements SetupAgent {
       readonly questions = 1
       @tracked answered = 0
@@ -190,6 +201,7 @@ module('Guide | meeting setup', function (hooks) {
         this.transcript = [
           ...this.transcript,
           { id: 2, from: 'person', text, filled: 'Filled: Name' },
+          { id: 3, from: 'summary', text: '' },
         ]
         return Promise.resolve()
       }
@@ -206,7 +218,7 @@ module('Guide | meeting setup', function (hooks) {
     const setup = new MeetingSetupHarness(ember())
     await setup.progress.should.equal('0 of 1 answered')
     await setup.answer('Board review')
-    await setup.name.should.equal('Board review')
-    await setup.filled.should.deep.equal(['Filled: Name'])
+    // With an agent, the page shows the interview and no form.
+    await setup.summary.should.contain('Name Board review')
   })
 })

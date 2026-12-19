@@ -5,7 +5,14 @@ import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { contrast, mixColours } from '@inlay-ts/core'
-import { DESIGN_ANSWERS, MeetingSetup, ScriptedSetupAgent, SetupDraft } from '@inlay-ts/ember'
+import {
+  DESIGN_ANSWERS,
+  MeetingSetup,
+  ScriptedSetupAgent,
+  SETUP_INTRO,
+  SETUP_READY,
+  SetupDraft,
+} from '@inlay-ts/ember'
 import type { Meeting } from '@inlay-ts/core'
 import { InlayHarness, MeetingSetupHarness } from '@inlay-ts/test-support'
 import { memoryMeeting } from 'test-app/stories/ember/meeting-fakes'
@@ -17,7 +24,7 @@ const ratio = (a: string, b: string) => contrast(a, b).toFixed(1)
 module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   setupRenderingTest(hooks)
 
-  async function showDesign(sample = 'acme') {
+  async function showDesign(sample = 'acme', mode: 'agent' | 'hand' = 'agent') {
     const { draft, agent } = designSetup(sample)
     await render(
       <template>
@@ -26,6 +33,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
           @agent={{agent}}
           @library={{SETUP_LIBRARY}}
           @sample={{sample}}
+          @mode={{mode}}
           @hostName="Ana Lima"
         />
       </template>,
@@ -33,17 +41,48 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     return { draft, setup: new MeetingSetupHarness(ember()) }
   }
 
-  test('it shows the meeting of the design, with the Acme Legal livery', async function () {
+  test('with the agent, the page shows the interview and the summary, and no form', async function () {
     const { setup } = await showDesign()
     await setup.state.should.equal('draft')
+    await setup.step.should.equal('talk')
+    await setup.hasForm.should.be.false()
     await setup.progress.should.equal('5 of 5 answered')
-    await setup.filled.should.deep.equal([
-      'Filled: Name',
-      'Filled: Date, Start, Length, Time zone',
-      'Filled: Agenda, 4 items',
-      'Filled: Documents, 3 (1 new)',
-    ])
     await setup.sample.should.equal('acme')
+    await setup.summary.should.deep.equal([
+      'Name Q1 planning',
+      'When Thursday, January 14 · 10:00 AM to 10:45 AM Eastern',
+      'Agenda Review of Q4 numbers 10 min Hiring plan 15 min Budget for the Denver office 15 min Next steps 5 min 45 of 45 min · Fits',
+      'Documents Sheet: Q4 numbers Linked Slides: Hiring plan Linked Board: Denver office options New',
+      'Colours Acme Legal',
+    ])
+    // The interview shows the summary once, after the last answer that filled a field.
+    await setup.summaryItems.should.have.length(4)
+    await a11yAuditChecked()
+  })
+
+  test('"Check the meeting" shows the summary and the preview of the guest, and Back the interview', async function () {
+    const { setup } = await showDesign()
+    await setup.checkMeeting()
+    await setup.step.should.equal('check')
+    await setup.hasInterview.should.be.false()
+    await setup.hasForm.should.be.false()
+    await setup.summaryDocuments.should.deep.equal([
+      'Sheet: Q4 numbers Linked',
+      'Slides: Hiring plan Linked',
+      'Board: Denver office options New',
+    ])
+    await setup.tab.should.equal('Browser tab: Q1 planning · Acme Legal')
+    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 10:45 AM Eastern')
+    await setup.previewAgenda.should.equal('4 items · 45 min')
+    await a11yAuditChecked()
+    await setup.backToConversation()
+    await setup.step.should.equal('talk')
+    await setup.hasInterview.should.be.true()
+  })
+
+  test('by hand, it shows the meeting of the design, with the Acme Legal livery', async function () {
+    const { setup } = await showDesign('acme', 'hand')
+    await setup.step.should.be.null()
     await setup.name.should.equal('Q1 planning')
     await setup.date.should.equal('2027-01-14')
     await setup.start.should.equal('10:00')
@@ -96,6 +135,11 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     const { setup } = await showDesign()
     await setup.pickSample('Tidewater Clinic')
     await setup.sample.should.equal('tidewater')
+    await setup.summary.should.contain('Colours Tidewater Clinic')
+    await setup.lastAgentText.should.equal(
+      'I read 2 colours. #0e7490 is the accent, because white text on it passes the contrast check. I made the text and tile colours from these. Change each one in the form.',
+    )
+    await setup.chooseMode('By hand')
     await setup.tokens.should.deep.equal(['#0e7490', '#ffffff', '#0b1720', '#e6f1f4', '#13242f'])
     await setup.corners.should.equal('Round, 14 px')
     await setup.font.should.equal('The system sans')
@@ -107,27 +151,29 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.previewToken('--inlay-meeting-accent').should.equal('#0e7490')
     await setup.previewToken('--inlay-meeting-radius').should.equal('14px')
     await setup.tab.should.equal('Browser tab: Q1 planning · Tidewater Clinic')
-    await setup.lastAgentText.should.equal(
-      'I read 2 colours. #0e7490 is the accent, because white text on it passes the contrast check. I made the text and tile colours from these. Change each one in the form.',
-    )
     await setup.themeFile.should.contain(
       '/* livery/tidewater-clinic.css · tenant tidewater-clinic */',
     )
 
+    await setup.chooseMode('With the agent')
     await setup.pickSample('No colours')
     await setup.sample.should.equal('default')
-    await setup.tokens.should.deep.equal(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
-    await setup.drops.should.deep.equal([])
-    await setup.brand.should.equal('Meetings')
     await setup.lastAgentText.should.equal(
       'No colours, so the meeting keeps the default livery: plain, with no brand. You can give colours later. The meeting does not change.',
     )
+    await setup.chooseMode('By hand')
+    await setup.tokens.should.deep.equal(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
+    await setup.drops.should.deep.equal([])
+    await setup.brand.should.equal('Meetings')
     await setup.themeFile.should.contain('--inlay-meeting-font: system-ui, sans-serif;')
 
+    await setup.chooseMode('With the agent')
+    const notes = (await setup.agentTexts()).length
     await setup.pickSample('Acme Legal')
-    await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
     // One note after the drops: a new drop replaces it.
-    await setup.agentTexts.should.have.length(6)
+    await setup.agentTexts.should.have.length(notes)
+    await setup.chooseMode('By hand')
+    await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
   })
 
   test('by hand: the livery card changes the brand, the colours, the corners and the font', async function () {
@@ -241,7 +287,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('the form changes the agenda, the documents and the length, and the preview follows', async function () {
-    const { setup } = await showDesign()
+    const { setup } = await showDesign('acme', 'hand')
     await setup.addAgendaItem('Questions')
     await setup.agenda.should.deep.equal([
       'Review of Q4 numbers, 10 min',
@@ -280,7 +326,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
 
   test('an agenda item and a document with the same title have remove buttons with different names', async function () {
     // The design has an agenda item and a document that are both "Hiring plan".
-    const { setup } = await showDesign()
+    const { setup } = await showDesign('acme', 'hand')
     await setup.removeDocument('Hiring plan')
     await setup.documents.should.deep.equal([
       'Sheet Q4 numbers, Linked',
@@ -306,20 +352,50 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     )
     const setup = new MeetingSetupHarness(ember())
     await setup.progress.should.equal('0 of 5 answered')
-    await setup.agentTexts.should.deep.equal(['What is the name of the meeting?'])
+    await setup.agentTexts.should.deep.equal([SETUP_INTRO])
+    await setup.summary.should.deep.equal([])
     for (const answer of DESIGN_ANSWERS) await setup.answer(answer)
     await setup.progress.should.equal('4 of 5 answered')
+    await setup.summary.should.contain('Name Q1 planning')
+    await setup.summaryItems.should.have.length(4)
+    await setup.summaryDocuments.should.have.length(3)
+    await setup.answer('#1e3a5f #b7791f #fbf8f3')
+    await setup.progress.should.equal('5 of 5 answered')
+    await setup.lastAgentText.should.equal(SETUP_READY)
+    // A change in the form is a change of the same draft.
+    await setup.chooseMode('By hand')
     await setup.name.should.equal('Q1 planning')
     await setup.date.should.equal('2027-01-14')
     await setup.length.should.equal('45 minutes')
-    await setup.agenda.should.have.length(4)
-    await setup.documents.should.have.length(3)
-    await setup.answer('#1e3a5f #b7791f #fbf8f3')
-    await setup.progress.should.equal('5 of 5 answered')
     await setup.tokens.should.contain('#1e3a5f')
-    // A change in the form is a change of the same draft.
     await setup.fillName('Q1 review')
     await setup.previewTitle.should.equal('Q1 review')
+    await setup.chooseMode('With the agent')
+    await setup.summary.should.contain('Name Q1 review')
+  })
+
+  test('the agent reads a whole meeting from one message', async function () {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
+    await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.answer(
+      "Joe's test meeting, 9 pm today for an hour. Agenda: intros 10 min, the demo 30, questions 20. Open a board for notes.",
+    )
+    await setup.progress.should.equal('4 of 5 answered')
+    await setup.summary.should.deep.equal([
+      "Name Joe's test meeting",
+      'When Saturday, December 19 · 9:00 PM to 10:00 PM Eastern',
+      'Agenda Intros 10 min The demo 30 min Questions 20 min 60 of 60 min · Fits',
+      'Documents Board: Notes New',
+      'Colours Meetings',
+    ])
+    await setup.lastAgentText.should.equal(
+      'Do you have brand colours? Drop a logo, paste hex codes, or give the address of your site.',
+    )
+    await setup.answer('no')
+    await setup.lastAgentText.should.equal(SETUP_READY)
+    await a11yAuditChecked()
   })
 
   test('"Open the room" writes the meeting before the first person joins', async function () {

@@ -7,16 +7,15 @@ the title, the time, the agenda and the documents, in the colours of the host.
 
 **This page is a preview.** The components are on the meeting branch, not in a release on npm.
 
-The page has three columns:
+The page has two modes:
 
-| Column               | What it has                                                               |
-| -------------------- | ------------------------------------------------------------------------- |
-| Interview            | The questions of an agent and the answers. "By hand" hides it.            |
-| This meeting, Livery | The form: name, date, start, length, time zone, agenda, documents, livery |
-| What the guest sees  | A preview of the room, and the theme file of the livery                   |
+- **With the agent:** the conversation only, in one column. After an answer that fills a field,
+  the interview shows the meeting so far. "Check the meeting" shows the summary and what the
+  guest sees.
+- **By hand:** the form (name, date, start, length, time zone, agenda, documents), the livery
+  card, what the guest sees and the theme file.
 
-The interview and the form write one draft, a `SetupDraft`. A change in one shows in the other at
-once.
+The interview and the form write one draft, a `SetupDraft`. A change in one shows in the other.
 
 The agent is optional. Without `@agent`, the page has no interview and no mode switch: the host
 fills the form and the livery card by hand. With `@library`, the documents part of the form has
@@ -27,8 +26,10 @@ a colour input for each colour, the corners, the font, and "Reset to the default
 
 ## Render the page
 
-`ScriptedSetupAgent` asks five questions. It reads the answers with fixed rules. It calls no model
-and needs no network. `library` is the list of the Inlay documents that the meeting can link.
+`ScriptedSetupAgent` reads a message as a person writes it: the name, the day and the time, the
+length, the time zone, the agenda, the documents and the colours, in any order. A typo in a month
+name is accepted ("Janaury"). The agent asks only for what is missing. It reads with fixed rules,
+calls no model and needs no network. `library` is the list of the Inlay documents that the meeting can link.
 
 ```gts
 const library: LibraryDocument[] = [
@@ -43,18 +44,27 @@ await render(
 ```
 
 `MeetingSetupHarness` of `@inlay-ts/test-support` drives the page. An answer goes in the box
-under the interview. A new line in an answer (Shift and Enter) separates the agenda items:
+under the interview. Items of the agenda are separated by commas, semicolons or new lines (Shift
+and Enter):
 
 ```ts
 const setup = new MeetingSetupHarness(ember())
-await setup.answer('Q1 planning')
-await setup.answer('Thursday 14 January at 10, for 45 minutes. Eastern time.')
-await setup.answer('Review of Q4 numbers, 10 min\nHiring plan, 15\nNext steps')
-await setup.name.should.equal('Q1 planning')
-await setup.date.should.equal('2027-01-14')
-await setup.total.should.equal('30 of 45 min')
-await setup.fit.should.equal('15 min free')
+await setup.answer(
+  'Q1 planning, Thursday 14 January at 10 for 45 minutes, Eastern time.\n' +
+    'Agenda: review of Q4 numbers 10 min, hiring plan 15, next steps',
+)
+await setup.summary.should.contain('Name Q1 planning')
+await setup.summaryItems.should.deep.equal([
+  'Review of Q4 numbers 10 min',
+  'Hiring plan 15 min',
+  'Next steps 5 min',
+])
 await setup.progress.should.equal('3 of 5 answered')
+// The agent asks only for what is missing: the documents, then the colours.
+await setup.answer('no')
+await setup.answer('no')
+await setup.checkMeeting()
+await setup.step.should.equal('check')
 ```
 
 ## The agent is a port
@@ -67,7 +77,10 @@ form.
 This agent has one question:
 
 ```ts
-/** An agent with one question. It fills the name, through the functions of the form. */
+/**
+ * An agent with one question. It fills the name, through the functions of the form. A
+ * `summary` entry shows the meeting so far in the interview.
+ */
 class NameAgent implements SetupAgent {
   readonly questions = 1
   @tracked answered = 0
@@ -82,7 +95,11 @@ class NameAgent implements SetupAgent {
   answer(text: string, fill: SetupFill) {
     fill.setName(text)
     this.answered = 1
-    this.transcript = [...this.transcript, { id: 2, from: 'person', text, filled: 'Filled: Name' }]
+    this.transcript = [
+      ...this.transcript,
+      { id: 2, from: 'person', text, filled: 'Filled: Name' },
+      { id: 3, from: 'summary', text: '' },
+    ]
     return Promise.resolve()
   }
 
@@ -166,9 +183,10 @@ on a value with no meeting.
 
 ## On the meet page
 
-The meet page (`https://meet.inlay.ember-workbench.dev`) has "Set up a meeting" next to "Start a
-room". It shows `<MeetingSetup>` with the interview of `ScriptedSetupAgent`, and "By hand" for
-the form only. It has no library of documents, so the agent makes new documents only. "Open the
+The start screen of the meet page (`https://meet.inlay.ember-workbench.dev`) has two choices,
+"Start a room" and "Set up a meeting", and a box: "Or tell the agent about the meeting". A message
+in the box opens `<MeetingSetup>` with that message as the first answer to `ScriptedSetupAgent`.
+"By hand" shows the form. It has no library of documents, so the agent makes new documents only. "Open the
 room" makes a new room on the demo relay and writes the setup into its meeting. A new document of
 the setup is a document of the room, as the workspace makes it. The relay keeps 16 documents in a
 room with its meeting, so the setup has up to 15 documents. Then the camera check shows, with the

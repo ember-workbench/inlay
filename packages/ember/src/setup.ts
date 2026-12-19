@@ -15,35 +15,19 @@ import {
   themeVariables,
 } from '@inlay-ts/core'
 import type { Kind, Livery, LiveryDrop, Meeting, MeetingTime } from '@inlay-ts/core'
+import { DEFAULT_ITEM_MINUTES, HEX_CODE, SETUP_ZONES } from './setup-kinds.ts'
+import type { LibraryDocument } from './setup-kinds.ts'
+import { readAnswer } from './setup-reader.ts'
+import type { FoundFields, SetupTopic } from './setup-reader.ts'
+
+export { DEFAULT_ITEM_MINUTES, kindLabel, SETUP_KINDS, SETUP_ZONES } from './setup-kinds.ts'
+export type { LibraryDocument } from './setup-kinds.ts'
+export { readAnswer } from './setup-reader.ts'
+export type { FoundFields, ReadContext, SetupTopic } from './setup-reader.ts'
 import { DEFAULT_MEETING_TEXTS } from './meeting.ts'
-
-/** A kind of document that a meeting can open, with its name on the setup page. */
-export const SETUP_KINDS: readonly { kind: Exclude<Kind, 'meeting'>; label: string }[] = [
-  { kind: 'board', label: 'Board' },
-  { kind: 'sheet', label: 'Sheet' },
-  { kind: 'slides', label: 'Slides' },
-  { kind: 'poll', label: 'Poll' },
-  { kind: 'whiteboard', label: 'Whiteboard' },
-]
-
-/** The name of a kind on the setup page, for example `Sheet`. */
-export function kindLabel(kind: Kind): string {
-  return SETUP_KINDS.find(entry => entry.kind === kind)?.label ?? kind
-}
-
-/** The time zones of the setup page. `short` is the name in the time texts. */
-export const SETUP_ZONES: readonly { zone: string; label: string; short: string }[] = [
-  { zone: 'America/New_York', label: 'Eastern (New York)', short: 'Eastern' },
-  { zone: 'America/Chicago', label: 'Central (Chicago)', short: 'Central' },
-  { zone: 'America/Denver', label: 'Mountain (Denver)', short: 'Mountain' },
-  { zone: 'America/Los_Angeles', label: 'Pacific (Los Angeles)', short: 'Pacific' },
-]
 
 /** The lengths of the length picker, in minutes. */
 export const SETUP_LENGTHS: readonly number[] = [30, 45, 60, 90]
-
-/** The minutes of an agenda item that has no minutes of its own. */
-export const DEFAULT_ITEM_MINUTES = 5
 
 /** The colours of a livery that the livery card changes. */
 export type LiveryColour = 'accent' | 'accentForeground' | 'background' | 'foreground' | 'tile'
@@ -117,7 +101,6 @@ export const LIVERY_RADII: readonly { value: string; label: string }[] = [
 ]
 
 /** A hex colour `#rrggbb` in a text. */
-const HEX_CODE = /#[0-9a-f]{6}\b/gi
 
 const zoneShort = (zone: string) => SETUP_ZONES.find(entry => entry.zone === zone)?.short ?? zone
 
@@ -220,14 +203,6 @@ export interface SetupAgendaItem {
   id: string
   title: string
   minutes: number
-}
-
-/** An Inlay document that a meeting can link: the host app gives the list. */
-export interface LibraryDocument {
-  /** The id of the document, as the host app knows it. */
-  doc: string
-  kind: Exclude<Kind, 'meeting'>
-  title: string
 }
 
 /** A document of the draft: an existing Inlay document, or a new empty one. */
@@ -556,8 +531,11 @@ export const SAMPLE_DROPS: readonly SampleDrop[] = [
 /** One line of the interview. */
 export interface SetupEntry {
   id: number
-  /** `drops`: the place of the sample drops. */
-  from: 'agent' | 'person' | 'drops'
+  /**
+   * `drops`: the place of the sample drops. `summary`: the place of the summary of the meeting,
+   * after an answer that filled a field. The page shows the draft as it is now there.
+   */
+  from: 'agent' | 'person' | 'drops' | 'summary'
   text: string
   /** After an answer: the fields that it filled, for example `Filled: Name`. */
   filled?: string | undefined
@@ -600,73 +578,12 @@ export const DESIGN_ANSWERS: readonly string[] = [
   'The Q4 numbers sheet and the hiring plan slides. Make a new board for the Denver options.',
 ]
 
-const MONTHS = [
-  'january',
-  'february',
-  'march',
-  'april',
-  'may',
-  'june',
-  'july',
-  'august',
-  'september',
-  'october',
-  'november',
-  'december',
-]
-const MONTH = `(${MONTHS.join('|')})`
-const pad = (value: number) => String(value).padStart(2, '0')
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const pad = (value: number) => String(value).padStart(2, '0')
 
-/** The date of `day` `month` on or after `today` (`YYYY-MM-DD`). */
-function nextDate(day: number, month: number, today: string): string {
-  const year = Number(today.slice(0, 4))
-  const date = (y: number) => `${y}-${pad(month + 1)}-${pad(day)}`
-  return date(year) >= today ? date(year) : date(year + 1)
-}
-
-/** The fields of a time answer: a date, a start, a length and a time zone. */
-function parseTime(text: string, today: string) {
-  const found: { date?: string; start?: string; minutes?: number; zone?: string } = {}
-  const dayMonth = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH}`, 'i').exec(text)
-  const monthDay = new RegExp(`${MONTH}\\s+(\\d{1,2})\\b`, 'i').exec(text)
-  if (dayMonth) {
-    found.date = nextDate(+dayMonth[1]!, MONTHS.indexOf(dayMonth[2]!.toLowerCase()), today)
-  } else if (monthDay) {
-    found.date = nextDate(+monthDay[2]!, MONTHS.indexOf(monthDay[1]!.toLowerCase()), today)
-  }
-  const at = /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?/i.exec(text)
-  if (at) {
-    let hour = +at[1]!
-    const period = at[3]?.toLowerCase().replace(/\./g, '')
-    if (period === 'pm' && hour < 12) hour += 12
-    if (period === 'am' && hour === 12) hour = 0
-    if (hour < 24) found.start = `${pad(hour)}:${at[2] ?? '00'}`
-  }
-  const minutes = /(\d+)\s*(?:minutes|mins?)\b/i.exec(text)
-  const hours = /(\d+(?:\.\d+)?)\s*hours?\b/i.exec(text)
-  if (minutes) found.minutes = +minutes[1]!
-  else if (hours) found.minutes = Math.round(+hours[1]! * 60)
-  else if (/\ban hour\b/i.test(text)) found.minutes = 60
-  const zone = SETUP_ZONES.find(entry => new RegExp(`\\b${entry.short}\\b`, 'i').test(text))
-  if (zone) found.zone = zone.zone
-  return found
-}
-
-/** The items of an agenda answer: one item on each line, with `, 10 min` or `, 10` at the end. */
-function parseAgenda(text: string): { title: string; minutes: number }[] {
-  return text
-    .split(/\n|;/)
-    .map(line => line.trim())
-    .filter(Boolean)
-    .map(line => {
-      const match = /^(.*?)(?:[,:]\s*(\d+)\s*(?:min(?:utes|s)?)?)?\.?$/i.exec(line)
-      const title = (match?.[1] ?? line).trim()
-      const minutes = match?.[2] ? +match[2] : DEFAULT_ITEM_MINUTES
-      return { title, minutes }
-    })
-    .filter(item => item.title !== '')
+/** `YYYY-MM-DD` of `date` on the clock of this machine, not in UTC. */
+function localDate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 /**
@@ -687,25 +604,63 @@ function fromAgenda(title: string, agenda: readonly SetupAgendaItem[]): string {
     .join(' ')
 }
 
-/** The scripted interview agent: the five questions of the design, with rules for the answers. */
+/** The first thing that the agent says: the host can give the whole meeting in one message. */
+export const SETUP_INTRO =
+  'Tell me about the meeting, as you would in an email: the name, the time, the agenda and the documents. I ask only for what is missing.'
+
+/** What the agent says when each question has an answer. */
+export const SETUP_READY = 'The meeting is ready. Check it, then open the room.'
+
+const TOPICS: readonly SetupTopic[] = ['name', 'time', 'agenda', 'documents', 'colours']
+
+/** What the agent says when it found nothing in an answer to the question of a topic. */
+const RETRY: Partial<Record<SetupTopic, string>> = {
+  time: 'I did not find a day or a time. Try: today at 9 pm for an hour, or Thursday 14 January at 10 for 45 minutes.',
+  agenda:
+    'I did not find an item. Put each item on its own line, or write "Agenda:" and the items. Say "no" to skip it.',
+  documents:
+    'I did not find a document. Name a document, or ask for a new board, sheet, slides, poll or whiteboard. Say "no" to skip it.',
+  colours:
+    'I do not read sites or files here. Paste hex codes, select a sample drop, or say "no" to keep the colours.',
+}
+
+/**
+ * The scripted interview agent. It reads each message of the host in plain words
+ * (`readAnswer`): one message can give the name, the time, the agenda and the documents. Then it
+ * asks the questions of the design that still have no answer, in order. The host can say "no" to
+ * the agenda, the documents and the colours. After the interview, a message changes the fields
+ * that it names ("make it 45 minutes").
+ */
 export class ScriptedSetupAgent implements SetupAgent {
   readonly questions = SETUP_QUESTIONS.length
-  // The first question is there from the start. The constructor does not read a tracked value,
-  // so a component can make an agent while it renders.
-  @tracked transcript: readonly SetupEntry[] = [{ id: 1, from: 'agent', text: SETUP_QUESTIONS[0]! }]
+  // The first text is there from the start. The constructor does not read a tracked value, so a
+  // component can make an agent while it renders.
+  @tracked transcript: readonly SetupEntry[] = [{ id: 1, from: 'agent', text: SETUP_INTRO }]
   @tracked answered = 0
+  /** The date of today, `YYYY-MM-DD`, on the clock of the host. */
+  readonly today: string
   readonly #library: readonly LibraryDocument[]
-  readonly #today: string
-  #next = 0
+  readonly #done = new Set<SetupTopic>()
+  #date = false
+  #start = false
+  #next = 1
 
-  constructor(options: { library?: readonly LibraryDocument[]; today?: string } = {}) {
+  constructor(options: { library?: readonly LibraryDocument[]; today?: string; now?: Date } = {}) {
     this.#library = options.library ?? []
-    this.#today = options.today ?? new Date().toISOString().slice(0, 10)
-    this.#next = 1
+    this.today = options.today ?? localDate(options.now ?? new Date())
+  }
+
+  /** The topic of the question to answer now, or undefined when the interview is done. */
+  get topic(): SetupTopic | undefined {
+    return TOPICS.find(topic => !this.#done.has(topic))
   }
 
   question(): string | undefined {
-    return SETUP_QUESTIONS[this.answered]
+    const topic = this.topic
+    if (topic === undefined) return undefined
+    if (topic === 'time' && this.#date && !this.#start) return 'What time does it start?'
+    if (topic === 'time' && this.#start && !this.#date) return 'On what day is it?'
+    return SETUP_QUESTIONS[TOPICS.indexOf(topic)]
   }
 
   #add(entry: Omit<SetupEntry, 'id'>) {
@@ -713,17 +668,26 @@ export class ScriptedSetupAgent implements SetupAgent {
     this.transcript = [...this.transcript, { ...entry, id: this.#next }]
   }
 
-  #ask() {
-    const question = this.question()
-    if (question === undefined) return
-    this.#add({ from: 'agent', text: question })
-    if (this.answered === SETUP_QUESTIONS.length - 1) this.#add({ from: 'drops', text: '' })
+  #finish(topic: SetupTopic) {
+    this.#done.add(topic)
+    this.answered = this.#done.size
   }
 
-  /** Says `text`, in place of the last thing the agent said after the drops. */
+  /** Asks the next question, or says that the meeting is ready. */
+  #ask() {
+    const question = this.question()
+    if (question === undefined) {
+      this.#add({ from: 'agent', text: SETUP_READY })
+      return
+    }
+    this.#add({ from: 'agent', text: question })
+    if (this.topic === 'colours') this.#add({ from: 'drops', text: '' })
+  }
+
+  /** Says `text`, in place of the last thing the agent said after the interview. */
   #say(text: string) {
     const last = this.transcript.at(-1)
-    if (last?.from === 'agent' && this.question() === undefined) {
+    if (last?.from === 'agent' && this.topic === undefined) {
       this.transcript = [...this.transcript.slice(0, -1), { ...last, text }]
     } else {
       this.#add({ from: 'agent', text })
@@ -733,108 +697,113 @@ export class ScriptedSetupAgent implements SetupAgent {
   answer(text: string, fill: SetupFill): Promise<void> {
     const answer = text.trim()
     if (answer === '') return Promise.resolve()
-    const step = this.answered
-    const hexes = answer.match(HEX_CODE) ?? []
-    if (step >= SETUP_QUESTIONS.length - 1) {
+    const topic = this.topic
+    const found = readAnswer(answer, { today: this.today, topic, library: this.#library })
+    const filled = this.#fill(found, fill)
+
+    if (filled.length === 0 && !found.skip && found.colours.length === 0) {
       this.#add({ from: 'person', text: answer })
-      if (hexes.length > 0) return this.drop(hexes, fill)
       this.#add({
         from: 'agent',
         text:
-          step === SETUP_QUESTIONS.length - 1
-            ? 'I do not read sites or files here. Paste hex codes, or select a sample drop.'
-            : 'Each answer is in the form now. Change a field in the form, or paste hex codes for new colours.',
+          topic === undefined
+            ? 'I did not find a change. Name the time, the length, the agenda, a document or colours.'
+            : (RETRY[topic] ?? 'I did not understand. Try again.'),
       })
       return Promise.resolve()
     }
-    const filled = this.#fill(step, answer, fill)
-    if (filled === undefined) {
-      this.#add({ from: 'person', text: answer })
-      this.#add({ from: 'agent', text: RETRY[step] ?? 'I did not understand. Try again.' })
+
+    this.#add({
+      from: 'person',
+      text: answer,
+      filled: filled.length ? `Filled: ${filled.join(', ')}` : undefined,
+    })
+    if (filled.length) this.#add({ from: 'summary', text: '' })
+    if (found.skip && topic) this.#finish(topic)
+    if (found.colours.length) {
+      this.#finish('colours')
+      fill.dropColours(found.colours)
+      this.#add({
+        from: 'agent',
+        text: liveryNote(
+          fill.livery,
+          colourRoles([...new Set(found.colours.map(hexColour))], fill.livery),
+        ),
+      })
+    }
+    if (topic === undefined) {
+      if (filled.length)
+        this.#add({
+          from: 'agent',
+          text: `I changed the ${changed(filled)}. Check the meeting when it is right.`,
+        })
       return Promise.resolve()
     }
-    this.#add({ from: 'person', text: answer, filled: `Filled: ${filled}` })
-    this.answered = step + 1
     this.#ask()
     return Promise.resolve()
   }
 
   drop(colours: readonly string[], fill: SetupFill, base?: Livery): Promise<void> {
     fill.dropColours(colours, base)
-    if (this.answered < SETUP_QUESTIONS.length) this.answered = SETUP_QUESTIONS.length
+    const wasOpen = this.topic !== undefined
+    this.#finish('colours')
     this.#say(
       liveryNote(fill.livery, colourRoles([...new Set(colours.map(hexColour))], fill.livery)),
     )
+    if (wasOpen) this.#ask()
     return Promise.resolve()
   }
 
-  /** Fills the fields of the answer to question `step`. Undefined when it found nothing. */
-  #fill(step: number, answer: string, fill: SetupFill): string | undefined {
-    switch (step) {
-      case 0:
-        fill.setName(answer)
-        return 'Name'
-      case 1: {
-        const time = parseTime(answer, this.#today)
-        const names: string[] = []
-        if (time.date) {
-          fill.setDate(time.date)
-          names.push('Date')
-        }
-        if (time.start) {
-          fill.setStart(time.start)
-          names.push('Start')
-        }
-        if (time.minutes) {
-          fill.setMinutes(time.minutes)
-          names.push('Length')
-        }
-        if (time.zone) {
-          fill.setZone(time.zone)
-          names.push('Time zone')
-        }
-        return names.length ? names.join(', ') : undefined
-      }
-      case 2: {
-        const items = parseAgenda(answer)
-        if (items.length === 0) return undefined
-        for (const item of fill.agenda) fill.removeAgendaItem(item.id)
-        for (const item of items) fill.addAgendaItem(item.title, item.minutes)
-        return `Agenda, ${items.length} item${items.length === 1 ? '' : 's'}`
-      }
-      default:
-        return this.#documents(answer, fill)
+  /** Writes the fields that `found` gives, and gives their names for the `Filled:` line. */
+  #fill(found: FoundFields, fill: SetupFill): string[] {
+    const filled: string[] = []
+    if (found.name !== undefined && found.name !== '') {
+      fill.setName(found.name)
+      this.#finish('name')
+      filled.push('Name')
     }
-  }
-
-  #documents(answer: string, fill: SetupFill): string | undefined {
-    const lower = answer.toLowerCase()
-    const linked = this.#library
-      .map(document => ({ document, at: lower.indexOf(document.title.toLowerCase()) }))
-      .filter(entry => entry.at >= 0)
-      .sort((a, b) => a.at - b.at)
-    for (const { document } of linked) fill.linkDocument(document)
-    const kinds = SETUP_KINDS.map(entry => entry.kind).join('|')
-    const made = [
-      ...answer.matchAll(
-        new RegExp(`\\bnew\\s+(${kinds})\\s+(?:for|called|named)\\s+(?:the\\s+)?([^.]+)`, 'gi'),
-      ),
-    ]
-    for (const match of made) {
-      const kind = SETUP_KINDS.find(entry => entry.kind === match[1]!.toLowerCase())!.kind
-      fill.newDocument(kind, capital(fromAgenda(match[2]!.trim(), fill.agenda)))
+    if (found.date) {
+      fill.setDate(found.date)
+      this.#date = true
+      filled.push('Date')
     }
-    const count = linked.length + made.length
-    if (count === 0) return undefined
-    return `Documents, ${count}${made.length ? ` (${made.length} new)` : ''}`
+    if (found.start) {
+      fill.setStart(found.start)
+      this.#start = true
+      filled.push('Start')
+    }
+    if (found.minutes) {
+      fill.setMinutes(found.minutes)
+      filled.push('Length')
+    }
+    if (found.zone) {
+      fill.setZone(found.zone)
+      filled.push('Time zone')
+    }
+    if (this.#date && this.#start) this.#finish('time')
+    if (found.agenda) {
+      for (const item of fill.agenda) fill.removeAgendaItem(item.id)
+      for (const item of found.agenda) fill.addAgendaItem(item.title, item.minutes)
+      this.#finish('agenda')
+      const count = found.agenda.length
+      filled.push(`Agenda, ${count} item${count === 1 ? '' : 's'}`)
+    }
+    for (const document of found.linked) fill.linkDocument(document)
+    for (const document of found.made)
+      fill.newDocument(document.kind, fromAgenda(document.title, fill.agenda))
+    const count = found.linked.length + found.made.length
+    if (count > 0) {
+      this.#finish('documents')
+      filled.push(`Documents, ${count}${found.made.length ? ` (${found.made.length} new)` : ''}`)
+    }
+    return filled
   }
 }
 
-/** What the agent says when it found nothing in an answer. */
-const RETRY: Record<number, string> = {
-  1: 'I did not find a date or a time. Try: Thursday 14 January at 10, for 45 minutes.',
-  2: 'I did not find an item. Put each item on its own line.',
-  3: 'I did not find a document. Name a document, or ask for a new board, sheet, slides, poll or whiteboard.',
+/** The fields of a `Filled:` line in words, for example `length and start`. */
+function changed(filled: readonly string[]): string {
+  const words = filled.map(name => name.split(',')[0]!.toLowerCase())
+  return words.length === 1 ? words[0]! : `${words.slice(0, -1).join(', ')} and ${words.at(-1)!}`
 }
 
 /** The options of `openRoom`. */

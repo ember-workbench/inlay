@@ -184,6 +184,20 @@ Biscuit. B7 to B11 come last.
     and a brand of plain text; for any other value it reads no livery.
     [ADR 0006](adr/0006-meeting-kind.md) records the change.
 
+- **2026-12-19: the conversation of the setup page, and the start screen of the meet page.** The
+  maintainer asked for it: the agent must read text, and the conversation must not show the form.
+  The design is the canvas "Inlay Meet: start screen and agent setup redesign". The changes:
+  - `ScriptedSetupAgent` reads each message for all the fields (`readAnswer`): the name, the day
+    (also with a typo in the month), the start, the length, the time zone, the agenda, the
+    documents and the colours. It asks only for what is missing, and it takes a change after the
+    interview ("make it an hour"). The `SetupAgent` port does not change. A transcript entry
+    `{ from: 'summary' }` shows the meeting so far.
+  - With the agent, `<MeetingSetup>` shows the conversation only, in one column. "Check the
+    meeting" shows the summary and what the guest sees; "Change it by hand" shows the form.
+    `@appearance` (`light`, `dark` or `auto`) sets the colours of the page.
+  - The start screen of the meet page has "Start a room", "Set up a meeting" and a box: "Or tell
+    the agent about the meeting". A message in the box is the first answer to the agent.
+
 ## Where the tracks meet
 
 - Track B builds on the call core of Track C (WI-C3), and on the connectors and tools of

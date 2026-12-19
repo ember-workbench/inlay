@@ -60,20 +60,37 @@ async function expectStacked(setup: SetupPage, regions: string[]): Promise<void>
   }
 }
 
-const REGIONS = ['Interview', 'This meeting', 'Livery', 'What the guest sees', 'The theme file']
+/** The regions of the form, by hand. */
+const REGIONS = ['This meeting', 'Livery', 'What the guest sees', 'The theme file']
 
-it('the setup page of the demo stacks its columns and fits a phone', async ({ page }) => {
-  const setup = await new SetupPage(page).open()
-  await expectStacked(setup, REGIONS)
+/** The conversation, the check step and the form each fit a phone. */
+async function expectEachStepFits(page: Page, setup: SetupPage): Promise<void> {
+  await expectStacked(setup, ['Interview'])
   expect(await cutOff(page, '[data-test-inlay-meeting-setup]')).toEqual([])
   expect(await sideScroll(page)).toBe(0)
 
-  await setup.mode('By hand').click()
-  await expectStacked(setup, REGIONS.slice(1))
+  await setup.root.getByRole('button', { name: 'Check the meeting' }).click()
+  await expectStacked(setup, ['Check the meeting', 'What the guest sees'])
   expect(await cutOff(page, '[data-test-inlay-meeting-setup]')).toEqual([])
+  expect(await sideScroll(page)).toBe(0)
+
+  await setup.root.getByRole('button', { name: 'Change it by hand' }).click()
+  await expectStacked(setup, REGIONS)
+  expect(await cutOff(page, '[data-test-inlay-meeting-setup]')).toEqual([])
+  expect(await sideScroll(page)).toBe(0)
+}
+
+it('the setup page of the demo stacks its columns and fits a phone', async ({ page }) => {
+  const setup = await new SetupPage(page).open()
+  // The summary of the meeting shows in the conversation too.
+  await setup.answer(
+    'A long name for a meeting on a phone, Thursday 14 January at 10 for 45 minutes. ' +
+      'Agenda: welcome, the budget for the Denver office 20, questions',
+  )
+  await expect(setup.summary).toBeVisible()
+  await expectEachStepFits(page, setup)
 
   // The room, after "Open the room".
-  await setup.field('Name').fill('A long name for a meeting on a phone, to see that it wraps')
   await setup.root.getByRole('button', { name: 'Open the room' }).click()
   await expect(page.getByRole('region', { name: 'The room' })).toBeVisible()
   expect(await cutOff(page, '[data-test-meeting-setup-room]')).toEqual([])
@@ -84,7 +101,5 @@ it('the setup story with a full livery fits a phone', async ({ page }) => {
   await page.goto(story('Inlay/Meeting/Setup, Acme Legal'))
   const setup = new SetupPage(page)
   await expect(setup.root).toBeVisible()
-  await expectStacked(setup, REGIONS)
-  expect(await cutOff(page, '[data-test-inlay-meeting-setup]')).toEqual([])
-  expect(await sideScroll(page)).toBe(0)
+  await expectEachStepFits(page, setup)
 })

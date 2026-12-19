@@ -63,21 +63,44 @@ async function checkNamesAndFocus(page: Page, setup: SetupPage): Promise<string[
 
 it('each control of the setup page has a name and the Tab key reaches it', async ({ page }) => {
   const setup = await new SetupPage(page).open()
-  // A drop and an item, so that the list of colours and the remove buttons show too.
+  // The conversation: the mode switch, the page actions, the review and the box.
   await setup.answer('Q1 planning')
-  await setup.field('New agenda item').fill('Budget')
-  await setup.field('New agenda item').press('Enter')
-  await setup.field('Title of the new document').fill('Budget deck')
-  await setup.field('Title of the new document').press('Enter')
-
   const withAgent = await checkNamesAndFocus(page, setup)
   for (const control of [
     'button With the agent',
     'button By hand',
     'button Save the draft',
     'button Open the room',
+    'button Check the meeting',
     'textbox Answer the agent',
     'button Send',
+  ])
+    expect(withAgent).toContain(control)
+  // The sample drops are buttons with the name of the drop.
+  await setup.answer('Thursday 14 January at 10, for 45 minutes.')
+  await setup.answer('Budget, 10')
+  await setup.answer('Make a new poll for the date')
+  const drops = await checkNamesAndFocus(page, setup)
+  expect(drops).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(/^button .*Acme Legal/),
+      expect.stringMatching(/^button .*Tidewater Clinic/),
+      expect.stringMatching(/^button .*No colours/),
+    ]),
+  )
+
+  // The check step.
+  await setup.root.getByRole('button', { name: 'Check the meeting' }).click()
+  const check = await checkNamesAndFocus(page, setup)
+  for (const control of ['button Back to the conversation', 'button Change it by hand'])
+    expect(check).toContain(control)
+
+  // The form. A drop and an item, so that the list of colours and the remove buttons show too.
+  await setup.mode('By hand').click()
+  await setup.field('Title of the new document').fill('Budget deck')
+  await setup.field('Title of the new document').press('Enter')
+  const byHand = await checkNamesAndFocus(page, setup)
+  for (const control of [
     'textbox Name',
     'textbox Date',
     'textbox Start',
@@ -101,22 +124,7 @@ it('each control of the setup page has a name and the Tab key reaches it', async
     'combobox Font',
     'button Reset to the default',
   ])
-    expect(withAgent).toContain(control)
-  // The sample drops are buttons with the name of the drop.
-  await setup.answer('Thursday 14 January at 10, for 45 minutes.')
-  await setup.answer('Budget, 10')
-  await setup.answer('Make a new poll for the date')
-  const drops = await checkNamesAndFocus(page, setup)
-  expect(drops).toEqual(
-    expect.arrayContaining([
-      expect.stringMatching(/^button .*Acme Legal/),
-      expect.stringMatching(/^button .*Tidewater Clinic/),
-      expect.stringMatching(/^button .*No colours/),
-    ]),
-  )
-
-  await setup.mode('By hand').click()
-  await checkNamesAndFocus(page, setup)
+    expect(byHand).toContain(control)
 })
 
 it('the host sets up and opens a meeting with the keyboard only', async ({ page }) => {
