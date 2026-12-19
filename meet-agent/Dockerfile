@@ -1,6 +1,6 @@
 # The setup agent as one Node server, for Railway. Build it from the root of the repo:
-# `docker build -f meet-agent/Dockerfile .`. Railway does this when the service has
-# `RAILWAY_DOCKERFILE_PATH=meet-agent/Dockerfile`.
+# `docker build -f meet-agent/Dockerfile .`. Railway does this for the service
+# `meet-agent` of `.railway/railway.ts`, on each push to main.
 FROM node:24-slim
 WORKDIR /app
 RUN npm install --global pnpm@11.25.0
