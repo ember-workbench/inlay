@@ -41,6 +41,9 @@ export default defineRailway(() => {
       DATABASE_LISTEN_URL: '${{Postgres.DATABASE_URL}}',
       CRON_SECRET: preserve(),
       INLAY_ICE_SERVERS: preserve(),
+      // The page of a share link is the index.html of the meet page, with the card of the
+      // meeting in its head (relay/src/share.ts).
+      MEET_INDEX_URL: 'http://inlay-meet.railway.internal:8080/index.html',
     },
   })
 
@@ -86,6 +89,8 @@ export default defineRailway(() => {
         VITE_INLAY_RELAY: 'wss://inlay-relay.ember-workbench.dev',
         VITE_MEET_AGENT: 'https://${{meet-agent.RAILWAY_PUBLIC_DOMAIN}}',
         VITE_MEET_TRANSCRIBE: preserve(),
+        // Caddy sends a share link and its card picture to the relay (docs-app/meet/Caddyfile).
+        INLAY_RELAY_HTTP: 'http://inlay-relay.railway.internal:8080',
       },
     },
   )
