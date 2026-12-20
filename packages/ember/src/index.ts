@@ -130,9 +130,13 @@ export {
   RemoteSetupAgent,
 } from './remote-setup-agent.ts'
 export type { RemoteSetupAgentOptions } from './remote-setup-agent.ts'
-export { browserSpeaker, SetupVoice, VOICE_ERRORS } from './setup-voice.ts'
-export { audioMeter, Dictation } from './dictation.ts'
-export type { DictationOptions, DictationState, LevelMeter } from './dictation.ts'
+export { SetupVoice, VOICE_ERRORS } from './setup-voice.ts'
+export { bestVoice, browserSpeaker, sentences, serverSpeaker } from './speakers.ts'
+export type { ServerSpeakerOptions } from './speakers.ts'
+export { audioMeter } from './audio-meter.ts'
+export type { LevelMeter } from './audio-meter.ts'
+export { Dictation } from './dictation.ts'
+export type { DictationOptions, DictationState } from './dictation.ts'
 export {
   SHARE_CODE,
   googleCalendarUrl,

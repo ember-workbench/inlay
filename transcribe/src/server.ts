@@ -3,8 +3,11 @@
 // cuts it into sentences, and a Whisper model makes the text of each sentence.
 //
 // The server keeps no audio and no text. It does not know the person or the meeting.
+//
+// `POST /speak` reads a text aloud for the setup page (the replies of the agent): one sentence
+// at a time, as a WAV file. It also keeps no text.
 import { createServer } from 'node:http'
-import type { Server } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { WebSocketServer } from 'ws'
 import type { RawData, WebSocket } from 'ws'
 import { spokenText } from '../../packages/whisper/src/recognizer.ts'
@@ -18,6 +21,18 @@ export interface Decoder {
   end(): void
 }
 
+/** A voice model: the samples of a text, in the voice with that name. */
+export interface Speaker {
+  /** The names of the voices. The first is the default. */
+  voices: readonly string[]
+  speak(text: string, voice: string): Promise<{ samples: Float32Array; rate: number }>
+}
+
+/** The longest text of one request: about two sentences. The page sends one sentence. */
+export const SPEAK_MAX_CHARS = 600
+/** The most requests that wait for the voice. More get 503, so a page cannot fill the queue. */
+const SPEAK_QUEUE = 8
+
 export interface TranscribeOptions {
   /** Starts a decoder for one connection. It calls `onEnd` when it cannot read the audio. */
   decode(onAudio: (audio: Float32Array) => void, onEnd: () => void): Decoder
@@ -29,6 +44,8 @@ export interface TranscribeOptions {
   connections?: number | undefined
   /** The longest time of one connection in ms. Default 4 hours. */
   sessionMs?: number | undefined
+  /** Reads texts aloud on `POST /speak`. Without it, the route is not there. */
+  speaker?: Speaker | undefined
 }
 
 export interface TranscribeServer {
@@ -55,6 +72,56 @@ function startLanguage(data: RawData, binary: boolean): string | null | undefine
   return typeof language === 'string' && LANGUAGE.test(language) ? language : undefined
 }
 
+/** A WAV file of 16-bit mono samples. A sample past -1 or 1 stays at the edge. */
+export function encodeWav(samples: Float32Array, rate: number): Buffer {
+  const wav = Buffer.alloc(44 + samples.length * 2)
+  wav.write('RIFF', 0, 'ascii')
+  wav.writeUInt32LE(36 + samples.length * 2, 4)
+  wav.write('WAVEfmt ', 8, 'ascii')
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20) // PCM
+  wav.writeUInt16LE(1, 22) // mono
+  wav.writeUInt32LE(rate, 24)
+  wav.writeUInt32LE(rate * 2, 28)
+  wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34)
+  wav.write('data', 36, 'ascii')
+  wav.writeUInt32LE(samples.length * 2, 40)
+  samples.forEach((sample, at) => {
+    const edge = Math.max(-1, Math.min(1, sample))
+    wav.writeInt16LE(Math.round(edge < 0 ? edge * 32_768 : edge * 32_767), 44 + at * 2)
+  })
+  return wav
+}
+
+/** The body of a request as text, or undefined when it is longer than `most` bytes. */
+async function readBody(request: IncomingMessage, most: number): Promise<string | undefined> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length
+    if (size > most) return undefined
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+/** The text and the voice of a request to `/speak`, or undefined for a wrong request. */
+function speakRequest(body: string, voices: readonly string[]) {
+  let value: unknown
+  try {
+    value = JSON.parse(body)
+  } catch {
+    return undefined
+  }
+  if (typeof value !== 'object' || value === null) return undefined
+  const { text, voice } = value as { text?: unknown; voice?: unknown }
+  if (typeof text !== 'string' || text.trim() === '' || text.length > SPEAK_MAX_CHARS) return
+  const name = voice ?? voices[0]
+  if (typeof name !== 'string' || !voices.includes(name)) return undefined
+  return { text: text.trim(), voice: name }
+}
+
 export function createTranscribeServer(options: TranscribeOptions): TranscribeServer {
   const allowed = options.allowed ?? allowedOrigin
   const most = options.connections ?? 24
@@ -62,7 +129,48 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
   // One model reads at a time: a second reader makes the two of them slow.
   let reading: Promise<void> = Promise.resolve()
 
+  // The voice has a queue of its own: the transcripts of a call do not wait for it.
+  let speaking: Promise<void> = Promise.resolve()
+  let waiting = 0
+
+  const speak = async (request: IncomingMessage, response: ServerResponse, speaker: Speaker) => {
+    const origin = request.headers.origin
+    if (!allowed(origin)) return void response.writeHead(403).end()
+    response.setHeader('access-control-allow-origin', origin as string)
+    response.setHeader('vary', 'origin')
+    if (request.method === 'OPTIONS') {
+      response.setHeader('access-control-allow-methods', 'POST')
+      response.setHeader('access-control-allow-headers', 'content-type')
+      return void response.writeHead(204).end()
+    }
+    if (request.method !== 'POST') return void response.writeHead(405).end()
+    const body = await readBody(request, 8 * 1024)
+    const asked = body === undefined ? undefined : speakRequest(body, speaker.voices)
+    if (!asked) return void response.writeHead(400).end()
+    if (waiting >= SPEAK_QUEUE) return void response.writeHead(503).end()
+    waiting += 1
+    const done = speaking.then(() => speaker.speak(asked.text, asked.voice))
+    speaking = done.then(
+      () => undefined,
+      () => undefined,
+    )
+    try {
+      const { samples, rate } = await done
+      response.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' })
+      response.end(encodeWav(samples, rate))
+    } catch (error) {
+      console.error('inlay-transcribe: the voice failed', error)
+      response.writeHead(500).end()
+    } finally {
+      waiting -= 1
+    }
+  }
+
   const http = createServer((request, response) => {
+    if (request.url === '/speak' && options.speaker) {
+      void speak(request, response, options.speaker)
+      return
+    }
     const health = request.url === '/health'
     response.writeHead(health ? 200 : 404, { 'content-type': 'text/plain' }).end(health ? 'ok' : '')
   })

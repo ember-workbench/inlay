@@ -7,13 +7,16 @@
 // scripted agent when the server fails. Without it, the scripted agent calls no model and needs no
 // network: the guide, the stories and the tests use it.
 import {
+  browserSpeaker,
   ensureBrowserTranscriber,
   MeetingSetup,
   RemoteSetupAgent,
   ScriptedSetupAgent,
+  serverSpeaker,
   SetupDraft,
 } from '@inlay-ts/ember'
-import type { MeetingDevices, MeetingPreset, SetupAgent } from '@inlay-ts/ember'
+import type { MeetingDevices, MeetingPreset, SetupAgent, SetupSpeaker } from '@inlay-ts/ember'
+import { meetSpeakUrl } from './meet-transcription.ts'
 import type { TranscriptionConfig } from '@inlay-ts/core'
 import type { TOC } from '@ember/component/template-only'
 
@@ -53,6 +56,21 @@ export async function newInterview(message = '', url = meetAgentUrl()): Promise<
 // speech recognition of the browser is one of them.
 ensureBrowserTranscriber()
 
+/**
+ * The voices of the replies: the voice model of the transcript server first, with the speech of
+ * the browser when the server fails. Without a server, the default voice of the browser.
+ */
+function meetSpeakers(url = meetSpeakUrl(import.meta.env as Record<string, unknown>)) {
+  if (!url) return undefined
+  const browser = browserSpeaker()
+  const natural: SetupSpeaker = serverSpeaker({ url, voice: 'af_heart', fallback: browser })
+  return [
+    { label: 'Natural (this site)', speaker: natural, audio: 'host' as const },
+    ...(browser ? [{ label: 'Browser', speaker: browser }] : []),
+  ]
+}
+const SPEAKERS = meetSpeakers()
+
 export const MeetSetup = <template>
   <MeetingSetup
     class='meet-setup-page'
@@ -65,6 +83,9 @@ export const MeetSetup = <template>
     @onOpenRoom={{@onOpenRoom}}
     @transcription={{@transcription}}
     @devices={{@devices}}
+    @speakers={{SPEAKERS}}
+    @microphoneId={{@microphoneId}}
+    @onChooseMicrophone={{@onChooseMicrophone}}
     @onBack={{@onBack}}
   />
 </template> satisfies TOC<{
@@ -77,6 +98,10 @@ export const MeetSetup = <template>
     onOpenRoom: (preset: MeetingPreset) => void
     /** The engines of the transcript, for "Talk". */
     transcription?: readonly TranscriptionConfig[] | undefined
+    /** The microphone that "Talk" opens first: the one of the start screen. */
+    microphoneId?: string | undefined
+    /** Called when the host chooses another microphone in "Talk". */
+    onChooseMicrophone?: ((id: string) => void) | undefined
     /** The microphone, for "Talk". */
     devices?: MeetingDevices | undefined
     /** Called by Back: the meet page goes back to its start screen. */

@@ -220,6 +220,44 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-voice-read')).click()
   }
 
+  /** The number of bars of the level around the big button. */
+  async voiceBarCount(): Promise<number> {
+    return this.elementBy(testId('inlay-setup-voice-bar')).count()
+  }
+
+  /** The level that the bars show now, from 0 to 1. */
+  async voiceLevel(): Promise<number> {
+    return Number(await this.elementBy(testId('inlay-setup-voice-bars')).attribute('data-level'))
+  }
+
+  /** The names of the microphones in the menu of "Talk", or empty while the menu is not there. */
+  async microphones(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-setup-voice-microphone-option')).texts()).map(
+      oneLine,
+    )
+  }
+
+  /** Chooses the microphone with this name in the menu of "Talk". */
+  async chooseMicrophone(name: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-voice-microphone')).selectOption(name)
+  }
+
+  /** The text under the big button about the microphone, for example while it is paused. */
+  async microphoneNote(): Promise<string> {
+    const note = this.elementBy(testId('inlay-setup-voice-paused'))
+    return (await note.count()) > 0 ? oneLine(await note.first().text()) : ''
+  }
+
+  /** The names of the voices that can read the replies, or empty with one voice. */
+  async voices(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-setup-voice-voice-option')).texts()).map(oneLine)
+  }
+
+  /** Chooses the voice with this name. */
+  async chooseVoice(name: string): Promise<void> {
+    await this.elementBy(testId('inlay-setup-voice-voice')).selectOption(name)
+  }
+
   /** "Type instead": ends "Talk", and shows the composer again. */
   async endVoice(): Promise<void> {
     await this.elementBy(testId('inlay-setup-voice-end')).click()

@@ -26,6 +26,11 @@ const agent = new RemoteSetupAgent({
   fetch: fakeAgentServer(voiceAgentReply, pause(1800)).fetch,
 })
 const speaker = new FakeSpeaker(1500)
+// Two voices, so the voice menu shows: the voice of the server, and the browser.
+const speakers = [
+  { label: 'Natural (this site)', speaker, audio: 'host' as const },
+  { label: 'Browser', speaker: new FakeSpeaker(1500) },
+]
 const transcription = { engine: FAKE_VOICE_ENGINE }
 const sayLine = (text: string) => void say(text, 60)
 
@@ -40,7 +45,7 @@ export const template = <template>
     @appearance="dark"
     @transcription={{transcription}}
     @devices={{silentDevices}}
-    @speaker={{speaker}}
+    @speakers={{speakers}}
   />
   <div
     aria-label="The person who talks (a fake)"

@@ -46,10 +46,15 @@ export async function say(text: string, stepMs = 0): Promise<void> {
   running?.onText({ text, final: true })
 }
 
-/** The microphone: one silent audio track. */
+/** The microphones: two of them, each one silent audio track. */
 export const silentDevices = {
   getUserMedia: () =>
     Promise.resolve(new AudioContext().createMediaStreamDestination().stream as MediaStream),
+  enumerateDevices: () =>
+    Promise.resolve([
+      { deviceId: 'built-in', kind: 'audioinput', label: 'MacBook Pro Microphone' },
+      { deviceId: 'headset', kind: 'audioinput', label: 'AirPods Pro' },
+    ]),
 }
 
 /** A microphone that the browser refuses. */

@@ -57,3 +57,21 @@ export function meetTranscription(env: TranscriptionEnv, search: string): Transc
   const found = chosen.flatMap(engine => list.filter(config => config.engine === engine))
   return found.length > 0 ? found : list
 }
+
+/**
+ * The address of the voice of the replies (`POST /speak`): the transcript server of
+ * `VITE_MEET_TRANSCRIBE`, over http, or undefined without one.
+ */
+export function meetSpeakUrl(env: TranscriptionEnv): string | undefined {
+  const server = text(env['VITE_MEET_TRANSCRIBE'])
+  if (!server) return undefined
+  try {
+    const url = new URL(server)
+    if (url.protocol !== 'wss:' && url.protocol !== 'ws:') return undefined
+    url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+    url.pathname = '/speak'
+    return url.toString()
+  } catch {
+    return undefined
+  }
+}

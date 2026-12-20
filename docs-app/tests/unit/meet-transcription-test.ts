@@ -1,5 +1,5 @@
 import { module, test } from 'qunit'
-import { meetTranscription } from 'docs-app/components/demo/meet-transcription'
+import { meetSpeakUrl, meetTranscription } from 'docs-app/components/demo/meet-transcription'
 
 const SERVER = 'wss://transcribe.example'
 const REMOTE = { engine: 'remote', options: { url: SERVER } }
@@ -45,5 +45,18 @@ module('Unit | the transcription configuration of the meet page', function () {
     // The link cannot add an engine, so it cannot send the audio to a new place.
     assert.deepEqual(meetTranscription({}, '?transcriber=remote'), [BROWSER, WHISPER])
     assert.deepEqual(meetTranscription(env, '?transcriber=other'), [REMOTE, BROWSER, WHISPER])
+  })
+
+  test('the voice of the replies is on the same transcript server, over https', function (assert) {
+    assert.strictEqual(
+      meetSpeakUrl({ VITE_MEET_TRANSCRIBE: 'wss://transcribe.example' }),
+      'https://transcribe.example/speak',
+    )
+    assert.strictEqual(
+      meetSpeakUrl({ VITE_MEET_TRANSCRIBE: 'ws://localhost:8090/' }),
+      'http://localhost:8090/speak',
+    )
+    assert.strictEqual(meetSpeakUrl({}), undefined)
+    assert.strictEqual(meetSpeakUrl({ VITE_MEET_TRANSCRIBE: 'not an address' }), undefined)
   })
 })

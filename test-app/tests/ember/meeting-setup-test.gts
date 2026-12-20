@@ -621,10 +621,35 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
-  async function showVoice(devices = silentDevices) {
+  /** What the microphones of a test did, in order, as one line. */
+  class OpenedMicrophones {
+    @tracked lines: readonly string[] = []
+    add(line: string) {
+      this.lines = [...this.lines, line]
+    }
+    get text(): string {
+      return this.lines.join(' / ')
+    }
+  }
+
+  async function showVoice(
+    devices: {
+      getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>
+      enumerateDevices?: () => Promise<{ deviceId: string; kind: string; label: string }[]>
+    } = silentDevices,
+    extra: {
+      speakers?: { label: string; speaker: FakeSpeaker; audio?: 'host' }[]
+      onChooseMicrophone?: (id: string) => void
+      opened?: OpenedMicrophones
+    } = {},
+  ) {
     ensureFakeVoice()
     const draft = new SetupDraft()
     const speaker = new FakeSpeaker()
+    const speakers = extra.speakers
+    const onChooseMicrophone = extra.onChooseMicrophone
+    const heard = () =>
+      (speakers ?? []).map(choice => `${choice.label}: ${choice.speaker.said.length}`).join(' / ')
     const agent = new RemoteSetupAgent({
       url: 'https://agent.example',
       library: SETUP_LIBRARY,
@@ -642,8 +667,12 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
           @transcription={{transcription}}
           @devices={{devices}}
           @speaker={{speaker}}
+          @speakers={{speakers}}
+          @onChooseMicrophone={{onChooseMicrophone}}
         />
         <p data-test-log>{{(read)}}</p>
+        <p data-test-voices>{{(heard)}}</p>
+        <p data-test-opened>{{extra.opened.text}}</p>
       </template>,
     )
     return { setup: new MeetingSetupHarness(ember()) }
@@ -668,11 +697,16 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.answers.should.deep.equal([VOICE_LINES[0]])
     await setup.summary.should.contain('Name Throughline weekly')
     await setup.orbLabel.should.equal('Skip the rest')
+    // The microphone is off while the agent answers, so the agent does not hear itself.
+    await setup.microphoneNote.should.equal('Microphone paused while the agent answers')
+    await setup.voiceLevel.should.equal(0)
     await turnLog().text.should.equal(
       'Thursday the 24th, 10:00 to 10:45, with three items that fill the slot. Do you want colours from your site?',
     )
     await setup.pressOrb()
     await setup.voiceIn('listening')
+    await setup.microphoneNote.should.equal('')
+    await setup.voiceBarCount.should.equal(32)
 
     // Reading aloud can be off; the reply still shows.
     await setup.readsAloud.should.be.true()
@@ -695,6 +729,67 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.endVoice()
     await setup.hasVoiceBar.should.be.false()
     await setup.voiceState.should.equal('off')
+  })
+
+  test('"Talk" lists the microphones, and opens the one that the host chooses', async function () {
+    const opened = new OpenedMicrophones()
+    const devices = {
+      getUserMedia: (constraints: MediaStreamConstraints) => {
+        const audio = constraints.audio as MediaTrackConstraints
+        opened.add(
+          `opened ${(audio.deviceId as { exact: string } | undefined)?.exact ?? 'default'}`,
+        )
+        return silentDevices.getUserMedia()
+      },
+      enumerateDevices: () =>
+        Promise.resolve([
+          { deviceId: 'desk', kind: 'audioinput', label: 'Desk microphone' },
+          { deviceId: 'cam', kind: 'videoinput', label: 'Camera' },
+          { deviceId: 'headset', kind: 'audioinput', label: 'Headset' },
+        ]),
+    }
+    const { setup } = await showVoice(devices, {
+      onChooseMicrophone: id => opened.add(`chose ${id}`),
+      opened,
+    })
+    await setup.talk()
+    await setup.microphones.should.deep.equal(['Desk microphone', 'Headset'])
+    await setup.chooseMicrophone('Headset')
+    await setup.voiceIn('listening')
+    await InlayHarness.at(ember(), testId('opened')).text.should.equal(
+      'opened default / chose headset / opened headset',
+    )
+    await a11yAuditChecked()
+  })
+
+  test('"Read replies aloud" shows when it is off, and the host chooses the voice', async function () {
+    const natural = new FakeSpeaker()
+    const browser = new FakeSpeaker()
+    const { setup } = await showVoice(silentDevices, {
+      speakers: [
+        { label: 'Natural (this site)', speaker: natural, audio: 'host' },
+        { label: 'Browser', speaker: browser },
+      ],
+    })
+    await setup.talk()
+    await setup.voices.should.deep.equal(['Natural (this site)', 'Browser'])
+    await setup.voiceAudio.should.equal(
+      'Your voice and the replies go to the transcript server of this site.',
+    )
+    await setup.chooseVoice('Browser')
+    await setup.voiceAudio.should.equal('Your voice goes to the transcript server of this site.')
+    await say(VOICE_LINES[0])
+    await setup.voiceIn('speaking')
+    await InlayHarness.at(ember(), testId('voices')).text.should.equal(
+      'Natural (this site): 0 / Browser: 1',
+    )
+    await setup.pressOrb()
+    await setup.voiceIn('listening')
+    await setup.toggleReadAloud()
+    await setup.readsAloud.should.be.false()
+    // Off: no voice menu, and the button says that it is off.
+    await setup.voices.should.deep.equal([])
+    await a11yAuditChecked()
   })
 
   test('"Talk" says so when the page cannot use the microphone, and the composer stays', async function () {
