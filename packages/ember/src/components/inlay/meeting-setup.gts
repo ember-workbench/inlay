@@ -107,6 +107,11 @@ export interface MeetingSetupSignature {
      * the page reads nothing aloud.
      */
     speaker?: SetupSpeaker | null | undefined
+    /**
+     * Called by Back. With it, the header shows Back in place of the Inlay brand: for a host page
+     * that has its own brand bar, so the page has one bar.
+     */
+    onBack?: (() => void) | undefined
   }
   Element: HTMLElement
 }
@@ -1351,33 +1356,46 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         }
       </style>
       <header style={{HEADER}}>
-        <div data-inlay-setup-brand style='display: flex; align-items: center; gap: 10px'>
-          <svg width='30' height='30' viewBox='0 0 64 64' role='img' aria-label='Inlay'>
-            <defs><linearGradient id='{{this.id}}-lg' x1='0' y1='0' x2='1' y2='1'><stop
-                  offset='0'
-                  stop-color='#10b981'
-                /><stop offset='1' stop-color='#065f46' /></linearGradient></defs>
-            <rect width='64' height='64' rx='14' fill='url(#{{this.id}}-lg)' />
-            <path
-              d='M14 14H50a4 4 0 0 1 4 4V46a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM32 17.6 17.6 32 32 46.4 46.4 32Z'
-              fill='#ffffff'
-              fill-rule='evenodd'
-            />
-            <rect
-              x='-8.5'
-              y='-8.5'
-              width='17'
-              height='17'
-              rx='2.4'
-              fill='#f59e0b'
-              transform='translate(32 32) rotate(45)'
-            />
-          </svg>
-          <span style='font-weight: 700; font-size: 18px; letter-spacing: -0.01em'>Inlay</span>
-          <span
-            style='padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
-          >Meets</span>
-        </div>
+        {{#if @onBack}}
+          <Button
+            @variant='outline'
+            data-test-inlay-setup-leave
+            style='height: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none'
+            {{on 'click' @onBack}}
+          >Back</Button>
+        {{else}}
+          <div
+            data-test-inlay-setup-brand-mark
+            data-inlay-setup-brand
+            style='display: flex; align-items: center; gap: 10px'
+          >
+            <svg width='30' height='30' viewBox='0 0 64 64' role='img' aria-label='Inlay'>
+              <defs><linearGradient id='{{this.id}}-lg' x1='0' y1='0' x2='1' y2='1'><stop
+                    offset='0'
+                    stop-color='#10b981'
+                  /><stop offset='1' stop-color='#065f46' /></linearGradient></defs>
+              <rect width='64' height='64' rx='14' fill='url(#{{this.id}}-lg)' />
+              <path
+                d='M14 14H50a4 4 0 0 1 4 4V46a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM32 17.6 17.6 32 32 46.4 46.4 32Z'
+                fill='#ffffff'
+                fill-rule='evenodd'
+              />
+              <rect
+                x='-8.5'
+                y='-8.5'
+                width='17'
+                height='17'
+                rx='2.4'
+                fill='#f59e0b'
+                transform='translate(32 32) rotate(45)'
+              />
+            </svg>
+            <span style='font-weight: 700; font-size: 18px; letter-spacing: -0.01em'>Inlay</span>
+            <span
+              style='padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
+            >Meets</span>
+          </div>
+        {{/if}}
         <nav
           data-inlay-setup-brand
           aria-label='Breadcrumb'

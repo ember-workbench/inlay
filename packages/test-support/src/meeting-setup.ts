@@ -52,6 +52,16 @@ export class MeetingSetupHarness extends InlayHarness {
   }
 
   /** True when the form shows. With the agent, the page does not show the form. */
+  /** True when the header shows the Inlay brand. With `@onBack`, it shows Back in its place. */
+  async hasBrand(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-brand-mark')).count()) > 0
+  }
+
+  /** Clicks Back of the header: it leaves the setup page. */
+  async leave(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-leave')).click()
+  }
+
   async hasForm(): Promise<boolean> {
     return (await this.elementBy(testId('inlay-setup-form')).count()) > 0
   }
