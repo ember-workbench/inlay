@@ -248,7 +248,10 @@ body:has(.meet-page) {
   text-align: left;
 }
 
+/* A card: its button names it in a few words, and the click area of the button covers the card
+   (::after), so the note is a description and not a part of the name of the button. */
 .meet-home-choice {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -273,7 +276,7 @@ body:has(.meet-page) {
   border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
 }
 
-.meet-home-choice:focus-visible,
+.meet-home-choice:has(.meet-home-choice-title:focus-visible),
 .meet-home-send:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -294,11 +297,30 @@ body:has(.meet-page) {
 }
 
 .meet-home-choice-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: 1.125rem;
   font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.meet-home-choice-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+
+.meet-home-choice-title:focus-visible {
+  outline: none;
 }
 
 .meet-home-choice-note {
+  margin: 0;
   font-size: 0.875rem;
   line-height: 1.45;
   color: var(--muted-foreground);
@@ -352,6 +374,114 @@ body:has(.meet-page) {
 
 .meet-home-box textarea::placeholder {
   color: color-mix(in srgb, var(--muted-foreground) 85%, var(--card));
+}
+
+/* Speak into the box: the microphone beside Send, and Stop with a level while the host talks. */
+.meet-home-box[data-listening] {
+  border-color: #e5484d;
+}
+
+.meet-home-box textarea[readonly] {
+  cursor: default;
+}
+
+.meet-home-mic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.meet-home-mic[data-failed] {
+  border-style: dashed;
+  color: var(--muted-foreground);
+}
+
+.meet-home-mic:hover {
+  background: var(--accent);
+}
+
+.meet-home-stop {
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid #e5484d;
+  border-radius: 10px;
+  background: color-mix(in srgb, #e5484d 14%, var(--card));
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meet-home-mic:focus-visible,
+.meet-home-stop:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.meet-home-level {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+
+.meet-home-level span {
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: #e5484d;
+  transform-origin: center;
+  animation: meet-home-level 0.5s ease-in-out infinite alternate;
+}
+
+.meet-home-level span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.meet-home-level span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.meet-home-level span:nth-child(4) {
+  animation-delay: 0.1s;
+}
+
+@keyframes meet-home-level {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meet-home-level span {
+    animation: none;
+  }
+}
+
+.meet-home-hint {
+  margin: 0;
+  min-height: 1.25rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+/* The message of a blocked microphone is in the text colour: red text is too faint on a light page. */
+.meet-home-hint[data-state='failed'] {
+  color: var(--foreground);
 }
 
 .meet-home-send {

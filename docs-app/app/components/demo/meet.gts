@@ -40,6 +40,7 @@ import type { Livery, MeetingDocument, ReactionId } from '@inlay-ts/core'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
+  Dictation,
   MeetingCall,
   MeetingPanel,
   MeetingPrejoin,
@@ -334,6 +335,7 @@ export default class MeetRoom extends Component {
     void Promise.resolve().then(() => this.#start())
     registerDestructor(this, () => {
       window.removeEventListener('keydown', this.keydown, true)
+      this.dictation?.stop()
       this.#leaveCall()
       this.#close()
     })
@@ -410,8 +412,72 @@ export default class MeetRoom extends Component {
     this.homeMessage = (event.target as HTMLTextAreaElement).value
   }
 
+  // Speak into the box of the start screen: the words show in the box as the host talks, and
+  // nothing goes to the agent before Send. The engines are those of the transcript of the call.
+
+  /** The dictation of the box, made at the first click of the microphone. */
+  @tracked dictation: Dictation | undefined
+  /** The text of the box before the dictation started: the new words come after it. */
+  #beforeSpeech = ''
+
+  get speaking(): boolean {
+    return this.dictation?.on === true
+  }
+
+  /** The text in the box: while the host talks, the text before it and the words so far. */
+  get homeBox(): string {
+    const dictation = this.dictation
+    if (!dictation?.on) return this.homeMessage
+    return [this.#beforeSpeech.trim(), dictation.text].filter(part => part !== '').join(' ')
+  }
+
+  /** The line under the box. */
+  get homeHint(): string {
+    const dictation = this.dictation
+    if (dictation?.state === 'failed') return dictation.error
+    if (dictation?.state === 'starting') return 'Starting the microphone.'
+    if (dictation?.state === 'listening') {
+      const audio =
+        dictation.audio === 'device'
+          ? ' Your voice stays on this device.'
+          : dictation.audio === 'host'
+            ? ' Your voice goes to the transcript server of this site.'
+            : dictation.audio === 'third-party'
+              ? ' Your browser sends your voice to its speech service.'
+              : ''
+      return `Listening. Stop keeps the words, and you can fix them before you send.${audio}`
+    }
+    return this.devices ? 'Type, or select the microphone and talk. Enter sends.' : ''
+  }
+
+  get homeHintFailed(): boolean {
+    return this.dictation?.state === 'failed'
+  }
+
+  speak = async () => {
+    const devices = this.devices
+    if (!devices) return
+    this.dictation ??= new Dictation({
+      transcription: TRANSCRIPTION,
+      microphone: () =>
+        devices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        }),
+    })
+    this.#beforeSpeech = this.homeMessage
+    await this.dictation.start()
+  }
+
+  /** Stop: the box keeps the words, and the microphone closes. */
+  stopSpeaking = () => {
+    if (!this.dictation?.on) return
+    this.homeMessage = this.homeBox
+    this.dictation.stop()
+  }
+
   /** "Set up a meeting": a new interview, from its first question. */
   setUp = async () => {
+    this.stopSpeaking()
     this.interview = await newInterview()
     this.m.send('setUp')
   }
@@ -419,6 +485,7 @@ export default class MeetRoom extends Component {
   /** The box of the start screen: a new interview, and the agent reads the message first. */
   tellAgent = async (event: Event) => {
     event.preventDefault()
+    this.stopSpeaking()
     const message = this.homeMessage.trim()
     if (message === '') return
     this.homeMessage = ''
@@ -1217,30 +1284,28 @@ export default class MeetRoom extends Component {
                 <p class='meet-home-lead'>Open a room now and send its link. Or tell the agent about
                   the meeting, and the room is ready when the people join.</p>
                 <div class='meet-home-choices'>
-                  <button
-                    type='button'
-                    class='meet-home-choice meet-home-choice-main'
-                    aria-labelledby='meet-home-start-title'
-                    aria-describedby='meet-home-start-note'
-                    {{on 'click' (send this.m 'startRoom')}}
-                  >
+                  <div class='meet-home-choice meet-home-choice-main'>
                     <Icon @icon={{ICONS.video}} @size={{24}} />
-                    <span id='meet-home-start-title' class='meet-home-choice-title'>Start a room</span>
-                    <span id='meet-home-start-note' class='meet-home-choice-note'>You get a link to
-                      send. Add the agenda and the documents later.</span>
-                  </button>
-                  <button
-                    type='button'
-                    class='meet-home-choice'
-                    aria-labelledby='meet-home-setup-title'
-                    aria-describedby='meet-home-setup-note'
-                    {{on 'click' this.setUp}}
-                  >
+                    <button
+                      type='button'
+                      class='meet-home-choice-title'
+                      aria-describedby='meet-home-start-note'
+                      {{on 'click' (send this.m 'startRoom')}}
+                    >Start a room</button>
+                    <p id='meet-home-start-note' class='meet-home-choice-note'>You get a link to
+                      send. Add the agenda and the documents later.</p>
+                  </div>
+                  <div class='meet-home-choice'>
                     <Icon @icon={{ICONS.calendar}} @size={{24}} />
-                    <span id='meet-home-setup-title' class='meet-home-choice-title'>Set up a meeting</span>
-                    <span id='meet-home-setup-note' class='meet-home-choice-note'>The name, the
-                      time, the agenda, the documents and the colours, before anyone joins.</span>
-                  </button>
+                    <button
+                      type='button'
+                      class='meet-home-choice-title'
+                      aria-describedby='meet-home-setup-note'
+                      {{on 'click' this.setUp}}
+                    >Set up a meeting</button>
+                    <p id='meet-home-setup-note' class='meet-home-choice-note'>The name, the time,
+                      the agenda, the documents and the colours, before anyone joins.</p>
+                  </div>
                 </div>
                 <form
                   class='meet-home-tell'
@@ -1249,20 +1314,58 @@ export default class MeetRoom extends Component {
                 >
                   <label for='meet-home-message' class='meet-home-label'>Or tell the agent about the
                     meeting</label>
-                  <div class='meet-home-box'>
+                  <div class='meet-home-box' data-listening={{if this.speaking 'true'}}>
                     <textarea
                       id='meet-home-message'
                       rows='2'
                       autocomplete='off'
+                      aria-describedby='meet-home-hint'
                       placeholder='Design review tomorrow at 2 pm for 45 minutes. Agenda: recap, the new start screen, questions. Open a board for notes.'
-                      value={{this.homeMessage}}
+                      readonly={{this.speaking}}
+                      value={{this.homeBox}}
                       {{on 'input' this.setHomeMessage}}
                       {{on 'keydown' this.tellOnEnter}}
                     ></textarea>
+                    {{#if this.speaking}}
+                      <button
+                        type='button'
+                        class='meet-home-stop'
+                        aria-label='Stop and keep the words'
+                        data-test-meet-home-stop
+                        {{on 'click' this.stopSpeaking}}
+                      >
+                        <span class='meet-home-level' aria-hidden='true'>
+                          <span></span><span></span><span></span><span></span>
+                        </span>
+                        Stop
+                      </button>
+                    {{else if this.devices}}
+                      <button
+                        type='button'
+                        class='meet-home-mic'
+                        aria-label='Speak'
+                        title='Speak'
+                        data-test-meet-home-speak
+                        data-failed={{if this.homeHintFailed 'true'}}
+                        {{on 'click' this.speak}}
+                      >
+                        <Icon
+                          @icon={{if this.homeHintFailed ICONS.microphoneOff ICONS.microphone}}
+                          @size={{20}}
+                        />
+                      </button>
+                    {{/if}}
                     <button type='submit' class='meet-home-send' aria-label='Send to the agent'>
                       <Icon @icon={{ICONS.send}} @size={{18}} />
                     </button>
                   </div>
+                  <p
+                    id='meet-home-hint'
+                    class='meet-home-hint'
+                    aria-live='polite'
+                    data-test-meet-home-hint
+                    data-state={{if this.homeHintFailed 'failed' (if this.speaking 'listening')}}
+                  >{{this.homeHint}}</p>
                 </form>
               </section>
             {{else if this.atSetup}}

@@ -12,6 +12,7 @@ import {
   MeetingSetupHarness,
 } from '@inlay-ts/test-support'
 import { createDoc, openDoc } from '@inlay-ts/core'
+import { VOICE_ERRORS } from '@inlay-ts/ember'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
@@ -135,6 +136,7 @@ const call = () => MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), 
 const meetingId = () => InlayHarness.at(ember(), label('Meeting ID'))
 const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
 const textbox = (name: string) => InlayHarness.at(ember(), label(name))
+const hint = () => InlayHarness.at(ember(), testId('meet-home-hint'))
 const offline = () => InlayHarness.at(ember(), testId('meet-offline'), [ROOM])
 
 /** The relay gives no document. */
@@ -232,6 +234,18 @@ module('Acceptance | the meet page', function (hooks) {
     await setup.summary.should.contain('Name Board review')
     await setup.summaryItems.should.deep.equal(['Budget 5 min', 'Questions 10 min'])
     await setup.progress.should.equal('Ready to check')
+    await a11yAudit()
+  })
+
+  test('the microphone of the start screen says so when the browser gives it no microphone', async function () {
+    await visit('/meet')
+    const speak = button('Speak')
+    await speak.self.waitFor('visible', { timeout: TIMEOUT })
+    await hint().text.should.equal('Type, or select the microphone and talk. Enter sends.')
+    // The fake camera has no audio track: the page has no microphone.
+    await speak.self.click()
+    await hint().text.should.equal(VOICE_ERRORS.microphone)
+    await button('Send to the agent').self.waitFor('visible', { timeout: TIMEOUT })
     await a11yAudit()
   })
 

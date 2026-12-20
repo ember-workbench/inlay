@@ -131,4 +131,6 @@ export {
 } from './remote-setup-agent.ts'
 export type { RemoteSetupAgentOptions } from './remote-setup-agent.ts'
 export { browserSpeaker, SetupVoice, VOICE_ERRORS } from './setup-voice.ts'
+export { Dictation } from './dictation.ts'
+export type { DictationOptions, DictationState } from './dictation.ts'
 export type { SetupSpeaker, SetupVoiceOptions, VoiceState } from './setup-voice.ts'
