@@ -63,7 +63,13 @@ ensureBrowserTranscriber()
 function meetSpeakers(url = meetSpeakUrl(import.meta.env as Record<string, unknown>)) {
   if (!url) return undefined
   const browser = browserSpeaker()
-  const natural: SetupSpeaker = serverSpeaker({ url, voice: 'af_heart', fallback: browser })
+  const natural: SetupSpeaker = serverSpeaker({
+    url,
+    voice: 'af_heart',
+    // A little faster than normal: the natural speed of the voice sounds slow in a reply.
+    speed: 1.1,
+    fallback: browser,
+  })
   return [
     { label: 'Natural (this site)', speaker: natural, audio: 'host' as const },
     ...(browser ? [{ label: 'Browser', speaker: browser }] : []),

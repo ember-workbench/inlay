@@ -21,6 +21,18 @@ export interface SetupSpeaker {
   cancel(): void
   /** How loud the voice is now, from 0 to 1, for the bars of the page. */
   level?(): number
+  /** Reads a reply while it grows: the page reads each sentence as the agent writes it. */
+  open?(): SpeechStream
+}
+
+/** A reply that grows, as `SetupSpeaker.open` reads it. */
+export interface SpeechStream {
+  /** All the text of the reply so far. */
+  update(text: string): void
+  /** The reply has no more text. */
+  close(): void
+  /** Ends when the reading ends, or after `cancel` of the speaker. */
+  readonly done: Promise<void>
 }
 
 export interface SetupVoiceOptions {
@@ -30,11 +42,18 @@ export interface SetupVoiceOptions {
   microphone: (deviceId?: string) => Promise<MediaStream>
   /** Makes the level meter of a stream. Default: `audioMeter`, with the Web Audio API. */
   meter?: ((stream: MediaStream) => LevelMeter | undefined) | undefined
-  /** Sends what the person said to the agent, and gives the reply to read aloud. */
-  send: (text: string) => Promise<string>
+  /**
+   * Sends what the person said to the agent, and gives the reply to read aloud. `onReply` gets
+   * all the text of the reply so far while the agent writes it, so the page reads it sooner.
+   */
+  send: (text: string, onReply?: (text: string) => void) => Promise<string>
   /** Reads the replies aloud. Without it, the page shows the replies only. */
   speaker?: SetupSpeaker | undefined
-  /** The silence in ms after which the page sends what the person said. Default 1200. */
+  /**
+   * The silence in ms after which the page sends what the person said. Default 400 for the
+   * transcript server of the site, which sends a final text only after 0.7 s of silence, and
+   * 1200 for the other engines.
+   */
   pauseMs?: number | undefined
 }
 
@@ -76,6 +95,10 @@ export class SetupVoice {
   #meter: LevelMeter | undefined
   #levels: ReturnType<typeof setInterval> | undefined
   #speaker: SetupSpeaker | undefined
+  /** The person skipped the reading of this reply. */
+  #skipped = false
+  /** The agent still writes the reply. */
+  #answering = false
   #said = ''
   #pause: ReturnType<typeof setTimeout> | undefined
   /** Each start has a new run, so the work of an old run stops. */
@@ -178,7 +201,10 @@ export class SetupVoice {
     this.hearing = heard.final ? this.#said : join(this.#said, text)
     clearTimeout(this.#pause)
     if (this.#said !== '')
-      this.#pause = setTimeout(() => void this.#send(), this.#options.pauseMs ?? 1200)
+      this.#pause = setTimeout(
+        () => void this.#send(),
+        this.#options.pauseMs ?? (this.audio === 'host' ? 400 : 1200),
+      )
   }
 
   async #send() {
@@ -189,16 +215,45 @@ export class SetupVoice {
     if (text === '' || this.state !== 'listening') return
     this.#pauseMicrophone()
     this.state = 'working'
+    // A timing mark, so a measure of the live page can see each step.
+    globalThis.performance?.mark?.('inlay-voice-sent')
+    const speaker = this.#speaker
+    this.#skipped = false
+    this.#answering = true
+    let stream: SpeechStream | undefined
+    const onReply = (text: string) => {
+      if (run !== this.#run || this.#skipped || !this.readAloud || !speaker?.open) return
+      if (!stream) {
+        if (text.trim() === '') return
+        stream = speaker.open()
+        this.state = 'speaking'
+      }
+      stream.update(text)
+    }
     let reply: string
     try {
-      reply = await this.#options.send(text)
+      reply = await this.#options.send(text, onReply)
     } catch (error) {
-      if (run === this.#run) this.#listenAgain(run)
+      if (run === this.#run) {
+        if (stream) speaker?.cancel()
+        this.#listenAgain(run)
+      }
       throw error
+    } finally {
+      this.#answering = false
     }
-    const speaker = this.#speaker
     if (run !== this.#run) return
-    if (!speaker || !this.readAloud || reply.trim() === '') return this.#listenAgain(run)
+    if (stream) {
+      if (!this.#skipped) {
+        stream.update(reply)
+        stream.close()
+      }
+      await stream.done
+      if (run === this.#run) this.#listenAgain(run)
+      return
+    }
+    if (this.#skipped || !speaker || !this.readAloud || reply.trim() === '')
+      return this.#listenAgain(run)
     this.state = 'speaking'
     try {
       await speaker.speak(reply)
@@ -225,7 +280,11 @@ export class SetupVoice {
 
   /** Stops the reading of the reply. The page listens again. */
   skip(): void {
-    if (this.state === 'speaking') this.#speaker?.cancel()
+    if (this.state !== 'speaking') return
+    this.#skipped = true
+    this.#speaker?.cancel()
+    // The agent can still write: the page waits for it with the microphone off.
+    if (this.#answering) this.state = 'working'
   }
 
   setMuted(muted: boolean): void {

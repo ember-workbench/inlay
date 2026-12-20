@@ -8,8 +8,14 @@ const env = process.env
 const port = Number(env['PORT'] ?? 8080)
 if (!env['ANTHROPIC_API_KEY']) console.warn('inlay-meet-agent: ANTHROPIC_API_KEY is not set.')
 
+// MEET_AGENT_EFFORT: low, medium or high. Low answers sooner.
+const effort = (['low', 'medium', 'high'] as const).find(name => name === env['MEET_AGENT_EFFORT'])
+
 const server = createAgentServer({
-  model: anthropicModel({ ...(env['MEET_AGENT_MODEL'] ? { model: env['MEET_AGENT_MODEL'] } : {}) }),
+  model: anthropicModel({
+    ...(env['MEET_AGENT_MODEL'] ? { model: env['MEET_AGENT_MODEL'] } : {}),
+    ...(effort ? { effort } : {}),
+  }),
   inspector: browserInspector({
     launch: args =>
       chromium.launch({

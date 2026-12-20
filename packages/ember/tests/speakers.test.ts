@@ -1,16 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
-import { bestVoice, sentences, serverSpeaker } from '../src/speakers.ts'
+import {
+  bestVoice,
+  browserSpeaker,
+  sentenceFeed,
+  sentences,
+  serverSpeaker,
+} from '../src/speakers.ts'
 import type { SetupSpeaker } from '../src/setup-voice.ts'
 
-/** An audio context of the tests: each buffer "plays" until `end` is called. */
+/** An audio context of the tests: each buffer lasts 1 s, and `at(s)` moves its clock. */
 function fakeContext() {
-  const played: number[] = []
-  let ends: (() => void)[] = []
+  const started: { id: number; at: number }[] = []
+  const live = new Set<{ onended: (() => void) | null; end: number }>()
+  let now = 0
   const context = {
     state: 'running',
+    get currentTime() {
+      return now
+    },
     resume: vi.fn(async () => undefined),
     destination: {},
-    decodeAudioData: vi.fn(async (bytes: ArrayBuffer) => ({ id: new Uint8Array(bytes)[0] })),
+    decodeAudioData: vi.fn(async (bytes: ArrayBuffer) => ({
+      id: new Uint8Array(bytes)[0],
+      duration: 1,
+    })),
     createAnalyser: () => ({
       fftSize: 512,
       connect: () => undefined,
@@ -18,14 +31,17 @@ function fakeContext() {
     }),
     createBufferSource() {
       const source = {
-        buffer: undefined as { id: number } | undefined,
+        buffer: undefined as { id: number; duration: number } | undefined,
         onended: null as (() => void) | null,
+        end: 0,
         connect: () => undefined,
-        start() {
-          played.push(source.buffer!.id)
-          ends.push(() => source.onended?.())
+        start(at = 0) {
+          started.push({ id: source.buffer!.id, at })
+          source.end = at + source.buffer!.duration
+          live.add(source)
         },
         stop() {
+          live.delete(source)
           source.onended?.()
         },
       }
@@ -34,24 +50,28 @@ function fakeContext() {
   }
   return {
     context: context as unknown as AudioContext,
-    played,
-    end: () => {
-      const all = ends
-      ends = []
-      for (const end of all) end()
+    started,
+    /** Moves the clock to `time` s, and ends each buffer that ended by then. */
+    at(time: number) {
+      now = time
+      for (const source of [...live])
+        if (source.end <= time) {
+          live.delete(source)
+          source.onended?.()
+        }
     },
   }
 }
 
 const flush = async () => {
-  for (let index = 0; index < 10; index++) await Promise.resolve()
+  for (let index = 0; index < 60; index++) await Promise.resolve()
 }
 
 /** A server that answers each sentence with one byte: its number. */
 function fakeServer(fail = false) {
-  const asked: { text: string; voice: string }[] = []
+  const asked: { text: string; voice: string; speed: number }[] = []
   const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body)) as { text: string; voice: string }
+    const body = JSON.parse(String(init?.body)) as { text: string; voice: string; speed: number }
     asked.push(body)
     if (fail) return new Response('', { status: 500 })
     return new Response(new Uint8Array([asked.length]))
@@ -100,60 +120,157 @@ describe('bestVoice', () => {
   })
 })
 
+describe('sentenceFeed', () => {
+  it('gives each finished sentence of a reply that grows, and the rest at the end', () => {
+    const feed = sentenceFeed()
+    expect(feed.take('Monday at ten', false)).toEqual([])
+    expect(feed.take('Monday at ten works for both. Do you', false)).toEqual([
+      'Monday at ten works for both.',
+    ])
+    expect(feed.take('Monday at ten works for both. Do you want an agenda? Add', false)).toEqual([
+      'Do you want an agenda?',
+    ])
+    expect(feed.take('Monday at ten works for both. Do you want an agenda? Add it', true)).toEqual([
+      'Add it',
+    ])
+  })
+
+  it('cuts the first sentence at its first comma, so the voice starts sooner', () => {
+    const feed = sentenceFeed()
+    expect(feed.take('I set up the Throughline weekly, on Thursday at ten', false)).toEqual([
+      'I set up the Throughline weekly,',
+    ])
+    expect(feed.take('I set up the Throughline weekly, on Thursday at ten. Next', false)).toEqual([
+      'on Thursday at ten.',
+    ])
+    // A comma after one or two words is no place to stop.
+    expect(sentenceFeed().take('Yes, Monday works for all of them.', true)).toEqual([
+      'Yes, Monday works for all of them.',
+    ])
+  })
+})
+
 describe('serverSpeaker', () => {
-  it('reads each sentence in the voice, and gets the next sentence while one plays', async () => {
-    const { context, played, end } = fakeContext()
+  const options = (context: AudioContext, fetcher: typeof fetch, fallback?: SetupSpeaker) => ({
+    url: 'https://talk.example/speak',
+    voice: 'af_heart',
+    speed: 1.1,
+    fetch: fetcher,
+    context: () => context,
+    fallback,
+  })
+
+  it('reads each sentence at the speed, and starts each one when the one before it ends', async () => {
+    const clock = fakeContext()
     const { asked, fetcher } = fakeServer()
-    const speaker = serverSpeaker({
-      url: 'https://talk.example/speak',
-      voice: 'af_heart',
-      fetch: fetcher,
-      context: () => context,
-    })
-    const done = speaker.speak('Monday at ten works. Do you want an agenda?')
+    const speaker = serverSpeaker(options(clock.context, fetcher))
+    let ended = false
+    void speaker.speak('Monday at ten works. Do you want an agenda?').then(() => (ended = true))
     await flush()
-    expect(played).toEqual([1])
     expect(asked).toEqual([
-      { text: 'Monday at ten works.', voice: 'af_heart' },
-      { text: 'Do you want an agenda?', voice: 'af_heart' },
+      { text: 'Monday at ten works.', voice: 'af_heart', speed: 1.1 },
+      { text: 'Do you want an agenda?', voice: 'af_heart', speed: 1.1 },
+    ])
+    // No gap: the second sentence starts at the end of the first.
+    expect(clock.started).toEqual([
+      { id: 1, at: 0 },
+      { id: 2, at: 1 },
     ])
     expect(speaker.level?.()).toBeCloseTo(0.5)
-    end()
+    clock.at(1)
     await flush()
-    expect(played).toEqual([1, 2])
-    end()
-    await done
+    expect(ended).toBe(false)
+    clock.at(2)
+    await flush()
+    expect(ended).toBe(true)
     expect(speaker.level?.()).toBe(0)
   })
 
-  it('reads the reply with the fallback voice when the server fails', async () => {
+  it('reads a reply while it grows: the first sentence before the agent ends', async () => {
+    const clock = fakeContext()
+    const { asked, fetcher } = fakeServer()
+    const speaker = serverSpeaker(options(clock.context, fetcher))
+    const stream = speaker.open!()
+    stream.update('Monday at ten works. Do')
+    await flush()
+    expect(asked.map(ask => ask.text)).toEqual(['Monday at ten works.'])
+    expect(clock.started).toEqual([{ id: 1, at: 0 }])
+    stream.update('Monday at ten works. Do you want an agenda?')
+    stream.close()
+    await flush()
+    expect(asked.map(ask => ask.text)).toEqual(['Monday at ten works.', 'Do you want an agenda?'])
+    clock.at(2)
+    await stream.done
+  })
+
+  it('reads the rest with the fallback voice when the server fails', async () => {
     const { context } = fakeContext()
     const fallback = new FakeFallback()
-    const speaker = serverSpeaker({
-      url: 'https://talk.example/speak',
-      voice: 'af_heart',
-      fetch: fakeServer(true).fetcher,
-      context: () => context,
-      fallback,
-    })
-    await speaker.speak('One sentence. Two sentences.')
-    expect(fallback.said).toEqual(['One sentence. Two sentences.'])
+    const speaker = serverSpeaker(options(context, fakeServer(true).fetcher, fallback))
+    await speaker.speak('One sentence here. Two sentences here.')
+    expect(fallback.said).toEqual(['One sentence here. Two sentences here.'])
   })
 
   it('stops at once and reads no more sentences after cancel', async () => {
-    const { context, played } = fakeContext()
+    const clock = fakeContext()
     const { fetcher } = fakeServer()
-    const speaker = serverSpeaker({
-      url: 'https://talk.example/speak',
-      voice: 'af_heart',
-      fetch: fetcher,
-      context: () => context,
-    })
-    const done = speaker.speak('One sentence here. Two sentences here. Three sentences here.')
+    const speaker = serverSpeaker(options(clock.context, fetcher))
+    const stream = speaker.open!()
+    stream.update('One sentence here. Two sentences here. Three')
     await flush()
     speaker.cancel()
-    await done
+    stream.update('One sentence here. Two sentences here. Three sentences here.')
+    stream.close()
+    await stream.done
     await flush()
-    expect(played).toEqual([1])
+    expect(clock.started.map(start => start.id)).toEqual([1, 2])
+    expect(speaker.level?.()).toBe(0)
+  })
+})
+
+describe('browserSpeaker', () => {
+  it('reads each piece of a reply that grows, a little faster than normal', async () => {
+    const spoken: { text: string; rate: number }[] = []
+    class Utterance {
+      rate = 1
+      voice: unknown = null
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      onboundary: (() => void) | null = null
+      readonly text: string
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    const queue: Utterance[] = []
+    const synthesis = {
+      getVoices: () => [],
+      speak: (utterance: Utterance) => {
+        spoken.push({ text: utterance.text, rate: utterance.rate })
+        queue.push(utterance)
+      },
+      cancel: vi.fn(),
+    }
+    const speaker = browserSpeaker(
+      synthesis as unknown as SpeechSynthesis,
+      Utterance as unknown as typeof SpeechSynthesisUtterance,
+      'en',
+    )!
+    const stream = speaker.open!()
+    stream.update('Monday at ten works. Do')
+    stream.update('Monday at ten works. Do you want an agenda?')
+    stream.close()
+    expect(spoken).toEqual([
+      { text: 'Monday at ten works.', rate: 1.1 },
+      { text: 'Do you want an agenda?', rate: 1.1 },
+    ])
+    let ended = false
+    void stream.done.then(() => (ended = true))
+    queue[0]!.onend?.()
+    await flush()
+    expect(ended).toBe(false)
+    queue[1]!.onend?.()
+    await flush()
+    expect(ended).toBe(true)
   })
 })

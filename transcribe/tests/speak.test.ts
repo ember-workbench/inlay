@@ -9,7 +9,7 @@ const SITE = 'http://localhost:4200'
 
 /** A server with a voice in memory: it gives one sample for each letter of the text. */
 async function served(options: Partial<TranscribeOptions> = {}) {
-  const said: { text: string; voice: string }[] = []
+  const said: { text: string; voice: string; speed: number }[] = []
   let busy = 0
   let overlap = false
   const server = createTranscribeServer({
@@ -17,10 +17,10 @@ async function served(options: Partial<TranscribeOptions> = {}) {
     recognizer: () => () => Promise.resolve(''),
     speaker: {
       voices: ['af_heart', 'am_michael'],
-      async speak(text, voice) {
+      async speak(text, voice, speed) {
         busy += 1
         if (busy > 1) overlap = true
-        said.push({ text, voice })
+        said.push({ text, voice, speed })
         await new Promise(resolve => setTimeout(resolve, 5))
         busy -= 1
         return { samples: new Float32Array(text.length).fill(0.5), rate: 24_000 }
@@ -52,7 +52,17 @@ test('reads a text aloud as a WAV file of 16-bit samples, for a page of the list
   assert.equal(wav.readUInt32LE(24), 24_000)
   assert.equal(wav.readUInt16LE(34), 16)
   assert.equal(wav.readUInt32LE(40), 'Hello there.'.length * 2)
-  assert.deepEqual(said, [{ text: 'Hello there.', voice: 'am_michael' }])
+  assert.deepEqual(said, [{ text: 'Hello there.', voice: 'am_michael', speed: 1 }])
+  await server.close()
+})
+
+test('reads at the speed that the page asks for, from 0.5 to 2', async () => {
+  const { server, said, url } = await served()
+  assert.equal((await post(url, { text: 'Quick.', speed: 1.1 })).status, 200)
+  assert.equal(said[0]?.speed, 1.1)
+  assert.equal((await post(url, { text: 'Too fast.', speed: 3 })).status, 400)
+  assert.equal((await post(url, { text: 'Not a number.', speed: 'fast' })).status, 400)
+  assert.equal(said.length, 1)
   await server.close()
 })
 

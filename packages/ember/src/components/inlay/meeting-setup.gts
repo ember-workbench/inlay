@@ -765,16 +765,25 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   }
 
   /** Sends what the host said to the agent, and gives the new text of the agent to read aloud. */
-  sayToAgent = async (text: string): Promise<string> => {
+  sayToAgent = async (text: string, onReply?: (text: string) => void): Promise<string> => {
     const agent = this.agent
     if (!agent) return ''
     const before = new Set(agent.transcript.map(entry => entry.id))
+    const reply = () =>
+      agent.transcript
+        .filter(entry => !before.has(entry.id) && entry.from === 'agent')
+        .map(entry => entry.text)
+        .join(' ')
     this.#follow = true
-    await agent.answer(text, this.draft)
-    return agent.transcript
-      .filter(entry => !before.has(entry.id) && entry.from === 'agent')
-      .map(entry => entry.text)
-      .join(' ')
+    // The agent writes its reply into the transcript: the voice gets it every 50 ms, so the
+    // reading starts before the agent ends.
+    const watch = onReply ? setInterval(() => onReply(reply()), 50) : undefined
+    try {
+      await agent.answer(text, this.draft)
+    } finally {
+      clearInterval(watch)
+    }
+    return reply()
   }
 
   get #speaker(): SetupSpeaker | undefined {

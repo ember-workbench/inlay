@@ -64,6 +64,10 @@ beforeEach(() => {
   FakeEngine.last = undefined
   removers = [
     registerTranscriber('voice-fake', { audio: 'host', create: () => new FakeEngine() }),
+    registerTranscriber('voice-browser-fake', {
+      audio: 'third-party',
+      create: () => new FakeEngine(),
+    }),
     registerTranscriber('voice-broken', {
       audio: 'device',
       create: () => {
@@ -106,9 +110,10 @@ describe('SetupVoice', () => {
     engine.say('Thursday at ten', false)
     expect(voice.hearing).toBe('Throughline weekly. Thursday at ten')
     engine.say('Thursday at ten.')
-    vi.advanceTimersByTime(1000)
+    // The transcript server sends a final text after 0.7 s of silence: the page waits 0.4 s more.
+    vi.advanceTimersByTime(350)
     expect(sent).toEqual([])
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(100)
     await flush()
     expect(sent).toEqual(['Throughline weekly. Thursday at ten.'])
     expect(voice.hearing).toBe('')
@@ -347,5 +352,110 @@ describe('SetupVoice', () => {
     await flush()
     expect(first.said).toEqual([])
     expect(second.said).toEqual(['Hi.'])
+  })
+  it('waits 1.2 s after the speech of an engine that is not the transcript server', async () => {
+    const sent: string[] = []
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-browser-fake', allowThirdParty: true },
+      microphone: fakeMicrophone().open,
+      send: async text => {
+        sent.push(text)
+        return ''
+      },
+    })
+    await voice.start()
+    FakeEngine.last!.say('Hello there.')
+    vi.advanceTimersByTime(1000)
+    expect(sent).toEqual([])
+    vi.advanceTimersByTime(300)
+    await flush()
+    expect(sent).toEqual(['Hello there.'])
+  })
+
+  it('reads the reply while the agent writes it, and listens again when both end', async () => {
+    const microphone = fakeMicrophone()
+    const updates: string[] = []
+    let closed = false
+    let endReading: () => void = () => undefined
+    const speaker: SetupSpeaker = {
+      speak: () => Promise.reject(new Error('The page reads the reply as it grows.')),
+      cancel: () => endReading(),
+      open: () => ({
+        update: text => updates.push(text),
+        close: () => (closed = true),
+        done: new Promise<void>(resolve => (endReading = resolve)),
+      }),
+    }
+    let write: (text: string) => void = () => undefined
+    let answer: (reply: string) => void = () => undefined
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      speaker,
+      send: (_text, onReply) => {
+        write = text => onReply?.(text)
+        return new Promise<string>(resolve => (answer = resolve))
+      },
+    })
+    await voice.start()
+    FakeEngine.last!.say('Book Monday.')
+    vi.advanceTimersByTime(500)
+    await flush()
+    expect(voice.state).toBe('working')
+    write('')
+    expect(voice.state).toBe('working')
+    write('Monday at ten works.')
+    expect(voice.state).toBe('speaking')
+    expect(microphone.track.enabled).toBe(false)
+    write('Monday at ten works. Do you want an agenda?')
+    answer('Monday at ten works. Do you want an agenda?')
+    await flush()
+    expect(updates).toEqual([
+      'Monday at ten works.',
+      'Monday at ten works. Do you want an agenda?',
+      'Monday at ten works. Do you want an agenda?',
+    ])
+    expect(closed).toBe(true)
+    expect(voice.state).toBe('speaking')
+    endReading()
+    await flush()
+    expect(voice.state).toBe('listening')
+    expect(microphone.track.enabled).toBe(true)
+  })
+
+  it('stops the reading at a skip, and reads no more of that reply', async () => {
+    const updates: string[] = []
+    let endReading: () => void = () => undefined
+    const speaker: SetupSpeaker = {
+      speak: () => Promise.resolve(),
+      cancel: () => endReading(),
+      open: () => ({
+        update: text => updates.push(text),
+        close: () => undefined,
+        done: new Promise<void>(resolve => (endReading = resolve)),
+      }),
+    }
+    let write: (text: string) => void = () => undefined
+    let answer: (reply: string) => void = () => undefined
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: fakeMicrophone().open,
+      speaker,
+      send: (_text, onReply) => {
+        write = text => onReply?.(text)
+        return new Promise<string>(resolve => (answer = resolve))
+      },
+    })
+    await voice.start()
+    FakeEngine.last!.say('Book Monday.')
+    vi.advanceTimersByTime(500)
+    await flush()
+    write('Monday at ten works.')
+    voice.skip()
+    write('Monday at ten works. Do you want an agenda?')
+    expect(updates).toEqual(['Monday at ten works.'])
+    answer('Monday at ten works. Do you want an agenda?')
+    await flush()
+    expect(voice.state).toBe('listening')
   })
 })
