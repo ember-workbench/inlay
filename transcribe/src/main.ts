@@ -3,6 +3,7 @@ import { whisperRecognizer } from '../../packages/whisper/src/recognizer.ts'
 import type { Recognizer } from '../../packages/whisper/src/recognizer.ts'
 import { ffmpegDecoder } from './decode.ts'
 import { createTranscribeServer } from './server.ts'
+import { kokoroSpeaker } from './voice.ts'
 
 const port = Number(process.env['PORT'] ?? 8080)
 // The folder of the models, when the default one (in `node_modules`) is not writable.
@@ -18,6 +19,7 @@ const server = createTranscribeServer({
     recognizers.set(language, found)
     return found
   },
+  speaker: kokoroSpeaker(),
 })
 server.http.listen(port, () => console.log(`inlay-transcribe: listening on port ${port}`))
 

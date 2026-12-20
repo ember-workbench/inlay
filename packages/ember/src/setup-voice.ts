@@ -2,12 +2,15 @@
 // text; after a pause the text goes to the agent as one message, the same as a typed message.
 // The page can read the reply aloud with the speech of the browser.
 //
-// The turns are strict: while the agent works or speaks, the page takes no speech. So the
-// microphone does not send the reply of the agent back to the agent. The person skips the rest
+// The turns are strict: while the agent works or speaks, the microphone is off and the engine
+// stops. A new engine starts when the page listens again, so a late transcript of the reply (a
+// server reads one sentence at a time) never goes back to the agent. The person skips the rest
 // of a reply with a button.
 import { tracked } from '@glimmer/tracking'
 import { createTranscriber, transcriberAudio } from '@inlay-ts/core'
 import type { AudioPlace, Transcriber, TranscriptText, TranscriptionConfig } from '@inlay-ts/core'
+import { audioMeter } from './audio-meter.ts'
+import type { LevelMeter } from './audio-meter.ts'
 
 /** What the voice does now. */
 export type VoiceState = 'off' | 'starting' | 'listening' | 'working' | 'speaking' | 'failed'
@@ -16,13 +19,17 @@ export type VoiceState = 'off' | 'starting' | 'listening' | 'working' | 'speakin
 export interface SetupSpeaker {
   speak(text: string): Promise<void>
   cancel(): void
+  /** How loud the voice is now, from 0 to 1, for the bars of the page. */
+  level?(): number
 }
 
 export interface SetupVoiceOptions {
   /** The engines, in order: the first that starts makes the text, as in the call. */
   transcription: TranscriptionConfig | readonly TranscriptionConfig[]
-  /** Opens the microphone, for example with `getUserMedia({ audio: true })`. */
-  microphone: () => Promise<MediaStream>
+  /** Opens the microphone with the id of a device, or the default microphone with no id. */
+  microphone: (deviceId?: string) => Promise<MediaStream>
+  /** Makes the level meter of a stream. Default: `audioMeter`, with the Web Audio API. */
+  meter?: ((stream: MediaStream) => LevelMeter | undefined) | undefined
   /** Sends what the person said to the agent, and gives the reply to read aloud. */
   send: (text: string) => Promise<string>
   /** Reads the replies aloud. Without it, the page shows the replies only. */
@@ -35,6 +42,9 @@ export const VOICE_ERRORS = {
   microphone: 'The page cannot use your microphone. Allow it in the browser, or type instead.',
   engine: 'Talking does not work in this browser. Type instead.',
 } as const
+
+/** How often the level is read, in milliseconds. */
+const LEVEL_EVERY = 50
 
 const join = (...parts: string[]) =>
   parts
@@ -52,11 +62,20 @@ export class SetupVoice {
   @tracked audio: AudioPlace | undefined
   /** Why the voice failed, or empty. */
   @tracked error = ''
+  /** How loud it is now, from 0 to 1: the person while it listens, the agent while it speaks. */
+  @tracked level = 0
+  /** The chosen microphone, or undefined for the default one. */
+  @tracked microphoneId: string | undefined
 
   readonly #options: SetupVoiceOptions
   readonly #configs: readonly TranscriptionConfig[]
   #stream: MediaStream | undefined
+  #track: MediaStreamTrack | undefined
   #engine: Transcriber | undefined
+  #at = 0
+  #meter: LevelMeter | undefined
+  #levels: ReturnType<typeof setInterval> | undefined
+  #speaker: SetupSpeaker | undefined
   #said = ''
   #pause: ReturnType<typeof setTimeout> | undefined
   /** Each start has a new run, so the work of an old run stops. */
@@ -67,6 +86,7 @@ export class SetupVoice {
     this.#configs = Array.isArray(options.transcription)
       ? options.transcription
       : [options.transcription as TranscriptionConfig]
+    this.#speaker = options.speaker
   }
 
   get on(): boolean {
@@ -74,17 +94,18 @@ export class SetupVoice {
   }
 
   get canSpeak(): boolean {
-    return this.#options.speaker !== undefined
+    return this.#speaker !== undefined
   }
 
-  async start(): Promise<void> {
+  async start(deviceId: string | undefined = this.microphoneId): Promise<void> {
     this.stop()
+    this.microphoneId = deviceId
     const run = ++this.#run
     this.error = ''
     this.state = 'starting'
     let stream: MediaStream
     try {
-      stream = await this.#options.microphone()
+      stream = await this.#options.microphone(deviceId)
     } catch {
       if (run === this.#run) this.#fail(VOICE_ERRORS.microphone)
       return
@@ -96,8 +117,29 @@ export class SetupVoice {
     this.#stream = stream
     const track = stream.getAudioTracks()[0]
     if (!track) return this.#fail(VOICE_ERRORS.microphone)
+    this.#track = track
     track.enabled = !this.muted
+    this.#meter = (this.#options.meter ?? audioMeter)(stream)
+    this.#levels = setInterval(() => (this.level = this.#readLevel()), LEVEL_EVERY)
     this.#startEngine(track, 0, run)
+  }
+
+  /** Another microphone. While the voice is on, it starts again with the new one. */
+  async chooseMicrophone(deviceId: string): Promise<void> {
+    this.microphoneId = deviceId
+    if (this.on) await this.start(deviceId)
+  }
+
+  /** Another voice for the next replies. */
+  setSpeaker(speaker: SetupSpeaker | undefined): void {
+    if (this.state === 'speaking') this.#speaker?.cancel()
+    this.#speaker = speaker
+  }
+
+  #readLevel(): number {
+    if (this.state === 'speaking') return this.#speaker?.level?.() ?? 0
+    if (this.state !== 'listening' || this.muted) return 0
+    return this.#meter?.read() ?? 0
   }
 
   #startEngine(track: MediaStreamTrack, at: number, run: number) {
@@ -108,6 +150,7 @@ export class SetupVoice {
       this.#stopEngine()
       this.#startEngine(track, at + 1, run)
     }
+    this.#at = at
     try {
       const engine = createTranscriber(config)
       this.#engine = engine
@@ -144,31 +187,52 @@ export class SetupVoice {
     this.#said = ''
     this.hearing = ''
     if (text === '' || this.state !== 'listening') return
+    this.#pauseMicrophone()
     this.state = 'working'
     let reply: string
     try {
       reply = await this.#options.send(text)
-    } finally {
-      if (run === this.#run && this.state === 'working') this.state = 'listening'
+    } catch (error) {
+      if (run === this.#run) this.#listenAgain(run)
+      throw error
     }
-    const speaker = this.#options.speaker
-    if (run !== this.#run || !speaker || !this.readAloud || reply.trim() === '') return
+    const speaker = this.#speaker
+    if (run !== this.#run) return
+    if (!speaker || !this.readAloud || reply.trim() === '') return this.#listenAgain(run)
     this.state = 'speaking'
     try {
       await speaker.speak(reply)
     } finally {
-      if (run === this.#run && this.state === 'speaking') this.state = 'listening'
+      if (run === this.#run) this.#listenAgain(run)
     }
+  }
+
+  /** The microphone is off and the engine stops, so the voice of the agent is not heard. */
+  #pauseMicrophone() {
+    clearTimeout(this.#pause)
+    this.#stopEngine()
+    if (this.#track) this.#track.enabled = false
+  }
+
+  /** The microphone is on again, with a new engine: nothing of the old turn comes back. */
+  #listenAgain(run: number) {
+    if (this.state !== 'working' && this.state !== 'speaking') return
+    const track = this.#track
+    if (!track) return
+    track.enabled = !this.muted
+    this.#startEngine(track, this.#at, run)
   }
 
   /** Stops the reading of the reply. The page listens again. */
   skip(): void {
-    if (this.state === 'speaking') this.#options.speaker?.cancel()
+    if (this.state === 'speaking') this.#speaker?.cancel()
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted
-    for (const track of this.#stream?.getAudioTracks() ?? []) track.enabled = !muted
+    // While the agent works or speaks, the microphone stays off: it comes on after the reply.
+    const paused = this.state === 'working' || this.state === 'speaking'
+    if (this.#track && !paused) this.#track.enabled = !muted
     if (muted) {
       clearTimeout(this.#pause)
       this.#said = ''
@@ -198,41 +262,17 @@ export class SetupVoice {
     this.#run += 1
     clearTimeout(this.#pause)
     this.#stopEngine()
+    clearInterval(this.#levels)
+    this.#meter?.stop()
+    this.#meter = undefined
+    this.level = 0
     for (const track of this.#stream?.getTracks() ?? []) track.stop()
     this.#stream = undefined
-    if (this.state === 'speaking') this.#options.speaker?.cancel()
+    this.#track = undefined
+    if (this.state === 'speaking') this.#speaker?.cancel()
     this.#said = ''
     this.hearing = ''
     this.audio = undefined
     this.state = 'off'
-  }
-}
-
-/**
- * Reads replies with the speech of the browser (`speechSynthesis`), or undefined in a browser
- * without it. The browser can send the text to its vendor to make the speech.
- */
-export function browserSpeaker(
-  synthesis: SpeechSynthesis | undefined = Reflect.get(globalThis, 'speechSynthesis') as
-    SpeechSynthesis | undefined,
-  Utterance: typeof SpeechSynthesisUtterance | undefined = Reflect.get(
-    globalThis,
-    'SpeechSynthesisUtterance',
-  ) as typeof SpeechSynthesisUtterance | undefined,
-): SetupSpeaker | undefined {
-  if (!synthesis || !Utterance) return undefined
-  return {
-    speak(text) {
-      return new Promise<void>(resolve => {
-        const utterance = new Utterance(text)
-        utterance.onend = () => resolve()
-        utterance.onerror = () => resolve()
-        synthesis.cancel()
-        synthesis.speak(utterance)
-      })
-    },
-    cancel() {
-      synthesis.cancel()
-    },
   }
 }

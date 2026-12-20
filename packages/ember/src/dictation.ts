@@ -4,16 +4,12 @@
 import { tracked } from '@glimmer/tracking'
 import { createTranscriber, transcriberAudio } from '@inlay-ts/core'
 import type { AudioPlace, Transcriber, TranscriptText, TranscriptionConfig } from '@inlay-ts/core'
+import { audioMeter } from './audio-meter.ts'
+import type { LevelMeter } from './audio-meter.ts'
 import { VOICE_ERRORS } from './setup-voice.ts'
 
 /** What the dictation does now. */
 export type DictationState = 'off' | 'starting' | 'listening' | 'failed'
-
-/** Reads how loud the microphone is now, from 0 to 1. */
-export interface LevelMeter {
-  read(): number
-  stop(): void
-}
 
 export interface DictationOptions {
   /** The engines, in order: the first that starts makes the text, as in the call. */
@@ -29,32 +25,6 @@ export interface DictationOptions {
 
 /** How often the level is read, in milliseconds. */
 const LEVEL_EVERY = 50
-
-/**
- * The level of a stream from an `AnalyserNode`: the loudest sample of the last frame, a little
- * amplified so that normal speech fills most of the meter. No meter without Web Audio.
- */
-export function audioMeter(stream: MediaStream): LevelMeter | undefined {
-  if (typeof AudioContext === 'undefined') return undefined
-  const context = new AudioContext()
-  const analyser = context.createAnalyser()
-  analyser.fftSize = 512
-  const source = context.createMediaStreamSource(stream)
-  source.connect(analyser)
-  const samples = new Float32Array(analyser.fftSize)
-  return {
-    read() {
-      analyser.getFloatTimeDomainData(samples)
-      let peak = 0
-      for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
-      return Math.min(1, peak * 2.5)
-    },
-    stop() {
-      source.disconnect()
-      void context.close()
-    },
-  }
-}
 
 const join = (...parts: string[]) =>
   parts

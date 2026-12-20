@@ -55,6 +55,9 @@ overrides:
   '@switchyard-ts/core': 0.8.0
   '@switchyard-ts/ember': 0.8.0
   '@switchyard-ts/graph': 0.8.0
+  # kokoro-js (the voice of the transcript server) asks for Transformers.js ^3. The server has
+  # ^4 for Whisper, so one copy serves the two models, with one folder of models.
+  'kokoro-js>@huggingface/transformers': ^4.3.2
 
 # ember-repl (a Kolay dependency, used by docs-app) is a v2 addon with no addon-main file,
 # which the classic-compat build requires. The patch adds the standard shim.

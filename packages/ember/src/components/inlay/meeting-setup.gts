@@ -16,12 +16,20 @@ import {
   ROOM_BRAND_LIMIT,
   themeFile,
 } from '@inlay-ts/core'
-import type { AgentImage, AgentImageType, Kind, Meeting, TranscriptionConfig } from '@inlay-ts/core'
+import type {
+  AgentImage,
+  AgentImageType,
+  AudioPlace,
+  Kind,
+  Meeting,
+  TranscriptionConfig,
+} from '@inlay-ts/core'
 import { mainColours } from '../../remote-setup-agent.ts'
-import { browserSpeaker, SetupVoice } from '../../setup-voice.ts'
+import { SetupVoice } from '../../setup-voice.ts'
+import { browserSpeaker } from '../../speakers.ts'
 import type { SetupSpeaker } from '../../setup-voice.ts'
-import { fillText, initials, meetingTexts } from '../../meeting.ts'
-import type { MeetingDevices } from '../../meeting.ts'
+import { deviceOptions, fillText, initials, meetingTexts } from '../../meeting.ts'
+import type { DeviceOption, MeetingDevices } from '../../meeting.ts'
 import {
   dropRoles,
   missingText,
@@ -100,13 +108,31 @@ export interface MeetingSetupSignature {
      * and `devices`, the interview has "Talk": the host talks to the agent (ADR 0012).
      */
     transcription?: TranscriptionConfig | readonly TranscriptionConfig[] | undefined
-    /** The microphone of "Talk". */
-    devices?: Pick<MeetingDevices, 'getUserMedia'> | undefined
+    /** The microphone of "Talk". With `enumerateDevices`, the host chooses the microphone. */
+    devices?:
+      | (Pick<MeetingDevices, 'getUserMedia'> & Partial<Pick<MeetingDevices, 'enumerateDevices'>>)
+      | undefined
+    /** The microphone that "Talk" opens first, for example the one of the start screen. */
+    microphoneId?: string | undefined
+    /** Called when the host chooses another microphone in "Talk", with its id. */
+    onChooseMicrophone?: ((id: string) => void) | undefined
     /**
      * Reads the replies of the agent aloud in "Talk". Default: the speech of the browser. `null`:
      * the page reads nothing aloud.
      */
     speaker?: SetupSpeaker | null | undefined
+    /**
+     * The voices that the host can choose for the replies, in place of `speaker`. The first is
+     * the default. With two or more, "Talk" has a voice menu.
+     */
+    speakers?:
+      | readonly {
+          label: string
+          speaker: SetupSpeaker
+          /** Where the text of the replies goes, for the line under the big button. */
+          audio?: AudioPlace | undefined
+        }[]
+      | undefined
     /**
      * Called by Back. With it, the header shows Back in place of the Inlay brand: for a host page
      * that has its own brand bar, so the page has one bar.
@@ -291,6 +317,23 @@ const VOICE_SIDE = css(
     'font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer',
 )
 const VOICE_END = css(`justify-self: end; ${VOICE_SIDE.toString()}`)
+const VOICE_START = css(
+  'justify-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 8px',
+)
+const VOICE_ROW = css('display: flex; align-items: center; gap: 16px; min-height: 84px')
+const VOICE_BARS = css('display: flex; align-items: center; gap: 3px; height: 60px')
+const VOICE_PICK = css(
+  'display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-foreground)',
+)
+const VOICE_SELECT = css(
+  'min-height: 32px; height: auto; padding: 0 28px 0 10px; border: 1px solid var(--border); ' +
+    'border-radius: 999px; background: var(--card); font-size: 13px; width: auto; max-width: 260px',
+)
+const VOICE_PAUSED = css(
+  'display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; ' +
+    'border: 1px solid var(--border); border-radius: 999px; font-size: 13px; ' +
+    'color: var(--muted-foreground)',
+)
 const VOICE_MIDDLE = css(
   'display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center',
 )
@@ -466,6 +509,10 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   @tracked unseen = false
   /** "Talk": the voice of the host, after the first start. */
   @tracked voice: SetupVoice | undefined
+  /** The microphones of "Talk". Their names show after the first permission. */
+  @tracked microphones: DeviceOption[] = []
+  /** The voice of the replies: its place in `speakers`. */
+  @tracked voiceIndex = 0
   /** The conversation follows new text: the person is at its end. */
   #follow = true
 
@@ -730,19 +777,137 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       .join(' ')
   }
 
+  get #speaker(): SetupSpeaker | undefined {
+    const chosen = this.args.speakers?.[this.voiceIndex]?.speaker
+    if (chosen) return chosen
+    return this.args.speaker === null ? undefined : (this.args.speaker ?? browserSpeaker())
+  }
+
   startVoice = async () => {
     const { transcription, devices } = this.args
     if (!transcription || !devices) return
     this.voice ??= new SetupVoice({
       transcription,
-      microphone: () =>
+      microphone: deviceId =>
         devices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: {
+            ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
         }),
-      speaker: this.args.speaker === null ? undefined : (this.args.speaker ?? browserSpeaker()),
+      speaker: this.#speaker,
       send: this.sayToAgent,
     })
-    await this.voice.start()
+    await this.voice.start(this.voice.microphoneId ?? this.args.microphoneId)
+    // The names of the microphones show only after the browser gave a microphone.
+    if (this.voice.on && devices.enumerateDevices) {
+      try {
+        this.microphones = deviceOptions(
+          await devices.enumerateDevices(),
+          'audioinput',
+          'Microphone {number}',
+        )
+      } catch {
+        this.microphones = []
+      }
+    }
+  }
+
+  get microphoneValue(): string {
+    return this.voice?.microphoneId ?? this.microphones[0]?.id ?? ''
+  }
+
+  chooseMicrophone = async (id: string) => {
+    this.args.onChooseMicrophone?.(id)
+    await this.voice?.chooseMicrophone(id)
+  }
+
+  /** The voices of the menu: only with two or more, and while the page reads aloud. */
+  get voiceChoices(): { value: string; label: string }[] {
+    const speakers = this.args.speakers ?? []
+    if (speakers.length < 2 || !this.readAloud) return []
+    return speakers.map((choice, at) => ({ value: String(at), label: choice.label }))
+  }
+
+  get voiceValue(): string {
+    return String(this.voiceIndex)
+  }
+
+  chooseVoice = (value: string) => {
+    this.voiceIndex = Number(value)
+    this.voice?.setSpeaker(this.#speaker)
+  }
+
+  /** The microphone is off while the agent works or speaks, so it does not hear itself. */
+  get microphonePaused(): boolean {
+    const state = this.voice?.state
+    return state === 'working' || state === 'speaking'
+  }
+
+  /**
+   * The 32 bars of the level, 16 on each side of the big button: red for the host, the colour
+   * of the page for the agent, flat while nobody talks. The bars near the button are higher.
+   */
+  get voiceBars(): { left: SafeString[]; right: SafeString[] } {
+    const voice = this.voice
+    const speaking = voice?.state === 'speaking'
+    const level = voice?.level ?? 0
+    const colour = speaking ? 'var(--primary)' : this.listening ? '#e5484d' : 'var(--border)'
+    const bar = (away: number) => {
+      const shape = Math.exp((-away * away) / 60) * (0.55 + 0.45 * Math.abs(Math.sin(away * 1.7)))
+      const height = 4 + 52 * Math.min(1, level * 1.4) * shape
+      return css(
+        `width: 4px; height: ${height.toFixed(1)}px; border-radius: 2px; ` +
+          `background: ${colour}; transition: height 50ms linear`,
+      )
+    }
+    const away = Array.from({ length: 16 }, (_, at) => at)
+    return { left: away.map(at => bar(15 - at)), right: away.map(at => bar(at)) }
+  }
+
+  get voiceLevel(): string {
+    return (this.voice?.level ?? 0).toFixed(2)
+  }
+
+  /** The ring of the big button grows with the voice. */
+  get ringLook(): SafeString {
+    const scale = 1 + 0.25 * Math.min(1, (this.voice?.level ?? 0) * 1.4)
+    const colour = this.voice?.state === 'speaking' ? 'var(--primary)' : '#e5484d'
+    return css(
+      'position: absolute; inset: 0; border-radius: 50%; ' +
+        `border: 2px solid ${colour}; transform: scale(${scale.toFixed(2)}); ` +
+        'transition: transform 50ms linear',
+    )
+  }
+
+  get ringOn(): boolean {
+    return this.listening || this.voice?.state === 'speaking'
+  }
+
+  /** "Read replies aloud": filled when on, plain when off. */
+  get readLook(): SafeString {
+    return this.readAloud
+      ? css(
+          `${VOICE_SIDE.toString()}; border-color: var(--primary); ` +
+            'background: color-mix(in srgb, var(--primary) 14%, var(--card))',
+        )
+      : css(`${VOICE_SIDE.toString()}; color: var(--muted-foreground)`)
+  }
+
+  get readSwitch(): SafeString {
+    return css(
+      'position: relative; display: inline-block; width: 30px; height: 18px; ' +
+        `border-radius: 9px; margin-left: 2px; background: ${this.readAloud ? 'var(--primary)' : 'var(--border)'}`,
+    )
+  }
+
+  get readKnob(): SafeString {
+    return css(
+      `position: absolute; top: 2px; left: ${this.readAloud ? 14 : 2}px; width: 14px; ` +
+        'height: 14px; border-radius: 50%; background: var(--card); transition: left 120ms ease',
+    )
   }
 
   endVoice = () => this.voice?.stop()
@@ -816,7 +981,9 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       case 'device':
         return 'Your voice stays on this device.'
       case 'host':
-        return 'Your voice goes to the transcript server of this site.'
+        return this.readAloud && this.args.speakers?.[this.voiceIndex]?.audio === 'host'
+          ? 'Your voice and the replies go to the transcript server of this site.'
+          : 'Your voice goes to the transcript server of this site.'
       case 'third-party':
         return 'Your browser sends your voice to its speech service.'
       default:
@@ -1284,16 +1451,6 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             transform: rotate(360deg);
           }
         }
-        @keyframes inlay-setup-ring {
-          from {
-            transform: scale(1);
-            opacity: 0.5;
-          }
-          to {
-            transform: scale(1.4);
-            opacity: 0;
-          }
-        }
         [data-inlay-setup-dot] {
           animation: inlay-setup-pulse 0.9s ease-in-out infinite alternate;
         }
@@ -1306,13 +1463,9 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         [data-inlay-setup-spin] {
           animation: inlay-setup-spin 1s linear infinite;
         }
-        [data-inlay-setup-ring] {
-          animation: inlay-setup-ring 1.6s ease-out infinite;
-        }
         @media (prefers-reduced-motion: reduce) {
           [data-inlay-setup-dot],
-          [data-inlay-setup-spin],
-          [data-inlay-setup-ring] {
+          [data-inlay-setup-spin] {
             animation: none;
           }
         }
@@ -1344,8 +1497,18 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             gap: 8px !important;
             padding: 12px 0 14px !important;
           }
-          [data-test-inlay-setup-voice] [data-inlay-setup-voice-label] {
+          [data-test-inlay-setup-voice] [data-inlay-setup-voice-label],
+          [data-inlay-setup-voice-switch],
+          [data-inlay-setup-voice-pick] {
+            display: none !important;
+          }
+          /* Six bars on each side of the big button: the ones near it. */
+          [data-inlay-setup-voice-bars='left'] > :nth-child(-n + 10),
+          [data-inlay-setup-voice-bars='right'] > :nth-child(n + 7) {
             display: none;
+          }
+          [data-test-inlay-setup-voice-microphone] {
+            max-width: 100% !important;
           }
           [data-test-inlay-setup-voice-read],
           [data-test-inlay-setup-voice-end] {
@@ -1665,14 +1828,14 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
             {{#if this.voiceOn}}
               <div data-test-inlay-setup-voice style={{VOICE_BAR}}>
-                <div style='justify-self: start'>
+                <div style={{VOICE_START}}>
                   {{#if this.canReadAloud}}
                     <button
                       type='button'
                       data-test-inlay-setup-voice-read
                       aria-label='Read replies aloud'
                       aria-pressed={{if this.readAloud 'true' 'false'}}
-                      style={{VOICE_SIDE}}
+                      style={{this.readLook}}
                       {{on 'click' this.toggleReadAloud}}
                     >
                       <svg
@@ -1685,32 +1848,111 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                         stroke-width='2'
                         stroke-linecap='round'
                         stroke-linejoin='round'
-                      ><path d='M11 5 6 9H3v6h3l5 4zM16 9a4 4 0 0 1 0 6' /></svg>
+                      >{{#if this.readAloud}}<path
+                            d='M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14'
+                          />{{else}}<path
+                            d='M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6'
+                          />{{/if}}</svg>
                       <span data-inlay-setup-voice-label>Read replies aloud</span>
+                      <span
+                        aria-hidden='true'
+                        data-inlay-setup-voice-switch
+                        style={{this.readSwitch}}
+                      ><span style={{this.readKnob}}></span></span>
                     </button>
+                    {{#if this.voiceChoices.length}}
+                      <label data-inlay-setup-voice-pick style={{VOICE_PICK}}>
+                        Voice
+                        <NativeSelect
+                          data-test-inlay-setup-voice-voice
+                          style={{VOICE_SELECT}}
+                          @value={{this.voiceValue}}
+                          @onValueChange={{this.chooseVoice}}
+                          as |s|
+                        >
+                          {{#each this.voiceChoices key='value' as |choice|}}
+                            <s.Option
+                              @value={{choice.value}}
+                              data-test-inlay-setup-voice-voice-option
+                            >{{choice.label}}</s.Option>
+                          {{/each}}
+                        </NativeSelect>
+                      </label>
+                    {{/if}}
                   {{/if}}
                 </div>
                 <div style={{VOICE_MIDDLE}}>
-                  <span style='position: relative; display: grid; place-items: center'>
-                    {{#if this.listening}}
-                      <span
-                        aria-hidden='true'
-                        data-inlay-setup-ring
-                        style='position: absolute; inset: 0; border-radius: 50%; border: 2px solid #e5484d'
-                      ></span>
-                    {{/if}}
-                    <button
-                      type='button'
-                      data-test-inlay-setup-voice-orb
-                      aria-label={{this.orb.label}}
-                      disabled={{this.orb.disabled}}
-                      style={{this.orb.look}}
-                      {{on 'click' this.pressOrb}}
+                  <div style={{VOICE_ROW}}>
+                    <span
+                      aria-hidden='true'
+                      data-test-inlay-setup-voice-bars
+                      data-inlay-setup-voice-bars='left'
+                      data-level={{this.voiceLevel}}
+                      style={{VOICE_BARS}}
                     >
+                      {{#each this.voiceBars.left as |look|}}
+                        <span data-test-inlay-setup-voice-bar style={{look}}></span>
+                      {{/each}}
+                    </span>
+                    <span style='position: relative; display: grid; place-items: center'>
+                      {{#if this.ringOn}}
+                        <span
+                          aria-hidden='true'
+                          data-inlay-setup-ring
+                          style={{this.ringLook}}
+                        ></span>
+                      {{/if}}
+                      <button
+                        type='button'
+                        data-test-inlay-setup-voice-orb
+                        aria-label={{this.orb.label}}
+                        disabled={{this.orb.disabled}}
+                        style={{this.orb.look}}
+                        {{on 'click' this.pressOrb}}
+                      >
+                        <svg
+                          aria-hidden='true'
+                          width='28'
+                          height='28'
+                          viewBox='0 0 24 24'
+                          fill='none'
+                          stroke='currentColor'
+                          stroke-width='2'
+                          stroke-linecap='round'
+                          stroke-linejoin='round'
+                        >{{#if this.microphonePaused}}<rect
+                              x='7'
+                              y='7'
+                              width='10'
+                              height='10'
+                              rx='2'
+                              fill='currentColor'
+                            />{{else}}<rect x='9' y='3' width='6' height='12' rx='3' /><path
+                              d='M5 11a7 7 0 0 0 14 0M12 18v3'
+                            />{{/if}}</svg>
+                      </button>
+                    </span>
+                    <span
+                      aria-hidden='true'
+                      data-inlay-setup-voice-bars='right'
+                      style={{VOICE_BARS}}
+                    >
+                      {{#each this.voiceBars.right as |look|}}
+                        <span data-test-inlay-setup-voice-bar style={{look}}></span>
+                      {{/each}}
+                    </span>
+                  </div>
+                  <span
+                    data-test-inlay-setup-voice-line
+                    role='status'
+                    style={{SMALL}}
+                  >{{this.voiceLine}}</span>
+                  {{#if this.microphonePaused}}
+                    <span data-test-inlay-setup-voice-paused style={{VOICE_PAUSED}}>
                       <svg
                         aria-hidden='true'
-                        width='28'
-                        height='28'
+                        width='14'
+                        height='14'
                         viewBox='0 0 24 24'
                         fill='none'
                         stroke='currentColor'
@@ -1718,15 +1960,27 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                         stroke-linecap='round'
                         stroke-linejoin='round'
                       ><rect x='9' y='3' width='6' height='12' rx='3' /><path
-                          d='M5 11a7 7 0 0 0 14 0M12 18v3'
+                          d='M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18'
                         /></svg>
-                    </button>
-                  </span>
-                  <span
-                    data-test-inlay-setup-voice-line
-                    role='status'
-                    style={{SMALL}}
-                  >{{this.voiceLine}}</span>
+                      Microphone paused while the agent answers
+                    </span>
+                  {{else if this.microphones.length}}
+                    <NativeSelect
+                      data-test-inlay-setup-voice-microphone
+                      aria-label='Microphone'
+                      style={{VOICE_SELECT}}
+                      @value={{this.microphoneValue}}
+                      @onValueChange={{this.chooseMicrophone}}
+                      as |s|
+                    >
+                      {{#each this.microphones key='id' as |microphone|}}
+                        <s.Option
+                          @value={{microphone.id}}
+                          data-test-inlay-setup-voice-microphone-option
+                        >{{microphone.label}}</s.Option>
+                      {{/each}}
+                    </NativeSelect>
+                  {{/if}}
                   {{#if this.voiceAudio}}
                     <span
                       data-test-inlay-setup-voice-audio

@@ -545,6 +545,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     await this.dictation.start(id)
   }
 
+  /** The microphone that the host chose in "Talk": the start screen uses it next. */
+  rememberMicrophone = (id: string) => {
+    this.microphoneId = id
+  }
+
   /** Stop: the box keeps the words, and the microphone closes. */
   stopSpeaking = () => {
     if (!this.dictation?.on) return
@@ -1635,6 +1640,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                     @onOpenRoom={{this.openSetupRoom}}
                     @transcription={{TRANSCRIPTION}}
                     @devices={{this.devices}}
+                    @microphoneId={{this.microphoneId}}
+                    @onChooseMicrophone={{this.rememberMicrophone}}
                     @onBack={{send this.m 'closeSetup'}}
                   />
                 {{/if}}

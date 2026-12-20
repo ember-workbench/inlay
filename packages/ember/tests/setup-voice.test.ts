@@ -217,4 +217,135 @@ describe('SetupVoice', () => {
       'The page cannot use your microphone. Allow it in the browser, or type instead.',
     )
   })
+  it('turns the microphone off while the agent works and speaks, then listens with a new engine', async () => {
+    const microphone = fakeMicrophone()
+    const speaker = new FakeSpeaker()
+    const sent: string[] = []
+    let answer: (reply: string) => void = () => undefined
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      speaker,
+      send: text => {
+        sent.push(text)
+        return new Promise<string>(resolve => (answer = resolve))
+      },
+    })
+    await voice.start()
+    const first = FakeEngine.last!
+    first.say('Book Monday.')
+    vi.advanceTimersByTime(1300)
+    await flush()
+    expect(voice.state).toBe('working')
+    expect(microphone.track.enabled).toBe(false)
+    expect(first.stopped).toBe(true)
+    answer('Monday at ten works.')
+    await flush()
+    expect(voice.state).toBe('speaking')
+    expect(microphone.track.enabled).toBe(false)
+    speaker.finish()
+    await flush()
+    expect(voice.state).toBe('listening')
+    expect(microphone.track.enabled).toBe(true)
+    const second = FakeEngine.last!
+    expect(second).not.toBe(first)
+    // The transcript of the reply comes late from the old engine: it does not go to the agent.
+    first.say('Monday at ten works.')
+    vi.advanceTimersByTime(2000)
+    await flush()
+    expect(sent).toEqual(['Book Monday.'])
+    second.say('Add an agenda.')
+    vi.advanceTimersByTime(1300)
+    await flush()
+    expect(sent).toEqual(['Book Monday.', 'Add an agenda.'])
+  })
+
+  it('keeps the microphone off after the reply when the person muted it', async () => {
+    const microphone = fakeMicrophone()
+    const speaker = new FakeSpeaker()
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      speaker,
+      send: async () => 'Done.',
+    })
+    await voice.start()
+    FakeEngine.last!.say('Hello.')
+    vi.advanceTimersByTime(1300)
+    await flush()
+    voice.setMuted(true)
+    speaker.finish()
+    await flush()
+    expect(voice.state).toBe('listening')
+    expect(microphone.track.enabled).toBe(false)
+  })
+
+  it('has the level of the microphone while it listens, of the voice while it speaks, and none while the agent works', async () => {
+    let micLevel = 0.4
+    const speaker = Object.assign(new FakeSpeaker(), { level: () => 0.7 })
+    let answer: (reply: string) => void = () => undefined
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: fakeMicrophone().open,
+      meter: () => ({ read: () => micLevel, stop: () => undefined }),
+      speaker,
+      send: () => new Promise<string>(resolve => (answer = resolve)),
+    })
+    await voice.start()
+    vi.advanceTimersByTime(50)
+    expect(voice.level).toBe(0.4)
+    micLevel = 0.9
+    vi.advanceTimersByTime(50)
+    expect(voice.level).toBe(0.9)
+    FakeEngine.last!.say('Hello.')
+    vi.advanceTimersByTime(1300)
+    await flush()
+    expect(voice.state).toBe('working')
+    expect(voice.level).toBe(0)
+    answer('Hi.')
+    await flush()
+    vi.advanceTimersByTime(50)
+    expect(voice.state).toBe('speaking')
+    expect(voice.level).toBe(0.7)
+    voice.stop()
+    expect(voice.level).toBe(0)
+  })
+
+  it('opens the microphone that the person chooses, and changes it while it listens', async () => {
+    const microphone = fakeMicrophone()
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      send: async () => '',
+    })
+    await voice.chooseMicrophone('usb')
+    expect(microphone.open).not.toHaveBeenCalled()
+    await voice.start()
+    expect(microphone.open).toHaveBeenLastCalledWith('usb')
+    const before = FakeEngine.last!
+    await voice.chooseMicrophone('headset')
+    expect(microphone.open).toHaveBeenLastCalledWith('headset')
+    expect(microphone.track.stopped).toBe(true)
+    expect(before.stopped).toBe(true)
+    expect(voice.state).toBe('listening')
+    expect(voice.microphoneId).toBe('headset')
+  })
+
+  it('reads the replies with the voice that the person chooses', async () => {
+    const first = new FakeSpeaker()
+    const second = new FakeSpeaker()
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: fakeMicrophone().open,
+      speaker: first,
+      send: async () => 'Hi.',
+    })
+    await voice.start()
+    voice.setSpeaker(second)
+    FakeEngine.last!.say('Hello.')
+    vi.advanceTimersByTime(1300)
+    await flush()
+    expect(first.said).toEqual([])
+    expect(second.said).toEqual(['Hi.'])
+  })
 })

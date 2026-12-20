@@ -83,3 +83,16 @@ it.describe('the share link of a meeting', () => {
     })
   })
 })
+
+// "Talk" on the setup page (canvas "Meet setup: talk to the agent, fixed"): the bars of the level
+// around the big button, the switch of "Read replies aloud", the voice and the microphone menus.
+it('the picture of the bar of "Talk" while it listens', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(story('Inlay/Meeting/Setup, talk to the agent'))
+  await page.locator('[data-test-inlay-setup-talk]').click()
+  const setup = page.locator('[data-test-inlay-meeting-setup][data-voice="listening"]')
+  await expect(setup).toBeVisible()
+  await expect(page.locator('[data-test-inlay-setup-voice-microphone]')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await expect(page.locator('[data-test-inlay-setup-voice]')).toHaveScreenshot('talk-listening.png')
+})
