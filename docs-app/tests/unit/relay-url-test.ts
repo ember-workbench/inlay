@@ -1,5 +1,5 @@
 import { module, test } from 'qunit'
-import { RELAY_URL, relayUrl } from 'docs-app/demos/room'
+import { RELAY_URL, relayHttpUrl, relayUrl } from 'docs-app/demos/room'
 
 module('Unit | relayUrl', function () {
   test('gives the demo relay with no relay in the query', function (assert) {
@@ -34,5 +34,16 @@ module('Unit | relayUrl', function () {
     ]) {
       assert.strictEqual(relayUrl(`?relay=${encodeURIComponent(other)}`), RELAY_URL, other)
     }
+  })
+})
+
+module('Unit | relayHttpUrl', function () {
+  test('gives the web address of the relay of the WebSocket', function (assert) {
+    assert.strictEqual(
+      relayHttpUrl('wss://inlay-relay.ember-workbench.dev'),
+      'https://inlay-relay.ember-workbench.dev',
+    )
+    assert.strictEqual(relayHttpUrl('ws://localhost:8080/ws'), 'http://localhost:8080')
+    assert.strictEqual(relayHttpUrl('wss://relay.example.org/'), 'https://relay.example.org')
   })
 })

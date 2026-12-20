@@ -60,6 +60,14 @@ export function relayUrl(search: string): string {
   return asked && isLocalRelay(asked) ? asked : RELAY_URL
 }
 
+/** The web address of the relay of the WebSocket `url`: the share codes are there (relay/src/share.ts). */
+export function relayHttpUrl(url: string): string {
+  return url
+    .replace(/^ws(s?):/, 'http$1:')
+    .replace(/\/ws\/?$/, '')
+    .replace(/\/+$/, '')
+}
+
 /** The room and the engine in the hash of the page (`#room=<id>&engine=loro`). */
 export function readHash(hash: string): { room: string | null; engine: EngineName | null } {
   const params = new URLSearchParams(hash.replace(/^#/, ''))

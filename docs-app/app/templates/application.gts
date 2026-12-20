@@ -19,7 +19,7 @@ export default class Application extends Component {
   @service declare router: RouterService
 
   get bare(): boolean {
-    return ['hero', 'embed', 'meet'].includes(this.router.currentRouteName ?? '')
+    return ['hero', 'embed', 'meet', 'meet-link'].includes(this.router.currentRouteName ?? '')
   }
 
   <template>

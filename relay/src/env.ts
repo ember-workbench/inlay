@@ -32,6 +32,13 @@ export interface RelayEnv {
   archiveMaxBytes: number
   /** The bucket of the archives (`INLAY_ARCHIVE_BUCKET`). Without it, they are in Postgres. */
   archiveBucket: ArchiveBucket | undefined
+  /** The site of the share links (`MEET_ORIGIN`), with no slash at the end. */
+  meetOrigin: string
+  /**
+   * The `index.html` of the meet page (`MEET_INDEX_URL`), for the page of a share link, for
+   * example on the private network of Railway. Without it, a share link has no card.
+   */
+  meetIndexUrl: string | undefined
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -136,7 +143,18 @@ export function readEnv(env: Record<string, string | undefined>): RelayEnv {
     archiveRetentionMs: wholeNumber(env, 'INLAY_ARCHIVE_RETENTION_DAYS', 7) * DAY_MS,
     archiveMaxBytes: wholeNumber(env, 'INLAY_ARCHIVE_MAX_BYTES', 200 * 1024 * 1024),
     archiveBucket: readArchiveBucket(env),
+    meetOrigin: readOrigin(env['MEET_ORIGIN']),
+    meetIndexUrl: env['MEET_INDEX_URL']?.trim() || undefined,
   }
+}
+
+/** The site of the share links: an https or http origin. Default the meet page. */
+function readOrigin(value: string | undefined): string {
+  const origin = value?.trim().replace(/\/+$/, '')
+  if (!origin) return 'https://meet.inlay.ember-workbench.dev'
+  if (!/^https?:\/\/[^/]+$/.test(origin))
+    throw new Error(`Set MEET_ORIGIN to a site such as https://meet.example.org, not "${value}".`)
+  return origin
 }
 
 /** The port of the Node server (`relay/src/main.ts`): `PORT`, as Railway gives it, or 8080. */

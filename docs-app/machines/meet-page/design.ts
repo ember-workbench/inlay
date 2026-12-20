@@ -81,6 +81,19 @@ export default defineDesign<MeetMachine>({
       openLink: { say: 'The page loads with a room in its link' },
       copyLink: { say: 'A click on Copy link' },
     },
+    'The short link and the share sheet': {
+      makeShareLink: { say: 'The room is open, so the page asks for its short link' },
+      shareLinkMade: { say: 'The relay gave the short link', args: ['kqz-mwtr-pfa'] },
+      shareLinkFailed: { say: 'The relay made no short link' },
+      linkResolved: {
+        say: 'The page opened with a short link that the relay knows',
+        args: ['kqz-mwtr-pfa'],
+      },
+      linkUnknown: { say: 'The page opened with a short link that the relay does not know' },
+      forgetShareLink: { say: 'The page moved to a new room' },
+      openShareSheet: { say: 'Open the room, or a click on Share in the call' },
+      closeShareSheet: { say: 'A click on Go to the room, or on Close' },
+    },
     'The join screen': {
       join: { say: 'A click on Join now', args: ['Dara Park'] },
       joinAgain: { say: 'A click on Join again' },
@@ -190,6 +203,8 @@ export default defineDesign<MeetMachine>({
     loadDocument:
       'The page opens the document on the relay. It sends documentOpened or documentFailed.',
     writeLink: 'The page writes the link into the clipboard. It sends linkCopied or copyFailed.',
+    createCode:
+      'The page sends the card of the meeting to the relay. It sends shareLinkMade or shareLinkFailed.',
     openPresented: 'The page opens the document that the host presents, in the workspace.',
     showPresented:
       'The entry of the following state: it emits openPresented one time, also when the mode changes in the same event.',

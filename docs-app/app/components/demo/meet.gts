@@ -35,11 +35,16 @@ import type { IconNode } from '@ember-joinery/ember'
 import { modifier } from 'ember-modifier'
 import { throwConfetti } from './confetti.ts'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { Meeting, REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
+import { DEFAULT_LIVERY, Meeting, REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
 import type { Livery, MeetingDocument, ReactionId } from '@inlay-ts/core'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
+  SHARE_CODE,
+  googleCalendarUrl,
+  inviteIcs,
+  outlookCalendarUrl,
+  shareUrl,
   Dictation,
   deviceOptions,
   MeetingCall,
@@ -54,6 +59,7 @@ import {
   openRoom,
 } from '@inlay-ts/ember'
 import type {
+  Invite,
   MeetingCallMark,
   MeetingDevices,
   MeetingPreset,
@@ -62,7 +68,14 @@ import type {
   PrejoinChoice,
 } from '@inlay-ts/ember'
 import { machine, send } from '@switchyard-ts/ember'
-import { hasSample, newRoomId, readHash, relayUrl, roomName } from '../../demos/room.ts'
+import {
+  hasSample,
+  newRoomId,
+  readHash,
+  relayHttpUrl,
+  relayUrl,
+  roomName,
+} from '../../demos/room.ts'
 import { paneCall } from '../../demos/call.ts'
 import { saveScheme } from '../../color-scheme.ts'
 import type { PaneCall } from '../../demos/call.ts'
@@ -81,7 +94,12 @@ import {
   Panel,
   Presenter,
   Screen,
+  ShareLink,
+  ShareSheet as Sheet,
 } from '../../../machines/meet-page/machine.ts'
+import { ShareSheet } from './meet-share-sheet.gts'
+import { cardWhen, shareCard } from './meet-share.ts'
+import type MeetLinksService from '../../services/meet-links.ts'
 import { PLUS } from './icons.ts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
 import { MeetSetup, newInterview } from './meet-setup.gts'
@@ -282,10 +300,18 @@ const showOpenTab = modifier((bar: HTMLElement, [_open]: [string]) => {
   return () => cancelAnimationFrame(frame)
 })
 
-export default class MeetRoom extends Component {
+export interface MeetRoomSignature {
+  Args: {
+    /** The code of a short link (`/kqz-mwtr-pfa`): the page opens the room of the code. */
+    code?: string | undefined
+  }
+}
+
+export default class MeetRoom extends Component<MeetRoomSignature> {
   @service('demo-location') declare location: DemoLocationService
   @service('demo-media') declare media: DemoMediaService
   @service('meet-docs') declare docs: MeetDocsService
+  @service('meet-links') declare links: MeetLinksService
 
   readonly m = new MeetMachine()
   /** False until the machine runs. The page reads the machine only after that. */
@@ -328,7 +354,7 @@ export default class MeetRoom extends Component {
   #stopMeeting: (() => void) | undefined
   #stopCall: (() => void) | undefined
 
-  constructor(owner: Owner, args: object) {
+  constructor(owner: Owner, args: MeetRoomSignature['Args']) {
     super(owner, args)
     // The machine starts after the render of the component. At its start and at each event it
     // reads its state in the guards and then changes it, and Ember permits that only out of a
@@ -346,7 +372,9 @@ export default class MeetRoom extends Component {
     if (isDestroying(this)) return
     machine(this, this.m)
     this.#work()
-    this.#read()
+    const code = this.args.code
+    if (code) void this.#resolveCode(code)
+    else this.#read()
     registerDestructor(
       this,
       this.location.onHashChange(() => this.#read()),
@@ -402,7 +430,10 @@ export default class MeetRoom extends Component {
   }
 
   /** "Open the room" of the setup page: the page makes the room and writes the setup into it. */
-  openSetupRoom = (preset: MeetingPreset) => this.m.openSetupRoom(preset)
+  openSetupRoom = (preset: MeetingPreset) => {
+    this.m.openSetupRoom(preset)
+    this.m.openShareSheet()
+  }
 
   /** The text of the box of the start screen: the first message to the agent. */
   @tracked homeMessage = ''
@@ -631,11 +662,112 @@ export default class MeetRoom extends Component {
     return this.room ?? ''
   }
 
+  /** The link of the room: the short link when the page has it, else the long link. */
   get link(): string {
+    void this.changes
+    const code = this.m.code
+    if (code) return shareUrl(this.links.origin, code)
     return this.room
       ? `${this.location.href.replace(/#.*$/, '')}${hashOf(this.room, this.mode)}`
       : ''
   }
+
+  /** The link as the fields show it: with no `https://`, so the code at its end shows. */
+  get shownLink(): string {
+    return this.link.replace(/^https:\/\//, '')
+  }
+
+  /** The relay is making the short link of the room. */
+  get makingLink(): boolean {
+    return this.m.matches(ShareLink.Making)
+  }
+
+  /** The page opened with a short link that the relay does not know. */
+  get unknownLink(): boolean {
+    return this.m.matches(ShareLink.Unknown)
+  }
+
+  get sheetOpen(): boolean {
+    return this.m.matches(Sheet.Open)
+  }
+
+  /** What the invite needs: the short link, and the name, time, agenda and documents. */
+  get invite(): Invite | undefined {
+    void this.meetingChanges
+    void this.changes
+    const code = this.m.code
+    const info = this.meeting?.info()
+    if (!code || !info) return undefined
+    const time =
+      info.start && info.minutes && info.zone
+        ? { start: info.start, minutes: info.minutes, zone: info.zone }
+        : undefined
+    return {
+      code,
+      url: shareUrl(this.links.origin, code),
+      title: info.title && info.title !== PLAIN_TITLE ? info.title : 'Inlay Meet',
+      time,
+      note: '',
+      agenda: (this.meeting?.agendaItems() ?? []).map(item => ({
+        title: item.title,
+        minutes: item.minutes ?? 0,
+      })),
+      documents: (this.meeting?.documents() ?? []).map(doc => ({
+        kind: doc.kind as Invite['documents'][number]['kind'],
+        title: doc.title,
+      })),
+    }
+  }
+
+  get sheetTitle(): string {
+    return this.invite?.title ?? 'Inlay Meet'
+  }
+
+  get sheetWhen(): string {
+    const invite = this.invite
+    if (!invite?.time || !this.room) return ''
+    return cardWhen(shareCard(this.room, { title: '', time: invite.time }, DEFAULT_LIVERY))
+  }
+
+  get googleLink(): string | undefined {
+    const invite = this.invite
+    return invite && googleCalendarUrl(invite)
+  }
+
+  get outlookLink(): string | undefined {
+    const invite = this.invite
+    return invite && outlookCalendarUrl(invite)
+  }
+
+  get hasIcs(): boolean {
+    return this.invite?.time !== undefined
+  }
+
+  /** True when the browser has a share sheet of its own (`navigator.share`). */
+  get canShareLink(): boolean {
+    return typeof navigator.share === 'function'
+  }
+
+  /** Saves the .ics file of the invite. */
+  downloadIcs = () => {
+    const invite = this.invite
+    const ics = invite && inviteIcs(invite, { stamp: Date.now(), sequence: 0 })
+    if (!invite || !ics) return
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${invite.code}.ics`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  /** Opens the share sheet of the system with the link. */
+  shareSystem = () => {
+    void navigator.share({ title: this.sheetTitle, url: this.link }).catch(() => undefined)
+  }
+
+  openShareSheet = () => this.m.openShareSheet()
+  closeShareSheet = () => this.m.closeShareSheet()
 
   get copyLabel(): string {
     return this.m.matches(Link.Copied) ? 'Copied' : 'Copy link'
@@ -896,7 +1028,11 @@ export default class MeetRoom extends Component {
       m.on(m.askScreen, () => void this.#askScreen()),
       m.on(m.stopScreen, () => this.#stopScreen()),
       m.on(m.saveMode, ({ mode }) => {
-        if (this.room && typeof mode === 'string') this.location.setHash(hashOf(this.room, mode))
+        if (!this.room || typeof mode !== 'string') return
+        // A short link keeps the room in its path: the hash has the mode only.
+        if (this.m.code && this.links.atRoot)
+          this.location.setHash(mode === 'grid' ? '' : `#mode=${mode}`)
+        else this.location.setHash(hashOf(this.room, mode))
       }),
       m.on(m.sendReaction, ({ reaction }) => this.#sendReaction(reaction)),
       m.on(m.flipHand, () => this.#flipHand()),
@@ -905,6 +1041,7 @@ export default class MeetRoom extends Component {
       m.on(m.createDocument, ({ kind }) => void this.#createDocument(String(kind))),
       m.on(m.loadDocument, () => void this.#loadDocument()),
       m.on(m.writeLink, () => void this.#writeLink()),
+      m.on(m.createCode, () => void this.#createCode()),
       m.on(m.openPresented, () => this.#openPresented()),
       m.on(m.resolveMuteRequest, () => {
         if (this.#request) this.meeting?.resolveRequest(this.#request)
@@ -915,9 +1052,52 @@ export default class MeetRoom extends Component {
     registerDestructor(this, () => stops.forEach(stop => stop()))
   }
 
-  /** Reads the room and the mode from the hash. A different room opens its meeting. */
-  #read(): void {
-    const { room } = readHash(this.location.hash)
+  /** Opens the room of the short link `code`, from the relay. */
+  async #resolveCode(code: string): Promise<void> {
+    const relay = relayHttpUrl(relayUrl(this.location.search))
+    const info = SHARE_CODE.test(code)
+      ? await this.links.find(relay, code).catch(() => undefined)
+      : undefined
+    if (isDestroying(this)) return
+    if (!info) return this.m.linkUnknown()
+    this.m.linkResolved(code)
+    this.#read(info.room)
+  }
+
+  /** Asks the relay for the short link of the room, with the card of its meeting. */
+  async #createCode(): Promise<void> {
+    const room = this.#room
+    const info = this.meeting?.info()
+    if (!room) return this.m.shareLinkFailed()
+    const time =
+      info?.start && info.minutes && info.zone
+        ? { start: info.start, minutes: info.minutes, zone: info.zone }
+        : undefined
+    const title = info?.title && info.title !== PLAIN_TITLE ? info.title : ''
+    const livery = this.roomLivery ?? { ...DEFAULT_LIVERY, brand: 'Inlay Meet' }
+    const card = shareCard(room, { title, time }, livery)
+    try {
+      const relay = relayHttpUrl(relayUrl(this.location.search))
+      const code = await this.links.create(relay, card, livery.font)
+      if (isDestroying(this) || room !== this.#room) return
+      this.m.shareLinkMade(code)
+      this.links.show(code, this.mode === 'grid' ? '' : `#mode=${this.mode}`)
+    } catch {
+      if (!isDestroying(this)) this.m.shareLinkFailed()
+    }
+  }
+
+  /**
+   * Reads the room and the mode from the hash. A different room opens its meeting. `fromCode`
+   * is the room of a short link: the hash then has the mode only.
+   */
+  #read(fromCode?: string): void {
+    const room = fromCode ?? readHash(this.location.hash).room ?? (this.m.code ? this.#room : null)
+    // A new room of this page (Start a new room) gets a short link of its own.
+    const linked = [ShareLink.Making, ShareLink.Ready, ShareLink.Failed].some(state =>
+      this.m.matches(state),
+    )
+    if (!fromCode && linked && this.#room && room !== this.#room) this.m.forgetShareLink()
     if (room !== this.#room) {
       this.#room = room
       this.room = room
@@ -1177,6 +1357,8 @@ export default class MeetRoom extends Component {
     this.meeting = meeting
     this.#stopMeeting = meeting.onChange(() => this.#meetingChanged(meeting))
     this.m.meetingOpened()
+    // The room is open: the page asks for its short link, once.
+    if (this.m.matches(ShareLink.None) || this.m.matches(ShareLink.Failed)) this.m.makeShareLink()
   }
 
   /** Closes each document of the room. A connection that is not open yet stops when it opens. */
@@ -1241,9 +1423,9 @@ export default class MeetRoom extends Component {
                 {{/each}}
               </NativeSelect>
             {{/if}}
-            <Button class='meet-copy' {{on 'click' (send this.m 'copyLink')}}>
-              <Icon @icon={{if this.copied ICONS.check ICONS.copy}} @size={{18}} />
-              <span class='meet-copy-label'>{{this.copyLabel}}</span>
+            <Button class='meet-copy' data-test-meet-share {{on 'click' this.openShareSheet}}>
+              <Icon @icon={{ICONS.share}} @size={{18}} />
+              <span class='meet-copy-label'>Share</span>
             </Button>
           {{/if}}
           <Button
@@ -1324,7 +1506,20 @@ export default class MeetRoom extends Component {
               </Alert>
             {{/if}}
 
-            {{#if this.atHome}}
+            {{#if this.unknownLink}}
+              <section class='meet-home' data-test-meet-unknown-link>
+                <Empty as |e|>
+                  <e.Header>
+                    <e.Title>This link is not known</e.Title>
+                    <e.Description>The meeting of this link ended, or the link has a mistake. Ask
+                      the host for the link again, or start a meeting.</e.Description>
+                  </e.Header>
+                  <e.Content>
+                    <a class='meet-unknown-start' href='/meet'>Start a meeting</a>
+                  </e.Content>
+                </Empty>
+              </section>
+            {{else if this.atHome}}
               <section class='meet-home' data-test-meet-home aria-labelledby='meet-home-title'>
                 <h2 id='meet-home-title' class='meet-home-title'>Start a meeting</h2>
                 <p class='meet-home-lead'>Open a room now and send its link. Or tell the agent about
@@ -1466,9 +1661,14 @@ export default class MeetRoom extends Component {
                         <p class='meet-note'>A meeting takes up to 4 people. Each person with the
                           link can join.</p>
                         <div class='meet-link'>
-                          <Label for='meet-room-link'>Meeting ID</Label>
+                          <Label for='meet-room-link'>Meeting link</Label>
                           <div class='meet-link-row'>
-                            <Input id='meet-room-link' readonly @value={{this.roomId}} />
+                            <Input
+                              id='meet-room-link'
+                              readonly
+                              aria-busy={{if this.makingLink 'true'}}
+                              @value={{this.shownLink}}
+                            />
                             <Button
                               @variant='outline'
                               @size='icon'
@@ -1488,9 +1688,14 @@ export default class MeetRoom extends Component {
                           HTTPS.</a.Description>
                       </Alert>
                       <div class='meet-link'>
-                        <Label for='meet-room-link'>Meeting ID</Label>
+                        <Label for='meet-room-link'>Meeting link</Label>
                         <div class='meet-link-row'>
-                          <Input id='meet-room-link' readonly @value={{this.roomId}} />
+                          <Input
+                            id='meet-room-link'
+                            readonly
+                            aria-busy={{if this.makingLink 'true'}}
+                            @value={{this.shownLink}}
+                          />
                           <Button
                             @variant='outline'
                             @size='icon'
@@ -1765,6 +1970,24 @@ export default class MeetRoom extends Component {
           {{/if}}
         </section>
       </shell.Main>
+      <ShareSheet
+        @open={{this.sheetOpen}}
+        @title={{this.sheetTitle}}
+        @when={{this.sheetWhen}}
+        @link={{this.shownLink}}
+        @making={{this.makingLink}}
+        @copyLabel={{this.copyLabel}}
+        @copied={{this.copied}}
+        @copyIcon={{if this.copied ICONS.check ICONS.copy}}
+        @google={{this.googleLink}}
+        @outlook={{this.outlookLink}}
+        @hasIcs={{this.hasIcs}}
+        @canShare={{this.canShareLink}}
+        @onCopy={{send this.m 'copyLink'}}
+        @onIcs={{this.downloadIcs}}
+        @onShare={{this.shareSystem}}
+        @onClose={{this.closeShareSheet}}
+      />
     </AppShell>
   </template>
 }

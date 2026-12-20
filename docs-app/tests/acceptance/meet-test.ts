@@ -133,11 +133,50 @@ const layout = () => InlayHarness.at(ember(), testId('meet-layout'), [ROOM])
 const panel = () => MeetingPanelHarness.at(ember(), testId('inlay-meeting-panel'), [ROOM])
 const prejoin = () => MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-prejoin'), [ROOM])
 const call = () => MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
-const meetingId = () => InlayHarness.at(ember(), label('Meeting ID'))
+const meetingLink = () => InlayHarness.at(ember(), label('Meeting link'))
+
+/** Waits until the field of the link on the join screen shows `link`, with no `https://`. */
+async function linkIs(full: string) {
+  const link = full.replace(/^https:\/\//, '')
+  await meetingLink().self.waitFor('visible', { timeout: TIMEOUT })
+  for (let tries = 0; tries < 50; tries++) {
+    if ((await meetingLink().self.inputValue()) === link) return
+    await new Promise(done => setTimeout(done, 50))
+  }
+  throw new Error(`The link is ${await meetingLink().self.inputValue()}, not ${link}.`)
+}
 const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
 const textbox = (name: string) => InlayHarness.at(ember(), label(name))
 const hint = () => InlayHarness.at(ember(), testId('meet-home-hint'))
 const offline = () => InlayHarness.at(ember(), testId('meet-offline'), [ROOM])
+
+const MEET = 'https://meet.inlay.ember-workbench.dev'
+
+/** The short links of the relay, in memory: one code for each room. `failing` refuses each one. */
+class FakeLinks extends Service {
+  origin = MEET
+  atRoot = true
+  failing = false
+  codes = new Map<string, string>()
+  cards: { room: string; title: string }[] = []
+  shown: string[] = []
+  async create(_relay: string, card: { room: string; title: string }) {
+    if (this.failing) throw new Error('The relay made no code.')
+    this.cards.push(card)
+    const known = [...this.codes].find(([, room]) => room === card.room)?.[0]
+    if (known) return known
+    const code = ['kqz-mwtr-pfa', 'bcd-fghj-kmn', 'pqr-stuv-wxy'][this.codes.size] ?? 'zzz-zzzz-zzz'
+    this.codes.set(code, card.room)
+    return code
+  }
+  async find(_relay: string, code: string) {
+    const room = this.codes.get(code)
+    return room ? { code, room, title: '', brand: '', colours: {}, image: false } : undefined
+  }
+  show(code: string) {
+    this.shown.push(code)
+  }
+}
 
 /** The relay gives no document. */
 class NoDocs extends Service {
@@ -160,6 +199,7 @@ module('Acceptance | the meet page', function (hooks) {
     this.owner.register('service:demo-location', MeetLocation)
     this.owner.register('service:demo-media', FakeMedia)
     this.owner.register('service:meet-docs', FakeDocs)
+    this.owner.register('service:meet-links', FakeLinks)
     // A test browser on a CI runner has no mouse, so Joinery takes it for a phone.
     setPosture(DESKTOP)
   })
@@ -188,10 +228,9 @@ module('Acceptance | the meet page', function (hooks) {
     const room = DemoHarness.at(ember(), ROOM)
     await room.self.waitFor('visible', { timeout: TIMEOUT })
     await room.start()
-    // The field shows the id of the meeting only. The copy control gives the full link.
-    await meetingId().self.waitFor('visible', { timeout: TIMEOUT })
-    const id = await meetingId().self.inputValue()
-    if (!/^[a-z0-9-]{36}$/.test(id)) throw new Error(`The field is not a meeting id: ${id}`)
+    // The field shows the short link of the room, when the relay gives it.
+    await meetingLink().self.waitFor('visible', { timeout: TIMEOUT })
+    await linkIs(`${MEET}/kqz-mwtr-pfa`)
     await InlayHarness.at(ember(), role('navigation', { name: 'Guide' })).should.be.absent()
     await a11yAudit()
   })
@@ -253,6 +292,7 @@ module('Acceptance | the meet page', function (hooks) {
     const location = this.owner.lookup('service:demo-location')
     const docs = this.owner.lookup('service:meet-docs')
     if (!(docs instanceof FakeDocs)) throw new Error('The test has no documents in memory.')
+    const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
     await visit('/meet')
     await button('Set up a meeting').self.waitFor('visible', { timeout: TIMEOUT })
     await button('Set up a meeting').self.click()
@@ -277,13 +317,51 @@ module('Acceptance | the meet page', function (hooks) {
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await prejoin().meetingTitle.should.equal('Board review')
     await prejoin().meetingWhen.should.equal('Tuesday 2 March · 2:30 to 3:30 PM Mountain')
-    const id = await meetingId().self.inputValue()
-    if (location.hash !== `#room=${id}` || !/^[a-z0-9-]{36}$/.test(id))
+    if (!/^#room=[a-z0-9-]{36}$/.test(location.hash))
       throw new Error(`The link has no room of the setup: ${location.hash}`)
     await room().liveryFrom.should.equal('room')
     await room().livery('accent').should.equal('#1e3a5f')
     await room().livery('radius').should.equal('14px')
     await brand().text.should.equal('Acme Legal')
+
+    // The share sheet: the short link, the calendar, and Go to the room.
+    const sheet = InlayHarness.at(ember(), testId('meet-share-sheet'))
+    await sheet.self.waitFor('visible', { timeout: TIMEOUT })
+    await InlayHarness.at(ember(), role('heading', { name: 'Board review' })).self.waitFor(
+      'visible',
+    )
+    await InlayHarness.at(ember(), testId('meet-share-when')).text.should.equal(
+      'Tue 2 Mar · 2:30–3:30 PM MST',
+    )
+    const shared = InlayHarness.at(ember(), testId('meet-share-link'))
+    for (
+      let tries = 0;
+      tries < 50 &&
+      (await shared.self.inputValue()) !== 'meet.inlay.ember-workbench.dev/kqz-mwtr-pfa';
+      tries++
+    )
+      await new Promise(done => setTimeout(done, 50))
+    if ((await shared.self.inputValue()) !== 'meet.inlay.ember-workbench.dev/kqz-mwtr-pfa')
+      throw new Error(`The sheet has no short link: ${await shared.self.inputValue()}`)
+    const google = new URL(
+      (await InlayHarness.at(ember(), testId('meet-share-google')).self.attribute('href')) ?? '',
+    )
+    if (google.searchParams.get('dates') !== '20270302T213000Z/20270302T223000Z')
+      throw new Error(`The Google link has the wrong time: ${google.search}`)
+    if (google.searchParams.get('location') !== `${MEET}/kqz-mwtr-pfa`)
+      throw new Error(`The Google link has no short link: ${google.search}`)
+    const outlook = await InlayHarness.at(ember(), testId('meet-share-outlook')).self.attribute(
+      'href',
+    )
+    if (!outlook?.startsWith('https://outlook.office.com/calendar/0/deeplink/compose?'))
+      throw new Error(`The Outlook link is wrong: ${outlook}`)
+    await InlayHarness.at(ember(), testId('meet-share-ics')).self.waitFor('visible')
+    // The relay got the card of the meeting.
+    if (links.cards.at(-1)?.title !== 'Board review')
+      throw new Error('The relay got no card of the meeting.')
+    await a11yAudit()
+    await button('Go to the room').self.click()
+    await sheet.should.be.absent()
     // The new document of the setup is a document of the room, as the workspace makes them.
     const made = docs.opened.filter(name => name !== 'meeting')
     if (made.length !== 1 || !/^d-[a-z0-9]{8}$/.test(made[0] ?? ''))
@@ -312,6 +390,48 @@ module('Acceptance | the meet page', function (hooks) {
     await panel().open('Docs')
     await panel().documents.should.deep.equal(['Budget deck'])
     await a11yAudit()
+  })
+
+  test('a short link opens the room of its code, with the mode in the hash', async function () {
+    const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
+    links.codes.set('kqz-mwtr-pfa', '3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c')
+    await visit('/kqz-mwtr-pfa')
+    await linkIs(`${MEET}/kqz-mwtr-pfa`)
+    await InlayHarness.at(ember(), role('navigation', { name: 'Guide' })).should.be.absent()
+    await join()
+    await InlayHarness.at(ember(), role('tab', { name: 'Stage' })).self.click()
+    const location = this.owner.lookup('service:demo-location')
+    if (location.hash !== '#mode=stage')
+      throw new Error(`The hash of a short link has more than the mode: ${location.hash}`)
+    await a11yAudit()
+  })
+
+  test('a short link that the relay does not know says so', async function () {
+    await visit('/abc-defg-hjk')
+    const unknown = InlayHarness.at(ember(), testId('meet-unknown-link'))
+    await unknown.self.waitFor('visible', { timeout: TIMEOUT })
+    await unknown.text.should.contain('This link is not known')
+    await a11yAudit()
+  })
+
+  test('a room with no short link keeps the long link', async function () {
+    const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
+    links.failing = true
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await linkIs(`https://meet.inlay.ember-workbench.dev/meet${ROOM_HASH}`)
+    await InlayHarness.at(ember(), testId('meet-share-sheet')).should.be.absent()
+  })
+
+  test('Share in the call opens the share sheet', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await join()
+    await InlayHarness.at(ember(), testId('meet-share')).self.click()
+    const sheet = InlayHarness.at(ember(), testId('meet-share-sheet'))
+    await sheet.self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Go to the room').self.click()
+    await sheet.should.be.absent()
   })
 
   test('a room keeps the look of the page when its livery is not valid', async function () {
@@ -355,15 +475,17 @@ module('Acceptance | the meet page', function (hooks) {
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
   })
 
-  test('a person who left starts a new room', async function (assert) {
+  test('a person who left starts a new room', async function () {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
     await join()
     await call().leave()
     await button('Start a new room').self.click()
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
-    const id = await meetingId().self.inputValue()
-    assert.false(id.includes('3f0c2a4e'), 'the new room has a new id')
+    // The new room has a new short link.
+    await linkIs(`${MEET}/bcd-fghj-kmn`)
+    // A new room of a person who left opens no share sheet.
+    await InlayHarness.at(ember(), testId('meet-share-sheet')).should.be.absent()
   })
 
   test('a room starts in the grid mode, and the link keeps the mode that a person chooses', async function () {
@@ -376,7 +498,8 @@ module('Acceptance | the meet page', function (hooks) {
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
     await layout().state.should.equal('workspace')
     await layout().self.waitFor('visible', { timeout: TIMEOUT })
-    if (!/^#room=[a-z0-9-]{36}&mode=workspace$/.test(location.hash))
+    // The room has a short link, so its path keeps the room, and the hash has the mode only.
+    if (location.hash !== '#mode=workspace')
       throw new Error(`The hash has no workspace mode: ${location.hash}`)
   })
 
@@ -385,6 +508,7 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).should.be.absent()
+    await meetingLink().self.waitFor('visible', { timeout: TIMEOUT })
     await button('Copy link').self.waitFor('visible', { timeout: TIMEOUT })
     await join()
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.waitFor('visible', {

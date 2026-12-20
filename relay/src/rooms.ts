@@ -26,6 +26,8 @@ export const ROOMS_SCHEMA = [
     created_at timestamptz not null default now()
   )`,
   'create index if not exists inlay_relay_rooms_created on inlay_relay_rooms (created_at)',
+  // A room with a share code of a meeting stays open until a day after the meeting (codes.ts).
+  'alter table inlay_relay_rooms add column if not exists keep_until timestamptz',
 ]
 
 /**
@@ -33,12 +35,14 @@ export const ROOMS_SCHEMA = [
  * still there wait for an archive that failed. Without the row, no purge finds them, and a client
  * can open the room again.
  */
-const ENDED = `created_at <= $1
+const ENDED = `coalesce(keep_until, created_at) <= $1 and created_at <= $1
   and not exists (select 1 from dovetail_docs d where d.room = inlay_relay_rooms.room)`
 
 export class Rooms {
   /** The time of the first join of each room that this instance saw, in ms. */
   readonly #created = new Map<string, number>()
+  /** The end of each room that has a share code of a meeting, in ms. */
+  readonly #keepUntil = new Map<string, number>()
   /** The old rooms that this instance purged. */
   readonly #purged = new Set<string>()
 
@@ -91,6 +95,7 @@ export class Rooms {
     }
     this.#members.delete(room)
     this.#created.delete(room)
+    this.#keepUntil.delete(room)
     this.#purged.delete(room)
     return true
   }
@@ -111,17 +116,20 @@ export class Rooms {
     if (created === undefined) {
       // A new row only when the rooms of the last 24 hours are under the limit. The count is in
       // the same statement, so all the instances share it.
-      const { rows } = await this.db.query<{ created_at: Date | string }>(
+      const { rows } = await this.db.query<{
+        created_at: Date | string
+        keep_until: Date | string | null
+      }>(
         `with inserted as (
            insert into inlay_relay_rooms (room, created_at)
            select $1, $2
            where (select count(*) from inlay_relay_rooms where created_at > $3) < $4
            on conflict (room) do nothing
-           returning created_at
+           returning created_at, keep_until
          )
-         select created_at from inserted
+         select created_at, keep_until from inserted
          union all
-         select created_at from inlay_relay_rooms where room = $1`,
+         select created_at, keep_until from inlay_relay_rooms where room = $1`,
         [
           room,
           new Date(this.now()).toISOString(),
@@ -132,8 +140,10 @@ export class Rooms {
       if (!rows[0]) return false
       created = new Date(rows[0].created_at).getTime()
       this.#created.set(room, created)
+      if (rows[0].keep_until) this.#keepUntil.set(room, new Date(rows[0].keep_until).getTime())
     }
     if (this.now() - created < ROOM_LIFETIME_MS) return true
+    if (this.now() < (this.#keepUntil.get(room) ?? 0)) return true
     if (!this.#purged.has(room)) {
       this.#purged.add(room)
       await this.purge(room)
@@ -150,8 +160,8 @@ export class Rooms {
     const { rows } = await this.db.query<{ room: string }>(
       `select distinct d.room from dovetail_docs d
        join inlay_relay_rooms r on r.room = d.room
-       where r.created_at <= $1`,
-      [before],
+       where r.created_at <= $1 and (r.keep_until is null or r.keep_until <= $2)`,
+      [before, new Date(this.now()).toISOString()],
     )
     for (const { room } of rows) await this.purge(room)
     const old = new Date(this.now() - this.rowLifetime).toISOString()

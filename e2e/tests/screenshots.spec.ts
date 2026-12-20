@@ -5,6 +5,7 @@
 //   pnpm test:e2e screenshots --update-snapshots
 import { expect, test as it } from '@playwright/test'
 import { story } from './setup-page'
+import { openDesignMeeting } from './share-page'
 
 const SHOTS = [
   {
@@ -46,3 +47,39 @@ for (const shot of SHOTS)
     await expect(page).toHaveScreenshot(shot.file, { fullPage: shot.fullPage })
     expect(errors).toEqual([])
   })
+
+// The share link and the invite (canvas "Meet: fixes, share links and invites"): the share sheet
+// after Open the room, the join screen with the short link, and the card picture of the link.
+it.describe('the share link of a meeting', () => {
+  it.use({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
+
+  it('the picture of the share sheet', async ({ page }) => {
+    await openDesignMeeting(page)
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page.locator('[data-test-meet-share-sheet]')).toHaveScreenshot('share-sheet.png')
+  })
+
+  it('the picture of the join screen with the short link', async ({ page }) => {
+    await openDesignMeeting(page)
+    await page.getByRole('button', { name: 'Go to the room' }).click()
+    await page.evaluate(() => document.fonts.ready)
+    // The camera of the test browser and the id of the new room change from run to run: they
+    // are masked.
+    await page.setViewportSize({ width: 1280, height: 1100 })
+    await expect(page).toHaveScreenshot('share-prejoin.png', {
+      mask: [
+        page.locator('[data-test-inlay-meeting-prejoin] figure'),
+        page.locator('[data-test-inlay-meeting-prejoin] button[aria-describedby]'),
+        page.locator('.meet-room-id'),
+      ],
+    })
+  })
+
+  it('the card picture of the link', async ({ page }) => {
+    const { codeRequest } = await openDesignMeeting(page)
+    const { image } = codeRequest().postDataJSON() as { image: string }
+    expect(Buffer.from(image, 'base64')).toMatchSnapshot('share-card.png', {
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+})

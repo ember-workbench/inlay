@@ -54,9 +54,19 @@ export default defineConfig({
     // The design pictures: a small change of anti-aliasing must not fail the test.
     toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled' },
   },
-  webServer: {
-    command: 'node ../scripts/site-links.mjs --serve',
-    url: 'http://127.0.0.1:4173/inlay/',
-    reuseExistingServer: true,
-  },
+  webServer: [
+    {
+      command: 'node ../scripts/site-links.mjs --serve',
+      url: 'http://127.0.0.1:4173/inlay/',
+      reuseExistingServer: true,
+    },
+    {
+      // The relay in memory of the meet page (PGlite): the documents and the call of a room in
+      // share.spec.ts. The page takes it from `?relay=`, as a relay on this computer.
+      command: 'node ../docs-app/e2e/relay.ts',
+      env: { RELAY_PORT: String(process.env['E2E_RELAY_PORT'] ?? 5186) },
+      port: Number(process.env['E2E_RELAY_PORT'] ?? 5186),
+      reuseExistingServer: true,
+    },
+  ],
 })
