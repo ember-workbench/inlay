@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/lattice",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The Lattice board and sheet on Inlay records.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
