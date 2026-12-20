@@ -3,14 +3,15 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { Model } from './agent.ts'
 
 export interface AnthropicModelOptions {
-  /** Default `claude-opus-5-5`. */
+  /** Default `claude-haiku-5-5`. */
   model?: string
   /** Default `medium`. */
   effort?: 'low' | 'medium' | 'high'
   client?: Anthropic
 }
 
-export const DEFAULT_MODEL = 'claude-opus-5-5'
+// Haiku 5.5: the same meetings as Opus 5.5 in the timed setup turns, sooner, at about 1/35 of the cost.
+export const DEFAULT_MODEL = 'claude-haiku-5-5'
 
 export function anthropicModel(options: AnthropicModelOptions = {}): Model {
   const client = options.client ?? new Anthropic()

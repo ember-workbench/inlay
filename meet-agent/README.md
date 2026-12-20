@@ -13,7 +13,8 @@ ANTHROPIC_API_KEY=… node meet-agent/src/main.ts   # PORT=8080
 
 - `PORT`: the port. Default 8080.
 - `ANTHROPIC_API_KEY`: the key of the Claude API.
-- `MEET_AGENT_MODEL`: the model. Default `claude-opus-5-5`.
+- `MEET_AGENT_MODEL`: the model. Default `claude-haiku-5-5`.
+- `MEET_AGENT_EFFORT`: `low`, `medium` or `high`. Default `medium`.
 - `MEET_AGENT_DAILY_TOKENS`: the most model tokens of one UTC day. Default 2 000 000.
 - `MEET_AGENT_CHROMIUM`: the path of a Chromium. Default: the Chromium of Playwright.
 - `POST /turn` takes one turn and streams the events as JSON lines
