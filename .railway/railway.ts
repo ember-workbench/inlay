@@ -64,7 +64,8 @@ export default defineRailway(() => {
     ['meet-agent/**', 'packages/core/**', 'relay/src/origin.ts'],
     {
       deploy: { healthcheckPath: '/health' },
-      env: { PORT: '8080', ANTHROPIC_API_KEY: preserve() },
+      // Low effort: the same meetings in 5 timed turns, and about 0.5 to 1 s sooner.
+      env: { PORT: '8080', ANTHROPIC_API_KEY: preserve(), MEET_AGENT_EFFORT: 'low' },
     },
   )
 

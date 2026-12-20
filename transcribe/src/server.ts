@@ -25,7 +25,12 @@ export interface Decoder {
 export interface Speaker {
   /** The names of the voices. The first is the default. */
   voices: readonly string[]
-  speak(text: string, voice: string): Promise<{ samples: Float32Array; rate: number }>
+  /** `speed` 1 is the normal speed of the voice. */
+  speak(
+    text: string,
+    voice: string,
+    speed: number,
+  ): Promise<{ samples: Float32Array; rate: number }>
 }
 
 /** The longest text of one request: about two sentences. The page sends one sentence. */
@@ -115,11 +120,12 @@ function speakRequest(body: string, voices: readonly string[]) {
     return undefined
   }
   if (typeof value !== 'object' || value === null) return undefined
-  const { text, voice } = value as { text?: unknown; voice?: unknown }
+  const { text, voice, speed = 1 } = value as { text?: unknown; voice?: unknown; speed?: unknown }
   if (typeof text !== 'string' || text.trim() === '' || text.length > SPEAK_MAX_CHARS) return
   const name = voice ?? voices[0]
   if (typeof name !== 'string' || !voices.includes(name)) return undefined
-  return { text: text.trim(), voice: name }
+  if (typeof speed !== 'number' || !(speed >= 0.5 && speed <= 2)) return undefined
+  return { text: text.trim(), voice: name, speed }
 }
 
 export function createTranscribeServer(options: TranscribeOptions): TranscribeServer {
@@ -149,7 +155,7 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
     if (!asked) return void response.writeHead(400).end()
     if (waiting >= SPEAK_QUEUE) return void response.writeHead(503).end()
     waiting += 1
-    const done = speaking.then(() => speaker.speak(asked.text, asked.voice))
+    const done = speaking.then(() => speaker.speak(asked.text, asked.voice, asked.speed))
     speaking = done.then(
       () => undefined,
       () => undefined,
