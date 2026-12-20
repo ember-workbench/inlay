@@ -144,4 +144,44 @@ describe('Dictation', () => {
     expect(dictation.text).toBe('Hello again')
     remove()
   })
+
+  it('reads the level of the microphone while it listens, and stops at Stop', async () => {
+    vi.useFakeTimers()
+    let level = 0
+    let stopped = false
+    const dictation = new Dictation({
+      transcription: { engine: 'dictation-fake' },
+      microphone: fakeMicrophone().open,
+      meter: () => ({
+        read: () => level,
+        stop: () => {
+          stopped = true
+        },
+      }),
+    })
+    await dictation.start()
+    expect(dictation.level).toBe(0)
+    level = 0.6
+    vi.advanceTimersByTime(100)
+    expect(dictation.level).toBe(0.6)
+    dictation.stop()
+    expect(stopped).toBe(true)
+    expect(dictation.level).toBe(0)
+    level = 0.9
+    vi.advanceTimersByTime(100)
+    expect(dictation.level).toBe(0)
+    vi.useRealTimers()
+  })
+
+  it('opens the microphone that the person chose', async () => {
+    const microphone = fakeMicrophone()
+    const dictation = new Dictation({
+      transcription: { engine: 'dictation-fake' },
+      microphone: microphone.open,
+    })
+    await dictation.start('mic-2')
+    expect(microphone.open).toHaveBeenLastCalledWith('mic-2')
+    await dictation.start()
+    expect(microphone.open).toHaveBeenLastCalledWith(undefined)
+  })
 })
