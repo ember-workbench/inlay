@@ -1,5 +1,31 @@
 # @inlay-ts/core
 
+## 0.7.0
+
+### Minor Changes
+
+- 97907ee: The livery of one room. `Meeting.setLivery` writes the brand, the five colours, the corners and
+  the font into the key `livery` of `meeting:info`, and `Meeting.livery()` reads them. A reader
+  takes only hex colours, the corners of `ROOM_RADII` and the fonts of `ROOM_FONTS`, and a brand of
+  text up to `ROOM_BRAND_LIMIT` characters; for a value that is not valid, it gives no livery.
+  `roomLivery` and `roomLiveryValue` do the same checks. `openRoom` of `@inlay-ts/ember` writes the
+  livery of the preset. `<MeetingSetup @maxDocuments>` takes no more documents than a room keeps.
+  `MeetingSetupHarness` has `canAddDocument`, `documentLimit` and `canOpenRoom`.
+- 44b4d09: A setup agent that calls a model (ADR 0011). `@inlay-ts/core` has the protocol between the setup
+  page and the setup agent server (`setup-agent.ts`): the turn, the changes (`SetupOp`), the events
+  of the stream, and the checks of each. `@inlay-ts/ember` has `RemoteSetupAgent`, which streams the
+  reply of the server and applies each change through the functions of the form, and continues with
+  `ScriptedSetupAgent` when the server fails. The host can add, drop or paste images in the
+  interview: the page counts their main colours (`mainColours`). Over the interview, the page shows
+  what the meeting still needs (`missingText`) in place of a count of the questions. `SetupAgent`
+  takes the images of a message, and `questions` and `answered` are optional.
+  `MeetingSetupHarness` has `send`, `agentDone`, `agentStatus`, `attachImages`, `attachments` and
+  `imageError`.
+
+### Patch Changes
+
+- 05027b7: The setup agent accepts the time zone of any browser for the host and the draft. `<Inlay::MeetingSetup>` takes `@onBack`: its header then shows Back in place of the Inlay brand, so a host page with its own bar shows one bar.
+
 ## 0.6.0
 
 ### Minor Changes
