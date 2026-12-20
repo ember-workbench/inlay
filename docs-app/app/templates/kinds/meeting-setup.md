@@ -134,6 +134,41 @@ livery, or drop, paste or add a screenshot. The page counts the main colours of 
 sends them with the image. When the server is not there, refuses or fails, the agent says so and
 continues with `ScriptedSetupAgent`. The server keeps the API key, so a page never has it.
 
+## Talk to the agent
+
+With `@transcription` and `@devices`, the composer has "Talk to the agent" (ADR 0012). The host
+talks; the engines of the transcript make the text, as in the call, and after a pause of 1.2 s
+the text goes to the agent as one message. The page reads the reply aloud with the speech of the
+browser. `@speaker` replaces it, and `null` reads nothing.
+
+```gts
+// The engines of the transcript, in order, as the call takes them.
+const transcription = [
+  { engine: 'remote', options: { url: 'wss://transcribe.example.com' } },
+  { engine: 'browser', allowThirdParty: true },
+]
+// The microphone. A page passes `navigator.mediaDevices`.
+const devices = navigator.mediaDevices
+await render(
+  <template>
+    <MeetingSetup
+      @draft={{draft}}
+      @agent={{agent}}
+      @transcription={{transcription}}
+      @devices={{devices}}
+    />
+  </template>,
+)
+```
+
+While the agent works or speaks, the page takes no speech, so the microphone does not send the
+reply back. The big button mutes the microphone, stops the agent, or skips the rest of a reply.
+The page says where the voice goes. "Type instead" ends Talk.
+
+In the conversation only the conversation scrolls: the header and the composer stay. While the
+agent works, each step shows with a spinner, and "Stop" ends the turn. When the host has scrolled
+up, "New reply" goes to the end.
+
 ## The livery
 
 A livery is the look and the texts of the meetings of one tenant (DEC-9), as data: `Livery` of

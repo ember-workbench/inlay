@@ -101,7 +101,129 @@ export class MeetingSetupHarness extends InlayHarness {
 
   /** True when the agent works on a message: the page does not take another one. */
   async busy(): Promise<boolean> {
-    return !(await this.elementBy(testId('inlay-setup-send')).isEnabled())
+    return (await this.elementBy(testId('inlay-setup-interview')).attribute('data-busy')) === 'true'
+  }
+
+  /** One word for what happens now beside the heading (`Working`, `Listening`), or empty. */
+  async activity(): Promise<string> {
+    const activity = this.elementBy(testId('inlay-setup-activity'))
+    return (await activity.count()) > 0 ? oneLine(await activity.first().text()) : ''
+  }
+
+  /** The steps of the agent, as `text` and `done`, in order. */
+  async steps(): Promise<{ text: string; done: boolean }[]> {
+    const steps = this.elementBy(testId('inlay-setup-step'))
+    const texts = await lines(this.elementBy(testId('inlay-setup-step-text')))
+    const done = await steps.map(step => step.attribute('data-done'))
+    return texts.map((text, index) => ({ text, done: done[index] === 'true' }))
+  }
+
+  /** Waits until the page shows the step `text`. */
+  async shownStep(text: string): Promise<void> {
+    await this.#until(
+      async () => (await this.steps()).some(step => step.text === text),
+      `show the step "${text}"`,
+    )
+  }
+
+  /** True when "Stop" shows: the agent works and can stop. */
+  async canStop(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-stop')).count()) > 0
+  }
+
+  /** "Stop": stops the turn of the agent. */
+  async stop(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-stop')).click()
+  }
+
+  /** True when "New reply" shows: new text came while the person had scrolled up. */
+  async hasNewReply(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-new-reply')).count()) > 0
+  }
+
+  /** "New reply": goes to the end of the conversation. */
+  async toLatest(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-new-reply')).click()
+  }
+
+  // Talk (ADR 0012).
+
+  /** True when the composer has "Talk to the agent". */
+  async canTalk(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-talk')).count()) > 0
+  }
+
+  /** "Talk to the agent": starts the microphone, and waits until it listens or fails. */
+  async talk(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-talk')).click()
+    await this.#until(
+      async () => !['starting', null].includes(await this.voiceState()),
+      'start the microphone',
+    )
+  }
+
+  /** `listening`, `working`, `speaking`, `failed`, `off`, or null before the first "Talk". */
+  async voiceState(): Promise<string | null> {
+    return this.self.attribute('data-voice')
+  }
+
+  /** Waits until the voice is in `state`. */
+  async voiceIn(state: string): Promise<void> {
+    await this.#until(async () => (await this.voiceState()) === state, `be ${state}`)
+  }
+
+  /** The line under the big button of "Talk". */
+  async voiceLine(): Promise<string> {
+    return this.#text('inlay-setup-voice-line')
+  }
+
+  /** Where the voice goes, for example `Your voice goes to the transcript server of this site.` */
+  async voiceAudio(): Promise<string> {
+    return this.#text('inlay-setup-voice-audio')
+  }
+
+  /** What the big button does now: `Mute`, `Unmute`, `Stop the agent` or `Skip the rest`. */
+  async orbLabel(): Promise<string | null> {
+    return this.elementBy(testId('inlay-setup-voice-orb')).attribute('aria-label')
+  }
+
+  /** Selects the big button of "Talk". */
+  async pressOrb(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-voice-orb')).click()
+  }
+
+  /** The words of the person since the last message, while the page listens, or empty. */
+  async hearing(): Promise<string> {
+    const hearing = this.elementBy(testId('inlay-setup-hearing'))
+    return (await hearing.count()) > 0 ? oneLine(await hearing.first().text()) : ''
+  }
+
+  /** True when "Read replies aloud" is on. */
+  async readsAloud(): Promise<boolean> {
+    return (
+      (await this.elementBy(testId('inlay-setup-voice-read')).attribute('aria-pressed')) === 'true'
+    )
+  }
+
+  /** Turns "Read replies aloud" on or off. */
+  async toggleReadAloud(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-voice-read')).click()
+  }
+
+  /** "Type instead": ends "Talk", and shows the composer again. */
+  async endVoice(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-voice-end')).click()
+  }
+
+  /** True when the bar of "Talk" shows in place of the composer. */
+  async hasVoiceBar(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-voice')).count()) > 0
+  }
+
+  /** Why "Talk" failed, or empty. */
+  async voiceError(): Promise<string> {
+    const error = this.elementBy(testId('inlay-setup-voice-error'))
+    return (await error.count()) > 0 ? oneLine(await error.first().text()) : ''
   }
 
   /** Adds images to the next message, as "Add an image" does, and waits until the page read them. */

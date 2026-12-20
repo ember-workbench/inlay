@@ -251,4 +251,48 @@ describe('RemoteSetupAgent', () => {
     ])
     expect(draft.livery.accent).toBe('#6d28d9')
   })
+
+  it('shows each step of a turn, and marks it done when the next one starts', async () => {
+    const { fetch } = fakeFetch([
+      { type: 'status', text: 'Reading throughline.run' },
+      { type: 'status', text: 'Choosing the colours' },
+      { type: 'text', text: 'Navy and orange.' },
+      { type: 'done' },
+    ])
+    const remote = agent(fetch)
+    await remote.answer('https://throughline.run', new SetupDraft())
+    const steps = remote.transcript.filter(entry => entry.from === 'step')
+    expect(steps.map(step => [step.text, step.done])).toEqual([
+      ['Reading throughline.run', true],
+      ['Choosing the colours', true],
+    ])
+    expect(remote.transcript.at(-1)?.text).toBe('Navy and orange.')
+  })
+
+  it('stops a turn: the reply so far stays, and the agent does not fall back', async () => {
+    let signal: AbortSignal | undefined
+    const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      signal = init?.signal ?? undefined
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const line = `${JSON.stringify({ type: 'status', text: 'Reading example.com' })}\n`
+          controller.enqueue(new TextEncoder().encode(line))
+          signal?.addEventListener('abort', () => controller.error(signal?.reason))
+        },
+      })
+      return new Response(stream)
+    }) as typeof globalThis.fetch
+    const remote = agent(fetch)
+    const turn = remote.answer('Use https://example.com', new SetupDraft())
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(remote.busy).toBe(true)
+    remote.stop()
+    await turn
+    expect(remote.busy).toBe(false)
+    expect(remote.fallen).toBe(false)
+    expect(signal?.aborted).toBe(true)
+    const step = remote.transcript.find(entry => entry.from === 'step')
+    expect(step?.done).toBe(true)
+    expect(remote.transcript.at(-1)?.text).toBe('Stopped.')
+  })
 })

@@ -163,6 +163,8 @@ export class RemoteSetupAgent implements SetupAgent {
   /** The draft of the last message. `question()` reads what it still needs. */
   @tracked fill: SetupFill | undefined
   #next = 1
+  /** Stops the turn in progress. */
+  #abort: AbortController | undefined
 
   constructor(options: RemoteSetupAgentOptions) {
     this.#url = options.url.replace(/\/+$/, '')
@@ -236,26 +238,45 @@ export class RemoteSetupAgent implements SetupAgent {
       attached: names.length ? names : undefined,
     })
     this.busy = true
+    const abort = new AbortController()
+    this.#abort = abort
     try {
-      const result = await this.#stream(this.#turn(images, fill), fill)
-      if (result === 'fallback') await this.#fallBack(message, fill, images)
+      const result = await this.#stream(this.#turn(images, fill), fill, abort.signal)
+      if (abort.signal.aborted) this.#add({ from: 'agent', text: 'Stopped.' })
+      else if (result === 'fallback') await this.#fallBack(message, fill, images)
     } finally {
+      this.#endSteps()
+      this.#abort = undefined
       this.busy = false
       this.status = undefined
     }
   }
 
+  /** Stops the turn in progress. The reply so far and the changes so far stay. */
+  stop(): void {
+    this.#abort?.abort()
+  }
+
+  /** Marks each step of the turn done. */
+  #endSteps() {
+    if (!this.own.some(entry => entry.from === 'step' && entry.done !== true)) return
+    this.own = this.own.map(entry =>
+      entry.from === 'step' && entry.done !== true ? { ...entry, done: true } : entry,
+    )
+  }
+
   /** Runs one turn on the server. `fallback` when the scripted agent must take it. */
-  async #stream(turn: AgentTurn, fill: SetupFill): Promise<'ok' | 'fallback'> {
+  async #stream(turn: AgentTurn, fill: SetupFill, signal: AbortSignal): Promise<'ok' | 'fallback'> {
     let response: Response
     try {
       response = await this.#fetch(`${this.#url}/turn`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(turn),
+        signal,
       })
     } catch {
-      return 'fallback'
+      return signal.aborted ? 'ok' : 'fallback'
     }
     if (!response.body) return 'fallback'
     let reply: number | undefined
@@ -265,11 +286,14 @@ export class RemoteSetupAgent implements SetupAgent {
       switch (event.type) {
         case 'text':
           this.status = undefined
+          this.#endSteps()
           if (reply === undefined) reply = this.#add({ from: 'agent', text: '' })
           this.#change(reply, entry => ({ ...entry, text: entry.text + event.text }))
           return undefined
         case 'status':
           this.status = event.text
+          this.#endSteps()
+          this.#add({ from: 'step', text: event.text })
           return undefined
         case 'op':
           applyAgentOp(fill, event.op, this.#library)
@@ -306,6 +330,7 @@ export class RemoteSetupAgent implements SetupAgent {
         }
       }
     } catch {
+      if (signal.aborted) return 'ok'
       if (reply === undefined && !summary) return 'fallback'
     }
     if (!ended && reply === undefined && !summary) return 'fallback'
