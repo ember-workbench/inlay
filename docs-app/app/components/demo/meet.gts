@@ -41,6 +41,7 @@ import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
   Dictation,
+  deviceOptions,
   MeetingCall,
   MeetingPanel,
   MeetingPrejoin,
@@ -454,18 +455,63 @@ export default class MeetRoom extends Component {
     return this.dictation?.state === 'failed'
   }
 
+  /** The microphones of the browser. Their names show after the first permission. */
+  @tracked microphones: { id: string; label: string }[] = []
+  /** The microphone of the box, or the default one. */
+  @tracked microphoneId: string | undefined
+
+  /** The heights of the four bars of the level, from the level of the microphone. */
+  get levelBars(): SafeString[] {
+    const level = this.dictation?.level ?? 0
+    return [0.55, 1, 0.75, 0.4].map(weight =>
+      htmlSafe(
+        `transform: scaleY(${Math.max(0.15, Math.min(1, level * weight * 1.6)).toFixed(2)})`,
+      ),
+    )
+  }
+
+  async #listMicrophones(): Promise<void> {
+    const devices = this.devices
+    if (!devices) return
+    try {
+      this.microphones = deviceOptions(
+        await devices.enumerateDevices(),
+        'audioinput',
+        'Microphone {number}',
+      )
+    } catch {
+      this.microphones = []
+    }
+  }
+
   speak = async () => {
     const devices = this.devices
     if (!devices) return
     this.dictation ??= new Dictation({
       transcription: TRANSCRIPTION,
-      microphone: () =>
+      microphone: deviceId =>
         devices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: {
+            ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
         }),
     })
     this.#beforeSpeech = this.homeMessage
-    await this.dictation.start()
+    await this.dictation.start(this.microphoneId)
+    // The names of the microphones show only after the browser gave a microphone.
+    await this.#listMicrophones()
+  }
+
+  /** Another microphone: while the host talks, the dictation goes on with the new one. */
+  chooseMicrophone = async (id: string) => {
+    this.microphoneId = id
+    if (!this.dictation?.on) return
+    this.homeMessage = this.homeBox
+    this.#beforeSpeech = this.homeMessage
+    await this.dictation.start(id)
   }
 
   /** Stop: the box keeps the words, and the microphone closes. */
@@ -1335,7 +1381,7 @@ export default class MeetRoom extends Component {
                         {{on 'click' this.stopSpeaking}}
                       >
                         <span class='meet-home-level' aria-hidden='true'>
-                          <span></span><span></span><span></span><span></span>
+                          {{#each this.levelBars as |bar|}}<span style={{bar}}></span>{{/each}}
                         </span>
                         Stop
                       </button>
@@ -1359,13 +1405,30 @@ export default class MeetRoom extends Component {
                       <Icon @icon={{ICONS.send}} @size={{18}} />
                     </button>
                   </div>
-                  <p
-                    id='meet-home-hint'
-                    class='meet-home-hint'
-                    aria-live='polite'
-                    data-test-meet-home-hint
-                    data-state={{if this.homeHintFailed 'failed' (if this.speaking 'listening')}}
-                  >{{this.homeHint}}</p>
+                  <div class='meet-home-under'>
+                    <p
+                      id='meet-home-hint'
+                      class='meet-home-hint'
+                      aria-live='polite'
+                      data-test-meet-home-hint
+                      data-state={{if this.homeHintFailed 'failed' (if this.speaking 'listening')}}
+                    >{{this.homeHint}}</p>
+                    {{#if this.microphones.length}}
+                      <NativeSelect
+                        class='meet-home-microphone'
+                        aria-label='Microphone'
+                        title='Microphone'
+                        data-test-meet-home-microphone
+                        @value={{this.microphoneId}}
+                        @onValueChange={{this.chooseMicrophone}}
+                        as |s|
+                      >
+                        {{#each this.microphones key='id' as |microphone|}}
+                          <s.Option @value={{microphone.id}}>{{microphone.label}}</s.Option>
+                        {{/each}}
+                      </NativeSelect>
+                    {{/if}}
+                  </div>
                 </form>
               </section>
             {{else if this.atSetup}}

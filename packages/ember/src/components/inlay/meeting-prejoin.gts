@@ -357,7 +357,11 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       ...attributes
     >
       {{#if this.meetingInfo}}
-        <div data-test-inlay-meeting-prejoin-meeting>
+        {{! A whole row above the preview and the form, so the title does not take a column. }}
+        <div
+          data-test-inlay-meeting-prejoin-meeting
+          style='flex: 1 0 100%; max-width: 75.5rem; text-align: center'
+        >
           <p
             data-test-inlay-meeting-prejoin-title
             style='margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere'
@@ -371,7 +375,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
         </div>
       {{/if}}
       {{#if this.video}}
-        <figure style={{PREVIEW_STYLE}}>
+        <figure data-test-inlay-meeting-prejoin-preview style={{PREVIEW_STYLE}}>
           {{#if this.preview}}
             <video
               data-test-inlay-meeting-preview

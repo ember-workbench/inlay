@@ -132,6 +132,13 @@ export class MeetingPrejoinHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-name')).press(key)
   }
 
+  /** True when the title of the meeting is in a row above the preview, not beside it. */
+  async titleIsAbove(): Promise<boolean> {
+    const title = await this.elementBy(testId('inlay-meeting-prejoin-title')).boundingBox()
+    const preview = await this.elementBy(testId('inlay-meeting-prejoin-preview')).boundingBox()
+    return title.y + title.height <= preview.y
+  }
+
   /** The title of the meeting above the check, or null without a meeting. */
   async meetingTitle(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-title')))
