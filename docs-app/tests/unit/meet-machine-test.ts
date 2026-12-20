@@ -7,6 +7,8 @@ import {
   MeetingDoc,
   Microphone,
   Page,
+  ShareLink,
+  ShareSheet,
 } from '../../machines/meet-page/machine.ts'
 
 /** The setup of a meeting, as `<MeetingSetup>` gives it to "Open the room". */
@@ -76,5 +78,71 @@ module('Unit | MeetMachine | the setup of a meeting', function () {
     assert.true(m.matches(Page.Check), 'the join screen stays')
     m.openSetupRoom(PRESET)
     assert.strictEqual(m.preset, null, 'Open the room needs the setup page')
+  })
+})
+
+module('Unit | MeetMachine | the share link and the share sheet', function () {
+  /** A machine, and each `makeShareLink` emit that it sends. */
+  function sharing(): { m: MeetMachine; made: number } {
+    const m = new MeetMachine()
+    const out = { m, made: 0 }
+    m.on(m.createCode, () => out.made++)
+    return out
+  }
+
+  test('a room asks the relay for its short link once, and keeps it', function (assert) {
+    const out = sharing()
+    const { m } = out
+    assert.true(m.matches(ShareLink.None))
+    m.makeShareLink()
+    assert.true(m.matches(ShareLink.Making))
+    assert.strictEqual(out.made, 1, 'the page asks the relay')
+    m.shareLinkMade('kqz-mwtr-pfa')
+    assert.true(m.matches(ShareLink.Ready))
+    assert.strictEqual(m.code, 'kqz-mwtr-pfa')
+  })
+
+  test('a refused link keeps the long link, and the page can ask again', function (assert) {
+    const out = sharing()
+    const { m } = out
+    m.makeShareLink()
+    m.shareLinkFailed()
+    assert.true(m.matches(ShareLink.Failed), 'the long link stays in view')
+    assert.strictEqual(m.code, null)
+    m.makeShareLink()
+    assert.true(m.matches(ShareLink.Making))
+    assert.strictEqual(out.made, 2)
+  })
+
+  test('a page that opens with a short link knows its code, and makes no other one', function (assert) {
+    const out = sharing()
+    const { m } = out
+    m.linkResolved('kqz-mwtr-pfa')
+    assert.true(m.matches(ShareLink.Ready))
+    assert.strictEqual(m.code, 'kqz-mwtr-pfa')
+    assert.strictEqual(out.made, 0)
+  })
+
+  test('a new room forgets the short link of the old room', function (assert) {
+    const { m } = sharing()
+    m.linkResolved('kqz-mwtr-pfa')
+    m.forgetShareLink()
+    assert.true(m.matches(ShareLink.None))
+    assert.strictEqual(m.code, null)
+  })
+
+  test('a short link that the relay does not know shows its own screen', function (assert) {
+    const { m } = sharing()
+    m.linkUnknown()
+    assert.true(m.matches(ShareLink.Unknown))
+  })
+
+  test('the share sheet opens after Open the room, and Go to the room closes it', function (assert) {
+    const { m } = sharing()
+    assert.true(m.matches(ShareSheet.Closed))
+    m.openShareSheet()
+    assert.true(m.matches(ShareSheet.Open))
+    m.closeShareSheet()
+    assert.true(m.matches(ShareSheet.Closed))
   })
 })

@@ -18,7 +18,21 @@ describe('readEnv', () => {
       archiveRetentionMs: 7 * 24 * 60 * 60 * 1000,
       archiveMaxBytes: 200 * 1024 * 1024,
       archiveBucket: undefined,
+      meetOrigin: 'https://meet.inlay.ember-workbench.dev',
+      meetIndexUrl: undefined,
     })
+  })
+
+  it('gives the site of the share links and the address of the meet page', () => {
+    const env = { DATABASE_URL: 'postgres://pool', DATABASE_LISTEN_URL: 'postgres://direct' }
+    const read = readEnv({
+      ...env,
+      MEET_ORIGIN: 'https://meet.example.org/',
+      MEET_INDEX_URL: 'http://inlay-meet.railway.internal:8080/index.html',
+    })
+    assert.equal(read.meetOrigin, 'https://meet.example.org')
+    assert.equal(read.meetIndexUrl, 'http://inlay-meet.railway.internal:8080/index.html')
+    assert.throws(() => readEnv({ ...env, MEET_ORIGIN: 'meet.example.org' }), /MEET_ORIGIN/)
   })
 })
 

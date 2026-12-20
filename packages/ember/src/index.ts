@@ -133,4 +133,13 @@ export type { RemoteSetupAgentOptions } from './remote-setup-agent.ts'
 export { browserSpeaker, SetupVoice, VOICE_ERRORS } from './setup-voice.ts'
 export { audioMeter, Dictation } from './dictation.ts'
 export type { DictationOptions, DictationState, LevelMeter } from './dictation.ts'
+export {
+  SHARE_CODE,
+  googleCalendarUrl,
+  inviteDetails,
+  inviteIcs,
+  outlookCalendarUrl,
+  shareUrl,
+} from './invite.ts'
+export type { Invite } from './invite.ts'
 export type { SetupSpeaker, SetupVoiceOptions, VoiceState } from './setup-voice.ts'

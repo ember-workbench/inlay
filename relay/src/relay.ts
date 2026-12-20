@@ -15,6 +15,8 @@ import type { IceServer } from './env.ts'
 import { allowedOrigin } from './origin.ts'
 import type { RoomArchive } from './archive.ts'
 import { DOC, Rooms } from './rooms.ts'
+import { Codes } from './codes.ts'
+import { handleShare } from './share.ts'
 
 /** The limits of the relay. */
 export const LIMITS = {
@@ -68,6 +70,10 @@ export interface RelayOptions {
   iceServers?: readonly IceServer[]
   /** The archive of the meeting rooms (ADR 0009). Without it, the purge keeps nothing. */
   archive?: RoomArchive
+  /** The site of the share links (`MEET_ORIGIN`). Default the meet page. */
+  meetOrigin?: string
+  /** The `index.html` of the meet page, for the page of a share link. Without it, no such page. */
+  meetIndex?: () => Promise<string>
   onError?: (error: unknown) => void
 }
 
@@ -76,6 +82,7 @@ export interface Relay {
   /** The Node HTTP server. It does not listen: Vercel calls it, or a test calls `listen`. */
   http: Server
   rooms: Rooms
+  codes: Codes
   close(): Promise<void>
 }
 
@@ -112,6 +119,14 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   const { db, listener, cronSecret, now = Date.now, onError = console.error } = options
   const iceServers = options.iceServers ?? []
   const rooms = new Rooms(db, now, options.archive ? { archive: options.archive } : {})
+  const codes = new Codes(db, now)
+  await codes.migrate()
+  const share = {
+    codes,
+    meetOrigin: options.meetOrigin ?? 'https://meet.inlay.ember-workbench.dev',
+    meetIndex: options.meetIndex ?? (() => Promise.reject(new Error('No meet page.'))),
+    onError,
+  }
   const bus = await PostgresServerBus.open({ db, listener, channel: 'inlay_relay', onError })
   const { maxDocBytes, maxDocsPerRoom, ...limits } = LIMITS
   const serverLimits: Partial<ServerLimits> = limits
@@ -177,19 +192,26 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
         res.writeHead(401).end()
         return
       }
-      rooms.purgeOld().then(
-        purged =>
-          res
-            .writeHead(200, { 'content-type': 'application/json' })
-            .end(JSON.stringify({ purged })),
-        error => {
-          onError(error)
-          res.writeHead(500).end()
-        },
-      )
+      rooms
+        .purgeOld()
+        .then(async purged => {
+          await codes.purge()
+          return purged
+        })
+        .then(
+          purged =>
+            res
+              .writeHead(200, { 'content-type': 'application/json' })
+              .end(JSON.stringify({ purged })),
+          error => {
+            onError(error)
+            res.writeHead(500).end()
+          },
+        )
       return
     }
-    // The demos use the WebSocket only. Each other route of Dovetail stays closed.
+    // The share links (share.ts). Each other route of Dovetail stays closed.
+    if (handleShare(req, res, share)) return
     res.writeHead(404).end()
   })
 
@@ -211,6 +233,7 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
     server,
     http,
     rooms,
+    codes,
     close: async () => {
       server.close()
       await bus.close()

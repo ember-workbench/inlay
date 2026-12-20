@@ -24,4 +24,6 @@ RUN node docs-app/meet/head.mjs docs-app/dist-meet/index.html
 
 FROM caddy:2-alpine
 COPY docs-app/meet/Caddyfile /etc/caddy/Caddyfile
+# A mistake in the Caddyfile stops the build, not the page.
+RUN caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 COPY --from=build /app/docs-app/dist-meet /srv

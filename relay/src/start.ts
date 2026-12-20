@@ -6,6 +6,7 @@ import { migrate, pgListener } from '@dovetail-ts/server/postgres'
 import { RoomArchive } from './archive.ts'
 import { bucketStore, openBucket, postgresStore } from './archive-store.ts'
 import { createRelay } from './relay.ts'
+import { cachedIndex } from './share.ts'
 import type { Relay } from './relay.ts'
 import type { RelayEnv } from './env.ts'
 import { Rooms } from './rooms.ts'
@@ -42,7 +43,16 @@ export async function startRelay(env: RelayEnv): Promise<StartedRelay> {
     { onError },
   )
 
-  const relay = await createRelay({ db, listener, cronSecret, iceServers, archive, onError })
+  const relay = await createRelay({
+    db,
+    listener,
+    cronSecret,
+    iceServers,
+    archive,
+    onError,
+    meetOrigin: env.meetOrigin,
+    ...(env.meetIndexUrl ? { meetIndex: cachedIndex(env.meetIndexUrl) } : {}),
+  })
   return {
     relay,
     close: async () => {

@@ -172,6 +172,30 @@ export class Link extends State {
   static Failed = Link.of('failed')
 }
 
+/** The short link of the room (`/kqz-mwtr-pfa`), which the relay makes. */
+export class ShareLink extends State {
+  declare private readonly brand: never
+  /** The room has no short link yet. The page shows the long link. */
+  static None = ShareLink.of('none')
+  /** The page asked the relay for the short link of the room. */
+  static Making = ShareLink.of('making')
+  /** The page has the short link. Copy, Share and the calendar use it. */
+  static Ready = ShareLink.of('ready')
+  /** The relay made no short link. The long link stays in view, and the page can ask again. */
+  static Failed = ShareLink.of('failed')
+  /** The page opened with a short link that the relay does not know. */
+  static Unknown = ShareLink.of('unknown')
+}
+
+/** The share sheet: the link, the calendar and Share, after Open the room or from the call. */
+export class ShareSheet extends State {
+  declare private readonly brand: never
+  /** The sheet is not in view. */
+  static Closed = ShareSheet.of('closed')
+  /** The sheet is in view over the page. */
+  static Open = ShareSheet.of('open')
+}
+
 /** The tab of the panel that a button of the grid opens. */
 export type PanelTab = 'chat' | 'people'
 
@@ -196,6 +220,8 @@ export class MeetMachine extends Machine<{
   muteRequest: MuteRequest
   document: Document
   link: Link
+  shareLink: ShareLink
+  shareSheet: ShareSheet
 }> {
   @region(Page) declare page: Page
   @region(MeetingDoc) declare meeting: MeetingDoc
@@ -210,6 +236,11 @@ export class MeetMachine extends Machine<{
   @region(MuteRequest) declare muteRequest: MuteRequest
   @region(Document) declare document: Document
   @region(Link) declare link: Link
+  @region(ShareLink) declare shareLink: ShareLink
+  @region(ShareSheet) declare shareSheet: ShareSheet
+
+  /** The code of the short link of the room, when the page has it. */
+  code: string | null = null
 
   /** The name of the person, from the join screen. */
   name = 'Guest'
@@ -384,6 +415,51 @@ export class MeetMachine extends Machine<{
   /** The browser refused the clipboard. The person copies the link by hand. */
   @transition({ from: Link.Idle, to: Link.Failed })
   copyFailed() {}
+
+  // ------------------------------------------------------------------ the short link and the share sheet
+
+  /** The room is open, so the page asks the relay for its short link. */
+  @transition({ from: [ShareLink.None, ShareLink.Failed], to: ShareLink.Making })
+  makeShareLink() {
+    this.emit(this.createCode)
+  }
+
+  /** The relay gave the short link of the room. */
+  @transition({ from: ShareLink.Making, to: ShareLink.Ready })
+  shareLinkMade(code: string) {
+    this.code = code
+  }
+
+  /** The relay made no short link. The long link stays in view. */
+  @transition({ from: ShareLink.Making, to: ShareLink.Failed })
+  shareLinkFailed() {}
+
+  /** The page opened with a short link, and the relay gave its room. */
+  @transition({ from: ShareLink.None, to: ShareLink.Ready })
+  linkResolved(code: string) {
+    this.code = code
+  }
+
+  /** The page opened with a short link that the relay does not know. */
+  @transition({ from: ShareLink.None, to: ShareLink.Unknown })
+  linkUnknown() {}
+
+  /** The page moved to a new room, so the short link of the old room goes. */
+  @transition({
+    from: [ShareLink.Making, ShareLink.Ready, ShareLink.Failed],
+    to: ShareLink.None,
+  })
+  forgetShareLink() {
+    this.code = null
+  }
+
+  /** The person opens the share sheet: after Open the room, or with Share in the call. */
+  @transition({ from: ShareSheet.Closed, to: ShareSheet.Open })
+  openShareSheet() {}
+
+  /** The person closes the share sheet, or goes to the room. */
+  @transition({ from: ShareSheet.Open, to: ShareSheet.Closed })
+  closeShareSheet() {}
 
   // ------------------------------------------------------------------ the join screen and the call
 
@@ -862,6 +938,7 @@ export class MeetMachine extends Machine<{
   createDocument() {}
   loadDocument() {}
   writeLink() {}
+  createCode() {}
   openPresented() {}
   resolveMuteRequest() {}
 }
