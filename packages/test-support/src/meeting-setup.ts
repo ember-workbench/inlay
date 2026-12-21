@@ -192,9 +192,20 @@ export class MeetingSetupHarness extends InlayHarness {
     return this.#text('inlay-setup-voice-audio')
   }
 
-  /** What the big button does now: `Mute`, `Unmute`, `Stop the agent` or `Skip the rest`. */
+  /** What the big button does now: `Mute` or `Unmute`. */
   async orbLabel(): Promise<string | null> {
     return this.elementBy(testId('inlay-setup-voice-orb')).attribute('aria-label')
+  }
+
+  /** What the Stop button does now: `Stop the agent`, `Skip the rest`, or empty without it. */
+  async stopLabel(): Promise<string> {
+    const stop = this.elementBy(testId('inlay-setup-voice-stop'))
+    return (await stop.count()) > 0 ? oneLine(await stop.first().text()) : ''
+  }
+
+  /** Selects the Stop button of "Talk". */
+  async pressStop(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-voice-stop')).click()
   }
 
   /** Selects the big button of "Talk". */

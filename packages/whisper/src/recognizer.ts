@@ -41,7 +41,15 @@ export function whisperRecognizer(config: TranscriptionConfig): Recognizer {
     // In a browser, the model runs in a worker, so the page does not stop while it reads.
     const wasm = env.backends.onnx.wasm
     if (wasm && typeof document !== 'undefined') wasm.proxy = true
-    const read = await pipeline('automatic-speech-recognition', model)
+    // `options.threads`: the most threads of the model on a server (ONNX on Node).
+    const threads = config.options?.['threads']
+    const read = await pipeline(
+      'automatic-speech-recognition',
+      model,
+      typeof threads === 'number'
+        ? { session_options: { intraOpNumThreads: threads, interOpNumThreads: 1 } }
+        : {},
+    )
     return async (audio: Float32Array) => {
       const result = await read(audio, language === undefined ? {} : { language })
       return Array.isArray(result) ? result.map(part => part.text).join(' ') : result.text

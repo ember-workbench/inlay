@@ -9,17 +9,21 @@ const port = Number(process.env['PORT'] ?? 8080)
 // The folder of the models, when the default one (in `node_modules`) is not writable.
 const models = process.env['TRANSCRIBE_MODELS']
 if (models) (await import('@huggingface/transformers')).env.cacheDir = models
+/** The most threads of each model (TRANSCRIBE_THREADS). Default 4. */
+const threads = Math.max(1, Number(process.env['TRANSCRIBE_THREADS']) || 4)
 /** One recognizer for each language, so a model loads one time. */
 const recognizers = new Map<string | undefined, Recognizer>()
 
 const server = createTranscribeServer({
   decode: ffmpegDecoder,
   recognizer(language) {
-    const found = recognizers.get(language) ?? whisperRecognizer({ engine: 'whisper', language })
+    const found =
+      recognizers.get(language) ??
+      whisperRecognizer({ engine: 'whisper', language, options: { threads } })
     recognizers.set(language, found)
     return found
   },
-  speaker: kokoroSpeaker(),
+  speaker: kokoroSpeaker(threads),
 })
 server.http.listen(port, () => console.log(`inlay-transcribe: listening on port ${port}`))
 

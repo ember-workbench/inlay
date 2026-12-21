@@ -26,7 +26,8 @@ it('the person talks, the agent fills the meeting and answers aloud', async ({ p
   await expect(test(setup.interview, 'inlay-setup-hearing')).toBeVisible()
   await expect(activity).toHaveText('Working')
   await expect(activity).toHaveText('Speaking')
-  await expect(test(page, 'inlay-setup-voice-orb')).toHaveAttribute('aria-label', 'Skip the rest')
+  await expect(test(page, 'inlay-setup-voice-orb')).toHaveAttribute('aria-label', 'Mute')
+  await expect(test(page, 'inlay-setup-voice-stop')).toHaveText('Skip the rest')
   await expect(test(setup.interview, 'inlay-setup-agent').last()).toContainText('Thursday the 24th')
   // At this width the meeting so far is beside the thread.
   await expectLine(
