@@ -2,6 +2,8 @@
 // structural types. It has no runtime dependency.
 export { CapabilityError, createDoc, KIND_VERSION, KindError, KINDS, META, openDoc } from './kinds'
 export type { Kind, KindHandle, KindModels } from './kinds'
+export { firstLink, linkParts, parseLinkPreview } from './links'
+export type { LinkPreview, TextPart } from './links'
 export type { JsonObject, JsonValue, RecordMap } from './map'
 export {
   CHAT_LIMIT,

@@ -49,6 +49,7 @@ import {
   deviceOptions,
   MeetingCall,
   MeetingPanel,
+  remoteUnfurl,
   MeetingPrejoin,
   REACTION_SYMBOLS,
   callStatus,
@@ -102,7 +103,7 @@ import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
 import { PLUS } from './icons.ts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
-import { MeetSetup, newInterview } from './meet-setup.gts'
+import { meetAgentUrl, MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
 import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
@@ -224,6 +225,11 @@ const hashOf = (room: string, mode: string): string =>
   mode === 'grid' ? `#room=${room}` : `#room=${room}&mode=${mode}`
 
 /** The tabs of the panel. The reactions are a control of the call, in each mode. */
+// The previews of the links of the chat come from the setup agent server (`/unfurl`). Without
+// that server, a link has no preview card.
+const CHAT_AGENT = meetAgentUrl()
+const CHAT_UNFURL = CHAT_AGENT ? remoteUnfurl(CHAT_AGENT) : undefined
+
 const PANEL_TABS: readonly MeetingPanelTab[] = [
   'chat',
   'hands',
@@ -1937,6 +1943,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @texts={{PANEL_TEXTS}}
                           @transcriber={{this.transcriber}}
                           @onOpenDocument={{this.openDocument}}
+                          @unfurl={{CHAT_UNFURL}}
                         >
                           <:tabsEnd>
                             {{#if this.narrow}}

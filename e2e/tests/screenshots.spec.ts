@@ -147,3 +147,21 @@ for (const viewport of [
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`bar-meet-${viewport.width}.png`)
   })
+
+// The chat with links: a link in the accent colour, and the preview card of the first link. The
+// picture of the card comes from the test, so the test needs no network.
+it('the picture of the chat with a link and its preview card', async ({ page }) => {
+  const pixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  await page.route('https://ember-workbench.dev/jig/social-card.png', route =>
+    route.fulfill({ contentType: 'image/png', body: Buffer.from(pixel, 'base64') }),
+  )
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(story('Inlay/Meeting/Panel, chat with links'))
+  const panel = page.locator('[data-test-inlay-meeting-panel]')
+  const card = panel.locator('[data-test-inlay-meeting-chat-preview]')
+  await expect(card).toBeVisible()
+  await expect(card.locator('img')).toHaveJSProperty('complete', true)
+  await page.evaluate(() => document.fonts.ready)
+  await expect(panel).toHaveScreenshot('chat-links.png')
+})

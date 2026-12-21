@@ -231,3 +231,63 @@ test('each turn gives a summary for the log: the tools, the tokens and the end, 
     await server.close()
   }
 })
+
+const PREVIEW_PAGE =
+  '<title>Jig</title><meta property="og:description" content="Stories for Ember components.">'
+
+test('/unfurl gives the preview of a link as JSON, one fetch for each address', async () => {
+  let fetches = 0
+  const { server, url } = await served({
+    fetcher: () => {
+      fetches++
+      return Promise.resolve(PREVIEW_PAGE)
+    },
+  })
+  try {
+    const address = `${url}/unfurl?url=${encodeURIComponent('https://ember-workbench.dev/jig/')}`
+    const response = await fetch(address, { headers: { origin: SITE } })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('access-control-allow-origin'), SITE)
+    assert.deepEqual(await response.json(), {
+      url: 'https://ember-workbench.dev/jig/',
+      title: 'Jig',
+      description: 'Stories for Ember components.',
+      image: null,
+      site: 'ember-workbench.dev',
+    })
+    assert.equal((await fetch(address, { headers: { origin: SITE } })).status, 200)
+    assert.equal(fetches, 1)
+  } finally {
+    await server.close()
+  }
+})
+
+test('/unfurl refuses another page, a private address and a page with no title', async () => {
+  const { server, url } = await served({ fetcher: () => Promise.resolve('<p>No title</p>') })
+  try {
+    const get = (link: string, origin = SITE) =>
+      fetch(`${url}/unfurl?url=${encodeURIComponent(link)}`, { headers: { origin } })
+    assert.equal((await get('https://a.dev/', 'https://evil.example')).status, 403)
+    assert.equal((await get('http://127.0.0.1/admin')).status, 400)
+    assert.equal((await get('https://a.dev/')).status, 404)
+    assert.equal((await fetch(`${url}/unfurl`, { headers: { origin: SITE } })).status, 400)
+  } finally {
+    await server.close()
+  }
+})
+
+test('/unfurl has a limit for each address of a client', async () => {
+  const { server, url } = await served({
+    fetcher: () => Promise.resolve(PREVIEW_PAGE),
+    previews: 2,
+  })
+  try {
+    const get = (link: string) =>
+      fetch(`${url}/unfurl?url=${encodeURIComponent(link)}`, { headers: { origin: SITE } })
+    assert.equal((await get('https://a.dev/1')).status, 200)
+    assert.equal((await get('https://a.dev/2')).status, 200)
+    assert.equal((await get('https://a.dev/3')).status, 429)
+  } finally {
+    await server.close()
+  }
+})

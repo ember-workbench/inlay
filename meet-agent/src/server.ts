@@ -3,11 +3,13 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { AgentProtocolError, parseAgentTurn } from '@inlay-ts/core'
-import type { AgentEvent } from '@inlay-ts/core'
+import type { AgentEvent, LinkPreview } from '@inlay-ts/core'
 import { allowedOrigin } from '../../relay/src/origin.ts'
 import { runTurn } from './agent.ts'
 import type { Model } from './agent.ts'
 import type { SiteInspector } from './site.ts'
+import { publicFetcher, publicWebAddress, unfurl } from './unfurl.ts'
+import type { PageFetcher } from './unfurl.ts'
 
 export interface AgentServerOptions {
   model: Model
@@ -36,6 +38,10 @@ export interface AgentServerOptions {
   onError?: (error: unknown) => void
   /** Gets a summary of each turn, for the log. It has no text of the host or of the agent. */
   onTurn?: (summary: TurnSummary) => void
+  /** Gets the page of a link for `/unfurl`. A fetcher that reaches only public addresses without it. */
+  fetcher?: PageFetcher
+  /** The most new link previews for one client address in a window. 60 without it. */
+  previews?: number
 }
 
 /** What one turn did: the tools that the model called, the tokens, and how the turn ended. */
@@ -109,6 +115,10 @@ export function createAgentServer(options: AgentServerOptions): AgentServer {
   const windowMs = options.windowMs ?? 10 * 60 * 1000
   const turns = new Window(options.turns ?? 20, windowMs, now)
   const sites = new Window(options.sites ?? 6, windowMs, now)
+  const previews = new Window(options.previews ?? 60, windowMs, now)
+  const fetcher = options.fetcher ?? publicFetcher()
+  /** The previews so far, by address: null for a page that gives none. The oldest goes first. */
+  const known = new Map<string, LinkPreview | null>()
   const dailyTokens = options.dailyTokens ?? 2_000_000
   const forwarded = options.forwarded ?? true
   const turnMs = options.turnMs ?? 2 * 60 * 1000
@@ -143,7 +153,8 @@ export function createAgentServer(options: AgentServerOptions): AgentServer {
       response.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
       return
     }
-    if (request.url !== '/turn') {
+    const path = (request.url ?? '/').split('?')[0]
+    if (path !== '/turn' && path !== '/unfurl') {
       response.writeHead(404).end()
       return
     }
@@ -152,6 +163,11 @@ export function createAgentServer(options: AgentServerOptions): AgentServer {
       return
     }
     cors(origin, response)
+    if (path === '/unfurl') {
+      if (request.method !== 'GET') response.writeHead(405, { allow: 'GET' }).end()
+      else void handleUnfurl(request, response)
+      return
+    }
     if (request.method === 'OPTIONS') {
       response
         .writeHead(204, {
@@ -170,6 +186,47 @@ export function createAgentServer(options: AgentServerOptions): AgentServer {
   })
 
   const open = new Set<AbortController>()
+
+  /** `GET /unfurl?url=`: the preview of a link of the chat, as JSON. 404 for a page with none. */
+  async function handleUnfurl(request: IncomingMessage, response: ServerResponse) {
+    const json = (status: number, body: unknown) =>
+      response
+        .writeHead(status, {
+          'content-type': 'application/json',
+          'cache-control': status === 200 ? 'private, max-age=3600' : 'no-store',
+        })
+        .end(JSON.stringify(body))
+    let address: string
+    try {
+      const asked = new URL(request.url ?? '/', 'http://localhost').searchParams.get('url') ?? ''
+      address = publicWebAddress(asked).href
+    } catch {
+      json(400, { error: 'The address is not a public web address.' })
+      return
+    }
+    if (!known.has(address)) {
+      if (!previews.take(clientAddress(request, forwarded))) {
+        json(429, { error: 'Too many links. Wait some minutes.' })
+        return
+      }
+      const abort = new AbortController()
+      open.add(abort)
+      const timer = setTimeout(() => abort.abort(), 6000)
+      try {
+        known.set(address, await unfurl(address, fetcher, abort.signal))
+      } catch {
+        // A page that does not load has no preview. The reason is not for the client.
+        known.set(address, null)
+      } finally {
+        clearTimeout(timer)
+        open.delete(abort)
+      }
+      if (known.size > 500) known.delete(known.keys().next().value as string)
+    }
+    const preview = known.get(address)
+    if (preview) json(200, preview)
+    else json(404, { error: 'The page has no preview.' })
+  }
 
   async function handleTurn(request: IncomingMessage, response: ServerResponse) {
     const address = clientAddress(request, forwarded)
