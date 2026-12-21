@@ -104,7 +104,7 @@ import { PLUS } from './icons.ts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
 import { MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
-import { meetTranscription } from './meet-transcription.ts'
+import { meetTranscription, talkTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
 import type DemoMediaService from '../../services/demo-media.ts'
 import type MeetDocsService from '../../services/meet-docs.ts'
@@ -235,6 +235,8 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
 /** The engines of the transcript, from the build variables and the link. */
 registerWhisperTranscriber()
 const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
+/** Talk: the browser first, so the words show while the person speaks. */
+const TALK_TRANSCRIPTION = talkTranscription(TRANSCRIPTION)
 
 /** The texts of the panel of this page. */
 const PANEL_TEXTS = {
@@ -1638,7 +1640,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                     @interview={{this.interview}}
                     @maxDocuments={{SETUP_DOCUMENTS}}
                     @onOpenRoom={{this.openSetupRoom}}
-                    @transcription={{TRANSCRIPTION}}
+                    @transcription={{TALK_TRANSCRIPTION}}
                     @devices={{this.devices}}
                     @microphoneId={{this.microphoneId}}
                     @onChooseMicrophone={{this.rememberMicrophone}}
