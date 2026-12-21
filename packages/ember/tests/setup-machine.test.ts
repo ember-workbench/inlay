@@ -25,6 +25,7 @@ function recorded() {
     'stopEngine',
     'switchEngine',
     'askAgent',
+    'acknowledge',
     'speak',
     'cancelSpeech',
     'muteTrack',
@@ -92,7 +93,7 @@ describe('SetupMachine', () => {
     expect(m.matches(Voice.Waiting)).toBe(true)
     expect(m.message).toBe('Board review on Friday')
     expect(m.hearing).toBe('')
-    expect(took()).toEqual(['askAgent', 'stopEngine'])
+    expect(took()).toEqual(['askAgent', 'acknowledge', 'stopEngine'])
     m.replyStarted(REPLY)
     expect(m.matches(Agent.Answering)).toBe(true)
     expect(took()).toEqual(['speak'])
@@ -141,6 +142,19 @@ describe('SetupMachine', () => {
     expect(m.hearing).toBe('')
     expect(took()).toEqual(['muteTrack', 'stopEngine'])
     expect(m.can.wordsHeard).toBe(false)
+  })
+
+  it('says a short word at once when the words go to the agent, unless it must be quiet', () => {
+    const live = listening()
+    live.m.wordsHeard('Hello')
+    live.m.pauseEnded('Hello')
+    expect(live.took()).toContain('acknowledge')
+
+    const quiet = listening()
+    quiet.m.readAloudOff()
+    quiet.m.wordsHeard('Hello')
+    quiet.m.pauseEnded('Hello')
+    expect(quiet.took()).not.toContain('acknowledge')
   })
 
   it('does not speak while muted, or with Read aloud off', () => {

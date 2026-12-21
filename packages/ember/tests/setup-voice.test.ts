@@ -631,4 +631,25 @@ describe('SetupVoice', () => {
     expect(sent).toEqual(['Hello.'])
     expect(voice.state).toBe('listening')
   })
+
+  it('loads the short words when Talk starts, and says one when the words go to the agent', async () => {
+    const speaker = Object.assign(new FakeSpeaker(), {
+      prepare: vi.fn(),
+      acknowledge: vi.fn(),
+    })
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: fakeMicrophone().open,
+      speaker,
+      send: () => new Promise<string>(() => undefined),
+    })
+    await voice.start()
+    expect(speaker.prepare).toHaveBeenCalledTimes(1)
+    expect(speaker.acknowledge).not.toHaveBeenCalled()
+    FakeEngine.last!.say('Book Monday.')
+    vi.advanceTimersByTime(500)
+    await flush()
+    expect(voice.state).toBe('working')
+    expect(speaker.acknowledge).toHaveBeenCalledTimes(1)
+  })
 })

@@ -92,6 +92,8 @@ export default defineDesign<SetupMachine>({
       'The page stops the browser engine, starts the next engine on the same track, and says why.',
     askAgent:
       'The page sends the words to the agent and reads the stream. It sends replyStarted, then replyDone or replyFailed, then turnEnded when the voice ended too.',
+    acknowledge:
+      'The voice says a short word at once ("Okay", "Got it"), loaded when Talk starts, so the host hears that the page heard them. The reply starts after it.',
     speak:
       'The speaker reads the reply piece by piece while it streams. It sends speechBegan and speechEnded.',
     cancelSpeech: 'The speaker stops now and forgets the pieces that wait.',
@@ -147,7 +149,7 @@ export default defineDesign<SetupMachine>({
           send: 'pauseEnded',
           args: [WORDS],
           expect: { agent: 'thinking', voice: 'waiting' },
-          emits: ['askAgent', 'stopEngine'],
+          emits: ['askAgent', 'acknowledge', 'stopEngine'],
         },
         {
           say: 'The first words come. The speaker reads them now.',

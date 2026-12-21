@@ -3,6 +3,9 @@
 import { peakLevel } from './audio-meter.ts'
 import type { SetupSpeaker } from './setup-voice.ts'
 
+/** The short words that the voice says at once when the words of the person go to the agent. */
+const ACKNOWLEDGEMENTS = ['Okay.', 'Got it.', 'Sure.', 'Right.'] as const
+
 /** The speed of the voice of the browser: a little faster than normal reads more naturally. */
 const BROWSER_RATE = 1.1
 
@@ -28,13 +31,21 @@ export function sentences(text: string): string[] {
   return out
 }
 
+/** The words of the first piece of a long first sentence with no comma. */
+const FIRST_WORDS = /^(?:\S+\s+){5}/
+/** A first sentence of this many words or more is long: its first words go first. */
+const LONG = /^(?:\S+\s+){8}/
+
 /**
  * The first piece of a reply: up to its first comma, when that comma has three words or more
- * before it. The voice then starts after a few words, not after the whole sentence.
+ * before it, or else its first 5 words when the sentence is long. The voice then starts after a
+ * few words, not after the whole sentence.
  */
 function firstPiece(text: string): string[] {
   const comma = /^((?:\S+\s+){2,}\S*?,)\s+(\S.*)$/s.exec(text)
-  return comma?.[1] && comma[2] ? [comma[1], comma[2]] : [text]
+  if (comma?.[1] && comma[2]) return [comma[1], comma[2]]
+  const words = LONG.test(text) ? FIRST_WORDS.exec(text)?.[0] : undefined
+  return words ? [words.trim(), text.slice(words.length)] : [text]
 }
 
 /**
@@ -54,6 +65,7 @@ export function sentenceFeed(): { take(text: string, final: boolean): string[] }
         else if (first) {
           const comma = /^(?:\S+\s+){2,}\S*?,\s+/.exec(rest)
           if (comma) end = comma[0].length
+          else if (LONG.test(rest)) end = FIRST_WORDS.exec(rest)?.[0].length ?? 0
         }
       }
       if (rest.slice(0, end).trim() === '') return []
@@ -117,6 +129,13 @@ export function serverSpeaker(options: ServerSpeakerOptions): SetupSpeaker {
   // Each reply has a new run, so the work of an old reply stops.
   let run = 0
   let stopCurrent: (() => void) | undefined
+  /** The short words, loaded one time. */
+  let acknowledgements: Promise<AudioBuffer[]> | undefined
+  let loaded: AudioBuffer[] = []
+  /** The short word that plays now. It is not a piece of a reply. */
+  let saying: AudioBufferSourceNode | undefined
+  /** The time of the clock when the short word ends: a reply starts after it. */
+  let sayingEnds = 0
 
   const audio = (): { context: AudioContext; analyser: AnalyserNode } => {
     if (!context || !analyser) {
@@ -164,7 +183,7 @@ export function serverSpeaker(options: ServerSpeakerOptions): SetupSpeaker {
       const node = clock.createBufferSource()
       node.buffer = buffer
       node.connect(meter)
-      const at = Math.max(clock.currentTime, endAt)
+      const at = Math.max(clock.currentTime, endAt, sayingEnds)
       endAt = at + buffer.duration
       node.onended = () => {
         playing.delete(node)
@@ -237,10 +256,32 @@ export function serverSpeaker(options: ServerSpeakerOptions): SetupSpeaker {
     },
     cancel() {
       stopCurrent?.()
+      saying?.stop()
       options.fallback?.cancel()
     },
     level() {
-      return playing.size > 0 && analyser ? peakLevel(analyser, samples) : 0
+      return (playing.size > 0 || saying) && analyser ? peakLevel(analyser, samples) : 0
+    },
+    prepare() {
+      acknowledgements ??= Promise.all(ACKNOWLEDGEMENTS.map(get)).then(
+        buffers => (loaded = buffers),
+        // Without the short words, the page waits for the reply as before.
+        () => (loaded = []),
+      )
+    },
+    acknowledge() {
+      if (loaded.length === 0) return
+      const { context: clock, analyser: meter } = audio()
+      if (clock.state === 'suspended') void clock.resume()
+      const node = clock.createBufferSource()
+      node.buffer = loaded[Math.floor(Math.random() * loaded.length)]!
+      node.connect(meter)
+      sayingEnds = clock.currentTime + node.buffer.duration
+      node.onended = () => {
+        if (saying === node) saying = undefined
+      }
+      saying = node
+      node.start(clock.currentTime)
     },
   }
 }
