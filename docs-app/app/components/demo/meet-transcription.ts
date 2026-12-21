@@ -60,6 +60,18 @@ export function meetTranscription(env: TranscriptionEnv, search: string): Transc
 }
 
 /**
+ * The engines of Talk: the speech recognition of the browser first, because it
+ * gives the words while the person speaks. The other engines give them after a pause. When the
+ * browser hears nothing, the page changes to the next engine (`SetupMachine.engineDeaf`).
+ */
+export function talkTranscription(list: readonly TranscriptionConfig[]): TranscriptionConfig[] {
+  return [
+    ...list.filter(config => config.engine === 'browser'),
+    ...list.filter(config => config.engine !== 'browser'),
+  ]
+}
+
+/**
  * The address of the voice of the replies (`POST /speak`): the transcript server of
  * `VITE_MEET_TRANSCRIBE`, over http, or undefined without one.
  */
