@@ -55,6 +55,12 @@ export default defineDesign<MeetMachine>({
       change:
         'A Setup state has the meeting setup page. setUp and closeSetup go to it and back. openSetupRoom makes the room and keeps the setup until the relay gives the meeting.',
     },
+    {
+      date: '2026-12-21',
+      author: 'Inlay',
+      change:
+        'An Unavailable state replaces the unavailable flag of the page: callEnded goes to it when the relay gives no call. Join again and Start a new room leave it.',
+    },
   ],
   machine: MeetMachine,
   links: [{ label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' }],
@@ -156,6 +162,7 @@ export default defineDesign<MeetMachine>({
       callConnected: { say: 'The call connected' },
       connectionDropped: { say: 'The connection of the call dropped' },
       callFull: { say: 'The call said that the meeting is full' },
+      callEnded: { say: 'The call ended by itself: the relay gave no call to this page' },
       personJoined: { say: 'An other person joined the call' },
       personLeft: { say: 'An other person left the call' },
       shareStarted: { say: 'An other person started a screen share' },
@@ -218,8 +225,8 @@ export default defineDesign<MeetMachine>({
           ? 'The setup page'
           : m.matches(Page.Check)
             ? 'The join screen'
-            : m.matches(Page.Left)
-              ? 'You left'
+            : m.matches(Page.Left) || m.matches(Page.Unavailable)
+              ? 'You left, or the call is not available'
               : m.matches(Page.Full)
                 ? 'This meeting is full'
                 : `The call, in the ${m.mode.value} mode`,

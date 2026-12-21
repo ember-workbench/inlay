@@ -129,3 +129,18 @@ it.describe('at the width of a phone', () => {
     await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeInViewport()
   })
 })
+
+it('the microphone of the start screen says so when the browser gives no microphone', async ({
+  page,
+}) => {
+  // The browser of the test refuses the microphone.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException('Permission denied', 'NotAllowedError'))
+  })
+  await page.goto(MEET)
+  const speak = page.getByRole('button', { name: 'Speak' })
+  await speak.click()
+  await expect(page.getByText('The page cannot use your microphone.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Speak' })).toBeVisible()
+})

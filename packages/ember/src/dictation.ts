@@ -7,6 +7,7 @@ import type { AudioPlace, Transcriber, TranscriptText, TranscriptionConfig } fro
 import { audioMeter } from './audio-meter.ts'
 import type { LevelMeter } from './audio-meter.ts'
 import { VOICE_ERRORS } from './setup-voice.ts'
+import { DictationMachine, Listen } from './dictation-machine.ts'
 
 /** What the dictation does now. */
 export type DictationState = 'off' | 'starting' | 'listening' | 'failed'
@@ -33,7 +34,12 @@ const join = (...parts: string[]) =>
     .join(' ')
 
 export class Dictation {
-  @tracked state: DictationState = 'off'
+  /** The statechart of the dictation (dictation-machine.ts). */
+  readonly m = new DictationMachine()
+  /** Changes with each transition of the machine, so `state` re-renders. */
+  @tracked private changes = 0
+  /** The count of transitions. A plain field: the listener writes the tracked one, and reads none. */
+  #transitions = 0
   /** The words of this run: the final text and the text that can still change. */
   @tracked text = ''
   /** Where the engine sends the audio, so the page can tell the person. */
@@ -58,6 +64,17 @@ export class Dictation {
     this.#configs = Array.isArray(options.transcription)
       ? options.transcription
       : [options.transcription as TranscriptionConfig]
+    this.m.start()
+    this.m.subscribe(() => (this.changes = ++this.#transitions))
+  }
+
+  /** What the dictation does now. */
+  get state(): DictationState {
+    void this.changes
+    if (this.m.matches(Listen.Starting)) return 'starting'
+    if (this.m.matches(Listen.Listening)) return 'listening'
+    if (this.m.matches(Listen.Failed)) return 'failed'
+    return 'off'
   }
 
   get on(): boolean {
@@ -71,7 +88,7 @@ export class Dictation {
     this.text = ''
     this.#said = ''
     this.error = ''
-    this.state = 'starting'
+    this.m.begin()
     let stream: MediaStream
     try {
       stream = await this.#options.microphone(deviceId)
@@ -126,7 +143,7 @@ export class Dictation {
         },
       )
       this.audio = transcriberAudio(config)
-      this.state = 'listening'
+      this.m.engineStarted()
     } catch {
       // An unknown engine, the privacy guard, or a browser with no engine.
       next()
@@ -147,13 +164,18 @@ export class Dictation {
   }
 
   #fail(error: string) {
-    this.stop()
+    this.#release()
     this.error = error
-    this.state = 'failed'
+    this.m.failed()
   }
 
   /** Stops the engine and the microphone. `text` keeps the words. */
   stop(): void {
+    this.#release()
+    if (this.m.can.end) this.m.end()
+  }
+
+  #release(): void {
     this.#run += 1
     clearInterval(this.#levelTimer)
     this.#levelTimer = undefined
@@ -164,6 +186,5 @@ export class Dictation {
     for (const track of this.#stream?.getTracks() ?? []) track.stop()
     this.#stream = undefined
     this.audio = undefined
-    this.state = 'off'
   }
 }
