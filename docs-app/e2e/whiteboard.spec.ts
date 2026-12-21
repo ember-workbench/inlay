@@ -51,6 +51,14 @@ async function demo(page: Page): Promise<[Locator, Locator]> {
 }
 
 test.describe('the whiteboard demo', () => {
+  test('the board is white paper with dark ink in the dark scheme', async ({ page }) => {
+    const [ana] = await demo(page)
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(ana.locator('.spline').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(ana.locator('.spline-edge-path').first()).toHaveCSS('stroke', 'rgb(11, 18, 21)')
+    await expect(ana.locator('.wbd-label').first()).toHaveCSS('color', 'rgb(11, 18, 21)')
+  })
+
   test('the pane has the tools and the sample of the artboard', async ({ page }) => {
     const [ana] = await demo(page)
     for (const name of TOOLS) await expect(tool(ana, name)).toBeVisible()
