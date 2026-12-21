@@ -13,6 +13,9 @@ export interface LevelMeter {
 export function audioMeter(stream: MediaStream): LevelMeter | undefined {
   if (typeof AudioContext === 'undefined') return undefined
   const context = new AudioContext()
+  // Safari and some app browsers start a context that is suspended, and its meter reads 0.
+  // A meter that stops at once closes the context first: that resume fails, and no harm.
+  if (context.state === 'suspended') context.resume().catch(() => undefined)
   const analyser = context.createAnalyser()
   analyser.fftSize = 512
   const source = context.createMediaStreamSource(stream)
