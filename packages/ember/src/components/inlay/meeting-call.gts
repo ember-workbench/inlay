@@ -36,6 +36,7 @@ import type {
   TranscriberState,
 } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
+import { CallMachine, Share, Transcript } from '../../call-machine.ts'
 import { CAMERA, LEAVE, MICROPHONE, SCREEN, SPEAKER_VIEW } from '../../meeting-icons.ts'
 
 /** One engine, or a list: the view uses the first engine of the list that starts. */
@@ -278,10 +279,13 @@ export default class MeetingCall
   @tracked private changes = 0
   /** The layout that the person chose with the control, and the `@layout` at that time. */
   @tracked private chosen: { speaker: boolean; under: string | undefined } | undefined
-  @tracked shareFailed = false
+  /** The statechart of the share and of the transcript of the user (call-machine.ts). */
+  readonly m = new CallMachine()
+  /** Changes with each transition of the machine, so the getters re-render. */
+  @tracked private machineChanges = 0
+  /** The count of transitions. A plain field: the listener writes the tracked one, and reads none. */
+  #transitions = 0
   /** Where the audio of the user goes while the transcriber runs, or undefined. */
-  @tracked transcribingTo: AudioPlace | undefined
-  @tracked transcriptFailed = false
   /** The screen track that this view started. */
   #screen: MediaStreamTrack | undefined
   // The state of the transcriber is in plain fields: the constructor starts the engine, and it
@@ -302,6 +306,11 @@ export default class MeetingCall
     // The host app can take the view away in a change of the call. Then `this.args.call` is
     // undefined, so the transcriber uses the call of the constructor.
     this.#call = args.call
+    const m = this.m
+    m.start()
+    m.subscribe(() => (this.machineChanges = ++this.#transitions))
+    m.on(m.askScreen, () => void this.#askScreen())
+    m.on(m.stopScreen, () => this.#stopShare())
     const bump = () => {
       this.changes++
       this.#syncTranscriber()
@@ -376,6 +385,24 @@ export default class MeetingCall
   get hasCamera(): boolean {
     void this.changes
     return this.args.call.local('video') !== undefined
+  }
+
+  /** The share did not start. */
+  get shareFailed(): boolean {
+    void this.machineChanges
+    return this.m.matches(Share.Failed)
+  }
+
+  /** No engine writes the words of the user: none started, or the last one ended. */
+  get transcriptFailed(): boolean {
+    void this.machineChanges
+    return this.m.matches(Transcript.Failed)
+  }
+
+  /** Where the engine sends the audio of the user, while it runs. */
+  get transcribingTo(): AudioPlace | undefined {
+    void this.machineChanges
+    return this.m.place
   }
 
   get sharing(): boolean {
@@ -543,7 +570,7 @@ export default class MeetingCall
     // The next start, or an other configuration, tries the engine again.
     if (this.#failedWith && !(wanted && this.#failedWith === transcription)) {
       this.#failedWith = undefined
-      this.transcriptFailed = false
+      if (this.m.can.transcriberStopped) this.m.transcriberStopped()
     }
     if (wanted && !this.#transcriber && !this.#failedWith) {
       this.#startTranscriber(transcription, track, 0)
@@ -563,7 +590,7 @@ export default class MeetingCall
         : undefined
     if (!config) {
       this.#failedWith = transcription
-      this.transcriptFailed = true
+      this.m.transcriberFailed()
       return
     }
     const next = () => {
@@ -582,7 +609,7 @@ export default class MeetingCall
           if (this.#transcriber === transcriber) next()
         },
       )
-      this.transcribingTo = transcriberAudio(config)
+      this.m.transcriberStarted(transcriberAudio(config))
     } catch {
       // An unknown engine, the privacy guard, or a browser with no engine.
       next()
@@ -604,7 +631,7 @@ export default class MeetingCall
     this.#transcriber = undefined
     this.#heardWith = undefined
     this.#hearing = undefined
-    this.transcribingTo = undefined
+    if (this.m.matches(Transcript.On)) this.m.transcriberStopped()
     transcriber.stop()
   }
 
@@ -644,9 +671,17 @@ export default class MeetingCall
   toggleShare = () => void this.setSharing(!this.sharing)
   toggleSpeakerView = () => this.setSpeakerView(!this.speakerView)
 
-  setSharing = async (on: boolean) => {
-    this.shareFailed = false
-    if (!on) return this.#stopShare()
+  setSharing = (on: boolean) => {
+    const m = this.m
+    if (!on) {
+      if (m.can.stopShare) m.stopShare()
+      return
+    }
+    if (this.args.devices?.getDisplayMedia && m.can.shareScreen) m.shareScreen()
+  }
+
+  /** The work of `askScreen`: the browser asks the user which screen to share. */
+  async #askScreen(): Promise<void> {
     const devices = this.args.devices
     if (!devices?.getDisplayMedia) return
     try {
@@ -657,11 +692,12 @@ export default class MeetingCall
       this.#screen = track
       // The browser ends the track when the person stops the share in its own bar.
       track.addEventListener('ended', () => {
-        if (this.#screen === track && !isDestroying(this)) this.#stopShare()
+        if (this.#screen === track && !isDestroying(this)) this.m.screenEnded()
       })
       this.args.call.publish('screen', track)
+      this.m.screenGranted()
     } catch {
-      if (!isDestroying(this)) this.shareFailed = true
+      if (!isDestroying(this)) this.m.screenRefused()
     }
   }
 
@@ -672,7 +708,7 @@ export default class MeetingCall
   }
 
   leave = () => {
-    if (this.sharing) this.#stopShare()
+    if (this.m.can.stopShare) this.m.stopShare()
     this.args.call.leave()
     this.args.onLeave?.()
   }
