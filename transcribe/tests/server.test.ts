@@ -76,6 +76,56 @@ test('gives a text that can change at the start of speech, then the final text o
   }
 })
 
+test('with a live engine, the words come while the person speaks, then the final text', async () => {
+  const pushed: number[] = []
+  const { server, languages, url } = await served({
+    live: language =>
+      language === 'en'
+        ? {
+            push: audio => {
+              pushed.push(audio.length)
+              return audio[0] === 0
+                ? { text: 'Hello there', final: true }
+                : { text: 'Hello', final: false }
+            },
+            end: () => undefined,
+          }
+        : undefined,
+  })
+  try {
+    const { socket, frames } = await client(url)
+    socket.send(START)
+    socket.send(bytes(0.2))
+    socket.send(bytes(0))
+    await until(() => frames.length === 2)
+    assert.deepEqual(frames, [
+      { text: 'Hello', final: false },
+      { text: 'Hello there', final: true },
+    ])
+    // The live engine has the audio: Whisper does not read it.
+    assert.deepEqual(languages, [])
+    assert.deepEqual(pushed, [16_000, 16_000])
+    socket.close()
+  } finally {
+    await server.close()
+  }
+})
+
+test('a language with no live engine takes Whisper', async () => {
+  const { server, languages, url } = await served({ live: () => undefined })
+  try {
+    const { socket, frames } = await client(url)
+    socket.send(JSON.stringify({ type: 'start', language: 'fr' }))
+    socket.send(bytes(0.2))
+    socket.send(bytes(0))
+    await until(() => frames.length === 2)
+    assert.deepEqual(languages, ['fr'])
+    socket.close()
+  } finally {
+    await server.close()
+  }
+})
+
 test('refuses a page of an other site, and a client with no origin', async () => {
   const { server, url } = await served()
   try {

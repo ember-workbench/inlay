@@ -34,9 +34,10 @@ function fromVariable(json: unknown): TranscriptionConfig[] | undefined {
 }
 
 /**
- * The default list. A server of the host is first: it works in each browser, and it hears the
- * microphone that the person chose. The speech recognition of the browser is next: it sends the
- * audio to the vendor of the browser, and in some browsers it starts and then hears nothing.
+ * The default list. A server of the host is first: it works in each browser, it hears the
+ * microphone that the person chose, and its live engine gives the words while the person
+ * speaks. The speech recognition of the browser is next: it sends the audio to the vendor of
+ * the browser, and in some browsers it starts and then hears nothing.
  * Whisper on the device is last, because the person must get the model.
  */
 function defaults(server: string | undefined): TranscriptionConfig[] {
@@ -57,18 +58,6 @@ export function meetTranscription(env: TranscriptionEnv, search: string): Transc
   const chosen = new URLSearchParams(search).get('transcriber')?.split(',') ?? []
   const found = chosen.flatMap(engine => list.filter(config => config.engine === engine))
   return found.length > 0 ? found : list
-}
-
-/**
- * The engines of Talk: the speech recognition of the browser first, because it
- * gives the words while the person speaks. The other engines give them after a pause. When the
- * browser hears nothing, the page changes to the next engine (`SetupMachine.engineDeaf`).
- */
-export function talkTranscription(list: readonly TranscriptionConfig[]): TranscriptionConfig[] {
-  return [
-    ...list.filter(config => config.engine === 'browser'),
-    ...list.filter(config => config.engine !== 'browser'),
-  ]
 }
 
 /**

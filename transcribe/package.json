@@ -15,6 +15,7 @@
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "kokoro-js": "1.2.1",
+    "sherpa-onnx-node": "2.0.4",
     "ws": "8.23.1"
   },
   "devDependencies": {
