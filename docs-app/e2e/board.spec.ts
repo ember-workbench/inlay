@@ -225,6 +225,35 @@ test.describe('the board demo', () => {
     await expect(selected).toHaveCSS('outline-offset', '1px')
   })
 
+  test('a typed due date goes to the other pane only when it is complete', async ({ page }) => {
+    const [ana, ben] = await demo(page)
+    await card(ana, 'Record the demo video').click()
+    const field = page.getByRole('group', { name: 'Selected card of Ana' }).getByLabel('Due date')
+    const due = (pane: Locator) =>
+      card(pane, 'Record the demo video').locator('[data-test-inlay-board-card-due]')
+    await field.focus()
+    // Chrome sends `input` and `change` at each key of the year: 0002, 0020, 0202, then 2027.
+    await page.keyboard.type('02032027')
+    await expect(field).toHaveValue('2027-02-03')
+    await expect(due(ben)).toHaveCount(0)
+    await expect(due(ana)).toHaveCount(0)
+    // The person leaves the field: the date is complete. (Tab goes to the calendar button first.)
+    await field.blur()
+    await expect(due(ben)).toHaveText('Feb 3')
+    await expect(due(ana)).toHaveText('Feb 3')
+
+    // Enter also completes a typed date.
+    await field.focus()
+    await page.keyboard.type('04052027')
+    await expect(due(ben)).toHaveText('Feb 3')
+    await page.keyboard.press('Enter')
+    await expect(due(ben)).toHaveText('Apr 5')
+
+    // A date from the calendar of the browser has no keys, so it goes at once.
+    await field.fill('2027-06-07')
+    await expect(due(ben)).toHaveText('Jun 7')
+  })
+
   test('the lanes and the cards have the sizes of the design', async ({ page }) => {
     const [ana] = await demo(page)
     const todo = lane(ana, 'To do')

@@ -208,7 +208,43 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
 
   setAssignee = (name: string) => this.setField('assignee', name)
 
-  setDue = (event: Event) => this.setField('due', (event.target as HTMLInputElement).value)
+  /**
+   * The text of the date field while the person changes it, or null. The other people do not see
+   * it. Chrome sends `input` and `change` at each key of a date field, so a typed year gives the
+   * dates of the years 0002, 0020 and 0202 before the year 2027. The document gets only the
+   * complete date.
+   */
+  @tracked private dueDraft: string | null = null
+  /** True while the person types a date. A date from the calendar of the browser has no keys. */
+  #typesDue = false
+
+  /** The value of the date field: the draft, or the due date of the selected card. */
+  get due(): string {
+    return this.dueDraft ?? (this.card ? dueOf(this.card) : '')
+  }
+
+  draftDue = (due: string) => (this.dueDraft = due)
+
+  /** Writes the draft to the card, if it is different from the due date of the card. */
+  private writeDue() {
+    const due = this.dueDraft
+    this.dueDraft = null
+    this.#typesDue = false
+    if (due !== null && this.card && due !== dueOf(this.card)) this.setField('due', due)
+  }
+
+  /** A change with no keys is from the calendar of the browser: the date is complete. */
+  setDue = () => {
+    if (!this.#typesDue) this.writeDue()
+  }
+
+  /** A typed date is complete when the person presses Enter or leaves the field. */
+  dueKey = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') this.writeDue()
+    else if (event.key !== 'Tab') this.#typesDue = true
+  }
+
+  leaveDue = () => this.writeDue()
 
   /**
    * Adds or removes a tag of the selected card. The tags of the tag list come first, in the order
@@ -314,8 +350,11 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
                 <Input
                   id='demo-card-due-{{@name}}'
                   type='date'
-                  @value={{dueOf this.card}}
-                  {{on 'input' this.setDue}}
+                  @value={{this.due}}
+                  @onValueChange={{this.draftDue}}
+                  {{on 'change' this.setDue}}
+                  {{on 'keydown' this.dueKey}}
+                  {{on 'blur' this.leaveDue}}
                 />
               </div>
               <div class='demo-board-tags' role='group' aria-label='Tags of the card'>
