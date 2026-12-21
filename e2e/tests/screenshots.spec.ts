@@ -5,7 +5,7 @@
 //   pnpm test:e2e screenshots --update-snapshots
 import { expect, test as it } from '@playwright/test'
 import { story } from './setup-page'
-import { openDesignMeeting } from './share-page'
+import { MEET, openDesignMeeting } from './share-page'
 
 const SHOTS = [
   {
@@ -96,3 +96,54 @@ it('the picture of the bar of "Talk" while it listens', async ({ page }) => {
   await page.evaluate(() => document.fonts.ready)
   await expect(page.locator('[data-test-inlay-setup-voice]')).toHaveScreenshot('talk-listening.png')
 })
+
+// The one bar of the setup page (canvas "Meeting setup: one top bar", alternative A): each state
+// of the bar at the width of a phone, a tablet and a desktop.
+const BAR_STATES = [
+  { name: 'interview', story: 'Inlay/Meeting/Setup, talk to the agent', then: 'none' },
+  { name: 'ready', story: 'Inlay/Meeting/Setup', then: 'none' },
+  { name: 'check', story: 'Inlay/Meeting/Setup', then: 'check' },
+  { name: 'by-hand', story: 'Inlay/Meeting/Setup, by hand', then: 'none' },
+  {
+    name: 'not-open',
+    story: 'Inlay/Meeting/Setup, the room opens at the second try',
+    then: 'open',
+  },
+] as const
+
+for (const state of BAR_STATES)
+  for (const width of [390, 768, 1280])
+    it(`the picture of the bar: ${state.name} at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(story(state.story))
+      const root = page.locator('[data-test-inlay-meeting-setup]')
+      await expect(root).toBeVisible()
+      const review = root.getByRole('button', { name: 'Check the meeting' })
+      if (state.then !== 'none' && (await review.count()) > 0) await review.click()
+      if (state.then === 'open') {
+        await root.getByRole('button', { name: 'Open the room' }).click()
+        await expect(root).toHaveAttribute('data-state', 'failed')
+        // The alert row is a part of the top of the page: the picture has it.
+        await expect(root.getByRole('alert')).toBeVisible()
+      }
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page.locator('[data-inlay-setup-bar]')).toHaveScreenshot(
+        `bar-${state.name}-${width}.png`,
+      )
+    })
+
+// The setup page in the whole meet page: the bar has the brand and the scheme control of the
+// page, and the page has no other bar.
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+])
+  it(`the picture of the setup page on the meet page at ${viewport.width} px`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize(viewport)
+    await page.goto(MEET)
+    await page.getByRole('button', { name: 'Set up a meeting' }).click()
+    await expect(page.locator('[data-inlay-setup-bar]')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(`bar-meet-${viewport.width}.png`)
+  })

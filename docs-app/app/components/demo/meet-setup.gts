@@ -83,7 +83,7 @@ export const MeetSetup = <template>
     @agent={{@interview.agent}}
     @draft={{@interview.draft}}
     @appearance='auto'
-    @level={{2}}
+    @level={{1}}
     @hostName='You'
     @maxDocuments={{@maxDocuments}}
     @onOpenRoom={{@onOpenRoom}}
@@ -93,7 +93,10 @@ export const MeetSetup = <template>
     @microphoneId={{@microphoneId}}
     @onChooseMicrophone={{@onChooseMicrophone}}
     @onBack={{@onBack}}
-  />
+  >
+    <:brand>{{yield to='brand'}}</:brand>
+    <:end>{{yield to='end'}}</:end>
+  </MeetingSetup>
 </template> satisfies TOC<{
   Args: {
     /** The agent and the draft of this visit. */
@@ -112,5 +115,11 @@ export const MeetSetup = <template>
     devices?: MeetingDevices | undefined
     /** Called by Back: the meet page goes back to its start screen. */
     onBack: () => void
+  }
+  Blocks: {
+    /** The brand of the meet page, at the start of the bar of the setup page. */
+    brand: []
+    /** The controls of the meet page at the end of that bar. */
+    end: []
   }
 }>
