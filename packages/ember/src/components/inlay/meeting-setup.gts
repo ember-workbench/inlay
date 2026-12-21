@@ -901,7 +901,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     const scale = 1 + 0.25 * Math.min(1, (this.voice?.level ?? 0) * 1.4)
     const colour = this.voice?.state === 'speaking' ? 'var(--primary)' : '#e5484d'
     return css(
-      'position: absolute; inset: 0; border-radius: 50%; ' +
+      // The ring is over the button: clicks go through it to the button.
+      'position: absolute; inset: 0; border-radius: 50%; pointer-events: none; ' +
         `border: 2px solid ${colour}; transform: scale(${scale.toFixed(2)}); ` +
         'transition: transform 50ms linear',
     )

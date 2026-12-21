@@ -42,6 +42,18 @@ it('the person talks, the agent fills the meeting and answers aloud', async ({ p
   await expect(setup.root.getByRole('textbox', { name: 'Message to the agent' })).toBeVisible()
 })
 
+it('the big button mutes and unmutes with a real click', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await talk(page)
+  const orb = test(page, 'inlay-setup-voice-orb')
+  await expect(orb).toHaveAttribute('aria-label', 'Mute')
+  // A real click: the ring around the button must not take it.
+  await orb.click()
+  await expect(orb).toHaveAttribute('aria-label', 'Unmute')
+  await orb.click()
+  await expect(orb).toHaveAttribute('aria-label', 'Mute')
+})
+
 it('on a phone, the bar of the voice fits and the page does not scroll to the side', async ({
   page,
 }) => {
