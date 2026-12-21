@@ -332,7 +332,10 @@ export class SetupMachine extends Machine<{
 
   // ------------------------------------------------------------------ the agent
 
-  /** The person was quiet after the last word, so the words go to the agent. */
+  /**
+   * The person was quiet after the last word, so the words go to the agent. The voice says a
+   * short word at once ("Okay"), so the person hears that the page heard them.
+   */
   @transition({
     from: Agent.Idle,
     to: Agent.Thinking,
@@ -343,6 +346,7 @@ export class SetupMachine extends Machine<{
     this.hearing = ''
     this.reply = ''
     this.emit(this.askAgent, { text })
+    if (!this.mustBeQuiet) this.emit(this.acknowledge)
   }
 
   /** The first words of the reply came. The speaker reads them now, while the rest comes. */
@@ -409,6 +413,7 @@ export class SetupMachine extends Machine<{
   stopEngine() {}
   switchEngine() {}
   askAgent() {}
+  acknowledge() {}
   speak() {}
   cancelSpeech() {}
   muteTrack() {}

@@ -148,6 +148,25 @@ describe('sentenceFeed', () => {
       'Yes, Monday works for all of them.',
     ])
   })
+
+  it('with no comma, reads the first 5 words of a long first sentence at once', () => {
+    const feed = sentenceFeed()
+    expect(feed.take('I have set the meeting for Thursday', false)).toEqual([])
+    expect(feed.take('I have set the meeting for Thursday at ten', false)).toEqual([
+      'I have set the meeting',
+    ])
+    expect(feed.take('I have set the meeting for Thursday at ten with three items.', true)).toEqual(
+      ['for Thursday at ten with three items.'],
+    )
+    // The whole reply at once: the same cut.
+    expect(
+      sentenceFeed().take('I have set the meeting for Thursday at ten with three items.', true),
+    ).toEqual(['I have set the meeting', 'for Thursday at ten with three items.'])
+    // A short first sentence stays whole.
+    expect(sentenceFeed().take('Monday at ten works for both.', true)).toEqual([
+      'Monday at ten works for both.',
+    ])
+  })
 })
 
 describe('serverSpeaker', () => {
@@ -158,6 +177,23 @@ describe('serverSpeaker', () => {
     fetch: fetcher,
     context: () => context,
     fallback,
+  })
+
+  it('loads the short words one time, says one at once, and starts the reply after it', async () => {
+    const clock = fakeContext()
+    const { asked, fetcher } = fakeServer()
+    const speaker = serverSpeaker(options(clock.context, fetcher))
+    speaker.prepare?.()
+    speaker.prepare?.()
+    await flush()
+    expect(asked.map(body => body.text)).toEqual(['Okay.', 'Got it.', 'Sure.', 'Right.'])
+    speaker.acknowledge?.()
+    expect(clock.started).toHaveLength(1)
+    expect(clock.started[0]?.at).toBe(0)
+    void speaker.speak('Monday at ten works.')
+    await flush()
+    // The reply starts at the end of the short word (1 s), not over it.
+    expect(clock.started[1]?.at).toBe(1)
   })
 
   it('reads each sentence at the speed, and starts each one when the one before it ends', async () => {

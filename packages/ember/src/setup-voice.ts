@@ -28,6 +28,10 @@ export interface SetupSpeaker {
   level?(): number
   /** Reads a reply while it grows: the page reads each sentence as the agent writes it. */
   open?(): SpeechStream
+  /** Loads the short words of `acknowledge` ahead, so they play at once. */
+  prepare?(): void
+  /** Says a short word at once ("Okay"), so the person hears that the page heard them. */
+  acknowledge?(): void
 }
 
 /** A reply that grows, as `SetupSpeaker.open` reads it. */
@@ -138,6 +142,7 @@ export class SetupVoice {
     m.on(m.switchMicrophone, () => (this.#opening = this.#switchMicrophone()))
     m.on(m.releaseMicrophone, () => this.#release())
     m.on(m.askAgent, ({ text }) => void this.#ask(String(text), this.#run))
+    m.on(m.acknowledge, () => this.#speaker?.acknowledge?.())
     m.on(m.speak, () => this.#openReading())
     m.on(m.cancelSpeech, () => this.#cancelSpeech())
     if (m.status === 'idle') m.start()
@@ -192,6 +197,7 @@ export class SetupVoice {
     this.error = ''
     this.#run += 1
     this.#opening = undefined
+    this.#speaker?.prepare?.()
     this.m.talk()
     await this.#opening
   }
@@ -210,6 +216,7 @@ export class SetupVoice {
   setSpeaker(speaker: SetupSpeaker | undefined): void {
     if (this.m.matches(Reading.Speaking)) this.#speaker?.cancel()
     this.#speaker = speaker
+    if (this.on) speaker?.prepare?.()
   }
 
   /** Stops the reading of the reply. The page listens again after the reply. */
