@@ -220,6 +220,12 @@ export class FakeCall implements CallLike {
     this.#emit()
   }
 
+  /** Sets the state of the link to an other peer, for example `disconnected`. */
+  setLink(peer: string, state: CallPeerLike['state']): void {
+    this.peers = this.peers.map(entry => (entry.peer === peer ? { ...entry, state } : entry))
+    this.#emit()
+  }
+
   /** Removes an other peer and its tracks. */
   removePeer(peer: string): void {
     this.peers = this.peers.filter(entry => entry.peer !== peer)
@@ -301,6 +307,7 @@ export const NAMES: Record<string, string> = {
   ben: 'Ben Okafor',
   chi: 'Chi Nguyen',
   dan: 'Dan Ross',
+  eve: 'Eve Stone',
 }
 
 export const nameOf = (peer: string): string => NAMES[peer] ?? peer

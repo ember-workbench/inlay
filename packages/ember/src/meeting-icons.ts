@@ -28,3 +28,14 @@ export const LEAVE: IconNode = [
   ['path', { d: 'M21 12H9' }],
   ['path', { d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }],
 ]
+
+// The marks of a tile. Inlay draws these two; they are not Lucide icons.
+/** A microphone with a line through it: the microphone of the person is off. */
+export const MICROPHONE_OFF: IconNode = [...MICROPHONE, ['path', { d: 'M4 3l16 18' }]]
+/** Level bars: the person speaks. */
+export const LEVELS: IconNode = [
+  ['path', { d: 'M6 10v4' }],
+  ['path', { d: 'M10 7v10' }],
+  ['path', { d: 'M14 9v6' }],
+  ['path', { d: 'M18 11v2' }],
+]

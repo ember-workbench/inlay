@@ -73,6 +73,15 @@ class HostApp {
 
 const logOf = (engine: FakeTranscriber | undefined) => (engine?.log ?? []).join(' ')
 
+/** Waits until the call shows `names` as the people who speak: the view reads the levels at an interval. */
+async function speaks(view: MeetingCallHarness, names: string[]) {
+  const wanted = names.join(' | ')
+  for (let tries = 0; tries < 60 && (await view.speaking()).join(' | ') !== wanted; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await view.speaking.should.deep.equal(names)
+}
+
 let n = 0
 const newId = () => `id-${++n}`
 
@@ -336,6 +345,73 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     )
     const view = new MeetingCallHarness(ember())
     await view.marks.should.deep.equal(['Hand raised'])
+    await a11yAuditChecked()
+  })
+
+  test('the name label has its own colours, and shows a host and a muted microphone', async function () {
+    const call = threePeople()
+    const meeting = memoryMeeting()
+    const { view } = await show(call, { meeting })
+    // The label does not take the background of the page: a page can make that one transparent.
+    await view.captionColours.should.deep.equal({
+      background: 'var(--inlay-meeting-caption-background, rgb(17 22 28 / 0.8))',
+      color: 'var(--inlay-meeting-caption-foreground, #ffffff)',
+    })
+    await view.hosts.should.deep.equal(['Ana Lima (you)'])
+    await view.muted.should.deep.equal([])
+    await view.toggleMicrophone()
+    await view.muted.should.deep.equal(['Ana Lima (you)'])
+    await view.captions.should.deep.equal([
+      'Ana Lima (you) · host · muted',
+      'Ben Okafor',
+      'Chi Nguyen',
+    ])
+    await a11yAuditChecked()
+  })
+
+  test('shows who speaks, from the level of each microphone', async function () {
+    const call = threePeople()
+    const levels = new Map<unknown, number>()
+    const meterOf = (track: unknown) => ({
+      read: () => levels.get(track) ?? 0,
+      stop: () => undefined,
+    })
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @meterOf={{meterOf}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.speaking.should.deep.equal([])
+    const ben = call.remoteTracks.find(entry => entry.peer === 'ben' && entry.kind === 'audio')
+    levels.set(ben?.track, 0.6)
+    await speaks(view, ['Ben Okafor'])
+    levels.set(call.local('audio'), 0.6)
+    await speaks(view, ['Ana Lima (you)', 'Ben Okafor'])
+    // A muted microphone gives no speech.
+    call.mute('audio', true)
+    levels.clear()
+    await speaks(view, [])
+    await a11yAuditChecked()
+  })
+
+  test('shows a person whose link reconnects, and a poor connection', async function () {
+    const call = threePeople()
+    const qualityOf = (id: string) => (id === 'chi' ? ('poor' as const) : undefined)
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @qualityOf={{qualityOf}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.reconnecting.should.deep.equal([])
+    await view.poor.should.deep.equal(['Chi Nguyen'])
+    call.setLink('ben', 'disconnected')
+    await settled()
+    await view.reconnecting.should.deep.equal(['Ben Okafor'])
+    call.setLink('ben', 'connected')
+    await settled()
+    await view.reconnecting.should.deep.equal([])
     await a11yAuditChecked()
   })
 

@@ -36,8 +36,19 @@ import type {
   TranscriberState,
 } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
+import { audioMeter } from '../../audio-meter.ts'
+import type { LevelMeter } from '../../audio-meter.ts'
+import { Speaking } from '../../speaking.ts'
 import { CallMachine, Share, Transcript } from '../../call-machine.ts'
-import { CAMERA, LEAVE, MICROPHONE, SCREEN, SPEAKER_VIEW } from '../../meeting-icons.ts'
+import {
+  CAMERA,
+  LEAVE,
+  LEVELS,
+  MICROPHONE,
+  MICROPHONE_OFF,
+  SCREEN,
+  SPEAKER_VIEW,
+} from '../../meeting-icons.ts'
 
 /** One engine, or a list: the view uses the first engine of the list that starts. */
 type Transcription = TranscriptionConfig | readonly TranscriptionConfig[]
@@ -77,6 +88,17 @@ export interface MeetingCallSignature {
      * for the user, else the peer id. The view shows them at the top of the tile.
      */
     marksOf?: ((id: string) => readonly MeetingCallMark[] | undefined) | undefined
+    /**
+     * The meter of the audio track of a person: how loud it is now, from 0 to 1. The view shows
+     * who speaks from it. Without it, the view uses Web Audio (`audioMeter`).
+     */
+    meterOf?: ((track: CallMediaTrack) => LevelMeter | undefined) | undefined
+    /**
+     * The quality of the connection of a person: `poor`, or undefined. The id is `local` for the
+     * user, else the peer id. The view shows a mark on the tile of a poor connection. Without it,
+     * the view shows no such mark: a call gives no statistics yet.
+     */
+    qualityOf?: ((id: string) => 'poor' | undefined) | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
@@ -140,8 +162,18 @@ interface TileView {
   initials: string
   /** The style of the initials: the colour of the person. */
   avatar: SafeString
-  /** The marks after the name in the caption, for example `host` and `muted`. */
-  status: string[]
+  /** The marks of the caption as one text, for example `host · muted`, or undefined. */
+  status: string | undefined
+  /** True for a host of the meeting: the caption has a badge. */
+  host: boolean
+  /** True when the microphone of the person is off: the caption has an icon. */
+  muted: boolean
+  /** True while the person speaks: the tile has a ring, and the caption has level bars. */
+  speaking: boolean
+  /** `reconnecting` while the link to the person is down, else undefined. */
+  link: 'reconnecting' | undefined
+  /** `poor` when the host app says that the connection of the person is poor. */
+  quality: 'poor' | undefined
   local: boolean
   /** True for the own camera: the user sees it as a mirror does. The sent video does not change. */
   mirrored: boolean
@@ -158,6 +190,8 @@ const STYLE = htmlSafe(
 
 const TILE_STYLE = htmlSafe(
   'position: relative; margin: 0; overflow: hidden; min-width: 0; min-height: 0; ' +
+    // The label of a tile takes its sizes from the width of the tile (`cqi`).
+    'container-type: inline-size; ' +
     'aspect-ratio: var(--inlay-meeting-tile-ratio, 16 / 9); ' +
     'background: var(--inlay-meeting-tile-background, var(--inlay-meeting-tile, var(--muted))); ' +
     'border: var(--inlay-meeting-tile-border, 0); ' +
@@ -172,12 +206,66 @@ const MEDIA_STYLE = htmlSafe(
 
 const MIRRORED_STYLE = htmlSafe(`${MEDIA_STYLE.toString()}; transform: scaleX(-1)`)
 
+/** A dark surface on a video: white text on it has enough contrast on each picture. */
+const ON_VIDEO = 'rgb(17 22 28 / 0.8)'
+/** The distance of the label from the edges of the tile: less on a small tile. */
+const CAPTION_INSET = 'clamp(0.375rem, 6.25cqi, 0.625rem)'
+
+// The name label: a dark pill with white text. It has its own colours, because a host can make
+// the background of the view transparent. Below a tile width of 10rem, each size goes down to
+// the size of a small tile.
 const CAPTION_STYLE = htmlSafe(
-  'position: absolute; inset-inline-start: 0.75rem; bottom: 0.625rem; padding: 0.125rem 0.625rem; ' +
-    'font-size: 0.875rem; background: var(--inlay-meeting-background, var(--background)); ' +
-    'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
-    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+  `position: absolute; inset-inline-start: ${CAPTION_INSET}; bottom: ${CAPTION_INSET}; ` +
+    `max-width: calc(100% - 2 * ${CAPTION_INSET}); box-sizing: border-box; ` +
+    'display: flex; align-items: center; gap: clamp(0.25rem, 3.75cqi, 0.375rem); ' +
+    'padding: clamp(0.125rem, 2.5cqi, 0.25rem) clamp(0.4375rem, 6.25cqi, 0.625rem); ' +
+    'font-size: clamp(0.75rem, 8.75cqi, 0.875rem); line-height: clamp(1rem, 12.5cqi, 1.25rem); ' +
+    'font-weight: 600; ' +
+    `background: var(--inlay-meeting-caption-background, ${ON_VIDEO}); ` +
+    'color: var(--inlay-meeting-caption-foreground, #ffffff); ' +
+    'border-radius: var(--inlay-meeting-caption-radius, clamp(0.375rem, 5cqi, 0.5rem))',
 )
+/** A long name gets an ellipsis. */
+const NAME_STYLE = htmlSafe(
+  'min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap',
+)
+const HOST_STYLE = htmlSafe(
+  'flex: none; padding: 0 0.375rem; font-size: 0.6875rem; line-height: 1rem; ' +
+    'text-transform: capitalize; background: rgb(255 255 255 / 0.2); border-radius: 0.3125rem',
+)
+const MUTED_STYLE = htmlSafe(
+  'display: flex; flex: none; color: var(--inlay-meeting-muted-mark, #ff9d94)',
+)
+const SPEAKS_STYLE = htmlSafe(
+  'display: flex; flex: none; color: var(--inlay-meeting-speaking-mark, #6ee7b7)',
+)
+/** The ring of a person who speaks. It is outside the tile, in the gap of the grid. */
+const RING = 'box-shadow: 0 0 0 3px var(--inlay-meeting-speaking, #0b8f61)'
+/** The picture of a person whose link reconnects is dim, with a note in its centre. */
+const LINK_STYLE = htmlSafe(
+  'position: absolute; inset: 0; display: grid; place-items: center; ' +
+    'background: rgb(17 22 28 / 0.55)',
+)
+const LINK_NOTE_STYLE = htmlSafe(
+  'padding: 0.25rem 0.625rem; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 600; ' +
+    `background: ${ON_VIDEO}; color: #ffffff; border-radius: 0.5rem`,
+)
+const QUALITY_STYLE = htmlSafe(
+  `position: absolute; inset-inline-start: ${CAPTION_INSET}; top: ${CAPTION_INSET}; ` +
+    'display: flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.5rem; ' +
+    'font-size: 0.75rem; line-height: 1rem; font-weight: 600; ' +
+    `background: ${ON_VIDEO}; color: #ffffff; border-radius: 0.5rem`,
+)
+
+/** The style of a tile: `base`, and the ring while the person speaks. */
+const frames = new Map<string, SafeString>()
+function frame(base: SafeString, speaking: boolean): SafeString {
+  if (!speaking) return base
+  const key = base.toString()
+  const made = frames.get(key) ?? htmlSafe(`${key}; ${RING}`)
+  frames.set(key, made)
+  return made
+}
 
 const MARKS_STYLE = htmlSafe(
   'position: absolute; inset-inline-end: 0.5rem; top: 0.5rem; display: flex; gap: 0.25rem',
@@ -202,6 +290,17 @@ const LEAVE_STYLE = htmlSafe(
   'background: var(--inlay-meeting-leave, var(--destructive)); ' +
     'color: var(--inlay-meeting-leave-foreground, var(--primary-foreground)); font-weight: 700',
 )
+
+/** The view reads the level of each microphone at this interval, in milliseconds. */
+const SPEECH_READ = 200
+
+/** The Web Audio meter of a real track of the browser. No meter for an other kind of track. */
+function webAudioMeter(track: CallMediaTrack): LevelMeter | undefined {
+  if (typeof MediaStreamTrack === 'undefined' || !(track instanceof MediaStreamTrack)) {
+    return undefined
+  }
+  return audioMeter(new MediaStream([track]))
+}
 
 /** The columns of a grid of `count` tiles on a wide screen: as many columns as rows, or one more. */
 const columnsOf = (count: number) => Math.max(1, Math.ceil(Math.sqrt(count)))
@@ -245,6 +344,87 @@ const TileMarks = <template>
     </span>
   {{/if}}
 </template> satisfies TOC<{ Args: { marks: readonly MeetingCallMark[] } }>
+
+/** One tile: the picture or the initials of a person, the name label and the marks. */
+const Tile = <template>
+  <figure
+    data-test-inlay-meeting-tile
+    data-show={{@tile.show}}
+    data-mirrored={{if @tile.mirrored 'true'}}
+    data-host={{if @tile.host 'true'}}
+    data-muted={{if @tile.muted 'true'}}
+    data-speaking={{if @tile.speaking 'true'}}
+    data-link={{@tile.link}}
+    data-quality={{@tile.quality}}
+    aria-label={{@tile.label}}
+    style={{frame @style @tile.speaking}}
+    ...attributes
+  >
+    {{#if @tile.track}}
+      <video
+        autoplay
+        muted
+        playsinline
+        aria-hidden='true'
+        style={{if @tile.mirrored MIRRORED_STYLE MEDIA_STYLE}}
+        {{playTrack @tile.track}}
+      ></video>
+    {{else}}
+      <span
+        data-test-inlay-meeting-tile-initials
+        aria-hidden='true'
+        style={{@tile.avatar}}
+      >{{@tile.initials}}</span>
+    {{/if}}
+    {{#if @tile.link}}
+      <span data-test-inlay-meeting-tile-link style={{LINK_STYLE}}>
+        <span style={{LINK_NOTE_STYLE}}>{{@texts.reconnectingMark}}</span>
+      </span>
+    {{/if}}
+    <figcaption
+      data-test-inlay-meeting-tile-caption
+      data-status={{@tile.status}}
+      style={{CAPTION_STYLE}}
+    >
+      {{#if @tile.muted}}
+        <span role='img' aria-label={{@texts.mutedMark}} style={{MUTED_STYLE}}>
+          <Icon @icon={{MICROPHONE_OFF}} @size={{15}} />
+        </span>
+      {{else if @tile.speaking}}
+        <span role='img' aria-label={{@texts.speaksMark}} style={{SPEAKS_STYLE}}>
+          <Icon @icon={{LEVELS}} @size={{15}} />
+        </span>
+      {{/if}}
+      <span data-test-inlay-meeting-tile-name style={{NAME_STYLE}}>{{@tile.label}}</span>
+      {{#if @tile.host}}
+        <span data-test-inlay-meeting-tile-host style={{HOST_STYLE}}>{{@texts.hostMark}}</span>
+      {{/if}}
+    </figcaption>
+    {{#if @tile.quality}}
+      <span data-test-inlay-meeting-tile-quality style={{QUALITY_STYLE}}>
+        {{! Four signal bars: two are on, and two are dim. }}
+        <svg
+          aria-hidden='true'
+          width='14'
+          height='14'
+          viewBox='0 0 24 24'
+          fill='none'
+          stroke-width='3'
+          stroke-linecap='round'
+          style='flex: none'
+        >
+          <path d='M5 20v-3M10 20v-7' stroke='var(--inlay-meeting-poor-mark, #ffc35a)' />
+          <path d='M15 20v-11M20 20v-15' stroke='rgb(255 255 255 / 0.35)' />
+        </svg>
+        {{@texts.poorConnection}}
+      </span>
+    {{/if}}
+    <TileMarks @marks={{@tile.marks}} />
+  </figure>
+</template> satisfies TOC<{
+  Args: { tile: TileView; style: SafeString; texts: MeetingTexts }
+  Element: HTMLElement
+}>
 
 /**
  * The call view of a meeting (WI-B2): a tile for each person, in a grid or in the speaker view,
@@ -314,14 +494,17 @@ export default class MeetingCall
     const bump = () => {
       this.changes++
       this.#syncTranscriber()
+      this.#syncMeters()
     }
     this.#bump = bump
     registerDestructor(this, args.call.subscribe(bump))
     registerDestructor(this, () => this.#unfollow?.())
     registerDestructor(this, () => this.#screen?.stop())
     registerDestructor(this, () => this.#stopTranscriber())
+    registerDestructor(this, () => this.#stopSpeech())
     ensureBrowserTranscriber()
     this.#syncTranscriber()
+    this.#syncMeters()
   }
 
   get speakerView(): boolean {
@@ -489,52 +672,113 @@ export default class MeetingCall
     return htmlSafe(`${AVATAR_BASE}; background: ${colour}; color: #ffffff`)
   }
 
-  /** `host` for a host of the meeting, and `muted` for a microphone that is off. */
-  #status(tile: CallTile): string[] {
+  /** The marks of `tile`: a host of the meeting, a microphone that is off, speech, the link. */
+  #marks(
+    tile: CallTile,
+  ): Pick<TileView, 'status' | 'host' | 'muted' | 'speaking' | 'link' | 'quality'> {
     const texts = this.texts
     const { meeting, user, call } = this.args
     const id = tile.local ? user : tile.id
-    const status: string[] = []
-    if (meeting && id !== undefined && meeting.roleOf(id) === 'host') status.push(texts.hostMark)
+    const host = meeting !== undefined && id !== undefined && meeting.roleOf(id) === 'host'
     const muted = tile.local
       ? call.local('audio') !== undefined && call.muted('audio')
       : tile.audio?.enabled === false
-    if (muted) status.push(texts.mutedMark)
-    return status
+    const status = [host ? texts.hostMark : '', muted ? texts.mutedMark : ''].filter(Boolean)
+    const state = tile.local ? undefined : call.peers.find(peer => peer.peer === tile.id)?.state
+    return {
+      status: status.length > 0 ? status.join(' · ') : undefined,
+      host,
+      muted,
+      speaking: !muted && this.speakingIds.includes(tile.id),
+      link: state === 'disconnected' || state === 'failed' ? 'reconnecting' : undefined,
+      quality: this.args.qualityOf?.(tile.id),
+    }
   }
 
   #view(tile: CallTile, tiles: readonly CallTile[]): TileView {
     const texts = this.texts
     const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
-    const marks = this.args.marksOf?.(tile.id) ?? []
-    const avatar = this.#avatar(tile, tiles)
-    const status = this.#status(tile)
+    const shared = {
+      marks: this.args.marksOf?.(tile.id) ?? [],
+      id: tile.id,
+      initials: initials(tile.name),
+      avatar: this.#avatar(tile, tiles),
+      local: tile.local,
+      ...this.#marks(tile),
+    }
     if (tile.screen) {
       return {
-        marks,
-        id: tile.id,
+        ...shared,
         label: fillText(texts.sharing, { name: tile.local ? name : tile.name }),
         show: 'screen',
         track: tile.screen,
-        initials: initials(tile.name),
-        avatar,
-        status,
-        local: tile.local,
         mirrored: false,
       }
     }
     return {
-      marks,
-      id: tile.id,
+      ...shared,
       label: name,
       show: tile.video ? 'video' : 'initials',
       track: tile.video,
-      initials: initials(tile.name),
-      avatar,
-      status,
-      local: tile.local,
       mirrored: tile.local && tile.video !== undefined,
     }
+  }
+
+  // ------------------------------------------------------------------ who speaks
+
+  /** The ids of the people who speak now: `local` for the user, else the peer id. */
+  @tracked private speakingIds: readonly string[] = []
+  readonly #speaking = new Speaking()
+  /** The meter of each audio track of the call, and the person of the track. */
+  readonly #meters = new Map<CallMediaTrack, { id: string; meter: LevelMeter }>()
+  #speakTimer: ReturnType<typeof setInterval> | undefined
+
+  /** Makes a meter for each new audio track, and stops the meter of each track that is gone. */
+  #syncMeters() {
+    if (isDestroying(this)) return
+    const call = this.#call
+    const wanted = new Map<CallMediaTrack, string>()
+    if (callStatus(call) === 'connected') {
+      const own = call.local('audio')
+      if (own) wanted.set(own, 'local')
+      for (const { peer, kind, track } of call.remoteTracks) {
+        if (kind === 'audio') wanted.set(track, peer)
+      }
+    }
+    for (const [track, { meter }] of this.#meters) {
+      if (wanted.has(track)) continue
+      meter.stop()
+      this.#meters.delete(track)
+    }
+    for (const [track, id] of wanted) {
+      if (this.#meters.has(track)) continue
+      const meter = (this.args.meterOf ?? webAudioMeter)(track)
+      if (meter) this.#meters.set(track, { id, meter })
+    }
+    if (this.#meters.size > 0)
+      this.#speakTimer ??= setInterval(() => this.#readSpeech(), SPEECH_READ)
+    else this.#stopSpeech()
+  }
+
+  /** Reads each meter. A track that is off gives no speech. */
+  #readSpeech() {
+    if (isDestroying(this)) return
+    const levels = new Map<string, number>()
+    for (const [track, { id, meter }] of this.#meters) {
+      levels.set(id, track.enabled === false ? 0 : meter.read())
+    }
+    const ids = this.#speaking.read(levels, (this.args.now ?? Date.now)())
+    const before = this.speakingIds
+    if (ids.length !== before.length || ids.some((id, index) => id !== before[index])) {
+      this.speakingIds = ids
+    }
+  }
+
+  #stopSpeech() {
+    clearInterval(this.#speakTimer)
+    this.#speakTimer = undefined
+    for (const { meter } of this.#meters.values()) meter.stop()
+    this.#meters.clear()
   }
 
   #bump: () => void = () => undefined
@@ -772,69 +1016,17 @@ export default class MeetingCall
 
       {{#unless this.ended}}
         {{#if this.speaker}}
-          <figure
-            data-test-inlay-meeting-tile
+          <Tile
+            @tile={{this.speaker}}
+            @style={{TILE_STYLE}}
+            @texts={{this.texts}}
             data-test-inlay-meeting-speaker
-            data-show={{this.speaker.show}}
-            data-mirrored={{if this.speaker.mirrored 'true'}}
-            aria-label={{this.speaker.label}}
-            style={{TILE_STYLE}}
-          >
-            {{#if this.speaker.track}}
-              <video
-                autoplay
-                muted
-                playsinline
-                aria-hidden='true'
-                style={{if this.speaker.mirrored MIRRORED_STYLE MEDIA_STYLE}}
-                {{playTrack this.speaker.track}}
-              ></video>
-            {{else}}
-              <span
-                data-test-inlay-meeting-tile-initials
-                aria-hidden='true'
-                style={{this.speaker.avatar}}
-              >{{this.speaker.initials}}</span>
-            {{/if}}
-            <figcaption data-test-inlay-meeting-tile-caption style={{CAPTION_STYLE}}>
-              <span data-test-inlay-meeting-tile-name>{{this.speaker.label}}</span>
-              {{#each this.speaker.status as |mark|}}<span> · {{mark}}</span>{{/each}}
-            </figcaption>
-            <TileMarks @marks={{this.speaker.marks}} />
-          </figure>
+          />
         {{/if}}
 
         <div data-test-inlay-meeting-tiles data-columns={{this.columns}} style={{this.layoutStyle}}>
           {{#each this.others key='id' as |tile|}}
-            <figure
-              data-test-inlay-meeting-tile
-              data-show={{tile.show}}
-              data-mirrored={{if tile.mirrored 'true'}}
-              aria-label={{tile.label}}
-              style={{this.tileStyle}}
-            >
-              {{#if tile.track}}
-                <video
-                  autoplay
-                  muted
-                  playsinline
-                  aria-hidden='true'
-                  style={{if tile.mirrored MIRRORED_STYLE MEDIA_STYLE}}
-                  {{playTrack tile.track}}
-                ></video>
-              {{else}}
-                <span
-                  data-test-inlay-meeting-tile-initials
-                  aria-hidden='true'
-                  style={{tile.avatar}}
-                >{{tile.initials}}</span>
-              {{/if}}
-              <figcaption data-test-inlay-meeting-tile-caption style={{CAPTION_STYLE}}>
-                <span data-test-inlay-meeting-tile-name>{{tile.label}}</span>
-                {{#each tile.status as |mark|}}<span> · {{mark}}</span>{{/each}}
-              </figcaption>
-              <TileMarks @marks={{tile.marks}} />
-            </figure>
+            <Tile @tile={{tile}} @style={{this.tileStyle}} @texts={{this.texts}} />
           {{/each}}
         </div>
 

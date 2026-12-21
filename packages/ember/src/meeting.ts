@@ -166,6 +166,12 @@ export interface MeetingTexts {
   hostMark: string
   /** The mark of a person with the microphone off, in the caption of a tile. */
   mutedMark: string
+  /** The name of the mark of a person who speaks, in the caption of a tile. */
+  speaksMark: string
+  /** On the tile of a person whose link to the user reconnects. */
+  reconnectingMark: string
+  /** The mark of a person whose connection is poor, on the tile. */
+  poorConnection: string
   /** After the name of the documents tab when documents are open. `{count}`: how many. */
   documentsCount: string
 }
@@ -271,6 +277,9 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   current: 'Now',
   hostMark: 'host',
   mutedMark: 'muted',
+  speaksMark: 'speaks',
+  reconnectingMark: 'Reconnecting…',
+  poorConnection: 'Poor connection',
   documentsCount: '({count})',
 })
 

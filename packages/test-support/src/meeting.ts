@@ -158,7 +158,55 @@ export class MeetingPrejoinHarness extends InlayHarness {
 export class MeetingCallHarness extends InlayHarness {
   /** The caption of each tile, in order: the name and the marks, as `Ana Lima (you) · host`. */
   async captions(): Promise<string[]> {
-    return (await this.elementBy(testId('inlay-meeting-tile-caption')).texts()).map(oneLine)
+    const names = await this.tiles()
+    const marks = await this.elementBy(testId('inlay-meeting-tile-caption')).map(caption =>
+      caption.attribute('data-status'),
+    )
+    return names.map((name, index) => [name, marks[index]].filter(Boolean).join(' · '))
+  }
+
+  /** The background and the text colour of the name label of the first tile, as its style has them. */
+  async captionColours(): Promise<{ background: string; color: string }> {
+    const style =
+      (await this.elementBy(testId('inlay-meeting-tile-caption')).first().attribute('style')) ?? ''
+    const value = (property: string) =>
+      new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`, 'u').exec(style)?.[1]?.trim() ?? ''
+    return { background: value('background'), color: value('color') }
+  }
+
+  /** The name of each tile that has the attribute `name` with the value `value`, in order. */
+  async #tilesWith(name: string, value: string): Promise<string[]> {
+    const tiles = await this.elementBy(testId('inlay-meeting-tile')).map(async tile =>
+      (await tile.attribute(name)) === value
+        ? oneLine((await tile.attribute('aria-label')) ?? '')
+        : null,
+    )
+    return tiles.filter(tile => tile !== null)
+  }
+
+  /** The name of each tile that shows a host badge. */
+  async hosts(): Promise<string[]> {
+    return this.#tilesWith('data-host', 'true')
+  }
+
+  /** The name of each tile that shows a muted microphone. */
+  async muted(): Promise<string[]> {
+    return this.#tilesWith('data-muted', 'true')
+  }
+
+  /** The name of each tile of a person who speaks now. */
+  async speaking(): Promise<string[]> {
+    return this.#tilesWith('data-speaking', 'true')
+  }
+
+  /** The name of each tile of a person whose link reconnects. */
+  async reconnecting(): Promise<string[]> {
+    return this.#tilesWith('data-link', 'reconnecting')
+  }
+
+  /** The name of each tile that shows a poor connection. */
+  async poor(): Promise<string[]> {
+    return this.#tilesWith('data-quality', 'poor')
   }
 
   /** The background colour of the initials of each tile with no video, in order. */
