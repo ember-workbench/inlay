@@ -20,6 +20,7 @@ import type {
 } from '@inlay-ts/core'
 import { fillText, meetingTexts, REACTION_SYMBOLS } from '../../meeting.ts'
 import type { MeetingTexts, TranscriberState } from '../../meeting.ts'
+import { Draft, Follow, PanelMachine } from '../../panel-machine.ts'
 
 export interface MeetingPanelSignature {
   Args: {
@@ -236,12 +237,15 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
   /** Changes at each change of the meeting, so the getters read it again. */
   @tracked private changes = 0
-  @tracked tab: Tab = 'chat'
+  /** The statechart of the panel: the tab, the draft and follow (panel-machine.ts). */
+  readonly m = new PanelMachine()
+  /** Changes with each transition of the machine, so the getters re-render. */
+  @tracked private machineChanges = 0
+  /** The count of transitions. A plain field: the listener writes the tracked one, and reads none. */
+  #transitions = 0
   @tracked draft = ''
-  @tracked draftProblem = false
   @tracked itemDraft = ''
   @tracked announcement = ''
-  @tracked following = false
   #seenMessages: Set<string>
   /** The last presentation that the panel saw, as `user document at`. */
   #seenPresentation: string | undefined
@@ -251,7 +255,11 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
   constructor(owner: Owner, args: MeetingPanelSignature['Args']) {
     super(owner, args)
-    if (args.tab !== undefined && isTab(args.tab)) this.tab = args.tab
+    const m = this.m
+    m.start()
+    if (args.tab !== undefined && isTab(args.tab)) m.showTab(args.tab)
+    m.subscribe(() => (this.machineChanges = ++this.#transitions))
+    m.on(m.openPresented, () => this.#openPresented())
     this.#seenMessages = new Set(args.meeting.messages().map(message => message.id))
     this.#seenHands = new Set(args.meeting.hands().map(hand => hand.user))
     this.#seenPresentation = presentationKey(args.meeting)
@@ -445,6 +453,24 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     }
   }
 
+  /** The tab that shows. */
+  get tab(): Tab {
+    void this.machineChanges
+    return this.m.tabName
+  }
+
+  /** The draft is empty or too long, and the person tried to send it. */
+  get draftProblem(): boolean {
+    void this.machineChanges
+    return this.m.matches(Draft.Problem)
+  }
+
+  /** The person follows the presenter. */
+  get following(): boolean {
+    void this.machineChanges
+    return this.m.matches(Follow.On)
+  }
+
   get draftProblemId(): string | undefined {
     return this.draftProblem ? `${this.id}-draft-problem` : undefined
   }
@@ -525,19 +551,19 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   }
 
   chooseTab = (value: string) => {
-    if (isTab(value)) this.tab = value
+    if (isTab(value)) this.m.showTab(value)
   }
 
   setDraft = (value: string) => {
     this.draft = value
-    this.draftProblem = false
+    if (this.m.can.draftChanged) this.m.draftChanged()
   }
 
   send = (event: Event) => {
     event.preventDefault()
     const text = this.draft
     if (text.trim() === '' || text.length > CHAT_LIMIT) {
-      this.draftProblem = true
+      this.m.draftRejected()
       return
     }
     this.args.meeting.say(
@@ -610,8 +636,8 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   stopPresenting = () => this.args.meeting.stopPresenting(this.args.user, this.args.origin)
 
   setFollowing = (following: boolean) => {
-    this.following = following
-    if (following) this.#openPresented()
+    if (following && this.m.can.follow) this.m.follow()
+    if (!following && this.m.can.unfollow) this.m.unfollow()
   }
 
   <template>
