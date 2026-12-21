@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerTranscriber } from '@inlay-ts/core'
 import type { Transcriber, TranscriptText } from '@inlay-ts/core'
+import { SetupMachine } from '../src/setup-machine.ts'
 import { SetupVoice, VOICE_ERRORS } from '../src/setup-voice.ts'
 import type { SetupSpeaker } from '../src/setup-voice.ts'
 
@@ -543,6 +544,91 @@ describe('SetupVoice', () => {
     voice.setMuted(false)
     expect(FakeEngine.last).not.toBe(first)
     expect(FakeEngine.last!.stopped).toBe(false)
+    expect(voice.state).toBe('listening')
+  })
+
+  it('mutes the whole conversation: the voice of the agent stops too', async () => {
+    const microphone = fakeMicrophone()
+    const speaker = new FakeSpeaker()
+    let answer: (reply: string) => void = () => undefined
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      speaker,
+      send: () => new Promise<string>(resolve => (answer = resolve)),
+    })
+    await voice.start()
+    FakeEngine.last!.say('Hello.')
+    vi.advanceTimersByTime(500)
+    await flush()
+    answer('A long reply.')
+    await flush()
+    expect(voice.state).toBe('speaking')
+    const cancel = vi.spyOn(speaker, 'cancel')
+    voice.setMuted(true)
+    expect(cancel).toHaveBeenCalled()
+    await flush()
+    expect(voice.state).toBe('listening')
+    expect(voice.muted).toBe(true)
+    expect(microphone.track.enabled).toBe(false)
+  })
+
+  it('keeps the microphone off when the person mutes before the browser gives it', async () => {
+    const microphone = fakeMicrophone()
+    let give: () => void = () => undefined
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: async () => {
+        await new Promise<void>(resolve => (give = resolve))
+        return microphone.open()
+      },
+      send: async () => '',
+    })
+    const started = voice.start()
+    expect(voice.state).toBe('starting')
+    voice.setMuted(true)
+    give()
+    await started
+    expect(voice.state).toBe('listening')
+    expect(microphone.track.enabled).toBe(false)
+    expect(FakeEngine.last).toBeUndefined()
+    voice.setMuted(false)
+    expect(microphone.track.enabled).toBe(true)
+    expect(FakeEngine.last).toBeDefined()
+  })
+
+  it('stops Talk when the page of the machine goes to the check step', async () => {
+    const microphone = fakeMicrophone()
+    const machine = new SetupMachine()
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      send: async () => '',
+      machine,
+    })
+    await voice.start()
+    const engine = FakeEngine.last!
+    machine.review()
+    expect(voice.state).toBe('off')
+    expect(engine.stopped).toBe(true)
+    expect(microphone.track.stopped).toBe(true)
+  })
+
+  it('listens again when the agent gives no reply', async () => {
+    const sent: string[] = []
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: fakeMicrophone().open,
+      send: async text => {
+        sent.push(text)
+        throw new Error('The agent is not there.')
+      },
+    })
+    await voice.start()
+    FakeEngine.last!.say('Hello.')
+    vi.advanceTimersByTime(500)
+    await flush()
+    expect(sent).toEqual(['Hello.'])
     expect(voice.state).toBe('listening')
   })
 })

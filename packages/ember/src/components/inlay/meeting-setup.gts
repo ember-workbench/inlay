@@ -26,6 +26,7 @@ import type {
 } from '@inlay-ts/core'
 import { mainColours } from '../../remote-setup-agent.ts'
 import { SetupVoice } from '../../setup-voice.ts'
+import { Mode, Room, SetupMachine, Step } from '../../setup-machine.ts'
 import { browserSpeaker } from '../../speakers.ts'
 import type { SetupSpeaker } from '../../setup-voice.ts'
 import { deviceOptions, fillText, initials, meetingTexts } from '../../meeting.ts'
@@ -497,7 +498,10 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   readonly id = guidFor(this)
   readonly draft: SetupDraft
 
-  @tracked mode: 'agent' | 'hand'
+  /** The statechart of the page: the step, the room, the mode and Talk (setup-machine.ts). */
+  readonly m = new SetupMachine()
+  /** Changes with each transition of the machine, so the getters re-render. */
+  @tracked private machineChanges = 0
   @tracked composer = ''
   /** The images of the next message. */
   @tracked attachments: readonly Attachment[] = []
@@ -507,9 +511,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   @tracked itemDraft = ''
   @tracked docDraft = ''
   @tracked docKind: Exclude<Kind, 'meeting'> = 'board'
-  @tracked status: 'draft' | 'opening' | 'open' = 'draft'
   /** With the agent: `talk` shows the interview, `check` the meeting and the preview. */
-  @tracked step: 'talk' | 'check' = 'talk'
   /** New text came while the person had scrolled up in the conversation. */
   @tracked unseen = false
   /** "Talk": the voice of the host, after the first start. */
@@ -525,7 +527,35 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     super(owner, args)
     this.draft = args.draft ?? new SetupDraft()
     if (args.sample !== undefined) this.draft.sample = args.sample
-    this.mode = args.agent ? (args.mode ?? 'agent') : 'hand'
+    const m = this.m
+    // The first state comes before the listener: a change of `machineChanges` in the
+    // constructor is a change in the render that reads it.
+    m.start()
+    if (!args.agent || args.mode === 'hand') m.useHand()
+    m.subscribe(() => this.machineChanges++)
+    m.on(m.createRoom, () => void this.#createRoom())
+  }
+
+  /** How the person fills the setup: with the agent, or by hand. */
+  get mode(): 'agent' | 'hand' {
+    void this.machineChanges
+    return this.m.matches(Mode.Hand) ? 'hand' : 'agent'
+  }
+
+  /** The step with the agent: talk, or check the meeting. */
+  get step(): 'talk' | 'check' {
+    void this.machineChanges
+    return this.m.matches(Step.Check) ? 'check' : 'talk'
+  }
+
+  /** The room: a draft, opening, open, or it did not open. */
+  get status(): 'draft' | 'opening' | 'open' | 'failed' {
+    void this.machineChanges
+    const m = this.m
+    if (m.matches(Room.Opening)) return 'opening'
+    if (m.matches(Room.Open)) return 'open'
+    if (m.matches(Room.Failed)) return 'failed'
+    return 'draft'
   }
 
   /** The agent, or undefined when the page works by hand only. */
@@ -558,8 +588,10 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   }
 
   setMode = (mode: 'agent' | 'hand') => {
-    this.mode = mode
-    this.step = 'talk'
+    const m = this.m
+    if (mode === 'hand' && m.can.useHand) m.useHand()
+    if (mode === 'agent' && m.can.useAgent) m.useAgent()
+    if (mode === 'agent' && m.can.back) m.back()
   }
 
   /** With the agent, the page is one column in the middle, as the interview is. */
@@ -664,8 +696,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     return this.agent !== undefined && this.agent.question() === undefined
   }
 
-  review = () => (this.step = 'check')
-  backToTalk = () => (this.step = 'talk')
+  review = () => this.m.review()
+  backToTalk = () => this.m.back()
 
   /** The interview shows the summary once: at the last place of a summary. */
   isLastSummary = (entry: SetupEntry) =>
@@ -813,6 +845,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         }),
       speaker: this.#speaker,
       send: this.sayToAgent,
+      machine: this.m,
     })
     await this.voice.start(this.voice.microphoneId ?? this.args.microphoneId)
     // The names of the microphones show only after the browser gave a microphone.
@@ -1441,20 +1474,32 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   saveDraft = () => this.args.onSaveDraft?.(this.draft.preset())
 
-  openTheRoom = async () => {
-    if (this.cannotOpen) return
+  openTheRoom = () => {
+    if (this.cannotOpen || !this.m.can.openRoom) return
+    this.m.openRoom()
+  }
+
+  /** The work of `createRoom`: writes the setup into the meeting, then opens the room. */
+  async #createRoom(): Promise<void> {
     const preset = this.draft.preset()
     const { meeting, createDocument, newId } = this.args
-    if (meeting) {
-      this.status = 'opening'
-      await openRoom(meeting, preset, {
-        host: this.args.user ?? 'host',
-        createDocument: createDocument ?? (() => Promise.reject(new Error('No document store.'))),
-        newId,
-      })
+    try {
+      if (meeting)
+        await openRoom(meeting, preset, {
+          host: this.args.user ?? 'host',
+          createDocument: createDocument ?? (() => Promise.reject(new Error('No document store.'))),
+          newId,
+        })
+    } catch {
+      this.m.roomFailed()
+      return
     }
-    this.status = 'open'
+    this.m.roomOpened()
     this.args.onOpenRoom?.(preset)
+  }
+
+  get openFailed(): boolean {
+    return this.status === 'failed'
   }
 
   <template>
@@ -1635,6 +1680,13 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             data-test-inlay-setup-status
             style='padding: 2px 10px; border-radius: 999px; background: #fbf1dd; color: #8a4b0f; font-size: 12.5px; font-weight: 600'
           >{{if this.opened 'Open' 'Draft'}}</span>
+          {{#if this.openFailed}}
+            <span
+              role='alert'
+              data-test-inlay-setup-open-error
+              style='color: #e5484d; font-size: 13.5px; font-weight: 600'
+            >The room did not open. Try again.</span>
+          {{/if}}
           <Button
             @variant='outline'
             data-test-inlay-setup-save
