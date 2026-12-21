@@ -407,12 +407,20 @@
   }
 }
 
-/* Motion 4: no animation and no wait. With no transition, Lattice commits a drop at once. */
+/*
+ * Motion 4: no animation and no wait. With no transition, Lattice commits a drop at once.
+ * The lifted card does not tilt and does not grow: Lattice sets the tilt at each move of the
+ * pointer, and with no transition each change of the angle is a jump. The accent border and the
+ * deep shadow still show that the card is lifted.
+ */
 @media (prefers-reduced-motion: reduce) {
   .inlay-board,
   .inlay-board * {
     animation: none !important;
     transition: none !important;
+  }
+  .inlay-board .lt-board-drag-preview[data-lifted] > .inlay-board-card {
+    transform: none;
   }
 }
 

@@ -360,6 +360,32 @@ test.describe('the board demo with reduced motion', () => {
     const landed = ana.locator('.lt-board-card[data-landed] > .inlay-board-card')
     await expect(landed).toHaveCSS('animation-name', 'none')
   })
+
+  test('the lifted card does not tilt and does not grow', async ({ page }) => {
+    const [ana] = await demo(page)
+    await pickUp(page, ana, 'Ship the demos')
+    const lifted = preview(ana).locator('.inlay-board-card')
+    /** The scale and the angle (deg) of the transform of the lifted card. */
+    const pose = async () => {
+      const transform = await style(lifted, 'transform')
+      const [a, b] = transform.match(/-?[\d.]+/g)?.map(Number) ?? [1, 0]
+      return [Math.hypot(a ?? 1, b ?? 0), Math.atan2(b ?? 0, a ?? 1) * (180 / Math.PI)]
+    }
+    // The pointer is still: no rest angle and no larger scale.
+    await expect(preview(ana)).toHaveAttribute('data-lifted', '')
+    expect(await pose()).toEqual([1, 0])
+    // A fast move to the right: Lattice gives a tilt, and the card stays level.
+    const at = await box(preview(ana))
+    await page.mouse.move(at.x + 260, at.y + 40, { steps: 2 })
+    expect(
+      Number(await preview(ana).evaluate(el => el.style.getPropertyValue('--lt-board-drag-tilt'))),
+    ).toBeGreaterThan(0)
+    expect(await pose()).toEqual([1, 0])
+    // The card still shows that it is lifted: the accent border and the deep shadow.
+    expect(near(await colour(lifted, 'border-top-color'), [52, 211, 153, 115])).toBe(true)
+    expect(await style(lifted, 'box-shadow')).toContain('0px 24px 48px -10px')
+    await page.mouse.up()
+  })
 })
 
 test.describe('the board demo at the width of a phone', () => {

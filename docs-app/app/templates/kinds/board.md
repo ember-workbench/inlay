@@ -133,7 +133,7 @@ await card.due.should.equal('Jan 8')
 
 Lattice gives the state of a drag as attributes and custom properties, and `board.css` gives the
 motion. With `prefers-reduced-motion: reduce`, the style sheet has no animation and no
-transition, and a drop moves the card at once.
+transition, the lifted card has no tilt and no larger scale, and a drop moves the card at once.
 
 | Step     | What the person sees                                                               |
 | -------- | ---------------------------------------------------------------------------------- |
