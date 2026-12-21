@@ -13,7 +13,7 @@ import type { Board, Card } from '@inlay-ts/lattice'
 import type { MeetingTexts } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
-import { PLAN_LANES } from './board-data.ts'
+import { PLAN_LANES, addCard } from './board-data.ts'
 import BoardLanes from './board-lanes.gts'
 import DemoMeetingCall from './meeting-call.gts'
 import DemoRoom from './room.gts'
@@ -121,11 +121,7 @@ class Presented extends Component<{ Args: { handle: DocHandle; name: string } }>
   }
 
   /** Adds a card to a lane of the plan. */
-  add = (lane: string) => {
-    let number = this.items.length + 1
-    while (this.items.some(card => card.id === `p${number}`)) number++
-    this.cards.add({ id: `p${number}`, title: `Card ${number}`, status: lane })
-  }
+  add = (lane: string) => addCard(this.cards, lane)
 
   get presented() {
     void this.changes

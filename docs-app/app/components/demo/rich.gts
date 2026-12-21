@@ -20,7 +20,7 @@ import { drawSync } from '@inlay-ts/meridian'
 import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
-import { BOARD_PEOPLE, BOARD_TAGS, LANES } from './board-data.ts'
+import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard } from './board-data.ts'
 import BoardLanes from './board-lanes.gts'
 import { PLUS } from './icons.ts'
 import DemoRoom from './room.gts'
@@ -36,15 +36,6 @@ const dueOf = (card: Card) => (typeof card['due'] === 'string' ? card['due'] : '
 const tagsOf = (card: Card): string[] =>
   Array.isArray(card['tags']) ? card['tags'].filter(tag => typeof tag === 'string') : []
 const hasTag = (card: Card, tag: string) => tagsOf(card).includes(tag)
-
-/** Adds a card with the next free number to the end of a lane, and gives its id. */
-function addCard(map: RecordMap, cards: Board, lane: string): string {
-  let number = cards.items().length + 1
-  while (map.get(`card-${number}`) !== undefined) number++
-  const id = `card-${number}`
-  cards.add({ id, title: `Card ${number}`, status: lane })
-  return id
-}
 
 export function seedBoard(handle: DocHandle): void {
   createDoc(handle, 'board')
@@ -108,7 +99,7 @@ class BoardPane extends Component<PaneSignature> {
     )
   }
 
-  add = (lane: string) => addCard(this.map, this.cards, lane)
+  add = (lane: string) => addCard(this.cards, lane)
 
   <template>
     <BoardLanes
@@ -201,7 +192,7 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
 
   /** Adds a card to a lane. The new card is the selected card, so the inspector shows it. */
   addTo = (lane: string) => {
-    this.selected = addCard(this.map, this.cards, lane)
+    this.selected = addCard(this.cards, lane)
   }
 
   addCard = () => this.addTo('todo')
