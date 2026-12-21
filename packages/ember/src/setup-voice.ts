@@ -52,7 +52,7 @@ export interface SetupVoiceOptions {
   /**
    * The silence in ms after which the page sends what the person said. Default 400 for the
    * transcript server of the site, which sends a final text only after 0.7 s of silence, and
-   * 1200 for the other engines.
+   * 800 for the other engines.
    */
   pauseMs?: number | undefined
 }
@@ -203,7 +203,7 @@ export class SetupVoice {
     if (this.#said !== '')
       this.#pause = setTimeout(
         () => void this.#send(),
-        this.#options.pauseMs ?? (this.audio === 'host' ? 400 : 1200),
+        this.#options.pauseMs ?? (this.audio === 'host' ? 400 : 800),
       )
   }
 

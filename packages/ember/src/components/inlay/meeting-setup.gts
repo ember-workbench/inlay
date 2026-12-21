@@ -864,16 +864,27 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     const speaking = voice?.state === 'speaking'
     const level = voice?.level ?? 0
     const colour = speaking ? 'var(--primary)' : this.listening ? '#e5484d' : 'var(--border)'
+    // While the agent works, a slow wave goes out from the big button.
+    const working = this.voiceWorking
     const bar = (away: number) => {
       const shape = Math.exp((-away * away) / 60) * (0.55 + 0.45 * Math.abs(Math.sin(away * 1.7)))
-      const height = 4 + 52 * Math.min(1, level * 1.4) * shape
+      const height = working ? 6 : 4 + 52 * Math.min(1, level * 1.4) * shape
       return css(
         `width: 4px; height: ${height.toFixed(1)}px; border-radius: 2px; ` +
-          `background: ${colour}; transition: height 50ms linear`,
+          `background: ${working ? 'var(--muted-foreground)' : colour}; ` +
+          (working
+            ? `animation: inlay-setup-wave 1.4s ease-in-out ${(away * 0.09).toFixed(2)}s infinite`
+            : 'transition: height 50ms linear'),
       )
     }
     const away = Array.from({ length: 16 }, (_, at) => at)
     return { left: away.map(at => bar(15 - at)), right: away.map(at => bar(at)) }
+  }
+
+  /** The agent works on the words of the host, and the page waits. */
+  get voiceWorking(): boolean {
+    const state = this.voice?.state
+    return state === 'working' || (state === 'listening' && this.busy)
   }
 
   get voiceLevel(): string {
@@ -1455,6 +1466,25 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             opacity: 1;
           }
         }
+        @keyframes inlay-setup-wave {
+          0%,
+          100% {
+            transform: scaleY(1);
+            opacity: 0.5;
+          }
+          50% {
+            transform: scaleY(3);
+            opacity: 1;
+          }
+        }
+        @keyframes inlay-setup-fade {
+          from {
+            opacity: 0.35;
+          }
+          to {
+            opacity: 1;
+          }
+        }
         @keyframes inlay-setup-spin {
           to {
             transform: rotate(360deg);
@@ -1472,10 +1502,14 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         [data-inlay-setup-spin] {
           animation: inlay-setup-spin 1s linear infinite;
         }
+        /* Reduce motion: no movement, but the dots and the bars still fade, so the page shows
+           that it works. */
         @media (prefers-reduced-motion: reduce) {
-          [data-inlay-setup-dot],
           [data-inlay-setup-spin] {
             animation: none;
+          }
+          [data-test-inlay-setup-voice-bar] {
+            animation-name: inlay-setup-fade !important;
           }
         }
         @media (min-width: 1100px) {
@@ -1896,6 +1930,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                       aria-hidden='true'
                       data-test-inlay-setup-voice-bars
                       data-inlay-setup-voice-bars='left'
+                      data-working={{if this.voiceWorking 'true'}}
                       data-level={{this.voiceLevel}}
                       style={{VOICE_BARS}}
                     >

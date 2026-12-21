@@ -225,6 +225,13 @@ export class MeetingSetupHarness extends InlayHarness {
     return this.elementBy(testId('inlay-setup-voice-bar')).count()
   }
 
+  /** True while the bars make the slow wave of an agent that works. */
+  async barsWave(): Promise<boolean> {
+    return (
+      (await this.elementBy(testId('inlay-setup-voice-bars')).attribute('data-working')) === 'true'
+    )
+  }
+
   /** The level that the bars show now, from 0 to 1. */
   async voiceLevel(): Promise<number> {
     return Number(await this.elementBy(testId('inlay-setup-voice-bars')).attribute('data-level'))
