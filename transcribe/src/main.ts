@@ -32,6 +32,13 @@ const server = createTranscribeServer({
     return found
   },
   speaker: kokoroSpeaker(threads),
+  // The short words of Talk (ACKNOWLEDGEMENTS in packages/ember/src/speakers.ts), in the voice and
+  // at the speed of the meet page: they are ready before the first page asks for them.
+  preload: ['Okay.', 'Got it.', 'Sure.', 'Right.'].map(text => ({
+    text,
+    voice: 'af_heart',
+    speed: 1.1,
+  })),
   // Behind the proxy of Railway: the last address of X-Forwarded-For is the one of the page.
   forwarded: true,
 })
