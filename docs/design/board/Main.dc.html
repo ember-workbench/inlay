@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inlay board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+.kb{--bg:#fafafa;--lane:#f1f1f3;--lane-on:#e6f4ee;--card:#fff;--bd:#e4e4e7;--tx:#18181b;--mut:#5b5b66;--chip:#f4f4f5;--acc:#047857;--acc-soft:rgba(4,120,87,.1);--acc-line:rgba(4,120,87,.4);--sh:0 1px 2px rgba(0,0,0,.06);--lift:0 2px 6px rgba(0,0,0,.08),0 22px 44px -10px rgba(0,0,0,.3)}
+.kb[data-theme=dark]{--bg:#0c0c0e;--lane:#17171a;--lane-on:#13251e;--card:#222227;--bd:#33333b;--tx:#f4f4f5;--mut:#a9a9b3;--chip:#2c2c33;--acc:#34d399;--acc-soft:rgba(52,211,153,.12);--acc-line:rgba(52,211,153,.45);--sh:0 1px 2px rgba(0,0,0,.4);--lift:0 2px 6px rgba(0,0,0,.4),0 24px 48px -10px rgba(0,0,0,.8)}
+.kb-card{background:var(--card);border:1px solid var(--bd);box-shadow:var(--sh);cursor:grab;touch-action:none;transition:box-shadow .15s,border-color .15s}
+.kb-card:hover{border-color:var(--acc-line);box-shadow:0 6px 14px -6px rgba(0,0,0,.2)}
+.kb-grip{opacity:0;transition:opacity .15s}
+.kb-card:hover .kb-grip,.kb-grip:focus-visible{opacity:1}
+.kb-grip:focus-visible,.kb-btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.kb-ghost{cursor:grabbing;transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s}
+.kb-lift{box-shadow:var(--lift);border-color:var(--acc-line);animation:kb-pick .2s cubic-bezier(.2,.9,.3,1.1)}
+.kb-slot{animation:kb-slot .16s ease-out}
+.kb-landed{animation:kb-land .55s cubic-bezier(.2,.8,.2,1)}
+@keyframes kb-pick{from{transform:none;box-shadow:var(--sh)}}
+@keyframes kb-slot{from{opacity:0}}
+@keyframes kb-land{0%{box-shadow:0 0 0 3px var(--acc-line)}35%{transform:scale(.988)}}
+@media (prefers-reduced-motion:reduce){.kb *{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div data-kb class="kb" data-theme="{{theme}}" style="position: relative; box-sizing: border-box; min-height: 100vh; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 24px; background: var(--bg); color: var(--tx); font-family: Inter, system-ui, sans-serif; user-select: none; -webkit-user-select: none; overflow: hidden">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px; margin-right: auto">
+<h1 style="margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em">Launch plan</h1>
+<p style="margin: 0; font-size: 13px; color: var(--mut)">Drag a card to move it. Or focus the handle of a card and press an arrow key.</p>
+</div>
+<div style="display: flex; align-items: center" aria-label="4 people are here">
+<span style="width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; background: #7c3aed; box-shadow: 0 0 0 2px var(--bg)">MK</span>
+<span style="width: 28px; height: 28px; margin-left: -6px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; background: #2563eb; box-shadow: 0 0 0 2px var(--bg)">JG</span>
+<span style="width: 28px; height: 28px; margin-left: -6px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; background: #b45309; box-shadow: 0 0 0 2px var(--bg)">AO</span>
+<span style="width: 28px; height: 28px; margin-left: -6px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; background: #be185d; box-shadow: 0 0 0 2px var(--bg)">RT</span>
+</div>
+<button class="kb-btn" style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px; font: 500 13px Inter, system-ui, sans-serif; color: var(--bg); background: var(--tx); cursor: pointer">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>New card</button>
+</div>
+
+<div style="display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 14px; align-items: start; overflow-x: auto; padding: 10px 0 4px">
+<sc-for list="{{lanes}}" as="lane" hint-placeholder-count="4">
+<section data-lane="{{lane.id}}" style="display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: {{lane.bg}}; transition: background .18s">
+<header style="display: flex; align-items: center; gap: 8px; padding: 0 2px 0 4px">
+<span style="width: 8px; height: 8px; border-radius: 50%; background: {{lane.dot}}"></span>
+<h2 style="margin: 0; font-size: 13px; font-weight: 600">{{lane.name}}</h2>
+<span style="font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums">{{lane.count}}</span>
+<button class="kb-btn" aria-label="Add a card" style="margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 7px; display: grid; place-items: center; color: var(--mut); background: transparent; cursor: pointer">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+</header>
+<div data-list="{{lane.id}}" style="position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 56px">
+<sc-for list="{{lane.items}}" as="it" hint-placeholder-count="3">
+<sc-if value="{{it.isSlot}}" hint-placeholder-val="{{false}}">
+<div data-slot class="kb-slot" style="box-sizing: border-box; height: {{it.h}}px; border-radius: 10px; background: var(--acc-soft); box-shadow: inset 0 0 0 1.5px var(--acc-line)"></div>
+</sc-if>
+<sc-if value="{{it.isCard}}" hint-placeholder-val="{{true}}">
+<div data-card="{{it.id}}" class="{{it.cls}}" onPointerDown="{{it.grab}}" style="position: relative; box-sizing: border-box; padding: 12px; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; outline: {{it.ring}}; outline-offset: 1px">
+<sc-if value="{{it.hasPeer}}" hint-placeholder-val="{{false}}">
+<span style="position: absolute; top: -9px; right: 10px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff; background: {{it.peer.color}}">{{it.peer.name}}</span>
+</sc-if>
+<sc-if value="{{it.hasTags}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{it.tags}}" as="t" hint-placeholder-count="1">
+<span style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--mut); background: var(--chip)"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{t.dot}}"></span>{{t.name}}</span>
+</sc-for>
+</div>
+</sc-if>
+<div style="font-size: 14px; line-height: 1.4; font-weight: 500">{{it.title}}</div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--mut)">
+<span style="width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 600; color: #fff; background: {{it.who.bg}}">{{it.who.init}}</span>
+<sc-if value="{{it.hasDue}}" hint-placeholder-val="{{true}}">
+<span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>{{it.due}}</span>
+</sc-if>
+<sc-if value="{{it.hasNotes}}" hint-placeholder-val="{{false}}">
+<span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"></path></svg>{{it.notes}}</span>
+</sc-if>
+<button class="kb-grip" aria-label="{{it.moveLabel}}" onKeyDown="{{it.key}}" style="margin-left: auto; width: 28px; height: 24px; border: 0; border-radius: 6px; display: grid; place-items: center; color: var(--mut); background: var(--chip); cursor: grab">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg></button>
+</div>
+</div>
+</sc-if>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</div>
+
+<sc-if value="{{dragging}}" hint-placeholder-val="{{false}}">
+<div style="position: absolute; left: 0; top: 0; z-index: 50; pointer-events: none; width: {{g.w}}px; transform: translate({{g.x}}px, {{g.y}}px); transition: {{g.tr}}">
+<div class="{{g.cls}}" style="box-sizing: border-box; padding: 12px; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; transform: rotate({{g.tilt}}deg) scale({{g.scale}})">
+<sc-if value="{{ghost.hasTags}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{ghost.tags}}" as="t" hint-placeholder-count="1">
+<span style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--mut); background: var(--chip)"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{t.dot}}"></span>{{t.name}}</span>
+</sc-for>
+</div>
+</sc-if>
+<div style="font-size: 14px; line-height: 1.4; font-weight: 500">{{ghost.title}}</div>
+<div style="display: flex; align-items: center; gap: 10px; min-height: 24px; font-size: 12px; color: var(--mut)">
+<span style="width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 600; color: #fff; background: {{ghost.who.bg}}">{{ghost.who.init}}</span>
+<sc-if value="{{ghost.hasDue}}" hint-placeholder-val="{{true}}">
+<span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>{{ghost.due}}</span>
+</sc-if>
+<sc-if value="{{ghost.hasNotes}}" hint-placeholder-val="{{false}}">
+<span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"></path></svg>{{ghost.notes}}</span>
+</sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"tilt":{"editor":"range","default":6,"min":0,"max":12,"step":1,"unit":"deg"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(...a) {
+    super(...a);
+    const mk = { init: 'MK', bg: '#7c3aed' }, jg = { init: 'JG', bg: '#2563eb' }, ao = { init: 'AO', bg: '#b45309' }, rt = { init: 'RT', bg: '#be185d' };
+    const docs = { name: 'Docs', dot: '#2563eb' }, site = { name: 'Site', dot: '#d97706' }, relay = { name: 'Relay', dot: '#7c3aed' }, qa = { name: 'Q/A', dot: '#059669' };
+    this.lanes = [
+      { id: 'backlog', name: 'Backlog', dot: '#8b8b96' },
+      { id: 'doing', name: 'In progress', dot: '#2563eb' },
+      { id: 'review', name: 'In review', dot: '#d97706' },
+      { id: 'done', name: 'Done', dot: '#059669' },
+    ];
+    this.cards = {
+      c1: { title: 'Write the guide page for the board kind', tags: [docs], who: jg, due: 'Jan 8' },
+      c2: { title: 'Record the co-edit demo with two cursors', tags: [site], who: ao, notes: 3 },
+      c3: { title: 'Decide the limit of cards in one lane', tags: [], who: mk },
+      c4: { title: 'Keyboard moves for cards and lanes', tags: [qa], who: rt, due: 'Jan 12', notes: 1 },
+      c5: { title: 'Pickup and put-down motion for cards', tags: [site, qa], who: jg, due: 'Dec 23', notes: 5 },
+      c6: { title: 'Show the cursor of each peer on the board', tags: [relay], who: mk, due: 'Dec 29', peer: { name: 'Mara', color: '#7c3aed' } },
+      c7: { title: 'Keep the rank of a card after a reload', tags: [relay], who: ao, notes: 2 },
+      c8: { title: 'Dark mode colors for lanes and cards', tags: [site], who: rt, due: 'Dec 22' },
+      c9: { title: 'Harness test for a move between lanes', tags: [qa], who: jg, notes: 4 },
+      c10: { title: 'String rank for each card record', tags: [relay], who: mk },
+      c11: { title: 'Lane titles that people can edit', tags: [], who: ao, notes: 1 },
+    };
+    this.state = { cols: { backlog: ['c1', 'c2', 'c3', 'c4'], doing: ['c5', 'c6', 'c7'], review: ['c8', 'c9'], done: ['c10', 'c11'] }, drag: null, dropped: null };
+
+    this.move = (e) => {
+      const d = this.state.drag;
+      if (!d || d.dropping) return;
+      const dx = (e.clientX - d.px) / d.s, dy = (e.clientY - d.py) / d.s;
+      const max = this.maxTilt();
+      const tilt = Math.max(-max, Math.min(max, (dx - d.dx) * 0.6));
+      const t = this.target(d, dx, dy);
+      const changed = t.lane !== d.lane || t.idx !== d.idx;
+      const prev = changed ? this.snap() : null;
+      this.setState({ drag: { ...d, dx, dy, tilt, lane: t.lane, idx: t.idx } });
+      if (changed) requestAnimationFrame(() => this.flip(prev));
+      // The card goes back to its rest angle when the pointer stops.
+      clearTimeout(this.tiltTimer);
+      this.tiltTimer = setTimeout(() => {
+        const c = this.state.drag;
+        if (c && !c.dropping) this.setState({ drag: { ...c, tilt: max * 0.3 } });
+      }, 90);
+    };
+
+    this.up = () => {
+      this.unlisten();
+      const d = this.state.drag;
+      if (!d || d.dropping) return;
+      const slot = document.querySelector('[data-slot]');
+      if (!slot) return this.commit();
+      const R = this.root().getBoundingClientRect(), r = slot.getBoundingClientRect();
+      this.setState({ drag: { ...d, dx: (r.left - R.left) / d.s - d.x0, dy: (r.top - R.top) / d.s - d.y0, tilt: 0, dropping: true } });
+      setTimeout(this.commit, this.still() ? 0 : 230);
+    };
+
+    this.commit = () => {
+      const d = this.state.drag;
+      if (!d) return;
+      this.setState({ cols: this.place(this.state.cols, d.id, d.lane, d.idx), drag: null });
+      this.land(d.id);
+    };
+  }
+
+  componentWillUnmount() { this.unlisten(); clearTimeout(this.landTimer); }
+
+  unlisten() {
+    clearTimeout(this.tiltTimer);
+    window.removeEventListener('pointermove', this.move);
+    window.removeEventListener('pointerup', this.up);
+    window.removeEventListener('pointercancel', this.up);
+  }
+
+  root() { return document.querySelector('[data-kb]'); }
+  still() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  maxTilt() { return this.props.tilt ?? 6; }
+  scale() { const r = this.root(); return r.getBoundingClientRect().width / r.offsetWidth || 1; }
+  laneOf(id) { return this.lanes.find((l) => this.state.cols[l.id].includes(id)).id; }
+
+  place(cols, id, lane, idx) {
+    const next = {};
+    for (const k in cols) next[k] = cols[k].filter((x) => x !== id);
+    next[lane].splice(idx, 0, id);
+    return next;
+  }
+
+  land(id) {
+    this.setState({ dropped: id });
+    clearTimeout(this.landTimer);
+    this.landTimer = setTimeout(() => this.setState({ dropped: null }), 600);
+  }
+
+  // FLIP: each card moves from its old place to its new place.
+  snap() {
+    const m = {};
+    document.querySelectorAll('[data-card]').forEach((el) => { m[el.dataset.card] = el.getBoundingClientRect(); });
+    return m;
+  }
+  flip(prev) {
+    if (this.still()) return;
+    const s = this.scale();
+    document.querySelectorAll('[data-card]').forEach((el) => {
+      const p = prev[el.dataset.card];
+      if (!p) return;
+      el.getAnimations().forEach((a) => a.cancel());
+      const n = el.getBoundingClientRect();
+      const dx = (p.left - n.left) / s, dy = (p.top - n.top) / s;
+      if (dx || dy) el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
+  }
+
+  // The lane and the index below the center of the lifted card.
+  target(d, dx, dy) {
+    const R = this.root().getBoundingClientRect();
+    const cx = R.left + (d.x0 + dx + d.w / 2) * d.s, cy = R.top + (d.y0 + dy + d.h / 2) * d.s;
+    let lane = d.lane;
+    document.querySelectorAll('[data-lane]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (cx >= r.left && cx <= r.right) lane = el.dataset.lane;
+    });
+    const list = document.querySelector('[data-list="' + lane + '"]');
+    const y = (cy - list.getBoundingClientRect().top) / d.s;
+    let idx = 0;
+    list.querySelectorAll('[data-card]').forEach((el) => { if (el.offsetTop + el.offsetHeight / 2 < y) idx++; });
+    return { lane, idx };
+  }
+
+  grab(id, e) {
+    if (e.button || e.target.closest('button') || this.state.drag) return;
+    e.preventDefault();
+    const s = this.scale(), r = e.currentTarget.getBoundingClientRect(), R = this.root().getBoundingClientRect();
+    const lane = this.laneOf(id);
+    this.setState({ dropped: null, drag: { id, lane, idx: this.state.cols[lane].indexOf(id), s, px: e.clientX, py: e.clientY, x0: (r.left - R.left) / s, y0: (r.top - R.top) / s, w: r.width / s, h: r.height / s, dx: 0, dy: 0, tilt: this.maxTilt() * 0.3, dropping: false } });
+    window.addEventListener('pointermove', this.move);
+    window.addEventListener('pointerup', this.up);
+    window.addEventListener('pointercancel', this.up);
+  }
+
+  key(id, e) {
+    const order = this.lanes.map((l) => l.id), cols = this.state.cols;
+    const lane = this.laneOf(id);
+    let to = lane, idx = cols[lane].indexOf(id);
+    if (e.key === 'ArrowUp') idx--;
+    else if (e.key === 'ArrowDown') idx++;
+    else if (e.key === 'ArrowLeft') to = order[order.indexOf(lane) - 1];
+    else if (e.key === 'ArrowRight') to = order[order.indexOf(lane) + 1];
+    else return;
+    e.preventDefault();
+    if (!to || idx < 0 || (to === lane && idx >= cols[lane].length)) return;
+    const prev = this.snap();
+    this.setState({ cols: this.place(cols, id, to, Math.min(idx, cols[to].length)) });
+    this.land(id);
+    requestAnimationFrame(() => {
+      this.flip(prev);
+      const grip = document.querySelector('[data-card="' + id + '"] button');
+      if (grip) grip.focus();
+    });
+  }
+
+  renderVals() {
+    const { cols, drag: d, dropped } = this.state;
+    const view = (id) => {
+      const c = this.cards[id];
+      return {
+        ...c, id, isCard: true, isSlot: false,
+        cls: id === dropped ? 'kb-card kb-landed' : 'kb-card',
+        hasTags: c.tags.length > 0, hasDue: !!c.due, hasNotes: !!c.notes, hasPeer: !!c.peer,
+        ring: c.peer ? '2px solid ' + c.peer.color : 'none',
+        moveLabel: 'Move the card: ' + c.title,
+        grab: (e) => this.grab(id, e),
+        key: (e) => this.key(id, e),
+      };
+    };
+    const lanes = this.lanes.map((l) => {
+      const items = cols[l.id].filter((id) => !d || id !== d.id).map(view);
+      const on = !!d && d.lane === l.id;
+      if (on) items.splice(d.idx, 0, { isSlot: true, isCard: false, h: d.h });
+      return { ...l, items, count: items.length, bg: on ? 'var(--lane-on)' : 'var(--lane)' };
+    });
+    return {
+      theme: this.props.dark ? 'dark' : 'light',
+      lanes,
+      dragging: !!d,
+      ghost: d ? view(d.id) : { tags: [], who: {} },
+      g: d
+        ? { w: d.w, x: d.x0 + d.dx, y: d.y0 + d.dy, tilt: d.tilt, scale: d.dropping ? 1 : 1.04, cls: d.dropping ? 'kb-card kb-ghost' : 'kb-card kb-ghost kb-lift', tr: d.dropping ? 'transform .23s cubic-bezier(.2,.8,.2,1)' : 'none' }
+        : { w: 0, x: 0, y: 0, tilt: 0, scale: 1, cls: 'kb-card kb-ghost', tr: 'none' },
+    };
+  }
+}
+</script>
+</body>
+</html>
