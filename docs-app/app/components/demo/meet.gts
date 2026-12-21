@@ -480,7 +480,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
           : dictation.audio === 'host'
             ? ' Your voice goes to the transcript server of this site.'
             : dictation.audio === 'third-party'
-              ? ' Your browser sends your voice to its speech service.'
+              ? ' A speech service hears your voice.'
               : ''
       return `Listening. Stop keeps the words, and you can fix them before you send.${audio}`
     }

@@ -28,6 +28,7 @@ import {
 import type { FakeReply } from 'test-app/stories/ember/setup-fakes'
 import {
   ensureFakeVoice,
+  FAKE_SERVICE_ENGINE,
   FAKE_VOICE_ENGINE,
   FakeSpeaker,
   refusedDevices,
@@ -719,6 +720,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       opened?: OpenedMicrophones
       /** The fake agent server waits for it before it answers. */
       hold?: Promise<void>
+      /** The engine of the transcript. Default: the fake engine of the host. */
+      transcription?: { engine: string; allowThirdParty?: boolean }
     } = {},
   ) {
     ensureFakeVoice()
@@ -735,7 +738,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       zone: 'America/New_York',
       fetch: fakeAgentServer(voiceAgentReply, extra.hold).fetch,
     })
-    const transcription = { engine: FAKE_VOICE_ENGINE }
+    const transcription = extra.transcription ?? { engine: FAKE_VOICE_ENGINE }
     const read = () => speaker.said.join(' / ')
     await render(
       <template>
@@ -755,6 +758,15 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     )
     return { setup: new MeetingSetupHarness(ember()) }
   }
+
+  test('"Talk" says when a speech service hears the voice', async function () {
+    const { setup } = await showVoice(silentDevices, {
+      transcription: { engine: FAKE_SERVICE_ENGINE, allowThirdParty: true },
+    })
+    await setup.talk()
+    await setup.voiceState.should.equal('listening')
+    await setup.voiceAudio.should.equal('A speech service hears your voice.')
+  })
 
   test('"Talk": the host talks, the agent gets it after a pause, and reads its reply aloud', async function () {
     const { setup } = await showVoice()

@@ -1086,7 +1086,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           ? 'Your voice and the replies go to the transcript server of this site.'
           : 'Your voice goes to the transcript server of this site.'
       case 'third-party':
-        return 'Your browser sends your voice to its speech service.'
+        return 'A speech service hears your voice.'
       default:
         return ''
     }
