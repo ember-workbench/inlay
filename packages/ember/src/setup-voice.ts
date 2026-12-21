@@ -60,10 +60,18 @@ export interface SetupVoiceOptions {
 export const VOICE_ERRORS = {
   microphone: 'The page cannot use your microphone. Allow it in the browser, or type instead.',
   engine: 'Talking does not work in this browser. Type instead.',
+  deaf: 'Your browser did not hear you, so this site hears you now. Say it again.',
 } as const
 
 /** How often the level is read, in milliseconds. */
 const LEVEL_EVERY = 50
+/** The level of speech: the meter reads more than this while the person talks. */
+const SPEECH_LEVEL = 0.15
+/**
+ * The time of speech in ms after which the page stops waiting for words of the speech
+ * recognition of the browser. Some browsers start it and then hear nothing, with no error.
+ */
+const DEAF_MS = 2000
 
 const join = (...parts: string[]) =>
   parts
@@ -83,6 +91,8 @@ export class SetupVoice {
   @tracked error = ''
   /** How loud it is now, from 0 to 1: the person while it listens, the agent while it speaks. */
   @tracked level = 0
+  /** A short note for the person after a change of engine, or empty. */
+  @tracked notice = ''
   /** The chosen microphone, or undefined for the default one. */
   @tracked microphoneId: string | undefined
 
@@ -99,6 +109,8 @@ export class SetupVoice {
   #skipped = false
   /** The agent still writes the reply. */
   #answering = false
+  /** The time in ms that the microphone heard speech and the engine gave no word. */
+  #quiet = 0
   #said = ''
   #pause: ReturnType<typeof setTimeout> | undefined
   /** Each start has a new run, so the work of an old run stops. */
@@ -143,7 +155,10 @@ export class SetupVoice {
     this.#track = track
     track.enabled = !this.muted
     this.#meter = (this.#options.meter ?? audioMeter)(stream)
-    this.#levels = setInterval(() => (this.level = this.#readLevel()), LEVEL_EVERY)
+    this.#levels = setInterval(() => {
+      this.level = this.#readLevel()
+      this.#watchBrowser()
+    }, LEVEL_EVERY)
     this.#startEngine(track, 0, run)
   }
 
@@ -157,6 +172,18 @@ export class SetupVoice {
   setSpeaker(speaker: SetupSpeaker | undefined): void {
     if (this.state === 'speaking') this.#speaker?.cancel()
     this.#speaker = speaker
+  }
+
+  /** The browser hears nothing while the person talks: the next engine hears the microphone. */
+  #watchBrowser() {
+    const track = this.#track
+    const browser = this.#configs[this.#at]?.engine === 'browser'
+    if (!track || !browser || !this.#engine || this.state !== 'listening' || this.muted) return
+    if (this.level > SPEECH_LEVEL) this.#quiet += LEVEL_EVERY
+    if (this.#quiet < DEAF_MS) return
+    this.notice = VOICE_ERRORS.deaf
+    this.#stopEngine()
+    this.#startEngine(track, this.#at + 1, this.#run)
   }
 
   #readLevel(): number {
@@ -178,6 +205,7 @@ export class SetupVoice {
       this.#startEngine(track, at + 1, run)
     }
     this.#at = at
+    this.#quiet = 0
     try {
       const engine = createTranscriber(config)
       this.#engine = engine
@@ -200,6 +228,8 @@ export class SetupVoice {
 
   #heard(heard: TranscriptText) {
     if (this.state !== 'listening' || this.muted) return
+    this.#quiet = 0
+    this.notice = ''
     const text = heard.text.trim()
     if (heard.final) this.#said = join(this.#said, text)
     this.hearing = heard.final ? this.#said : join(this.#said, text)
@@ -279,7 +309,8 @@ export class SetupVoice {
     const track = this.#track
     if (!track) return
     track.enabled = !this.muted
-    this.#startEngine(track, this.#at, run)
+    if (this.muted) this.state = 'listening'
+    else this.#startEngine(track, this.#at, run)
   }
 
   /** Stops the reading of the reply. The page listens again. */
@@ -296,6 +327,11 @@ export class SetupVoice {
     // While the agent works or speaks, the microphone stays off: it comes on after the reply.
     const paused = this.state === 'working' || this.state === 'speaking'
     if (this.#track && !paused) this.#track.enabled = !muted
+    // The engine stops too: the speech recognition of the browser hears the microphone on its
+    // own, so a track that is off does not mute it.
+    if (paused || this.state !== 'listening' || !this.#track) return
+    if (muted) this.#stopEngine()
+    else if (!this.#engine) this.#startEngine(this.#track, this.#at, this.#run)
     if (muted) {
       clearTimeout(this.#pause)
       this.#said = ''

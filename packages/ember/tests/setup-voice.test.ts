@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerTranscriber } from '@inlay-ts/core'
 import type { Transcriber, TranscriptText } from '@inlay-ts/core'
-import { SetupVoice } from '../src/setup-voice.ts'
+import { SetupVoice, VOICE_ERRORS } from '../src/setup-voice.ts'
 import type { SetupSpeaker } from '../src/setup-voice.ts'
 
 /** A transcriber of the tests: `say` gives it text, as a person who talks. */
@@ -478,5 +478,71 @@ describe('SetupVoice', () => {
     await voice.chooseMicrophone('default')
     expect(voice.audio).toBe('third-party')
     removeBrowser()
+  })
+  it('takes the next engine when the browser hears nothing while the person talks', async () => {
+    const removeBrowser = registerTranscriber('browser', {
+      audio: 'third-party',
+      create: () => new FakeEngine(),
+    })
+    let level = 0
+    const voice = new SetupVoice({
+      transcription: [{ engine: 'browser', allowThirdParty: true }, { engine: 'voice-fake' }],
+      microphone: fakeMicrophone().open,
+      meter: () => ({ read: () => level, stop: () => undefined }),
+      send: async () => '',
+    })
+    await voice.start()
+    const browser = FakeEngine.last!
+    expect(voice.audio).toBe('third-party')
+    // Silence: the browser can be quiet.
+    vi.advanceTimersByTime(5000)
+    expect(voice.audio).toBe('third-party')
+    // The microphone hears speech, and the browser gives no word for 2 s.
+    level = 0.5
+    vi.advanceTimersByTime(1900)
+    expect(voice.audio).toBe('third-party')
+    vi.advanceTimersByTime(200)
+    expect(voice.audio).toBe('host')
+    expect(voice.notice).toBe(VOICE_ERRORS.deaf)
+    expect(browser.stopped).toBe(true)
+    expect(FakeEngine.last).not.toBe(browser)
+    removeBrowser()
+  })
+
+  it('keeps the browser while it gives words', async () => {
+    const removeBrowser = registerTranscriber('browser', {
+      audio: 'third-party',
+      create: () => new FakeEngine(),
+    })
+    const voice = new SetupVoice({
+      transcription: [{ engine: 'browser', allowThirdParty: true }, { engine: 'voice-fake' }],
+      microphone: fakeMicrophone().open,
+      meter: () => ({ read: () => 0.5, stop: () => undefined }),
+      send: async () => '',
+    })
+    await voice.start()
+    const browser = FakeEngine.last!
+    for (let step = 0; step < 6; step++) {
+      browser.say('Book a meeting', false)
+      vi.advanceTimersByTime(1000)
+    }
+    expect(voice.audio).toBe('third-party')
+    removeBrowser()
+  })
+
+  it('stops the engine while muted, so the speech service of the browser stops too', async () => {
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: fakeMicrophone().open,
+      send: async () => '',
+    })
+    await voice.start()
+    const first = FakeEngine.last!
+    voice.setMuted(true)
+    expect(first.stopped).toBe(true)
+    voice.setMuted(false)
+    expect(FakeEngine.last).not.toBe(first)
+    expect(FakeEngine.last!.stopped).toBe(false)
+    expect(voice.state).toBe('listening')
   })
 })
