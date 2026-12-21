@@ -20,16 +20,20 @@ export function localUser(awareness: PresenceAwareness): PeerUser | null {
 /**
  * The people in the document: the user of this client first, then each other person one time,
  * in the order of the awareness.
+ *
+ * On the relay the id of a user is the id of the connection, and a person has one connection for
+ * each open document of a meeting. So the name with the colour is the person, not the id.
  */
 export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
   const self = localUser(awareness)
   const people = self ? [self] : []
-  const seen = new Set(people.map(person => person.id))
+  const key = (person: PeerUser) => `${person.name}\n${person.color}`
+  const seen = new Set(people.flatMap(person => [person.id, key(person)]))
   for (const [clientId, state] of awareness.getStates()) {
     if (clientId === awareness.clientId) continue
     const user = readUser(state['user'])
-    if (!user || seen.has(user.id)) continue
-    seen.add(user.id)
+    if (!user || seen.has(user.id) || seen.has(key(user))) continue
+    seen.add(user.id).add(key(user))
     people.push(user)
   }
   return people
