@@ -59,4 +59,13 @@ module('Unit | the transcription configuration of the meet page', function () {
     assert.strictEqual(meetSpeakUrl({}), undefined)
     assert.strictEqual(meetSpeakUrl({ VITE_MEET_TRANSCRIBE: 'not an address' }), undefined)
   })
+
+  test('a server that sends the voice to a service is a third party, and the page says so', function (assert) {
+    const env = { VITE_MEET_TRANSCRIBE: SERVER, VITE_MEET_TRANSCRIBE_THIRD_PARTY: 'true' }
+    assert.deepEqual(meetTranscription(env, '')[0], {
+      engine: 'remote',
+      allowThirdParty: true,
+      options: { url: SERVER, thirdParty: true },
+    })
+  })
 })

@@ -10,7 +10,22 @@ export interface LiveText {
   final: boolean
 }
 
-/** The live engine of one connection. */
+/** The live session of one connection of a page: it takes the audio, and calls `said`. */
+export interface LiveSession {
+  push(audio: Float32Array): void
+  end(): void
+}
+
+/**
+ * Opens a live session. `said` gets the words so far, and the final text at the end of a turn.
+ * `failed` is called when the engine stops by itself, so the page can change the engine.
+ */
+export type LiveOpen = (
+  said: (text: string, final: boolean) => void,
+  failed: () => void,
+) => LiveSession
+
+/** The sherpa-onnx stream of one connection. */
 export interface LiveStream {
   /** Takes mono audio at 16 kHz. Gives new text, or undefined when nothing changed. */
   push(audio: Float32Array): LiveText | undefined
@@ -78,7 +93,7 @@ const FILES = {
  * The live engine of the English model in `dir`. The model is shared, and each connection has
  * a stream of its own. A sentence ends after 0.5 s of silence.
  */
-export function sherpaLive(dir: string, threads: number): () => LiveStream {
+export function sherpaLive(dir: string, threads: number): LiveOpen {
   const sherpa = createRequire(import.meta.url)('sherpa-onnx-node') as {
     OnlineRecognizer: new (config: object) => StreamingRecognizer
   }
@@ -102,5 +117,14 @@ export function sherpaLive(dir: string, threads: number): () => LiveStream {
     rule2MinTrailingSilence: 0.5,
     rule3MinUtteranceLength: 20,
   })
-  return () => liveStream(recognizer)
+  return said => {
+    const stream = liveStream(recognizer)
+    return {
+      push(audio) {
+        const text = stream.push(audio)
+        if (text) said(text.text, text.final)
+      },
+      end: () => stream.end(),
+    }
+  }
 }

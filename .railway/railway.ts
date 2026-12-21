@@ -74,7 +74,8 @@ export default defineRailway(() => {
     'transcribe/Dockerfile',
     ['transcribe/**', 'relay/src/origin.ts'],
     {
-      env: {},
+      // The key of AssemblyAI: set in Railway, never in the repo.
+      env: { ASSEMBLYAI_API_KEY: preserve() },
     },
   )
 
@@ -90,6 +91,8 @@ export default defineRailway(() => {
         VITE_INLAY_RELAY: 'wss://inlay-relay.ember-workbench.dev',
         VITE_MEET_AGENT: 'https://${{meet-agent.RAILWAY_PUBLIC_DOMAIN}}',
         VITE_MEET_TRANSCRIBE: preserve(),
+        // The transcript server sends English to AssemblyAI: the page says that a third party hears it.
+        VITE_MEET_TRANSCRIBE_THIRD_PARTY: 'true',
         // Caddy sends a share link and its card picture to the relay (docs-app/meet/Caddyfile).
         INLAY_RELAY_HTTP: 'http://inlay-relay.railway.internal:8080',
       },
