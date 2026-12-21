@@ -128,6 +128,18 @@ test('the messages start with the host, and the last one has the images and the 
   assert.match(last, /"doc":"doc-1"/)
 })
 
+test('a host zone that the page does not list is named with the page zone of the same clock', () => {
+  const text = (zone: string) =>
+    (turnMessages(turn('Hello', { zone }))[0]!.content as { text?: string }[]).at(-1)!.text!
+  assert.match(
+    text('America/Vancouver'),
+    /The time zone of the host is America\/Vancouver, the same clock as America\/Los_Angeles on the page\./,
+  )
+  assert.match(text('America/New_York'), /The time zone of the host is America\/New_York\./)
+  // A zone with no twin on the page stays as it is.
+  assert.match(text('Asia/Kolkata'), /The time zone of the host is Asia\/Kolkata\./)
+})
+
 test('two messages of the same role in a row become one', () => {
   const messages = turnMessages({
     ...turn('a'),
