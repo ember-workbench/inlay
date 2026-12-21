@@ -67,6 +67,18 @@ export interface TurnUsage {
 
 const nullable = (type: string) => ({ type: [type, 'null'] })
 
+/**
+ * The tools whose result the model need not read: each one only changes the draft. A reply that
+ * the model wrote before these ends the turn, with no second call.
+ */
+const DRAFT_TOOLS = new Set([
+  'update_meeting',
+  'set_agenda',
+  'remove_agenda_item',
+  'add_document',
+  'remove_document',
+])
+
 /** The tools, each with a strict schema. */
 export const TOOLS: BetaTool[] = [
   {
@@ -338,6 +350,7 @@ export async function runTurn(
   }
 
   for (let call = 0; call < calls; call++) {
+    let replied = false
     const reply = await options.model.call(
       { system: SYSTEM_PROMPT, tools: TOOLS, messages },
       text => {
@@ -347,6 +360,7 @@ export async function runTurn(
           gap = false
         }
         wrote = true
+        replied = true
         emit({ type: 'text', text })
       },
       signal,
@@ -387,6 +401,15 @@ export async function runTurn(
           content: errorText(error),
         })
       }
+    }
+    // The reply is said and each change is done: a second call only makes the host wait.
+    const finished =
+      replied &&
+      uses.every(use => DRAFT_TOOLS.has(use.name)) &&
+      results.every(result => result.is_error !== true)
+    if (finished) {
+      emit({ type: 'done' })
+      return usage
     }
     messages.push({ role: 'user', content: results })
   }

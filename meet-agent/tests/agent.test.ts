@@ -220,6 +220,54 @@ test('text before and after a tool call is kept apart by a blank line', async ()
   assert.equal(text, 'Reading the site.\n\nThe accent is blue.')
 })
 
+test('a reply written before changes to the draft ends the turn with no second call', async () => {
+  const { model, requests } = scripted([
+    {
+      text: 'Q1 planning is set for tomorrow at 5 pm. Any documents?',
+      tools: [
+        use('update_meeting', {
+          name: 'Q1 planning',
+          date: '2026-12-20',
+          start: '17:00',
+          minutes: 45,
+          zone: null,
+        }),
+        use('set_agenda', { mode: 'replace', items: [{ title: 'Goals', minutes: 45 }] }),
+      ],
+    },
+  ])
+  const { events, text, usage } = await run(turn('Q1 planning tomorrow at 5pm, 45 min'), model)
+  assert.equal(requests.length, 1)
+  assert.equal(text, 'Q1 planning is set for tomorrow at 5 pm. Any documents?')
+  assert.deepEqual(
+    events.filter(e => e.type === 'op').map(e => e.type === 'op' && e.op.op),
+    ['meeting', 'agenda'],
+  )
+  assert.deepEqual(events.at(-1), { type: 'done' })
+  assert.deepEqual(usage, { input: 100, output: 10 })
+})
+
+test('the turn goes on after a reply when a tool fails, so the model can say so', async () => {
+  const { model, requests } = scripted([
+    {
+      text: 'Set for 25:00.',
+      tools: [
+        use('update_meeting', {
+          name: null,
+          date: null,
+          start: '25:00',
+          minutes: null,
+          zone: null,
+        }),
+      ],
+    },
+    { text: 'That time does not exist. What time?' },
+  ])
+  const { text } = await run(turn('at 25'), model)
+  assert.equal(requests.length, 2)
+  assert.equal(text, 'Set for 25:00.\n\nThat time does not exist. What time?')
+})
+
 test('a refusal ends the turn with an error that does not fall back', async () => {
   const { model } = scripted([{ stop: 'refusal' }])
   const { events } = await run(turn('x'), model)
