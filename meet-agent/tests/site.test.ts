@@ -131,3 +131,10 @@ test('the inspector reads the colours of a site, and a redirect cannot reach a b
     site.close()
   }
 })
+
+test('an IPv6 address that maps to an IPv4 network is private: NAT64 and 6to4', () => {
+  assert.equal(privateAddress('64:ff9b::a00:1'), true)
+  assert.equal(privateAddress('64:ff9b:1::1'), true)
+  assert.equal(privateAddress('2002:a00:1::1'), true)
+  assert.equal(privateAddress('2606:4700::1111'), false)
+})

@@ -4,6 +4,8 @@ import { KokoroTTS } from 'kokoro-js'
 import type { Speaker } from './server.ts'
 
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX'
+/** The commit of the model on the hub: a change of the model on the hub does not load. */
+const REVISION = '1939ad2a8e416c0acfeecc08a694d14ef25f2231'
 /** The voices of the page. The first is the default: the best US English voice of the model. */
 const VOICES = ['af_heart', 'af_bella', 'am_michael', 'bf_emma'] as const
 
@@ -17,11 +19,12 @@ export function kokoroSpeaker(threads: number): Speaker {
   // fp32: on a CPU it reads about twice as fast as q8, for about 230 MB more memory.
   const model = Promise.all([
     StyleTextToSpeech2Model.from_pretrained(MODEL, {
+      revision: REVISION,
       dtype: 'fp32',
       device: 'cpu',
       session_options: { intraOpNumThreads: threads, interOpNumThreads: 1 },
     }),
-    AutoTokenizer.from_pretrained(MODEL),
+    AutoTokenizer.from_pretrained(MODEL, { revision: REVISION }),
   ]).then(([loaded, tokenizer]) => new KokoroTTS(loaded, tokenizer))
   model.catch((error: unknown) => console.error('inlay-transcribe: the voice did not load', error))
   return {

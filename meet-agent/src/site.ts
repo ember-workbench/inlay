@@ -52,6 +52,10 @@ for (const [network, prefix] of [
 for (const [network, prefix] of [
   ['::', 128],
   ['::1', 128],
+  // NAT64 and 6to4 carry an IPv4 address, which can be a private one.
+  ['64:ff9b::', 96],
+  ['64:ff9b:1::', 48],
+  ['2002::', 16],
   ['100::', 64],
   ['2001:db8::', 32],
   ['fc00::', 7],
@@ -317,10 +321,17 @@ export function browserInspector(options: BrowserInspectorOptions): SiteInspecto
         ...(options.ports ? { ports: options.ports } : {}),
       })
       // `<-loopback>` sends the names of the loopback through the proxy too, which refuses them.
-      const browser = await options.launch([
-        `--proxy-server=${proxy.server}`,
-        '--proxy-bypass-list=<-loopback>',
-      ])
+      let browser: Browser
+      try {
+        browser = await options.launch([
+          `--proxy-server=${proxy.server}`,
+          '--proxy-bypass-list=<-loopback>',
+        ])
+      } catch (error) {
+        // A browser that does not start leaves no proxy open.
+        await proxy.close()
+        throw error
+      }
       const stop = () => void browser.close()
       signal.addEventListener('abort', stop, { once: true })
       const timer = setTimeout(stop, timeoutMs)

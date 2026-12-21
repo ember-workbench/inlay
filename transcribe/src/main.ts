@@ -24,6 +24,8 @@ const server = createTranscribeServer({
     return found
   },
   speaker: kokoroSpeaker(threads),
+  // Behind the proxy of Railway: the last address of X-Forwarded-For is the one of the page.
+  forwarded: true,
 })
 server.http.listen(port, () => console.log(`inlay-transcribe: listening on port ${port}`))
 

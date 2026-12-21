@@ -41,12 +41,19 @@ const SPEAK_QUEUE = 8
 export interface TranscribeOptions {
   /** Starts a decoder for one connection. It calls `onEnd` when it cannot read the audio. */
   decode(onAudio: (audio: Float32Array) => void, onEnd: () => void): Decoder
-  /** The model for a language (a BCP 47 tag, or undefined). */
+  /** The model for a language (a code of Whisper, such as `pt`, or undefined). */
   recognizer(language: string | undefined): Recognizer
   /** True for the `Origin` header of a page that can use the server. */
   allowed?: ((origin: string | undefined) => boolean) | undefined
   /** The most open connections. Default 24. */
   connections?: number | undefined
+  /** The most open connections of one address, so one page cannot take them all. Default 3. */
+  perAddress?: number | undefined
+  /**
+   * Trust the last address of `X-Forwarded-For`: the proxy of the host adds it (behind Railway).
+   * Default false: the address of the socket.
+   */
+  forwarded?: boolean | undefined
   /** The longest time of one connection in ms. Default 4 hours. */
   sessionMs?: number | undefined
   /** Reads texts aloud on `POST /speak`. Without it, the route is not there. */
@@ -61,6 +68,16 @@ export interface TranscribeServer {
 /** A BCP 47 tag, for example `en` or `fr-CA`. */
 const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/
 
+/** The languages of Whisper. A page can ask only for these, so it cannot load a model per code. */
+const WHISPER_LANGUAGES = new Set(
+  (
+    'en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no ' +
+    'th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw ' +
+    'gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl ' +
+    'mg as tt haw ln ha ba jw su yue'
+  ).split(' '),
+)
+
 /** The language of a correct start frame, `null` for none, or undefined for a frame that is not one. */
 function startLanguage(data: RawData, binary: boolean): string | null | undefined {
   if (binary) return undefined
@@ -74,7 +91,10 @@ function startLanguage(data: RawData, binary: boolean): string | null | undefine
   const { type, language } = frame as { type?: unknown; language?: unknown }
   if (type !== 'start') return undefined
   if (language === undefined || language === null) return null
-  return typeof language === 'string' && LANGUAGE.test(language) ? language : undefined
+  if (typeof language !== 'string' || !LANGUAGE.test(language)) return undefined
+  // The model reads a language, not a region: `pt-BR` is `pt`.
+  const base = language.split('-')[0]!.toLowerCase()
+  return WHISPER_LANGUAGES.has(base) ? base : undefined
 }
 
 /** A WAV file of 16-bit mono samples. A sample past -1 or 1 stays at the edge. */
@@ -131,6 +151,14 @@ function speakRequest(body: string, voices: readonly string[]) {
 export function createTranscribeServer(options: TranscribeOptions): TranscribeServer {
   const allowed = options.allowed ?? allowedOrigin
   const most = options.connections ?? 24
+  const perAddress = options.perAddress ?? 3
+  /** The open connections of each address. */
+  const open = new Map<string, number>()
+  const addressOf = (request: IncomingMessage): string => {
+    const header = request.headers['x-forwarded-for']
+    const last = (Array.isArray(header) ? header.at(-1) : header)?.split(',').at(-1)?.trim()
+    return (options.forwarded && last) || request.socket.remoteAddress || 'unknown'
+  }
   const sessionMs = options.sessionMs ?? 4 * 60 * 60 * 1000
   // One model reads at a time: a second reader makes the two of them slow.
   let reading: Promise<void> = Promise.resolve()
@@ -184,11 +212,20 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
     server: http,
     // One piece of audio is 250 ms: some kilobytes.
     maxPayload: 256 * 1024,
-    verifyClient: ({ origin }: { origin: string | undefined }) =>
-      allowed(origin) && sockets.clients.size < most,
+    verifyClient: ({ origin, req }: { origin: string | undefined; req: IncomingMessage }) =>
+      allowed(origin) &&
+      sockets.clients.size < most &&
+      (open.get(addressOf(req)) ?? 0) < perAddress,
   })
 
-  sockets.on('connection', (socket: WebSocket) => {
+  sockets.on('connection', (socket: WebSocket, request: IncomingMessage) => {
+    const address = addressOf(request)
+    open.set(address, (open.get(address) ?? 0) + 1)
+    socket.once('close', () => {
+      const left = (open.get(address) ?? 1) - 1
+      if (left > 0) open.set(address, left)
+      else open.delete(address)
+    })
     let decoder: Decoder | undefined
     const end = () => {
       clearTimeout(limit)

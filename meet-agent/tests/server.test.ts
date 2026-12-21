@@ -175,3 +175,59 @@ test('the health check answers', async () => {
     await server.close()
   }
 })
+
+test('a page cannot pass the limit of an address with an X-Forwarded-For of its own', async () => {
+  const { server, url } = await served({ turns: 2, forwarded: true })
+  const post = (spoof: string) =>
+    fetch(`${url}/turn`, {
+      method: 'POST',
+      // The proxy of the host adds the real address at the end.
+      headers: {
+        'content-type': 'application/json',
+        origin: SITE,
+        'x-forwarded-for': `${spoof}, 203.0.113.7`,
+      },
+      body: JSON.stringify(TURN),
+    }).then(async response => (await response.text(), response.status))
+  try {
+    assert.deepEqual(
+      [await post('1.1.1.1'), await post('2.2.2.2'), await post('3.3.3.3')],
+      [200, 200, 429],
+    )
+  } finally {
+    await server.close()
+  }
+})
+
+test('the tokens of a turn that fails count in the daily budget', async () => {
+  let calls = 0
+  /** Uses 50 tokens, then fails on the next call of the turn. */
+  const failing: Model = {
+    async call(request) {
+      calls += 1
+      if (request.messages.length > 1) throw new Error('The API failed.')
+      return model.call(request, () => undefined, new AbortController().signal)
+    },
+  }
+  const { server, post } = await served({ model: failing, dailyTokens: 40 })
+  try {
+    const first = await post(TURN)
+    assert.equal(first.events.at(-1)?.type, 'error')
+    const second = await post(TURN)
+    assert.equal(second.response.status, 503)
+    assert.equal(calls, 2)
+  } finally {
+    await server.close()
+  }
+})
+
+test('each turn gives a summary for the log: the tools, the tokens and the end, with no text', async () => {
+  const summaries: unknown[] = []
+  const { server, post } = await served({ onTurn: summary => summaries.push(summary) })
+  try {
+    await post(TURN)
+    assert.deepEqual(summaries, [{ tools: ['update_meeting'], tokens: 100, end: 'done' }])
+  } finally {
+    await server.close()
+  }
+})
