@@ -1038,9 +1038,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.on(m.stopScreen, () => this.#stopScreen()),
       m.on(m.saveMode, ({ mode }) => {
         if (!this.room || typeof mode !== 'string') return
-        // A short link keeps the room in its path: the hash has the mode only.
+        // A short link keeps the room in its path: the hash has the mode only. The router does
+        // not know the path of a short link that the page wrote, and a hash change event makes it
+        // open the route of that path, with a new page. So the page writes the mode as it wrote
+        // the short link, with no event.
         if (this.m.code && this.links.atRoot)
-          this.location.setHash(mode === 'grid' ? '' : `#mode=${mode}`)
+          this.links.show(this.m.code, mode === 'grid' ? '' : `#mode=${mode}`)
         else this.location.setHash(hashOf(this.room, mode))
       }),
       m.on(m.sendReaction, ({ reaction }) => this.#sendReaction(reaction)),
@@ -1977,24 +1980,28 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
           {{/if}}
         </section>
       </shell.Main>
-      <ShareSheet
-        @open={{this.sheetOpen}}
-        @title={{this.sheetTitle}}
-        @when={{this.sheetWhen}}
-        @link={{this.shownLink}}
-        @making={{this.makingLink}}
-        @copyLabel={{this.copyLabel}}
-        @copied={{this.copied}}
-        @copyIcon={{if this.copied ICONS.check ICONS.copy}}
-        @google={{this.googleLink}}
-        @outlook={{this.outlookLink}}
-        @hasIcs={{this.hasIcs}}
-        @canShare={{this.canShareLink}}
-        @onCopy={{send this.m 'copyLink'}}
-        @onIcs={{this.downloadIcs}}
-        @onShare={{this.shareSystem}}
-        @onClose={{this.closeShareSheet}}
-      />
+      {{! The sheet reads the machine, and a read starts a machine that does not run. So the
+          sheet shows only after the start, as the other parts of the page. }}
+      {{#if this.ready}}
+        <ShareSheet
+          @open={{this.sheetOpen}}
+          @title={{this.sheetTitle}}
+          @when={{this.sheetWhen}}
+          @link={{this.shownLink}}
+          @making={{this.makingLink}}
+          @copyLabel={{this.copyLabel}}
+          @copied={{this.copied}}
+          @copyIcon={{if this.copied ICONS.check ICONS.copy}}
+          @google={{this.googleLink}}
+          @outlook={{this.outlookLink}}
+          @hasIcs={{this.hasIcs}}
+          @canShare={{this.canShareLink}}
+          @onCopy={{send this.m 'copyLink'}}
+          @onIcs={{this.downloadIcs}}
+          @onShare={{this.shareSystem}}
+          @onClose={{this.closeShareSheet}}
+        />
+      {{/if}}
     </AppShell>
   </template>
 }

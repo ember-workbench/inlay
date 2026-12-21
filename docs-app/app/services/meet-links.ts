@@ -33,11 +33,12 @@ export default class MeetLinksService extends Service {
 
   /**
    * Shows the short link `/<code>` in the address bar, with `hash` (the mode), and no new entry
-   * in the history. The room id leaves the address bar.
+   * in the history. The room id leaves the address bar. The query stays, because the page reads
+   * its relay from the query (`?relay=`) for the call and for each document after this change.
    */
   show(code: string, hash: string): void {
     if (!this.atRoot || config.locationType === 'none') return
-    history.replaceState(history.state, '', `/${code}${hash}`)
+    history.replaceState(history.state, '', `/${code}${window.location.search}${hash}`)
   }
 }
 
