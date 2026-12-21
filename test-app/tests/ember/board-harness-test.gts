@@ -3,6 +3,7 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render } from '@ember/test-helpers'
+import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { tracked } from '@glimmer/tracking'
 import { role, testId } from '@harnessed-ts/core'
@@ -28,6 +29,15 @@ const statusOf = (item: Item) => item.status
 const titleOf = (item: Item) => item.title
 const noMove = () => {}
 
+/** The cards of the board. The add button of a lane adds a card to the end of that lane. */
+class Cards {
+  @tracked items = ITEMS
+  add = (status: string) => {
+    const title = `New card ${this.items.length + 1}`
+    this.items = [...this.items, { id: title, title, status, due: 'Mar 9' }]
+  }
+}
+
 /** Shows the id of the card that has the focus. */
 class Focus {
   @tracked id = 'none'
@@ -37,13 +47,13 @@ class Focus {
   }
 }
 
-async function renderBoard(focus = new Focus()) {
+async function renderBoard(focus = new Focus(), cards = new Cards()) {
   await render(
     <template>
       <output data-test-focus>{{focus.id}}</output>
       <div class="inlay-board" {{on "focusin" focus.read}}>
         <LatticeBoard
-          @items={{ITEMS}}
+          @items={{cards.items}}
           @label="Plan"
           @laneOf={{statusOf}}
           @onMove={{noMove}}
@@ -57,6 +67,15 @@ async function renderBoard(focus = new Focus()) {
               <BoardLaneHeader @label={{title.label}} @count={{title.count}} />
             </:header>
           </b.Lane>
+          <b.Lane @key="done" @label="Done">
+            <:header as |title|>
+              <BoardLaneHeader
+                @label={{title.label}}
+                @count={{title.count}}
+                @onAdd={{fn cards.add "done"}}
+              />
+            </:header>
+          </b.Lane>
           <b.Card as |item|>
             <BoardCard @title={{item.title}} @due={{item.due}} />
           </b.Card>
@@ -64,16 +83,16 @@ async function renderBoard(focus = new Focus()) {
       </div>
     </template>,
   )
-  const lane = BoardHarness.at(ember(), role('region', { name: 'Plan' })).lane('To do')
-  await lane.waitForCard('Card 12')
-  return lane
+  const board = BoardHarness.at(ember(), role('region', { name: 'Plan' }))
+  await board.lane('To do').waitForCard('Card 12')
+  return board
 }
 
 module('Ember | BoardLaneHarness', function (hooks) {
   setupRenderingTest(hooks)
 
   test('card(title) gives the card with exactly that title', async function () {
-    const lane = await renderBoard()
+    const lane = (await renderBoard()).lane('To do')
     await lane.cards.should.deep.equal(['Card 12', 'Card 1'])
     const card = await lane.card('Card 1')
     await card.title.should.equal('Card 1')
@@ -82,11 +101,38 @@ module('Ember | BoardLaneHarness', function (hooks) {
   })
 
   test('select(title) clicks the card with exactly that title', async function () {
-    const lane = await renderBoard()
+    const lane = (await renderBoard()).lane('To do')
     const focus = InlayHarness.at(ember(), testId('focus'))
     await lane.select('Card 1')
     await focus.text.should.equal('c1')
     await lane.select('Card 12')
     await focus.text.should.equal('c12')
+  })
+})
+
+module('Ember | BoardHarness and the lane titles', function (hooks) {
+  setupRenderingTest(hooks)
+
+  test('header(name) gives the title of the lane with that name', async function () {
+    const board = await renderBoard()
+    const todo = await board.header('To do')
+    await todo.label.should.equal('To do')
+    await todo.cardCount.should.equal(2)
+    await todo.canAdd.should.equal(false)
+    const done = await board.header('Done')
+    await done.label.should.equal('Done')
+    await done.cardCount.should.equal(0)
+    await done.canAdd.should.equal(true)
+  })
+
+  test('cardCount(name) and add(name) use the title of the lane', async function () {
+    const board = await renderBoard()
+    await board.cardCount('To do').should.equal(2)
+    await board.cardCount('Done').should.equal(0)
+    await board.add('Done')
+    await board.lane('Done').waitForCard('New card 3')
+    await board.cardCount('Done').should.equal(1)
+    await board.lane('Done').cards.should.deep.equal(['New card 3'])
+    await board.cardCount('To do').should.equal(2)
   })
 })

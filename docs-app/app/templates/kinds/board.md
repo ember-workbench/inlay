@@ -119,7 +119,8 @@ class SharedBoard extends Component<{ Args: { cards: Board; label: string } }> {
 }
 ```
 
-`BoardCardHarness` reads the fields of a card. `BoardHarness.lane(name).card(title)` gives it:
+`BoardCardHarness` reads the fields of a card. `await BoardHarness.lane(name).card(title)` gives
+it:
 
 ```ts
 const peerBoard = BoardHarness.at(ember(), role('region', { name: 'Peer' }))
@@ -128,6 +129,10 @@ await card.tags.should.deep.equal(['Docs'])
 await card.assignee.should.equal('Jo Grant')
 await card.due.should.equal('Jan 8')
 ```
+
+`BoardLaneHeaderHarness` reads the title of a lane: `label`, `cardCount` and `canAdd`. Its
+`add` clicks the add button. `await BoardHarness.header(name)` gives it, and `cardCount(name)`
+and `add(name)` of `BoardHarness` use it.
 
 ## The motion of a drag
 

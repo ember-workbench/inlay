@@ -4,8 +4,8 @@ import { render } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { tracked } from '@glimmer/tracking'
 import { BoardCard, BoardLaneHeader } from '@inlay-ts/ember'
-import { BoardCardHarness, InlayHarness } from '@inlay-ts/test-support'
-import { role, testId } from '@harnessed-ts/core'
+import { BoardCardHarness, BoardLaneHeaderHarness, InlayHarness } from '@inlay-ts/test-support'
+import { testId } from '@harnessed-ts/core'
 import '@inlay-ts/ember/board.css'
 
 const TAGS = [
@@ -90,14 +90,19 @@ module('Ember | <Inlay::BoardLaneHeader>', function (hooks) {
         />
       </template>,
     )
-    await InlayHarness.at(ember(), testId('inlay-board-lane-name')).text.should.equal('In review')
-    await InlayHarness.at(ember(), testId('inlay-board-lane-count')).text.should.equal('2')
-    await InlayHarness.at(ember(), role('button', { name: 'Add a card to In review' })).self.click()
-    await InlayHarness.at(ember(), testId('inlay-board-lane-count')).text.should.equal('3')
+    const header = new BoardLaneHeaderHarness(ember())
+    await header.label.should.equal('In review')
+    await header.cardCount.should.equal(2)
+    await header.canAdd.should.equal(true)
+    await header.add()
+    await header.cardCount.should.equal(3)
   })
 
   test('with no @onAdd, the header has no button', async function () {
     await render(<template><BoardLaneHeader @label="Done" @count={{0}} /></template>)
-    await InlayHarness.at(ember(), role('button')).should.be.absent()
+    const header = new BoardLaneHeaderHarness(ember())
+    await header.label.should.equal('Done')
+    await header.cardCount.should.equal(0)
+    await header.canAdd.should.equal(false)
   })
 })

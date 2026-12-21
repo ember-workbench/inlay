@@ -24,32 +24,35 @@ const dot = (color: string | undefined) => htmlSafe(`background: ${safeColor(col
 /**
  * The content of the title of a lane: a status dot, the name, the count and the add button. Put
  * it in the `<:header>` block of a `<b.Lane>` of a `<LatticeBoard>`. The styles are in
- * `@inlay-ts/ember/board.css`.
+ * `@inlay-ts/ember/board.css`. The element around the parts has no box (`display: contents`), so
+ * the parts are in the row of the lane title. `BoardLaneHeaderHarness` finds that element.
  */
 const BoardLaneHeader: TOC<BoardLaneHeaderSignature> = <template>
-  <span class='inlay-board-lane-dot' aria-hidden='true' style={{dot @color}}></span>
-  <span class='inlay-board-lane-name' data-test-inlay-board-lane-name>{{@label}}</span>
-  <span class='inlay-board-lane-count' data-test-inlay-board-lane-count>{{@count}}</span>
-  {{#if @onAdd}}
-    <Button
-      class='inlay-board-lane-add'
-      @variant='ghost'
-      @size='icon-sm'
-      aria-label='Add a card to {{@label}}'
-      {{on 'click' @onAdd}}
-    >
-      <svg
-        aria-hidden='true'
-        width='14'
-        height='14'
-        viewBox='0 0 24 24'
-        fill='none'
-        stroke='currentColor'
-        stroke-width='2.2'
-        stroke-linecap='round'
-      ><path d='M12 5v14M5 12h14'></path></svg>
-    </Button>
-  {{/if}}
+  <span class='inlay-board-lane-header' data-test-inlay-board-lane-header>
+    <span class='inlay-board-lane-dot' aria-hidden='true' style={{dot @color}}></span>
+    <span class='inlay-board-lane-name' data-test-inlay-board-lane-name>{{@label}}</span>
+    <span class='inlay-board-lane-count' data-test-inlay-board-lane-count>{{@count}}</span>
+    {{#if @onAdd}}
+      <Button
+        class='inlay-board-lane-add'
+        @variant='ghost'
+        @size='icon-sm'
+        aria-label='Add a card to {{@label}}'
+        {{on 'click' @onAdd}}
+      >
+        <svg
+          aria-hidden='true'
+          width='14'
+          height='14'
+          viewBox='0 0 24 24'
+          fill='none'
+          stroke='currentColor'
+          stroke-width='2.2'
+          stroke-linecap='round'
+        ><path d='M12 5v14M5 12h14'></path></svg>
+      </Button>
+    {{/if}}
+  </span>
 </template>
 
 export default BoardLaneHeader

@@ -64,6 +64,33 @@ export class BoardCardHarness extends InlayHarness {
 }
 
 /**
+ * `<Inlay::BoardLaneHeader>`: the content of the title of a lane of a board. It shows the name
+ * of the lane, the number of its cards and, with `@onAdd`, the add button.
+ */
+@Harness({ host: testId('inlay-board-lane-header') })
+export class BoardLaneHeaderHarness extends InlayHarness {
+  /** The name of the lane. */
+  async label(): Promise<string> {
+    return oneLine(await this.elementBy(testId('inlay-board-lane-name')).text())
+  }
+
+  /** The number of cards that the title shows. */
+  async cardCount(): Promise<number> {
+    return Number(oneLine(await this.elementBy(testId('inlay-board-lane-count')).text()))
+  }
+
+  /** True when the title has the add button. */
+  async canAdd(): Promise<boolean> {
+    return (await this.elementBy(role('button')).count()) > 0
+  }
+
+  /** Clicks the add button. */
+  async add(): Promise<void> {
+    await this.elementBy(role('button')).click()
+  }
+}
+
+/**
  * One lane of a Lattice board (`<LatticeBoard>` of `@ember-lattice/ember`) on Inlay cards. Use
  * `BoardLaneHarness.at(env, role('listbox', { name: 'To do' }))` for the lane `To do`.
  */
@@ -145,15 +172,26 @@ export class BoardHarness extends InlayHarness {
     return this.#lanes().map(lane => this.#laneName(lane))
   }
 
+  /**
+   * The harness of the title of the lane `name`: the `<Inlay::BoardLaneHeader>` that shows exactly
+   * that name.
+   */
+  async header(name: string): Promise<BoardLaneHeaderHarness> {
+    const headers = this.childHarness(BoardLaneHeaderHarness)
+    const index = (await headers.map(header => header.label())).indexOf(oneLine(name))
+    if (index === -1)
+      throw new Error(`${PREFIX} the board has no <Inlay::BoardLaneHeader> "${name}".`)
+    return headers.nth(index)
+  }
+
   /** The number that the title of the lane `name` shows. */
   async cardCount(name: string): Promise<number> {
-    const count = this.#lane(name).querySelector('[data-test-inlay-board-lane-count]')
-    return Number(count?.textContent?.trim() ?? Number.NaN)
+    return (await this.header(name)).cardCount()
   }
 
   /** Clicks the add button of the lane `name`. */
   async add(name: string): Promise<void> {
-    await this.elementBy(role('button', { name: `Add a card to ${name}` })).click()
+    await (await this.header(name)).add()
   }
 
   /** The name of the lane that holds the drop place of a drag (`data-drop-target`), or null. */

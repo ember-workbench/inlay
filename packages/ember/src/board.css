@@ -108,6 +108,10 @@
   color: var(--inlay-board-text);
   background: transparent;
 }
+/* The element of `<Inlay::BoardLaneHeader>` has no box: its parts are in the row of the title. */
+.inlay-board-lane-header {
+  display: contents;
+}
 .inlay-board-lane-dot {
   flex: none;
   inline-size: 8px;
