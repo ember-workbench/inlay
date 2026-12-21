@@ -26,6 +26,8 @@ export class Page extends State {
   static Reconnecting = Page.of('reconnecting')
   /** The person left the call. The page offers Join again and Start a new room. */
   static Left = Page.of('left')
+  /** The call ended by itself: the relay gave no call to this page. The page offers Join again. */
+  static Unavailable = Page.of('unavailable')
   /** The call has 4 people, so it took no more. The page offers Try again. */
   static Full = Page.of('full')
 }
@@ -278,6 +280,7 @@ export class MeetMachine extends Machine<{
       this.matches(Page.Home) ||
       this.matches(Page.Setup) ||
       this.matches(Page.Left) ||
+      this.matches(Page.Unavailable) ||
       this.matches(Page.Full)
     )
   }
@@ -345,7 +348,7 @@ export class MeetMachine extends Machine<{
   // ------------------------------------------------------------------ the room
 
   /** The person starts a room: the page makes it and shows the join screen. */
-  @transition({ from: [Page.Home, Page.Left, Page.Full], to: Page.Check })
+  @transition({ from: [Page.Home, Page.Left, Page.Unavailable, Page.Full], to: Page.Check })
   startRoom() {
     this.preset = null
     this.emit(this.makeRoom)
@@ -502,8 +505,15 @@ export class MeetMachine extends Machine<{
     this.emit(this.leaveCall)
   }
 
+  /** The call ended by itself: the relay gives no call signals to this page. */
+  @transition({ from: [Page.Joining, Page.Connected, Page.Reconnecting], to: Page.Unavailable })
+  callEnded() {
+    this.people = 1
+    this.emit(this.leaveCall)
+  }
+
   /** The person wants the same room again, so the join screen comes back. */
-  @transition({ from: Page.Left, to: Page.Check })
+  @transition({ from: [Page.Left, Page.Unavailable], to: Page.Check })
   joinAgain() {
     this.emit(this.askDevices)
   }

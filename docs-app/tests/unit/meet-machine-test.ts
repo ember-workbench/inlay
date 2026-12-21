@@ -146,3 +146,21 @@ module('Unit | MeetMachine | the share link and the share sheet', function () {
     assert.true(m.matches(ShareSheet.Closed))
   })
 })
+
+module('Unit | MeetMachine | a call that the relay does not give', function () {
+  test('the page says that the call is not available, and Join again shows the join screen', function (assert) {
+    const m = new MeetMachine()
+    const emitted: string[] = []
+    m.on(m.leaveCall, ({ type }) => emitted.push(type))
+    m.openLink()
+    m.microphoneReady()
+    m.cameraReady()
+    m.join('Dara Park')
+    m.callEnded()
+    assert.true(m.matches(Page.Unavailable), 'the page says that the call is not available')
+    assert.true(m.matches(Microphone.Idle) && m.matches(Camera.Idle), 'the devices stop')
+    assert.deepEqual(emitted, ['leaveCall'])
+    m.joinAgain()
+    assert.true(m.matches(Page.Check), 'the join screen shows again')
+  })
+})

@@ -317,7 +317,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   readonly m = new MeetMachine()
   /** False until the machine runs. The page reads the machine only after that. */
-  @tracked ready = false
+  get ready(): boolean {
+    return this.m.status === 'active'
+  }
   /** What the transcriber of this person hears, and if it failed. The panel shows it. */
   @tracked transcriber: TranscriberState | undefined
   setTranscriber = (state: TranscriberState) => (this.transcriber = state)
@@ -326,8 +328,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   @tracked meeting: Meeting | undefined
   @tracked shown: Shown | null = null
   @tracked current: PaneCall | null = null
-  /** True when the last call ended by itself, not by the person. */
-  @tracked unavailable = false
   /** Changes when a plain field of the machine changes (`people`, `presenterName`). */
   @tracked private changes = 0
   /** Changes at each change of the meeting: a hand, a reaction or a document. */
@@ -405,7 +405,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     tick()
     const clock = setInterval(tick, 10_000)
     registerDestructor(this, () => clearInterval(clock))
-    this.ready = true
   }
 
   // ------------------------------------------------------------------ what the template reads
@@ -619,7 +618,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   }
 
   get hasLeft(): boolean {
-    return this.m.matches(Page.Left)
+    return this.m.matches(Page.Left) || this.unavailable
+  }
+
+  /** The call ended by itself: the relay gave no call to this page. */
+  get unavailable(): boolean {
+    return this.m.matches(Page.Unavailable)
   }
 
   get isFull(): boolean {
@@ -1127,7 +1131,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       user,
     )
     const { call } = current
-    this.unavailable = false
     if (choice.audio) call.publish('audio', choice.audio)
     if (choice.video) call.publish('video', choice.video)
     call.mute('audio', !choice.microphone)
@@ -1146,10 +1149,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const status = callStatus(call)
     if (status === 'full') return m.callFull()
     // The call ended by itself: the relay gives no call signals to this page.
-    if (status === 'left') {
-      this.unavailable = true
-      return m.leave()
-    }
+    if (status === 'left') return m.callEnded()
     if (status === 'connected' && !m.matches(Page.Connected)) m.callConnected()
     if (status === 'reconnecting' && m.matches(Page.Connected)) m.connectionDropped()
     if (!m.matches(Page.Connected) && !m.matches(Page.Reconnecting)) return
