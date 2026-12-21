@@ -2,6 +2,7 @@
 import { whisperRecognizer } from '../../packages/whisper/src/recognizer.ts'
 import type { Recognizer } from '../../packages/whisper/src/recognizer.ts'
 import { ffmpegDecoder } from './decode.ts'
+import { assemblyLive } from './assemblyai.ts'
 import { sherpaLive } from './live.ts'
 import { createTranscribeServer } from './server.ts'
 import { kokoroSpeaker } from './voice.ts'
@@ -15,14 +16,19 @@ const threads = Math.max(1, Number(process.env['TRANSCRIBE_THREADS']) || 4)
 /** One recognizer for each language, so a model loads one time. */
 const recognizers = new Map<string | undefined, Recognizer>()
 
-/** The folder of the English live model (TRANSCRIBE_LIVE_MODEL). Without it, Whisper only. */
+/** The folder of the English live model (TRANSCRIBE_LIVE_MODEL). */
 const liveModel = process.env['TRANSCRIBE_LIVE_MODEL']
-const openLive = liveModel ? sherpaLive(liveModel, 2) : undefined
+/** The key of AssemblyAI (ASSEMBLYAI_API_KEY). With it, AssemblyAI hears English. */
+const assemblyKey = process.env['ASSEMBLYAI_API_KEY']
+const openLive = assemblyKey
+  ? assemblyLive({ key: assemblyKey })
+  : liveModel
+    ? sherpaLive(liveModel, 2)
+    : undefined
 
 const server = createTranscribeServer({
-  // The live model knows English only. The other languages go to Whisper.
-  live: language =>
-    openLive && (language === undefined || language === 'en') ? openLive() : undefined,
+  // The live engines are of English. The other languages go to Whisper.
+  live: language => (language === undefined || language === 'en' ? openLive : undefined),
   decode: ffmpegDecoder,
   recognizer(language) {
     const found =
