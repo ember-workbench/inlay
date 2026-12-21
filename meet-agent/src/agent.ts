@@ -227,12 +227,48 @@ function draftText(draft: AgentDraft): string {
   return JSON.stringify({ draft, missing: missingFields(draft) })
 }
 
+/** The offset of `zone` from UTC in minutes, at the time `at`. */
+function offsetAt(zone: string, at: Date): number | undefined {
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
+      .formatToParts(at)
+      .find(part => part.type === 'timeZoneName')?.value
+    const match = /GMT([+-])(\d{2}):(\d{2})/.exec(name ?? '')
+    if (!match) return name === 'GMT' ? 0 : undefined
+    return (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3]))
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The zone of the page with the same clock as `zone` in winter and in summer, or undefined. The
+ * tool takes only the zones of the page: without this, the model explains the zone in each reply.
+ */
+function pageZone(zone: string): string | undefined {
+  if (SETUP_ZONES.some(entry => entry.zone === zone)) return undefined
+  const year = new Date().getUTCFullYear()
+  const times = [new Date(Date.UTC(year, 0, 15)), new Date(Date.UTC(year, 6, 15))]
+  const own = times.map(at => offsetAt(zone, at))
+  if (own.includes(undefined)) return undefined
+  return SETUP_ZONES.find(entry =>
+    times.every((at, index) => offsetAt(entry.zone, at) === own[index]),
+  )?.zone
+}
+
+function zoneText(zone: string): string {
+  const twin = pageZone(zone)
+  return twin
+    ? `The time zone of the host is ${zone}, the same clock as ${twin} on the page.`
+    : `The time zone of the host is ${zone}.`
+}
+
 /** The context of the turn, in the last message of the host. */
 function contextText(turn: AgentTurn): string {
   const library = turn.library.map(doc => ({ doc: doc.doc, kind: doc.kind, title: doc.title }))
   return [
     '<context>',
-    `Today is ${turn.today}. The time zone of the host is ${turn.zone}.`,
+    `Today is ${turn.today}. ${zoneText(turn.zone)}`,
     `The draft now: ${draftText(turn.draft)}`,
     `The library of the host: ${JSON.stringify(library)}`,
     '</context>',
