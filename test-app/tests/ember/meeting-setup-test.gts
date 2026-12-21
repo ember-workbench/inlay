@@ -641,6 +641,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       speakers?: { label: string; speaker: FakeSpeaker; audio?: 'host' }[]
       onChooseMicrophone?: (id: string) => void
       opened?: OpenedMicrophones
+      /** The fake agent server waits for it before it answers. */
+      hold?: Promise<void>
     } = {},
   ) {
     ensureFakeVoice()
@@ -655,7 +657,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       library: SETUP_LIBRARY,
       today: '2026-12-19',
       zone: 'America/New_York',
-      fetch: fakeAgentServer(voiceAgentReply).fetch,
+      fetch: fakeAgentServer(voiceAgentReply, extra.hold).fetch,
     })
     const transcription = { engine: FAKE_VOICE_ENGINE }
     const read = () => speaker.said.join(' / ')
@@ -729,6 +731,21 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.endVoice()
     await setup.hasVoiceBar.should.be.false()
     await setup.voiceState.should.equal('off')
+  })
+
+  test('"Talk": the bars make a slow wave while the agent works, and the microphone is paused', async function () {
+    let answer: () => void = () => undefined
+    const hold = new Promise<void>(resolve => (answer = resolve))
+    const { setup } = await showVoice(silentDevices, { hold })
+    await setup.talk()
+    await setup.barsWave.should.be.false()
+    await say(VOICE_LINES[0])
+    await setup.voiceIn('working')
+    await setup.barsWave.should.be.true()
+    await setup.microphoneNote.should.equal('Microphone paused while the agent answers')
+    answer()
+    await setup.voiceIn('speaking')
+    await setup.barsWave.should.be.false()
   })
 
   test('"Talk" lists the microphones, and opens the one that the host chooses', async function () {

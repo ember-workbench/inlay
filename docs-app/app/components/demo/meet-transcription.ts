@@ -34,14 +34,16 @@ function fromVariable(json: unknown): TranscriptionConfig[] | undefined {
 }
 
 /**
- * The default list. A server of the host is first: it works in each browser. The speech
- * recognition of the browser is next: it sends the audio to the vendor of the browser, and the
- * call tells each person. Whisper on the device is last, because the person must get the model.
+ * The default list. The speech recognition of the browser is first: it gives the words while the
+ * person talks, at no cost, and the final text as soon as they stop. It sends the audio to the
+ * vendor of the browser, and the page tells each person. A server of the host is next, for a
+ * browser without speech recognition (Firefox). Whisper on the device is last, because the person
+ * must get the model.
  */
 function defaults(server: string | undefined): TranscriptionConfig[] {
   return [
-    ...(server ? [{ engine: 'remote', options: { url: server } }] : []),
     { engine: 'browser', allowThirdParty: true },
+    ...(server ? [{ engine: 'remote', options: { url: server } }] : []),
     { engine: 'whisper' },
   ]
 }

@@ -353,7 +353,7 @@ describe('SetupVoice', () => {
     expect(first.said).toEqual([])
     expect(second.said).toEqual(['Hi.'])
   })
-  it('waits 1.2 s after the speech of an engine that is not the transcript server', async () => {
+  it('waits 0.8 s after the speech of an engine that is not the transcript server', async () => {
     const sent: string[] = []
     const voice = new SetupVoice({
       transcription: { engine: 'voice-browser-fake', allowThirdParty: true },
@@ -365,9 +365,9 @@ describe('SetupVoice', () => {
     })
     await voice.start()
     FakeEngine.last!.say('Hello there.')
-    vi.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(750)
     expect(sent).toEqual([])
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(100)
     await flush()
     expect(sent).toEqual(['Hello there.'])
   })
