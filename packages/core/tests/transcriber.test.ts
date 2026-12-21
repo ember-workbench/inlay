@@ -104,18 +104,19 @@ function fakes() {
 describe('the remote transcriber', () => {
   const track = {} as MediaStreamTrack
 
-  it('does not stop a recorder that did not start', () => {
-    const { socket, recorder, deps } = fakes()
+  it('stops the recorder when the engine stops before the socket opens, and sends nothing', () => {
+    const { sent, socket, recorder, deps } = fakes()
     const transcriber = remoteTranscriber(
       { engine: 'remote', options: { url: 'wss://host/stt' } },
       deps,
     )
     transcriber.start(track, () => {})
+    recorder.chunk('audio-0')
     transcriber.stop()
-    expect(recorder.state).toBe('idle')
+    expect(recorder.state).toBe('stopped')
     expect(socket.closed).toBe(true)
     socket.open()
-    expect(recorder.state).toBe('idle')
+    expect(sent).toEqual([])
   })
 
   it('needs a wss address, or a ws address of this computer', () => {
@@ -178,13 +179,18 @@ describe('the remote transcriber', () => {
     const config = { engine: 'remote', language: 'en-US', options: { url: 'wss://host/stt' } }
     remoteTranscriber(config, deps).start(track, () => {})
     expect(urls).toEqual(['wss://host/stt'])
-    expect(recorder.state).toBe('idle')
-    socket.open()
+    // The recorder starts at once: the words before the socket opens are not lost.
     expect(recorder.state).toBe('recording')
+    recorder.chunk('audio-0')
     recorder.chunk('audio-1')
+    expect(sent).toEqual([])
+    socket.open()
+    recorder.chunk('audio-2')
     expect(sent).toEqual([
       JSON.stringify({ type: 'start', language: 'en-US', mimeType: 'audio/webm;codecs=opus' }),
+      'audio-0',
       'audio-1',
+      'audio-2',
     ])
   })
 
