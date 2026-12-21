@@ -329,6 +329,11 @@ const VOICE_SELECT = css(
   'min-height: 32px; height: auto; padding: 0 28px 0 10px; border: 1px solid var(--border); ' +
     'border-radius: 999px; background: var(--card); font-size: 13px; width: auto; max-width: 260px',
 )
+const VOICE_STOP = css(
+  'display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; ' +
+    'border: 1px solid var(--border); border-radius: 999px; background: var(--card); ' +
+    'color: var(--foreground); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer',
+)
 const VOICE_PAUSED = css(
   'display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; ' +
     'border: 1px solid var(--border); border-radius: 999px; font-size: 13px; ' +
@@ -944,18 +949,6 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           `place-items: center; cursor: pointer; background: ${background}; color: ${colour}; ` +
           `box-shadow: 0 0 0 6px color-mix(in srgb, ${background} 22%, transparent)`,
       )
-    if (state === 'speaking')
-      return {
-        label: 'Skip the rest',
-        look: ring('var(--primary)', 'var(--primary-foreground)'),
-        disabled: false,
-      }
-    if (state === 'working' || (state === 'listening' && this.busy))
-      return {
-        label: 'Stop the agent',
-        look: ring('var(--foreground)', 'var(--background)'),
-        disabled: !this.canStop,
-      }
     if (state === 'starting')
       return {
         label: 'Starting the microphone',
@@ -964,15 +957,35 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       }
     if (voice?.muted)
       return { label: 'Unmute', look: ring('var(--input)', 'var(--foreground)'), disabled: false }
+    // While the agent answers, the microphone is paused: the button can still mute it.
+    if (this.microphonePaused || this.busy)
+      return {
+        label: 'Mute',
+        look: ring('var(--foreground)', 'var(--background)'),
+        disabled: false,
+      }
     return { label: 'Mute', look: ring('#e5484d', '#ffffff'), disabled: false }
   }
 
+  /** The big button mutes and unmutes in each state. */
   pressOrb = () => {
     const voice = this.voice
-    if (!voice) return
-    if (voice.state === 'speaking') voice.skip()
-    else if (voice.state === 'working' || this.busy) this.stopAgent()
-    else voice.setMuted(!voice.muted)
+    if (voice) voice.setMuted(!voice.muted)
+  }
+
+  /** Stop: skips the rest of the reply, or stops the agent while it works. Empty without it. */
+  get stopLabel(): string {
+    const state = this.voice?.state
+    if (state === 'speaking') return 'Skip the rest'
+    if ((state === 'working' || (state === 'listening' && this.busy)) && this.canStop)
+      return 'Stop the agent'
+    return ''
+  }
+
+  pressStop = () => {
+    const voice = this.voice
+    if (voice?.state === 'speaking') voice.skip()
+    else this.stopAgent()
   }
 
   /** The line under the big button. */
@@ -982,7 +995,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       case 'starting':
         return 'Starting the microphone.'
       case 'speaking':
-        return 'The agent is speaking. Select the button to skip the rest.'
+        return 'The agent is speaking.'
       case 'working':
         return this.agentStatus || 'The agent is working.'
       case 'listening':
@@ -1965,16 +1978,19 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                           stroke-width='2'
                           stroke-linecap='round'
                           stroke-linejoin='round'
-                        >{{#if this.microphonePaused}}<rect
-                              x='7'
-                              y='7'
-                              width='10'
-                              height='10'
-                              rx='2'
-                              fill='currentColor'
-                            />{{else}}<rect x='9' y='3' width='6' height='12' rx='3' /><path
-                              d='M5 11a7 7 0 0 0 14 0M12 18v3'
-                            />{{/if}}</svg>
+                        >{{#if this.voice.muted}}<rect
+                              x='9'
+                              y='3'
+                              width='6'
+                              height='12'
+                              rx='3'
+                            /><path d='M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18' />{{else}}<rect
+                              x='9'
+                              y='3'
+                              width='6'
+                              height='12'
+                              rx='3'
+                            /><path d='M5 11a7 7 0 0 0 14 0M12 18v3' />{{/if}}</svg>
                       </button>
                     </span>
                     <span
@@ -1992,6 +2008,24 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                     role='status'
                     style={{SMALL}}
                   >{{this.voiceLine}}</span>
+                  {{#if this.stopLabel}}
+                    <button
+                      type='button'
+                      data-test-inlay-setup-voice-stop
+                      style={{VOICE_STOP}}
+                      {{on 'click' this.pressStop}}
+                    >
+                      <svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24'><rect
+                          x='5'
+                          y='5'
+                          width='14'
+                          height='14'
+                          rx='2'
+                          fill='currentColor'
+                        /></svg>
+                      {{this.stopLabel}}
+                    </button>
+                  {{/if}}
                   {{#if this.microphonePaused}}
                     <span data-test-inlay-setup-voice-paused style={{VOICE_PAUSED}}>
                       <svg

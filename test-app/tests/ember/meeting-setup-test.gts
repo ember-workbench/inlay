@@ -698,15 +698,18 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.voiceIn('speaking')
     await setup.answers.should.deep.equal([VOICE_LINES[0]])
     await setup.summary.should.contain('Name Throughline weekly')
-    await setup.orbLabel.should.equal('Skip the rest')
+    // The big button mutes in each state; Stop skips the rest of the reply.
+    await setup.orbLabel.should.equal('Mute')
+    await setup.stopLabel.should.equal('Skip the rest')
     // The microphone is off while the agent answers, so the agent does not hear itself.
     await setup.microphoneNote.should.equal('Microphone paused while the agent answers')
     await setup.voiceLevel.should.equal(0)
     await turnLog().text.should.equal(
       'Thursday the 24th, 10:00 to 10:45, with three items that fill the slot. Do you want colours from your site?',
     )
-    await setup.pressOrb()
+    await setup.pressStop()
     await setup.voiceIn('listening')
+    await setup.stopLabel.should.equal('')
     await setup.microphoneNote.should.equal('')
     await setup.voiceBarCount.should.equal(32)
 
@@ -746,6 +749,28 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     answer()
     await setup.voiceIn('speaking')
     await setup.barsWave.should.be.false()
+  })
+
+  test('"Talk": the big button mutes while the agent works, and the microphone stays off after the reply', async function () {
+    let answer: () => void = () => undefined
+    const hold = new Promise<void>(resolve => (answer = resolve))
+    const { setup } = await showVoice(silentDevices, { hold })
+    await setup.talk()
+    await say(VOICE_LINES[0])
+    await setup.voiceIn('working')
+    await setup.orbLabel.should.equal('Mute')
+    await setup.stopLabel.should.equal('Stop the agent')
+    await setup.pressOrb()
+    await setup.orbLabel.should.equal('Unmute')
+    answer()
+    await setup.voiceIn('speaking')
+    await setup.pressStop()
+    await setup.voiceIn('listening')
+    await setup.activity.should.equal('Muted')
+    await say('Not this.')
+    await setup.hearing.should.equal('')
+    await setup.pressOrb()
+    await setup.orbLabel.should.equal('Mute')
   })
 
   test('"Talk" lists the microphones, and opens the one that the host chooses', async function () {
@@ -800,7 +825,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await InlayHarness.at(ember(), testId('voices')).text.should.equal(
       'Natural (this site): 0 / Browser: 1',
     )
-    await setup.pressOrb()
+    await setup.pressStop()
     await setup.voiceIn('listening')
     await setup.toggleReadAloud()
     await setup.readsAloud.should.be.false()
