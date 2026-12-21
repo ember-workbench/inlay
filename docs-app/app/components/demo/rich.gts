@@ -219,17 +219,21 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
 
   setDue = (event: Event) => this.setField('due', (event.target as HTMLInputElement).value)
 
-  /** Adds or removes a tag of the selected card. The tags keep the order of the tag list. */
+  /**
+   * Adds or removes a tag of the selected card. The tags of the tag list come first, in the order
+   * of that list. A tag that is not in the list stays on the card, after them: a card from an old
+   * document or from a different client can have one.
+   */
   toggleTag = (tag: string, checked: boolean | 'indeterminate') => {
     const card = this.card
     if (!card) return
     const tags = new Set(tagsOf(card))
     if (checked === true) tags.add(tag)
     else tags.delete(tag)
-    this.setField(
-      'tags',
-      BOARD_TAGS.filter(name => tags.has(name)),
-    )
+    this.setField('tags', [
+      ...BOARD_TAGS.filter(name => tags.has(name)),
+      ...[...tags].filter(name => !BOARD_TAGS.includes(name)),
+    ])
   }
 
   rename = (event: Event) => {
