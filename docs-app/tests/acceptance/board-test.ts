@@ -131,7 +131,8 @@ module('Acceptance | boards', function (hooks) {
     await ana.lane('Doing').select('Build the relay')
     await card.state.should.equal('selected')
     await card.ringLabel.should.equal('Ana')
-    await card.ring.should.match(/^#[0-9a-f]{6}$/)
+    // The colour of Ana in the room of the demo (`PEOPLE` of demo/room.gts), not the gray fallback.
+    await card.ring.should.equal('#1d4ed8')
     await (await ana.lane('Doing').card('Build the relay')).state.should.equal('idle')
   })
 
