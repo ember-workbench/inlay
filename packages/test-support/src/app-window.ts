@@ -44,6 +44,21 @@ export class AppWindowHarness extends InlayHarness {
     await this.elementBy(label(name)).fill(value)
   }
 
+  /** Chooses the option `option` of the select with the label `name`, for example `Lane`. */
+  async choose(name: string, option: string): Promise<void> {
+    await this.elementBy(label(name)).selectOption(option)
+  }
+
+  /** Clicks the checkbox with the accessible name `name`. */
+  async toggle(name: string): Promise<void> {
+    await this.elementBy(role('checkbox', { name })).click()
+  }
+
+  /** True when the checkbox with the accessible name `name` is checked. */
+  async isChecked(name: string): Promise<boolean> {
+    return (await this.elementBy(role('checkbox', { name })).attribute('aria-checked')) === 'true'
+  }
+
   /** Clicks the button with the accessible name `name`, for example `New slide`. */
   async press(name: string): Promise<void> {
     await this.elementBy(role('button', { name })).click()

@@ -2,6 +2,12 @@
 // `<Inlay::Outline>`, the slides and `<Inlay::Poll>`.
 export { default as PresenceRing } from './components/inlay/presence-ring.gts'
 export type { PresenceRingSignature } from './components/inlay/presence-ring.gts'
+export { default as BoardCard } from './components/inlay/board-card.gts'
+export type { BoardCardSignature } from './components/inlay/board-card.gts'
+export { default as BoardLaneHeader } from './components/inlay/board-lane-header.gts'
+export type { BoardLaneHeaderSignature } from './components/inlay/board-lane-header.gts'
+export { boardCardOf, dueText, initialsOf, safeColor } from './board.ts'
+export type { BoardCardPerson, BoardCardTag, BoardCardView, BoardPalette } from './board.ts'
 export { default as Outline } from './components/inlay/outline.gts'
 export type { OutlineSignature } from './components/inlay/outline.gts'
 export { default as Poll } from './components/inlay/poll.gts'

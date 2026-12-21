@@ -45,7 +45,7 @@
     "@inlay-ts/core": "workspace:*"
   },
   "devDependencies": {
-    "@ember-lattice/sheet": "^1.4.0",
+    "@ember-lattice/sheet": "^1.6.0",
     "tsup": "^8.5.1"
   },
   "engines": {
