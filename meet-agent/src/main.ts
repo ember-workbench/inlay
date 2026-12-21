@@ -18,15 +18,26 @@ const server = createAgentServer({
   }),
   inspector: browserInspector({
     launch: args =>
-      chromium.launch({
-        args,
-        ...(env['MEET_AGENT_CHROMIUM'] ? { executablePath: env['MEET_AGENT_CHROMIUM'] } : {}),
-      }),
+      chromium
+        .launch({
+          args,
+          // The sandbox of Chromium: a page that breaks the renderer cannot reach this process and
+          // its key. Playwright turns it off by default. Without a sandbox, the launch fails, and
+          // the agent asks the host for a screenshot.
+          chromiumSandbox: true,
+          ...(env['MEET_AGENT_CHROMIUM'] ? { executablePath: env['MEET_AGENT_CHROMIUM'] } : {}),
+        })
+        .catch((error: unknown) => {
+          console.error('inlay-meet-agent: Chromium did not start', error)
+          throw new Error('The site cannot be read now. Ask the host for a screenshot.')
+        }),
   }),
   ...(env['MEET_AGENT_DAILY_TOKENS']
     ? { dailyTokens: Number(env['MEET_AGENT_DAILY_TOKENS']) }
     : {}),
   onError: error => console.error('inlay-meet-agent:', error),
+  // One line for each turn: the tools, the tokens and the end. No text of the host.
+  onTurn: summary => console.log(`inlay-meet-agent: turn ${JSON.stringify(summary)}`),
 })
 server.http.listen(port, () => console.log(`inlay-meet-agent: listening on port ${port}`))
 

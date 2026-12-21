@@ -26,11 +26,23 @@ export interface AgentServerOptions {
   calls?: number
   /** The longest time of one turn in ms. Default 2 minutes. */
   turnMs?: number
-  /** Trust the first address of `X-Forwarded-For` (behind the proxy of the host). Default true. */
+  /**
+   * Trust the last address of `X-Forwarded-For`: the proxy of the host adds it (behind Railway).
+   * A page can write the addresses before it, so they are not read. Default true.
+   */
   forwarded?: boolean
   now?: () => number
   /** Gets each failure of the model, for the log. */
   onError?: (error: unknown) => void
+  /** Gets a summary of each turn, for the log. It has no text of the host or of the agent. */
+  onTurn?: (summary: TurnSummary) => void
+}
+
+/** What one turn did: the tools that the model called, the tokens, and how the turn ended. */
+export interface TurnSummary {
+  tools: string[]
+  tokens: number
+  end: 'done' | 'error'
 }
 
 export interface AgentServer {
@@ -76,8 +88,8 @@ class Window {
 
 function clientAddress(request: IncomingMessage, forwarded: boolean): string {
   const header = request.headers['x-forwarded-for']
-  const first = (Array.isArray(header) ? header[0] : header)?.split(',')[0]?.trim()
-  return (forwarded && first) || request.socket.remoteAddress || 'unknown'
+  const last = (Array.isArray(header) ? header.at(-1) : header)?.split(',').at(-1)?.trim()
+  return (forwarded && last) || request.socket.remoteAddress || 'unknown'
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
@@ -196,11 +208,13 @@ export function createAgentServer(options: AgentServerOptions): AgentServer {
       'cache-control': 'no-store',
       'x-accel-buffering': 'no',
     })
+    const summary: TurnSummary = { tools: [], tokens: 0, end: 'error' }
     const emit = (event: AgentEvent) => {
+      if (event.type === 'done' || event.type === 'error') summary.end = event.type
       if (!response.writableEnded) response.write(`${JSON.stringify(event)}\n`)
     }
     try {
-      const usage = await runTurn(
+      await runTurn(
         turn,
         {
           model: options.model,
@@ -208,10 +222,15 @@ export function createAgentServer(options: AgentServerOptions): AgentServer {
           calls: options.calls ?? 12,
           allowSite: () => sites.take(address),
           signal: abort.signal,
+          // Each call counts at once, so a turn that fails or stops still uses the budget.
+          onUsage: tokens => {
+            used += tokens
+            summary.tokens += tokens
+          },
+          onTool: name => summary.tools.push(name),
         },
         emit,
       )
-      used += usage.input + usage.output
     } catch (error) {
       options.onError?.(error)
       emit({
@@ -225,6 +244,7 @@ export function createAgentServer(options: AgentServerOptions): AgentServer {
       clearTimeout(timer)
       open.delete(abort)
       response.end()
+      options.onTurn?.(summary)
     }
   }
 

@@ -57,6 +57,10 @@ export interface TurnOptions {
   /** Asks for one site load. False when the server limit for the address is used up. */
   allowSite?: () => boolean
   signal?: AbortSignal
+  /** Gets the tokens (in and out) of each model call, as soon as the call ends. */
+  onUsage?: (tokens: number) => void
+  /** Gets the name of each tool that the model calls, for the log. */
+  onTool?: (name: string) => void
 }
 
 /** The tokens that one turn used. */
@@ -403,6 +407,7 @@ export async function runTurn(
     )
     usage.input += reply.usage.input_tokens
     usage.output += reply.usage.output_tokens
+    options.onUsage?.(reply.usage.input_tokens + reply.usage.output_tokens)
     if (wrote) gap = true
 
     if (reply.stop_reason === 'refusal') {
@@ -425,6 +430,7 @@ export async function runTurn(
     messages.push({ role: 'assistant', content: reply.content })
     const results: BetaToolResultBlockParam[] = []
     for (const use of uses) {
+      options.onTool?.(use.name)
       try {
         const content = await runTool(use.name, (use.input ?? {}) as Input)
         results.push({ type: 'tool_result', tool_use_id: use.id, content })

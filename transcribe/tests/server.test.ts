@@ -69,7 +69,7 @@ test('gives a text that can change at the start of speech, then the final text o
       { text: '…', final: false },
       { text: 'heard 32000', final: true },
     ])
-    assert.deepEqual(languages, ['en-US'])
+    assert.deepEqual(languages, ['en'])
     socket.close()
   } finally {
     await server.close()
@@ -95,7 +95,36 @@ test('closes a connection that sends audio before the start frame, or a start fr
     const wrong = await client(url)
     wrong.socket.send(JSON.stringify({ type: 'start', language: '../etc' }))
     await wrong.closed
-    assert.deepEqual([...early.frames, ...wrong.frames], [])
+    // A language that Whisper does not know: a page cannot load a model for each code.
+    const unknown = await client(url)
+    unknown.socket.send(JSON.stringify({ type: 'start', language: 'zz-ZZ' }))
+    await unknown.closed
+    assert.deepEqual([...early.frames, ...wrong.frames, ...unknown.frames], [])
+  } finally {
+    await server.close()
+  }
+})
+
+test('gives the model the language of the start frame, without its region', async () => {
+  const { server, languages, url } = await served()
+  try {
+    const page = await client(url)
+    page.socket.send(JSON.stringify({ type: 'start', language: 'pt-BR' }))
+    await until(() => languages.length > 0)
+    assert.deepEqual(languages, ['pt'])
+    page.socket.close()
+  } finally {
+    await server.close()
+  }
+})
+
+test('refuses a connection above the limit of one address', async () => {
+  const { server, url } = await served({ perAddress: 1 })
+  try {
+    const first = await client(url)
+    assert.equal(first.opened, true)
+    assert.equal((await client(url)).opened, false)
+    first.socket.close()
   } finally {
     await server.close()
   }
