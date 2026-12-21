@@ -1,6 +1,6 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
-import { registerDestructor } from '@ember/destroyable'
+import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
@@ -8,17 +8,20 @@ import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
 import { Button, Checkbox, Icon, Input, Label, Tabs, Toggle } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
-import { CHAT_LIMIT, REACTION_MS, REACTIONS } from '@inlay-ts/core'
+import { CHAT_LIMIT, linkParts, parseLinkPreview, REACTION_MS, REACTIONS } from '@inlay-ts/core'
 import type {
   AgendaItem,
   ChatMessage,
+  LinkPreview,
   Meeting,
   MeetingDocument,
   RaisedHand,
   ReactionId,
   TranscriptLine,
+  TextPart,
 } from '@inlay-ts/core'
 import { fillText, meetingTexts, REACTION_SYMBOLS } from '../../meeting.ts'
+import type { Unfurl } from '../../unfurl.ts'
 import type { MeetingTexts, TranscriberState } from '../../meeting.ts'
 import { Draft, Follow, PanelMachine } from '../../panel-machine.ts'
 
@@ -58,6 +61,12 @@ export interface MeetingPanelSignature {
     onCopyTranscript?: ((text: string) => void) | undefined
     /** The state of the transcriber of the user, from `<MeetingCall @onTranscriber>`. */
     transcriber?: TranscriberState | undefined
+    /**
+     * Gets the preview of a link of the chat, for example `remoteUnfurl` with the address of a
+     * server. With it, a message has a card below it for its first link. The panel checks each
+     * reply with `parseLinkPreview`. Without it, a link has no card.
+     */
+    unfurl?: Unfurl | undefined
   }
   Blocks: {
     /** A control of the host app at the end of the row of tabs, for example one that closes the panel. */
@@ -138,7 +147,33 @@ const NAME_STYLE = htmlSafe(
 const OWN_NAME_STYLE = htmlSafe(
   'font-size: 0.8125rem; font-weight: 700; color: var(--inlay-meeting-accent, var(--primary))',
 )
-const TEXT_STYLE = htmlSafe('white-space: pre-wrap; font-size: 0.9375rem; line-height: 1.4')
+const TEXT_STYLE = htmlSafe(
+  'white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 1.4',
+)
+const LINK_STYLE = htmlSafe(
+  'color: var(--inlay-meeting-accent, var(--primary)); text-decoration: underline; ' +
+    'text-underline-offset: 2px',
+)
+// The card of a link: the picture, then the site, the title and the description.
+const PREVIEW_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; width: 100%; max-width: 24rem; box-sizing: border-box; ' +
+    'margin-top: 0.375rem; overflow: hidden; ' +
+    'border: 1px solid var(--border); border-radius: 0.625rem; background: var(--card); ' +
+    'color: var(--foreground); text-decoration: none',
+)
+const PREVIEW_IMAGE_STYLE = htmlSafe(
+  'display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; ' +
+    'border-bottom: 1px solid var(--border)',
+)
+const PREVIEW_BODY_STYLE = htmlSafe(
+  'display: flex; flex-direction: column; gap: 0.125rem; padding: 0.625rem 0.75rem',
+)
+const PREVIEW_SITE_STYLE = htmlSafe('font-size: 0.75rem; color: var(--muted-foreground)')
+const PREVIEW_TITLE_STYLE = htmlSafe('font-size: 0.9375rem; font-weight: 700; line-height: 1.3')
+const PREVIEW_TEXT_STYLE = htmlSafe(
+  'display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; ' +
+    'font-size: 0.8125rem; line-height: 1.4; color: var(--muted-foreground)',
+)
 const COMPOSER_FIELD_STYLE = htmlSafe(
   'flex: 1; min-width: 0; height: 2.75rem; font-size: 0.9375rem',
 )
@@ -220,7 +255,8 @@ const ACCENT_STYLE = htmlSafe(
 /**
  * The side panel of a meeting (WI-B2): the chat, the raised hands, the reactions, the agenda,
  * the documents (WI-B4) and the transcript (WI-B15), in six tabs. Each part is records of the
- * meeting document, so each person sees the same panel. A message is text only. A live region
+ * meeting document, so each person sees the same panel. A message is text only: each web
+ * address in it is a link, and with `@unfurl` the first link has a preview card. A live region
  * says each new message and each new hand of an other person, on each tab (FR-B5). A reaction
  * shows for 10 seconds.
  *
@@ -287,13 +323,50 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     return (this.args.now ?? Date.now)()
   }
 
-  get messages(): (ChatMessage & { mine: boolean })[] {
+  /** The preview of each address so far. null: the preview did not come yet, or the page has none. */
+  readonly #previews = new Map<string, LinkPreview | null>()
+  /** Changes when a preview comes, so the messages read the previews again. */
+  @tracked private previewChanges = 0
+
+  /**
+   * The preview of `url`, or undefined. The first call for an address asks the host for it; the
+   * card shows when it comes. A page with no preview, and a request that fails, show no card.
+   */
+  #previewOf(url: string | undefined): LinkPreview | undefined {
+    const unfurl = this.args.unfurl
+    if (!unfurl || url === undefined) return undefined
+    if (!this.#previews.has(url)) {
+      this.#previews.set(url, null)
+      void Promise.resolve()
+        .then(() => unfurl(url))
+        .then(
+          reply => {
+            const preview = parseLinkPreview(reply)
+            if (!preview || isDestroying(this)) return
+            this.#previews.set(url, preview)
+            this.previewChanges++
+          },
+          () => undefined,
+        )
+    }
+    return this.#previews.get(url) ?? undefined
+  }
+
+  get messages(): (ChatMessage & {
+    mine: boolean
+    parts: TextPart[]
+    preview: LinkPreview | undefined
+  })[] {
     void this.changes
+    void this.previewChanges
     const { meeting, user } = this.args
     const own = this.texts.ownMessageName
     return meeting.messages().map(message => {
       const mine = message.user === user
-      return { ...message, mine, name: mine && own ? own : message.name }
+      const parts = linkParts(message.text)
+      // One card for a message: the card of its first link.
+      const preview = this.#previewOf(parts.find(part => part.url !== undefined)?.url)
+      return { ...message, mine, name: mine && own ? own : message.name, parts, preview }
     })
   }
 
@@ -709,10 +782,55 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                       data-test-inlay-meeting-chat-name
                       style={{if message.mine OWN_NAME_STYLE NAME_STYLE}}
                     >{{message.name}}</span>
-                    <span
-                      data-test-inlay-meeting-chat-text
-                      style={{TEXT_STYLE}}
-                    >{{message.text}}</span>
+                    <span data-test-inlay-meeting-chat-text style={{TEXT_STYLE}}>
+                      {{~#each message.parts as |part|~}}
+                        {{~#if part.url~}}
+                          <a
+                            data-test-inlay-meeting-chat-link
+                            href={{part.url}}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            style={{LINK_STYLE}}
+                          >{{part.text}}</a>
+                        {{~else~}}
+                          {{part.text}}
+                        {{~/if~}}
+                      {{~/each~}}
+                    </span>
+                    {{#if message.preview}}
+                      <a
+                        data-test-inlay-meeting-chat-preview
+                        href={{message.preview.url}}
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        style={{PREVIEW_STYLE}}
+                      >
+                        {{#if message.preview.image}}
+                          <img
+                            src={{message.preview.image}}
+                            alt=''
+                            loading='lazy'
+                            referrerpolicy='no-referrer'
+                            style={{PREVIEW_IMAGE_STYLE}}
+                          />
+                        {{/if}}
+                        <span style={{PREVIEW_BODY_STYLE}}>
+                          <span
+                            data-test-inlay-meeting-chat-preview-site
+                            style={{PREVIEW_SITE_STYLE}}
+                          >{{message.preview.site}}</span>
+                          <span
+                            data-test-inlay-meeting-chat-preview-title
+                            style={{PREVIEW_TITLE_STYLE}}
+                          >{{message.preview.title}}</span>
+                          {{#if message.preview.description}}
+                            <span
+                              style={{PREVIEW_TEXT_STYLE}}
+                            >{{message.preview.description}}</span>
+                          {{/if}}
+                        </span>
+                      </a>
+                    {{/if}}
                   </li>
                 {{/each}}
               </ol>

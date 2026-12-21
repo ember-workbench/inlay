@@ -305,6 +305,42 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.hasBrand.should.be.true()
   })
 
+  test('the bar has one main action, and it follows the step and the mode', async function () {
+    const { draft, agent } = designSetup('acme')
+    await render(
+      <template>
+        <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} @sample="acme" />
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.mainAction.should.equal('Check the meeting')
+    await setup.checkMeeting()
+    await setup.mainAction.should.equal('Open the room')
+    await setup.chooseMode('By hand')
+    await setup.mainAction.should.equal('Open the room')
+    await setup.chooseMode('With the agent')
+    await setup.mainAction.should.equal('Check the meeting')
+    await a11yAuditChecked()
+  })
+
+  test('the bar shows the name of the meeting and the status of the room', async function () {
+    const { draft, agent } = designSetup('acme')
+    await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.barName.should.equal('Q1 planning')
+    await setup.roomStatus.should.equal('Draft')
+  })
+
+  test('Save the draft shows only when the host gives @onSaveDraft', async function () {
+    const draft = new SetupDraft()
+    const save = () => {}
+    await render(<template><MeetingSetup @draft={{draft}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.hasSaveDraft.should.be.false()
+    await render(<template><MeetingSetup @draft={{draft}} @onSaveDraft={{save}} /></template>)
+    await setup.hasSaveDraft.should.be.true()
+  })
+
   test('with no agent, the page works by hand only', async function () {
     const draft = new SetupDraft()
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
@@ -463,6 +499,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       </template>,
     )
     const setup = new MeetingSetupHarness(ember())
+    // The check comes before the room.
+    await setup.checkMeeting()
     await setup.openRoom()
     await setup.state.should.equal('failed')
     await setup.openError.should.equal('The room did not open. Try again.')
@@ -500,6 +538,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       </template>,
     )
     const setup = new MeetingSetupHarness(ember())
+    // The check comes before the room.
+    await setup.checkMeeting()
     await setup.openRoom()
     await setup.state.should.equal('open')
     const lines = InlayHarness.at(ember(), testId('written'))

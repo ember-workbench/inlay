@@ -49,6 +49,7 @@ import {
   deviceOptions,
   MeetingCall,
   MeetingPanel,
+  remoteUnfurl,
   MeetingPrejoin,
   REACTION_SYMBOLS,
   callStatus,
@@ -102,7 +103,7 @@ import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
 import { PLUS } from './icons.ts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
-import { MeetSetup, newInterview } from './meet-setup.gts'
+import { meetAgentUrl, MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
 import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
@@ -224,6 +225,11 @@ const hashOf = (room: string, mode: string): string =>
   mode === 'grid' ? `#room=${room}` : `#room=${room}&mode=${mode}`
 
 /** The tabs of the panel. The reactions are a control of the call, in each mode. */
+// The previews of the links of the chat come from the setup agent server (`/unfurl`). Without
+// that server, a link has no preview card.
+const CHAT_AGENT = meetAgentUrl()
+const CHAT_UNFURL = CHAT_AGENT ? remoteUnfurl(CHAT_AGENT) : undefined
+
 const PANEL_TABS: readonly MeetingPanelTab[] = [
   'chat',
   'hands',
@@ -1382,72 +1388,75 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   <template>
     <AppShell @name='meet' data-test-meet-shell as |shell|>
-      <shell.Header class='meet-header'>
-        <h1>
-          {{#if this.brand}}
-            <span class='meet-mark meet-brand' data-test-meet-brand>{{this.brand}}</span>
-          {{else}}
-            <span class='meet-mark'>Inlay</span>
-          {{/if}}
-          <span class='meet-title'>Meet</span>
-        </h1>
-        {{#if this.ready}}
-          {{#if this.room}}
-            <span class='meet-room-id'>{{this.roomLabel}}</span>
-          {{/if}}
-          <span class='meet-grow'></span>
-          {{#if this.inCall}}
-            <span class='meet-people' data-test-meet-people>
-              {{this.peopleLabel}}
-            </span>
-          {{/if}}
-          {{! A person sees the modes and the link control only in the call. }}
-          {{#if this.inCall}}
-            {{! In the header on a desktop. On a phone the styles put them in a row below it. }}
-            <div class='meet-modes'>
-              <RailTabs
-                @name='mode'
-                @label='Mode'
-                @value={{this.mode}}
-                @onValueChange={{this.setMode}}
-                as |tabs|
-              >
-                {{#each MODES as |mode|}}
-                  <tabs.Tab @value={{mode.id}} @icon={{mode.icon}} @label={{mode.label}} />
-                {{/each}}
-              </RailTabs>
-            </div>
-            {{#if this.hasCamera}}
-              <NativeSelect
-                class='meet-quality'
-                aria-label='Picture quality'
-                title='Picture quality'
-                @value={{this.quality}}
-                @onValueChange={{this.chooseQuality}}
-                as |s|
-              >
-                {{#each QUALITY_OPTIONS key='id' as |option|}}
-                  <s.Option @value={{option.id}}>{{option.label}}</s.Option>
-                {{/each}}
-              </NativeSelect>
+      {{! The setup page has the one bar of the page: the brand and the scheme control go into it. }}
+      {{#unless this.atSetup}}
+        <shell.Header class='meet-header'>
+          <h1>
+            {{#if this.brand}}
+              <span class='meet-mark meet-brand' data-test-meet-brand>{{this.brand}}</span>
+            {{else}}
+              <span class='meet-mark'>Inlay</span>
             {{/if}}
-            <Button class='meet-copy' data-test-meet-share {{on 'click' this.openShareSheet}}>
-              <Icon @icon={{ICONS.share}} @size={{18}} />
-              <span class='meet-copy-label'>Share</span>
+            <span class='meet-title'>Meet</span>
+          </h1>
+          {{#if this.ready}}
+            {{#if this.room}}
+              <span class='meet-room-id'>{{this.roomLabel}}</span>
+            {{/if}}
+            <span class='meet-grow'></span>
+            {{#if this.inCall}}
+              <span class='meet-people' data-test-meet-people>
+                {{this.peopleLabel}}
+              </span>
+            {{/if}}
+            {{! A person sees the modes and the link control only in the call. }}
+            {{#if this.inCall}}
+              {{! In the header on a desktop. On a phone the styles put them in a row below it. }}
+              <div class='meet-modes'>
+                <RailTabs
+                  @name='mode'
+                  @label='Mode'
+                  @value={{this.mode}}
+                  @onValueChange={{this.setMode}}
+                  as |tabs|
+                >
+                  {{#each MODES as |mode|}}
+                    <tabs.Tab @value={{mode.id}} @icon={{mode.icon}} @label={{mode.label}} />
+                  {{/each}}
+                </RailTabs>
+              </div>
+              {{#if this.hasCamera}}
+                <NativeSelect
+                  class='meet-quality'
+                  aria-label='Picture quality'
+                  title='Picture quality'
+                  @value={{this.quality}}
+                  @onValueChange={{this.chooseQuality}}
+                  as |s|
+                >
+                  {{#each QUALITY_OPTIONS key='id' as |option|}}
+                    <s.Option @value={{option.id}}>{{option.label}}</s.Option>
+                  {{/each}}
+                </NativeSelect>
+              {{/if}}
+              <Button class='meet-copy' data-test-meet-share {{on 'click' this.openShareSheet}}>
+                <Icon @icon={{ICONS.share}} @size={{18}} />
+                <span class='meet-copy-label'>Share</span>
+              </Button>
+            {{/if}}
+            <Button
+              class='meet-scheme'
+              @variant='outline'
+              @size='icon'
+              aria-label={{if this.dark 'Use the light mode' 'Use the dark mode'}}
+              title={{if this.dark 'Use the light mode' 'Use the dark mode'}}
+              {{on 'click' this.toggleScheme}}
+            >
+              <Icon @icon={{if this.dark ICONS.sun ICONS.moon}} @size={{18}} />
             </Button>
           {{/if}}
-          <Button
-            class='meet-scheme'
-            @variant='outline'
-            @size='icon'
-            aria-label={{if this.dark 'Use the light mode' 'Use the dark mode'}}
-            title={{if this.dark 'Use the light mode' 'Use the dark mode'}}
-            {{on 'click' this.toggleScheme}}
-          >
-            <Icon @icon={{if this.dark ICONS.sun ICONS.moon}} @size={{18}} />
-          </Button>
-        {{/if}}
-      </shell.Header>
+        </shell.Header>
+      {{/unless}}
       <shell.Main class='meet-main'>
         <section
           class='demo-room'
@@ -1646,7 +1655,24 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                     @microphoneId={{this.microphoneId}}
                     @onChooseMicrophone={{this.rememberMicrophone}}
                     @onBack={{send this.m 'closeSetup'}}
-                  />
+                  >
+                    <:brand>
+                      <span class='meet-mark'>{{if this.brand this.brand 'Inlay'}}</span>
+                      <span class='meet-title'>Meet</span>
+                    </:brand>
+                    <:end>
+                      <Button
+                        class='meet-scheme'
+                        @variant='outline'
+                        @size='icon'
+                        aria-label={{if this.dark 'Use the light mode' 'Use the dark mode'}}
+                        title={{if this.dark 'Use the light mode' 'Use the dark mode'}}
+                        {{on 'click' this.toggleScheme}}
+                      >
+                        <Icon @icon={{if this.dark ICONS.sun ICONS.moon}} @size={{18}} />
+                      </Button>
+                    </:end>
+                  </MeetSetup>
                 {{/if}}
               </div>
             {{else}}
@@ -1920,6 +1946,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @texts={{PANEL_TEXTS}}
                           @transcriber={{this.transcriber}}
                           @onOpenDocument={{this.openDocument}}
+                          @unfurl={{CHAT_UNFURL}}
                         >
                           <:tabsEnd>
                             {{#if this.narrow}}

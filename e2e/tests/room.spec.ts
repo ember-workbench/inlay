@@ -114,6 +114,8 @@ it('a meeting from the agent opens a room with the linked documents and the drop
     'The Q4 numbers sheet and the hiring plan slides. Make a new board for the Denver options.',
   )
   await test(setup.interview, 'inlay-setup-sample', 'tidewater').click()
+  // The check comes before the room.
+  await setup.root.getByRole('button', { name: 'Check the meeting' }).click()
   await setup.root.getByRole('button', { name: 'Open the room' }).click()
 
   const room = roomOf(page)

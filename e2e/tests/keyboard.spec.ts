@@ -63,14 +63,12 @@ async function checkNamesAndFocus(page: Page, setup: SetupPage): Promise<string[
 
 it('each control of the setup page has a name and the Tab key reaches it', async ({ page }) => {
   const setup = await new SetupPage(page).open()
-  // The conversation: the mode switch, the page actions, the review and the box.
+  // The conversation: the mode switch, the main action of the bar and the box.
   await setup.answer('Q1 planning')
   const withAgent = await checkNamesAndFocus(page, setup)
   for (const control of [
     'button With the agent',
     'button By hand',
-    'button Save the draft',
-    'button Open the room',
     'button Check the meeting',
     'textbox Message to the agent',
     'button Send',
@@ -92,7 +90,11 @@ it('each control of the setup page has a name and the Tab key reaches it', async
   // The check step.
   await setup.root.getByRole('button', { name: 'Check the meeting' }).click()
   const check = await checkNamesAndFocus(page, setup)
-  for (const control of ['button Back to the conversation', 'button Change it by hand'])
+  for (const control of [
+    'button Open the room',
+    'button Back to the conversation',
+    'button Change it by hand',
+  ])
     expect(check).toContain(control)
 
   // The form. A drop and an item, so that the list of colours and the remove buttons show too.

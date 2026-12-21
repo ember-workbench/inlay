@@ -634,6 +634,26 @@ export class MeetingSetupHarness extends InlayHarness {
 
   // The header.
 
+  /** The one main action of the bar: `Check the meeting` or `Open the room`. */
+  async mainAction(): Promise<string> {
+    return this.#text('inlay-setup-main')
+  }
+
+  /** The name of the meeting in the bar, or `New meeting`. */
+  async barName(): Promise<string> {
+    return this.#text('inlay-setup-crumb')
+  }
+
+  /** The status of the room in the bar: `Draft`, `Opening`, `Open` or `Not open`. */
+  async roomStatus(): Promise<string> {
+    return this.#text('inlay-setup-status')
+  }
+
+  /** True when the bar has "Save the draft": the host gave `@onSaveDraft`. */
+  async hasSaveDraft(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-save')).count()) > 0
+  }
+
   /** True when "Open the room" can be clicked. */
   async canOpenRoom(): Promise<boolean> {
     return this.elementBy(testId('inlay-setup-open')).isEnabled()

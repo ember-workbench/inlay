@@ -177,6 +177,8 @@ it('Open the room says so when the room did not open, and opens it at the next c
   await page.goto(story('Inlay/Meeting/Setup, the room opens at the second try'))
   const setup = new SetupPage(page)
   await expect(setup.root).toBeVisible()
+  // The check comes before the room.
+  await test(page, 'inlay-setup-review').click()
   const open = test(page, 'inlay-setup-open')
   await open.click()
   await expect(test(page, 'inlay-setup-open-error')).toHaveText('The room did not open. Try again.')
