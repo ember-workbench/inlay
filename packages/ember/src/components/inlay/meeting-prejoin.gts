@@ -19,6 +19,7 @@ import type { CameraQuality, DeviceOption, MeetingDevices, MeetingTexts } from '
 import { playTrack } from '../../media.ts'
 import { roomWhen } from '../../setup.ts'
 import type { Meeting } from '@inlay-ts/core'
+import { Camera, Devices, Join, Microphone, Name, PrejoinMachine } from '../../prejoin-machine.ts'
 
 /** What a person chose in the pre-join check. The app publishes the tracks and joins the call. */
 export interface PrejoinChoice {
@@ -157,7 +158,10 @@ const CAMERA_OFF: IconNode = [...CAMERA, SLASH]
 export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   readonly id = guidFor(this)
 
-  @tracked status: Status = 'asking'
+  /** The statechart of the join screen (prejoin-machine.ts). */
+  readonly m = new PrejoinMachine()
+  /** Changes with each transition of the machine, so the getters re-render. */
+  @tracked private machineChanges = 0
   @tracked cameras: DeviceOption[] = []
   @tracked microphones: DeviceOption[] = []
   @tracked cameraId: string | undefined
@@ -165,24 +169,29 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   @tracked video: MediaStreamTrack | undefined
   @tracked audio: MediaStreamTrack | undefined
   @tracked quality: CameraQuality = DEFAULT_CAMERA_QUALITY
-  @tracked cameraOn = true
-  @tracked microphoneOn = true
   @tracked name: string
-  @tracked nameMissing = false
-  /** True while the browser answers a second request for the camera. */
-  @tracked askingAgain = false
-  #again = false
   /** Changes at each change of the meeting, so the getters read it again. */
   @tracked private changes = 0
-  #joined = false
 
   constructor(owner: Owner, args: MeetingPrejoinSignature['Args']) {
     super(owner, args)
     this.name = args.name ?? ''
+    const m = this.m
+    m.start()
+    m.subscribe(() => this.machineChanges++)
+    m.on(m.askDevices, () => void this.start())
+    m.on(m.setMicrophone, ({ on }) => {
+      if (this.audio) this.audio.enabled = on === true
+    })
+    m.on(m.setCamera, ({ on }) => {
+      if (this.video) this.video.enabled = on === true
+    })
+    m.on(m.focusName, () => document.getElementById(this.fieldId('name'))?.focus())
+    m.on(m.joinCall, () => this.#joinCall())
     const stop = args.meeting?.onChange(() => this.changes++)
     if (stop) registerDestructor(this, stop)
     registerDestructor(this, () => {
-      if (!this.#joined) for (const track of [this.video, this.audio]) track?.stop()
+      if (!this.m.matches(Join.Joined)) for (const track of [this.video, this.audio]) track?.stop()
     })
     void this.start()
   }
@@ -198,12 +207,35 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     return info ? { title: info.title, when: roomWhen(info) } : undefined
   }
 
+  /** `asking`, `ready` or `blocked`. A second request keeps `blocked` until the answer. */
+  get status(): Status {
+    void this.machineChanges
+    if (this.m.matches(Devices.Asking)) return 'asking'
+    if (this.m.matches(Devices.Ready)) return 'ready'
+    return 'blocked'
+  }
+
   get asking(): boolean {
     return this.status === 'asking'
   }
 
   get blocked(): boolean {
     return this.status === 'blocked'
+  }
+
+  get microphoneOn(): boolean {
+    void this.machineChanges
+    return this.m.matches(Microphone.On)
+  }
+
+  get cameraOn(): boolean {
+    void this.machineChanges
+    return this.m.matches(Camera.On)
+  }
+
+  get nameMissing(): boolean {
+    void this.machineChanges
+    return this.m.matches(Name.Missing)
   }
 
   get preview(): MediaStreamTrack | undefined {
@@ -217,20 +249,20 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   fieldId = (field: string) => `${this.id}-${field}`
 
   /** Asks the browser for the camera and the microphone again, after it gave none. */
-  askAgain = async () => {
-    if (!this.blocked || this.#again) return
-    this.#again = true
+  askAgain = () => {
+    if (!this.m.can.askAgain) return
     // A fast answer shows no spinner, so the control does not flash.
-    const timer = setTimeout(() => (this.askingAgain = true), 300)
-    await this.start()
-    clearTimeout(timer)
-    this.#again = false
-    if (!isDestroying(this)) this.askingAgain = false
+    const timer = setTimeout(() => {
+      if (this.m.can.answerSlow) this.m.answerSlow()
+    }, 300)
+    registerDestructor(this, () => clearTimeout(timer))
+    this.m.askAgain()
   }
 
   /** True while the place of the preview shows the spinner. */
   get waiting(): boolean {
-    return this.asking || this.askingAgain
+    void this.machineChanges
+    return this.m.matches(Devices.Asking) || this.m.matches(Devices.Slow)
   }
 
   async start() {
@@ -250,9 +282,9 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       this.microphones = deviceOptions(list, 'audioinput', this.texts.microphoneNumber)
       this.cameraId = this.#idOf(this.video, this.cameras)
       this.microphoneId = this.#idOf(this.audio, this.microphones)
-      this.status = 'ready'
+      this.m.devicesReady()
     } catch {
-      if (!isDestroying(this)) this.status = 'blocked'
+      if (!isDestroying(this)) this.m.devicesBlocked()
     }
   }
 
@@ -314,28 +346,31 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   }
 
   setMicrophoneMuted = (muted: boolean) => {
-    this.microphoneOn = !muted
-    if (this.audio) this.audio.enabled = !muted
+    if (muted && this.m.can.muteMicrophone) this.m.muteMicrophone()
+    if (!muted && this.m.can.unmuteMicrophone) this.m.unmuteMicrophone()
   }
 
   setCameraOff = (off: boolean) => {
-    this.cameraOn = !off
-    if (this.video) this.video.enabled = !off
+    if (off && this.m.can.stopCamera) this.m.stopCamera()
+    if (!off && this.m.can.startCamera) this.m.startCamera()
   }
 
   setName = (value: string) => {
     this.name = value
-    if (value.trim() !== '') this.nameMissing = false
+    if (value.trim() !== '' && this.m.can.nameGiven) this.m.nameGiven()
   }
 
   join = (event: Event) => {
     event.preventDefault()
     if (this.name.trim() === '') {
-      this.nameMissing = true
-      document.getElementById(this.fieldId('name'))?.focus()
+      this.m.joinWithoutName()
       return
     }
-    this.#joined = true
+    if (this.m.can.join) this.m.join()
+  }
+
+  /** The work of `joinCall`: the call gets the tracks of the join screen. */
+  #joinCall() {
     this.args.onJoin({
       name: this.name.trim(),
       audio: this.audio,
