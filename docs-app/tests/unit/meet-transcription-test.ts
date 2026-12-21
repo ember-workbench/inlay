@@ -11,10 +11,10 @@ module('Unit | the transcription configuration of the meet page', function () {
     assert.deepEqual(meetTranscription({}, ''), [BROWSER, WHISPER])
   })
 
-  test('with the address of a transcript server: the browser is first, then the server', function (assert) {
+  test('with the address of a transcript server: the server is first', function (assert) {
     assert.deepEqual(meetTranscription({ VITE_MEET_TRANSCRIBE: SERVER }, ''), [
-      BROWSER,
       REMOTE,
+      BROWSER,
       WHISPER,
     ])
   })
@@ -44,7 +44,7 @@ module('Unit | the transcription configuration of the meet page', function () {
     assert.deepEqual(meetTranscription(env, '?transcriber=whisper,remote'), [WHISPER, REMOTE])
     // The link cannot add an engine, so it cannot send the audio to a new place.
     assert.deepEqual(meetTranscription({}, '?transcriber=remote'), [BROWSER, WHISPER])
-    assert.deepEqual(meetTranscription(env, '?transcriber=other'), [BROWSER, REMOTE, WHISPER])
+    assert.deepEqual(meetTranscription(env, '?transcriber=other'), [REMOTE, BROWSER, WHISPER])
   })
 
   test('the voice of the replies is on the same transcript server, over https', function (assert) {
