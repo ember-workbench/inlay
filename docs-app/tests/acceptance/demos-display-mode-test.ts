@@ -43,7 +43,7 @@ const PARTS: Record<string, Selector[]> = {
   board: [role('listbox', { name: 'To do' }), text('Ship the demos')],
   outline: [text('Plan the release')],
   code: [text('function add(a, b) {')],
-  // A note and a shape have the colors of paper in each scheme. The text node follows the scheme.
+  // The board is white paper with dark ink in each scheme (ALWAYS_LIGHT).
   whiteboard: [role('application', { name: 'Whiteboard of Ana' }), text('Who owns each step?')],
   slides: [role('button', { name: 'Plan' }), role('button', { name: 'Follow Ben' })],
   poll: [text('Which day for lunch?'), role('button', { name: 'Close the poll' })],
@@ -65,6 +65,9 @@ const PAINT: Record<Scheme, Paint> = {
 /** The Code and Meeting windows are dark in each scheme, as a code editor and a call are. */
 const ALWAYS_DARK = new Set(['code', 'meeting'])
 
+/** The whiteboard is white paper with dark ink in each scheme, as a real whiteboard is. */
+const ALWAYS_LIGHT = new Set(['whiteboard'])
+
 /** Waits for the panes, then reads the page, the room and the parts of `kind`. */
 async function checkPaint(kind: string, scheme: Scheme) {
   await visit(`/demos/${kind}`)
@@ -83,7 +86,11 @@ async function checkPaint(kind: string, scheme: Scheme) {
   await InlayHarness.at(ember(), role('button', { name: 'Start a room' })).paint.should.deep.equal(
     PAINT[scheme === 'light' ? 'dark' : 'light'],
   )
-  const inWindow = ALWAYS_DARK.has(kind) ? PAINT.dark : expected
+  const inWindow = ALWAYS_DARK.has(kind)
+    ? PAINT.dark
+    : ALWAYS_LIGHT.has(kind)
+      ? PAINT.light
+      : expected
   for (const part of PARTS[kind] ?? []) {
     const harness = InlayHarness.at(ember(), part, ANA)
     await harness.self.waitFor('visible', { timeout: PART_TIMEOUT })
