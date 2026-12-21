@@ -1077,16 +1077,29 @@ body:has(.meet-page) {
 }
 
 /* An item of the More menu: an icon, the name, and a switch at the end. */
-.meet-more-item {
+/* The rail is narrow: the menu box has its own width. */
+.meet-more-menu {
+  min-width: 16.25rem;
+}
+
+/* The selector is strong: the menu is in the controls, and the rules of a control are not for it. */
+.meet-page .meet-layout .meet-controls [role='menu'] .meet-more-item {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 0.625rem;
   width: 100%;
   min-width: 15rem;
+  height: auto;
   min-height: 2.75rem;
+  padding: 0 0.625rem;
   font-size: 0.875rem;
   font-weight: 500;
   text-align: start;
+}
+
+.meet-more-item[aria-disabled='true'] {
+  opacity: 0.5;
 }
 
 .meet-more-item > span:not(.meet-switch) {
@@ -1854,4 +1867,36 @@ body:has(.meet-page) {
   color: var(--primary-foreground);
   font-weight: 600;
   text-decoration: none;
+}
+
+/* Full screen: the tiles fill the screen and the controls are a bar at the bottom, in each mode. */
+.meet-page .meet-layout .meet-call[data-stage='full'] {
+  padding: 1rem !important;
+  background: var(--background) !important;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] > figure {
+  flex: 1;
+  min-height: 0;
+  margin: 0 !important;
+  aspect-ratio: auto !important;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] > [data-columns] {
+  padding: 0;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] > [role='group'] {
+  align-items: center;
+  padding: 0;
+  border: 0;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] .meet-controls {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] .meet-controls .meet-leave {
+  margin: 0;
 }

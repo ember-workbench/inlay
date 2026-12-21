@@ -6,7 +6,7 @@ interface WidthState {
 }
 
 interface WidthArgs {
-  positional: [(width: number) => void]
+  positional: [(width: number, element: HTMLElement) => void]
 }
 
 /**
@@ -14,7 +14,10 @@ interface WidthArgs {
  * stops it. The call is in the next frame: a change of the layout in the callback of the
  * observer makes the browser report a `ResizeObserver` loop.
  */
-function watch(element: HTMLElement, tell: (width: number) => void): (() => void) | undefined {
+function watch(
+  element: HTMLElement,
+  tell: (width: number, element: HTMLElement) => void,
+): (() => void) | undefined {
   if (typeof ResizeObserver === 'undefined') return undefined
   let frame: number | undefined
   const observer = new ResizeObserver(entries => {
@@ -23,7 +26,7 @@ function watch(element: HTMLElement, tell: (width: number) => void): (() => void
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       frame = undefined
-      tell(width)
+      tell(width, element)
     })
   })
   observer.observe(element)

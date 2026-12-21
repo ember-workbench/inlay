@@ -33,7 +33,7 @@ export { default as MeetingPrejoin } from './components/inlay/meeting-prejoin.gt
 export type { MeetingPrejoinSignature, PrejoinChoice } from './components/inlay/meeting-prejoin.gts'
 export { default as MeetingCall } from './components/inlay/meeting-call.gts'
 export { MeetingDeviceMenu } from './components/inlay/meeting-call.gts'
-export type { DeviceMenuModel } from './components/inlay/meeting-call.gts'
+export type { DeviceMenuModel, MoreItem } from './components/inlay/meeting-call.gts'
 export type {
   MeetingCallControls,
   MeetingCallMark,

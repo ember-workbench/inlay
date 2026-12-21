@@ -4,6 +4,7 @@ import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
+import type { IconNode } from '@ember-joinery/ember/components/icon'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
@@ -42,12 +43,24 @@ import { playTrack } from '../../media.ts'
 import { audioMeter } from '../../audio-meter.ts'
 import type { LevelMeter } from '../../audio-meter.ts'
 import { Speaking } from '../../speaking.ts'
-import { CallMachine, Device, Pin, SelfView, Share, Transcript } from '../../call-machine.ts'
+import {
+  CallMachine,
+  Captions,
+  Device,
+  Pin,
+  SelfView,
+  Share,
+  Stage,
+  Transcript,
+} from '../../call-machine.ts'
 import { watchWidth } from '../../width.ts'
 import {
   CAMERA,
+  CAPTIONS,
   CHEVRON_UP,
   EYE_OFF,
+  FLOATING,
+  FULL_SCREEN,
   LEAVE,
   LEVELS,
   MICROPHONE,
@@ -166,6 +179,8 @@ export interface MeetingCallControls {
   readonly microphoneMenu: DeviceMenuModel | undefined
   /** The device menu of the camera, or undefined with no `@devices`. */
   readonly cameraMenu: DeviceMenuModel | undefined
+  /** The items of the More menu: hide self view, captions, full screen, picture-in-picture. */
+  readonly moreItems: readonly MoreItem[]
   toggleSelfView: () => void
   /** Removes the pin of the user. */
   unpin: () => void
@@ -180,6 +195,16 @@ export interface MeetingCallControls {
 export interface MeetingCallMark {
   symbol: string
   label: string
+}
+
+/** An item of the More menu: an option of the view that is on or off. */
+export interface MoreItem {
+  name: string
+  icon: IconNode
+  on: boolean
+  /** True when the user cannot change the option now. */
+  disabled: boolean
+  toggle: () => void
 }
 
 /** A device menu of the call: the devices of one kind, and for the microphone the speakers. */
@@ -363,6 +388,17 @@ const HIDDEN_NOTE_STYLE = htmlSafe(`${HIDDEN_NOTE}; bottom: 0.75rem`)
 const HIDDEN_NOTE_ON_SPEAKER_STYLE = htmlSafe(
   `${HIDDEN_NOTE}; bottom: calc(100% + var(--inlay-meeting-gap, 0.75rem) + 0.75rem)`,
 )
+/** The caption: the last line of the transcript, above the name labels. */
+const SPOKEN =
+  'position: absolute; inset-inline: 0; z-index: 1; margin: 0 auto; width: fit-content; ' +
+  'max-width: min(90%, 44rem); padding: 0.5rem 0.875rem; font-size: 1rem; line-height: 1.5rem; ' +
+  `background: ${ON_VIDEO}; color: #ffffff; border-radius: 0.5rem`
+const SPOKEN_STYLE = htmlSafe(`${SPOKEN}; bottom: 3rem`)
+const SPOKEN_ON_SPEAKER_STYLE = htmlSafe(
+  `${SPOKEN}; bottom: calc(100% + var(--inlay-meeting-gap, 0.75rem) + 3rem)`,
+)
+/** A line of the transcript is a caption for this time, in milliseconds. */
+const CAPTION_LIFE = 8000
 const SHOW_SELF_STYLE = htmlSafe(
   'height: 2rem; padding: 0 0.75rem; border: 0; border-radius: 0.4375rem; ' +
     'background: #ffffff; color: #1f2430; font: inherit; cursor: pointer',
@@ -478,6 +514,8 @@ const FILL_STYLE = htmlSafe(
   `${STYLE.toString()}; display: flex; flex-direction: column; height: 100%; ` +
     'box-sizing: border-box; padding: 0; gap: 1rem',
 )
+/** Full screen: the tiles fill the screen, and the controls are at the bottom. */
+const FULL_STYLE = htmlSafe(`${FILL_STYLE.toString()}; padding: 1rem`)
 const FILL_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}; aspect-ratio: auto; min-height: 0`)
 const SMALL_TILES = htmlSafe(
   'position: relative; display: grid; gap: 0.5rem; grid-template-columns: ' +
@@ -737,6 +775,9 @@ export default class MeetingCall
     m.start()
     m.subscribe(() => (this.machineChanges = ++this.#transitions))
     m.on(m.askScreen, () => void this.#askScreen())
+    m.on(m.askFull, () => this.#askStage('full'))
+    m.on(m.askFloating, () => this.#askStage('floating'))
+    m.on(m.askWindow, () => this.#askWindow())
     m.on(
       m.askDevice,
       ({ kind, id }) => void this.#changeDevice(kind === 'video' ? 'video' : 'audio', String(id)),
@@ -755,6 +796,7 @@ export default class MeetingCall
     registerDestructor(this, () => this.#screen?.stop())
     registerDestructor(this, () => this.#stopTranscriber())
     registerDestructor(this, () => this.#stopSpeech())
+    registerDestructor(this, () => clearTimeout(this.#captionTimer))
     ensureBrowserTranscriber()
     this.#syncTranscriber()
     this.#syncMeters()
@@ -779,7 +821,8 @@ export default class MeetingCall
 
   /** True while the view is narrow: it shows one large tile and a strip of small tiles. */
   @tracked private narrow = false
-  setWidth = (width: number) => {
+  setWidth = (width: number, element: HTMLElement) => {
+    this.#root = element
     const narrow = width < NARROW
     if (narrow !== this.narrow) this.narrow = narrow
   }
@@ -1032,15 +1075,16 @@ export default class MeetingCall
 
   get layoutStyle() {
     if (this.speakerView) return SMALL_TILES
-    return this.args.fill ? fillGridStyle(this.columns) : gridStyle(this.columns)
+    return this.fill ? fillGridStyle(this.columns) : gridStyle(this.columns)
   }
 
   get rootStyle() {
-    return this.args.fill ? FILL_STYLE : STYLE
+    if (this.stage === 'full') return FULL_STYLE
+    return this.fill ? FILL_STYLE : STYLE
   }
 
   get tileStyle() {
-    return this.args.fill && !this.speakerView ? FILL_TILE_STYLE : TILE_STYLE
+    return this.fill && !this.speakerView ? FILL_TILE_STYLE : TILE_STYLE
   }
 
   /** The colour of the initials of `tile`: the accent for the user, else a colour of the person. */
@@ -1098,6 +1142,110 @@ export default class MeetingCall
     this.args.store?.setItem(STORE_KEY, JSON.stringify({ selfHidden: hidden }))
   }
   toggleSelfView = () => this.setSelfHidden(!this.selfHidden)
+
+  // ------------------------------------------------------------------ captions and the stage
+
+  /** The element of the view: the browser fills the screen with it. `setWidth` gives it. */
+  #root: HTMLElement | undefined
+  /** Changes when the last caption is too old, so the view hides it. */
+  @tracked private captionAge = 0
+  #captionTimer: ReturnType<typeof setTimeout> | undefined
+
+  get captionsOn(): boolean {
+    void this.machineChanges
+    return this.m.matches(Captions.On)
+  }
+
+  /** The last line of the transcript, while it is new and the meeting writes a transcript. */
+  get caption(): { name: string; text: string; left: number } | undefined {
+    void this.changes
+    void this.captionAge
+    const meeting = this.args.meeting
+    if (!this.captionsOn || !meeting?.transcribing()) return undefined
+    const line = meeting.transcript().at(-1)
+    const left = line ? line.at + CAPTION_LIFE - (this.args.now ?? Date.now)() : 0
+    return line && left > 0 ? { name: line.name, text: line.text, left } : undefined
+  }
+
+  /** `{{this.ageCaption this.caption}}`: hides the caption when its time ends. */
+  ageCaption = (caption: { left: number } | undefined) => {
+    clearTimeout(this.#captionTimer)
+    if (!caption) return
+    this.#captionTimer = setTimeout(() => !isDestroying(this) && this.captionAge++, caption.left)
+  }
+
+  get stage(): 'window' | 'full' | 'floating' {
+    void this.machineChanges
+    if (this.m.matches(Stage.Full)) return 'full'
+    return this.m.matches(Stage.Floating) ? 'floating' : 'window'
+  }
+
+  /** True when the tiles fill the height of the view: `@fill`, or full screen. */
+  get fill(): boolean {
+    return this.args.fill === true || this.stage === 'full'
+  }
+
+  #toggleStage(enter: 'enterFull' | 'enterFloating') {
+    if (this.stage === 'window') this.m[enter]()
+    else this.m.leaveStage()
+  }
+
+  /** The browser ended the full screen or the floating window. */
+  stageChanged = () => {
+    const ended = this.stage === 'full' ? !document.fullscreenElement : true
+    if (ended && this.m.can.stageEnded) this.m.stageEnded()
+  }
+
+  #askStage(stage: 'full' | 'floating') {
+    const root = this.#root
+    // The large tile floats, or the first tile with a picture.
+    const video =
+      root?.querySelector<HTMLVideoElement>('[data-test-inlay-meeting-speaker] video') ??
+      root?.querySelector<HTMLVideoElement>('video')
+    const asked = stage === 'full' ? root?.requestFullscreen() : video?.requestPictureInPicture()
+    const refused = () => !isDestroying(this) && this.m.can.stageEnded && this.m.stageEnded()
+    if (asked) asked.catch(refused)
+    else refused()
+  }
+
+  #askWindow() {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture().catch(() => undefined)
+    }
+  }
+
+  get moreItems(): MoreItem[] {
+    const texts = this.texts
+    const stage = this.stage
+    const item = (name: string, icon: IconNode, on: boolean, toggle: () => void): MoreItem => ({
+      name,
+      icon,
+      on,
+      disabled: false,
+      toggle,
+    })
+    void this.changes
+    const items = [
+      item(texts.hideSelf, EYE_OFF, this.selfHidden, this.toggleSelfView),
+      {
+        ...item(texts.captions, CAPTIONS, this.captionsOn, () =>
+          this.captionsOn ? this.m.hideCaptions() : this.m.showCaptions(),
+        ),
+        // Captions are lines of the transcript: they need it.
+        disabled: this.args.meeting?.transcribing() !== true,
+      },
+      item(texts.fullScreen, FULL_SCREEN, stage === 'full', () => this.#toggleStage('enterFull')),
+    ]
+    if (document.pictureInPictureEnabled) {
+      items.push(
+        item(texts.pictureInPicture, FLOATING, stage === 'floating', () =>
+          this.#toggleStage('enterFloating'),
+        ),
+      )
+    }
+    return items
+  }
   showSelf = () => this.setSelfHidden(false)
   unpin = () => {
     if (this.m.matches(Pin.Pinned)) this.m.unpin()
@@ -1409,9 +1557,12 @@ export default class MeetingCall
       data-test-inlay-meeting-call
       data-state={{this.status}}
       data-layout={{this.layoutNow}}
+      data-stage={{this.stage}}
       aria-label={{this.texts.people}}
       style={{this.rootStyle}}
       {{watchWidth this.setWidth}}
+      {{on 'fullscreenchange' this.stageChanged}}
+      {{on 'leavepictureinpicture' this.stageChanged}}
       ...attributes
     >
       <style>{{TILE_MENU_CSS}}</style>
@@ -1467,6 +1618,16 @@ export default class MeetingCall
           {{#each this.others key='id' as |tile|}}
             <Tile @tile={{tile}} @style={{this.tileStyle}} @texts={{this.texts}} />
           {{/each}}
+          {{this.ageCaption this.caption}}
+          {{#if this.caption}}
+            <p
+              data-test-inlay-meeting-caption
+              style={{if this.speaker SPOKEN_ON_SPEAKER_STYLE SPOKEN_STYLE}}
+            >
+              <strong>{{this.caption.name}}</strong>
+              {{this.caption.text}}
+            </p>
+          {{/if}}
           {{#if this.selfHidden}}
             <p
               data-test-inlay-meeting-self-hidden
@@ -1566,19 +1727,25 @@ export default class MeetingCall
                 <span data-inlay-meeting-control-label>{{this.texts.more}}</span>
               </Button>
               <m.Content>
-                <button
-                  type='button'
-                  data-test-inlay-meeting-menu-item
-                  style={{MENU_ITEM_STYLE}}
-                  {{m.checkboxItem checked=this.selfHidden onCheckedChange=this.setSelfHidden}}
-                >
-                  <Icon @icon={{EYE_OFF}} @size={{18}} />
-                  <span style='flex: 1'>{{this.texts.hideSelf}}</span>
-                  <span
-                    aria-hidden='true'
-                    style={{if this.selfHidden SWITCH_ON_STYLE SWITCH_OFF_STYLE}}
-                  ><span style={{if this.selfHidden KNOB_ON_STYLE KNOB_OFF_STYLE}}></span></span>
-                </button>
+                {{#each this.moreItems key='name' as |item|}}
+                  <button
+                    type='button'
+                    data-test-inlay-meeting-menu-item
+                    style={{MENU_ITEM_STYLE}}
+                    {{m.checkboxItem
+                      checked=item.on
+                      disabled=item.disabled
+                      onCheckedChange=item.toggle
+                    }}
+                  >
+                    <Icon @icon={{item.icon}} @size={{18}} />
+                    <span style='flex: 1'>{{item.name}}</span>
+                    <span
+                      aria-hidden='true'
+                      style={{if item.on SWITCH_ON_STYLE SWITCH_OFF_STYLE}}
+                    ><span style={{if item.on KNOB_ON_STYLE KNOB_OFF_STYLE}}></span></span>
+                  </button>
+                {{/each}}
               </m.Content>
             </DropdownMenu>
             <Button

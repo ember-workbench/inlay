@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { CallMachine, Device, Pin, SelfView, Share, Transcript } from '../src/call-machine.ts'
+import {
+  CallMachine,
+  Captions,
+  Device,
+  Pin,
+  SelfView,
+  Share,
+  Stage,
+  Transcript,
+} from '../src/call-machine.ts'
 
 function recorded() {
   const m = new CallMachine()
@@ -120,5 +129,46 @@ describe('CallMachine: the devices', () => {
     m.deviceChanged()
     expect(m.matches(Device.Steady)).toBe(true)
     expect(asked).toEqual(['audio mic-headset', 'video cam-usb', 'video cam-front'])
+  })
+})
+
+describe('CallMachine: captions and the stage', () => {
+  it('turns the captions on and off', () => {
+    const m = new CallMachine()
+    expect(m.matches(Captions.Off)).toBe(true)
+    m.showCaptions()
+    expect(m.matches(Captions.On)).toBe(true)
+    expect(m.can.showCaptions).toBe(false)
+    m.hideCaptions()
+    expect(m.matches(Captions.Off)).toBe(true)
+  })
+
+  it('asks the browser for full screen, and for the window again', () => {
+    const m = new CallMachine()
+    const asked: string[] = []
+    m.on(m.askFull, () => asked.push('full'))
+    m.on(m.askFloating, () => asked.push('floating'))
+    m.on(m.askWindow, () => asked.push('window'))
+    expect(m.matches(Stage.Window)).toBe(true)
+    m.enterFull()
+    expect(m.matches(Stage.Full)).toBe(true)
+    // One stage at a time: no floating window while the call fills the screen.
+    expect(m.can.enterFloating).toBe(false)
+    m.leaveStage()
+    expect(m.matches(Stage.Window)).toBe(true)
+    expect(asked).toEqual(['full', 'window'])
+  })
+
+  it('goes back to the window when the browser ends the stage, and asks the browser nothing', () => {
+    const m = new CallMachine()
+    const asked: string[] = []
+    m.on(m.askFloating, () => asked.push('floating'))
+    m.on(m.askWindow, () => asked.push('window'))
+    m.enterFloating()
+    expect(m.matches(Stage.Floating)).toBe(true)
+    m.stageEnded()
+    expect(m.matches(Stage.Window)).toBe(true)
+    expect(m.can.stageEnded).toBe(false)
+    expect(asked).toEqual(['floating'])
   })
 })

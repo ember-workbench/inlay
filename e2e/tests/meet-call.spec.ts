@@ -95,6 +95,28 @@ it('the call of three people has a clear name on each tile, and a person hides t
   // The other people continue to hear and see the person.
   await expect(tiles(ben)).toHaveCount(3)
 
+  // Full screen: the call fills the screen, and its menus continue to work there.
+  const more = page.getByRole('button', { name: 'More' })
+  const item = (name: string) => page.getByRole('menuitemcheckbox', { name })
+  const callRoot = page.locator('[data-test-inlay-meeting-call]')
+  await more.click()
+  await expect(item('Captions')).toHaveAttribute('aria-disabled', 'true')
+  // The name of an item is on one line, at the side of its icon.
+  expect((await item('Full screen').boundingBox())?.width).toBeGreaterThan(200)
+  expect((await page.getByRole('menu').boundingBox())?.width).toBeGreaterThan(240)
+  await page.screenshot({ path: it.info().outputPath('call-more.png') })
+  await item('Full screen').click()
+  await expect(callRoot).toHaveAttribute('data-stage', 'full')
+  await expect
+    .poll(() => callRoot.evaluate(element => document.fullscreenElement === element))
+    .toBe(true)
+  await page.screenshot({ path: it.info().outputPath('call-full.png') })
+  await more.click()
+  await expect(item('Full screen')).toHaveAttribute('aria-checked', 'true')
+  await page.screenshot({ path: it.info().outputPath('call-full-more.png') })
+  await item('Full screen').click()
+  await expect(callRoot).toHaveAttribute('data-stage', 'window')
+
   await ben.context().close()
   await cy.context().close()
 })

@@ -330,7 +330,27 @@ export class MeetingCallHarness extends InlayHarness {
 
   /** Closes the open menu with the Escape key. */
   async closeMenu(): Promise<void> {
-    await this.elementBy(testId('inlay-meeting-device')).first().press('Escape')
+    await this.elementBy(role('menu')).first().press('Escape')
+  }
+
+  /** The caption on the video: the name of the speaker and the line, or null. */
+  async caption(): Promise<string | null> {
+    const text = await textOrNull(this.elementBy(testId('inlay-meeting-caption')))
+    return text === null ? null : oneLine(text)
+  }
+
+  /** The stage of the call: `window`, `full` (full screen) or `floating` (picture-in-picture). */
+  async stage(): Promise<string | null> {
+    return this.self.attribute('data-stage')
+  }
+
+  /** The names of the items of the open menu that the user cannot choose now. */
+  async disabledMenuItems(): Promise<string[]> {
+    const names: string[] = []
+    for (const item of await this.elementBy(testId('inlay-meeting-menu-item')).all()) {
+      if ((await item.attribute('aria-disabled')) === 'true') names.push(oneLine(await item.text()))
+    }
+    return names
   }
 
   /** The names of the items of the open menu, in order. */

@@ -188,6 +188,9 @@ export interface MeetingTexts {
   pinnedMark: string
   /** The control that opens the menu with the options of the call. */
   more: string
+  captions: string
+  fullScreen: string
+  pictureInPicture: string
   /** The name of the control that opens the devices of the microphone and the speakers. */
   microphoneDevices: string
   /** The name of the control that opens the devices of the camera. */
@@ -314,6 +317,9 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   unpin: 'Remove the pin',
   pinnedMark: 'pinned',
   more: 'More',
+  captions: 'Captions',
+  fullScreen: 'Full screen',
+  pictureInPicture: 'Picture-in-picture',
   microphoneDevices: 'Microphone and speaker devices',
   cameraDevices: 'Camera devices',
   speaker: 'Speaker',

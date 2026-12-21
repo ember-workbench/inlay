@@ -1881,24 +1881,27 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               data-test-inlay-meeting-more
                               {{menu.trigger}}
                             />
-                            <menu.Content>
-                              <button
-                                type='button'
-                                class='meet-more-item'
-                                data-test-inlay-meeting-menu-item
-                                {{menu.checkboxItem
-                                  checked=controls.selfHidden
-                                  onCheckedChange=controls.toggleSelfView
-                                }}
-                              >
-                                <Icon @icon={{ICONS.eyeOff}} @size={{18}} />
-                                <span>Hide self view</span>
-                                <span
-                                  class='meet-switch'
-                                  data-on={{if controls.selfHidden 'true'}}
-                                  aria-hidden='true'
-                                ></span>
-                              </button>
+                            <menu.Content class='meet-more-menu'>
+                              {{#each controls.moreItems key='name' as |item|}}
+                                <button
+                                  type='button'
+                                  class='meet-more-item'
+                                  data-test-inlay-meeting-menu-item
+                                  {{menu.checkboxItem
+                                    checked=item.on
+                                    disabled=item.disabled
+                                    onCheckedChange=item.toggle
+                                  }}
+                                >
+                                  <Icon @icon={{item.icon}} @size={{18}} />
+                                  <span>{{item.name}}</span>
+                                  <span
+                                    class='meet-switch'
+                                    data-on={{if item.on 'true'}}
+                                    aria-hidden='true'
+                                  ></span>
+                                </button>
+                              {{/each}}
                             </menu.Content>
                           </DropdownMenu>
                           <RailButton

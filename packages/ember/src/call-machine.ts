@@ -1,5 +1,5 @@
 // The call controls of `<MeetingCall>` as one Switchyard statechart: the screen share, the
-// transcript of the user, the own tile and the pin. The component does the work of each emit, and sends each result of
+// transcript of the user, the own tile, the pin, the captions and the stage. The component does the work of each emit, and sends each result of
 // the browser and of the engine as an event. Each state value and each event method has a JSDoc
 // line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
@@ -58,19 +58,46 @@ export class Device extends State {
   static Failed = Device.of('failed')
 }
 
-/** The call controls. It emits `askScreen`, `stopScreen` and `askDevice`. */
+/** The captions: the last line of the transcript on the video, in the view of the user only. */
+export class Captions extends State {
+  declare private readonly brand: never
+  /** The view shows no captions. */
+  static Off = Captions.of('off')
+  /** The view shows the captions while the meeting writes a transcript. */
+  static On = Captions.of('on')
+}
+
+/** Where the browser shows the call. */
+export class Stage extends State {
+  declare private readonly brand: never
+  /** The call is in the page. */
+  static Window = Stage.of('window')
+  /** The call fills the screen. */
+  static Full = Stage.of('full')
+  /** The large tile is in a floating window (picture-in-picture). */
+  static Floating = Stage.of('floating')
+}
+
+/**
+ * The call controls. It emits `askScreen`, `stopScreen`, `askDevice`, `askFull`, `askFloating`
+ * and `askWindow`.
+ */
 export class CallMachine extends Machine<{
   share: Share
   transcript: Transcript
   selfView: SelfView
   pin: Pin
   device: Device
+  captions: Captions
+  stage: Stage
 }> {
   @region(Share) declare share: Share
   @region(Transcript) declare transcript: Transcript
   @region(SelfView) declare selfView: SelfView
   @region(Pin) declare pin: Pin
   @region(Device) declare device: Device
+  @region(Captions) declare captions: Captions
+  @region(Stage) declare stage: Stage
 
   /** The id of the tile that has the pin: `local` for the user, else the peer id. */
   pinned: string | undefined = undefined
@@ -130,6 +157,36 @@ export class CallMachine extends Machine<{
   @transition({ from: SelfView.Hidden, to: SelfView.Shown })
   showSelf() {}
 
+  /** The user turns the captions on. */
+  @transition({ from: Captions.Off, to: Captions.On })
+  showCaptions() {}
+
+  /** The user turns the captions off. */
+  @transition({ from: Captions.On, to: Captions.Off })
+  hideCaptions() {}
+
+  /** The user asks for full screen. */
+  @transition({ from: Stage.Window, to: Stage.Full })
+  enterFull() {
+    this.emit(this.askFull)
+  }
+
+  /** The user asks for the floating window. */
+  @transition({ from: Stage.Window, to: Stage.Floating })
+  enterFloating() {
+    this.emit(this.askFloating)
+  }
+
+  /** The user asks for the call in the page again. */
+  @transition({ from: [Stage.Full, Stage.Floating], to: Stage.Window })
+  leaveStage() {
+    this.emit(this.askWindow)
+  }
+
+  /** The browser ended the stage, or refused it: Escape, or the floating window closed. */
+  @transition({ from: [Stage.Full, Stage.Floating], to: Stage.Window })
+  stageEnded() {}
+
   /** The user pins the tile `id`. A pin on an other tile goes to this one. */
   @transition({ from: [Pin.None, Pin.Pinned], to: Pin.Pinned })
   pinTile(id: string) {
@@ -162,4 +219,10 @@ export class CallMachine extends Machine<{
   stopScreen() {}
   /** The view asks the browser for a device. The event has its `kind` and its `id`. */
   askDevice() {}
+  /** The view asks the browser to fill the screen with the call. */
+  askFull() {}
+  /** The view asks the browser for a floating window with the large tile. */
+  askFloating() {}
+  /** The view asks the browser to end the full screen or the floating window. */
+  askWindow() {}
 }

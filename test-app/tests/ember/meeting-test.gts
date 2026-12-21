@@ -454,12 +454,176 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
   test('the More menu hides the own tile and shows it again', async function () {
     const { view } = await show(threePeople())
     await view.openMore()
-    await view.menuItems.should.deep.equal(['Hide self view'])
+    await view.menuItems.should.contain('Hide self view')
     await view.chooseMenuItem('Hide self view')
     await view.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
     await view.openMore()
     await view.chooseMenuItem('Hide self view')
     await view.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
+  })
+
+  /**
+   * The full screen and the picture-in-picture of the browser, as a fake: a test click is not a
+   * real gesture, so the browser refuses the real ones. `end()` is the browser that ends the stage.
+   */
+  function fakeStage(call?: FakeCall) {
+    // The log of the call shows what the test asked the browser.
+    const log = { push: (line: string) => call && (call.log = [...call.log, line]) }
+    const state = {
+      refuse: false,
+      full: null as Element | null,
+      floating: null as HTMLVideoElement | null,
+    }
+    const enterFull = Element.prototype.requestFullscreen
+    const float = HTMLVideoElement.prototype.requestPictureInPicture
+    Element.prototype.requestFullscreen = function (this: Element) {
+      log.push('full')
+      if (state.refuse) return Promise.reject(new Error('refused'))
+      state.full = this
+      return Promise.resolve()
+    }
+    HTMLVideoElement.prototype.requestPictureInPicture = function (this: HTMLVideoElement) {
+      log.push('floating')
+      state.floating = this
+      return Promise.resolve({} as PictureInPictureWindow)
+    }
+    // The browser sends the event to the element that had the screen.
+    const endFull = () => {
+      const element = state.full
+      state.full = null
+      element?.dispatchEvent(new Event('fullscreenchange', { bubbles: true }))
+    }
+    const fake = (name: string, get: () => unknown) =>
+      Object.defineProperty(document, name, { configurable: true, get })
+    fake('fullscreenElement', () => state.full)
+    fake('pictureInPictureEnabled', () => true)
+    fake('pictureInPictureElement', () => state.floating)
+    fake('exitFullscreen', () => () => {
+      log.push('exit full')
+      endFull()
+      return Promise.resolve()
+    })
+    fake('exitPictureInPicture', () => () => {
+      log.push('exit floating')
+      const video = state.floating
+      state.floating = null
+      video?.dispatchEvent(new Event('leavepictureinpicture', { bubbles: true }))
+      return Promise.resolve()
+    })
+    return {
+      state,
+      /** The browser ends the stage: the user pressed Escape, or closed the floating window. */
+      end() {
+        endFull()
+        const video = state.floating
+        state.floating = null
+        video?.dispatchEvent(new Event('leavepictureinpicture', { bubbles: true }))
+      },
+      remove() {
+        Element.prototype.requestFullscreen = enterFull
+        HTMLVideoElement.prototype.requestPictureInPicture = float
+        for (const name of [
+          'fullscreenElement',
+          'pictureInPictureEnabled',
+          'pictureInPictureElement',
+          'exitFullscreen',
+          'exitPictureInPicture',
+        ]) {
+          Reflect.deleteProperty(document, name)
+        }
+      },
+    }
+  }
+
+  test('captions show the last line of the transcript on the video, while the transcript is on', async function () {
+    const browser = fakeStage()
+    try {
+      const meeting = memoryMeeting()
+      const { view } = await show(threePeople(), { meeting })
+      await view.openMore()
+      await view.menuItems.should.deep.equal([
+        'Hide self view',
+        'Captions',
+        'Full screen',
+        'Picture-in-picture',
+      ])
+      // Captions need the transcript of the meeting.
+      await view.disabledMenuItems.should.deep.equal(['Captions'])
+      await view.closeMenu()
+      meeting.setTranscribing('ana', true)
+      await settled()
+      await view.openMore()
+      await view.disabledMenuItems.should.deep.equal([])
+      await view.chooseMenuItem('Captions')
+      await view.caption.should.be.null()
+      // An old line is not a caption.
+      meeting.addLine({ id: 'l0', user: 'ben', name: 'Ben Okafor', text: 'Before', at: NOW - 9000 })
+      await settled()
+      await view.caption.should.be.null()
+      meeting.addLine({
+        id: 'l1',
+        user: 'ben',
+        name: 'Ben Okafor',
+        text: 'We start with the agenda.',
+        at: NOW,
+      })
+      await settled()
+      await view.caption.should.equal('Ben Okafor We start with the agenda.')
+      await a11yAuditChecked()
+      meeting.setTranscribing('ana', false)
+      await settled()
+      await view.caption.should.be.null()
+    } finally {
+      browser.remove()
+    }
+  })
+
+  test('full screen: the call fills the screen until the user or the browser ends it', async function () {
+    const call = threePeople()
+    const browser = fakeStage(call)
+    try {
+      const { view } = await show(call)
+      await view.stage.should.equal('window')
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await view.stage.should.equal('full')
+      // The user presses Escape: the browser ends the full screen.
+      browser.end()
+      await settled()
+      await view.stage.should.equal('window')
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await view.stage.should.equal('window')
+      await log().text.should.contain('full | full | exit full')
+      // The browser refuses: the call stays in the window.
+      browser.state.refuse = true
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await settled()
+      await view.stage.should.equal('window')
+    } finally {
+      browser.remove()
+    }
+  })
+
+  test('picture-in-picture: the large tile floats until the user closes the window', async function () {
+    const call = threePeople()
+    const browser = fakeStage(call)
+    try {
+      const { view } = await show(call)
+      await view.openMore()
+      await view.chooseMenuItem('Picture-in-picture')
+      await view.stage.should.equal('floating')
+      browser.end()
+      await settled()
+      await view.stage.should.equal('window')
+      await log().text.should.contain('floating')
+      await log().text.should.not.contain('exit floating')
+    } finally {
+      browser.remove()
+    }
   })
 
   test('the user pins a tile: it is the large tile until the user removes the pin', async function () {
