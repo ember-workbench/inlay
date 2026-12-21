@@ -987,6 +987,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         return this.agentStatus || 'The agent is working.'
       case 'listening':
         if (this.busy) return this.agentStatus || 'The agent is working.'
+        if (voice.notice) return voice.notice
         return voice.muted
           ? 'Muted. The agent does not hear you.'
           : 'Talk naturally. Pause, and the agent answers.'
