@@ -38,6 +38,8 @@ import type {
   MeetingDevices,
   MeetingTexts,
   TranscriberState,
+  VideoEffect,
+  VideoEffectRun,
 } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
 import { audioMeter } from '../../audio-meter.ts'
@@ -47,6 +49,7 @@ import {
   CallMachine,
   Captions,
   Device,
+  Effect,
   Pin,
   SelfView,
   Share,
@@ -126,6 +129,11 @@ export interface MeetingCallSignature {
      * `localStorage`. The view keeps if the own tile is hidden. Without it, it keeps nothing.
      */
     store?: Pick<Storage, 'getItem' | 'setItem'> | undefined
+    /**
+     * The engine of the background blur, for example of `@inlay-ts/effects`. With it and a
+     * camera, the menus have the background choices. `@store` keeps the choice.
+     */
+    videoEffect?: VideoEffect | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
@@ -179,6 +187,8 @@ export interface MeetingCallControls {
   readonly microphoneMenu: DeviceMenuModel | undefined
   /** The device menu of the camera, or undefined with no `@devices`. */
   readonly cameraMenu: DeviceMenuModel | undefined
+  /** The background choices, or undefined with no `@videoEffect` or no camera. */
+  readonly background: BackgroundModel | undefined
   /** The items of the More menu: hide self view, captions, full screen, picture-in-picture. */
   readonly moreItems: readonly MoreItem[]
   toggleSelfView: () => void
@@ -195,6 +205,15 @@ export interface MeetingCallControls {
 export interface MeetingCallMark {
   symbol: string
   label: string
+}
+
+/** The background choices of a menu: no effect, or a level of the blur. */
+export interface BackgroundModel {
+  heading: string
+  options: readonly { id: string; label: string }[]
+  /** `off`, `light` or `strong`. */
+  value: string
+  choose: (id: string) => void
 }
 
 /** An item of the More menu: an option of the view that is on or off. */
@@ -225,6 +244,8 @@ export interface DeviceMenuModel {
   speakerHeading: string
   speakerId: string | undefined
   chooseSpeaker: (id: string) => void
+  /** The background choices, in the menu of the camera. */
+  background?: BackgroundModel | undefined
 }
 
 /** The menu of a tile: the name of its button, and its items. */
@@ -236,6 +257,8 @@ interface TileMenu {
   hideText: string
   /** Hides the tile of the user. Only the own tile has this item. */
   hide: (() => void) | undefined
+  /** The background choices. Only the own tile has them. */
+  background: BackgroundModel | undefined
 }
 
 /** One tile, as the view shows it. */
@@ -587,6 +610,21 @@ export const MeetingDeviceMenu: TOC<{
           {{/each}}
         </m.RadioGroup>
       {{/if}}
+      {{#if @menu.background}}
+        <m.Separator />
+        <m.Label>{{@menu.background.heading}}</m.Label>
+        <m.RadioGroup
+          @value={{@menu.background.value}}
+          @onValueChange={{@menu.background.choose}}
+          as |group|
+        >
+          {{#each @menu.background.options key='id' as |option|}}
+            <group.Item @value={{option.id}} data-test-inlay-meeting-background>
+              {{option.label}}
+            </group.Item>
+          {{/each}}
+        </m.RadioGroup>
+      {{/if}}
     </m.Content>
   </DropdownMenu>
 </template>
@@ -703,6 +741,21 @@ const Tile = <template>
             {{@tile.menu.pinText}}
           </span>
         </m.Item>
+        {{#if @tile.menu.background}}
+          <m.Separator />
+          <m.Label>{{@tile.menu.background.heading}}</m.Label>
+          <m.RadioGroup
+            @value={{@tile.menu.background.value}}
+            @onValueChange={{@tile.menu.background.choose}}
+            as |group|
+          >
+            {{#each @tile.menu.background.options key='id' as |option|}}
+              <group.Item @value={{option.id}} data-test-inlay-meeting-background>
+                {{option.label}}
+              </group.Item>
+            {{/each}}
+          </m.RadioGroup>
+        {{/if}}
       </m.Content>
     </DropdownMenu>
   </figure>
@@ -779,6 +832,11 @@ export default class MeetingCall
     m.on(m.askFloating, () => this.#askStage('floating'))
     m.on(m.askWindow, () => this.#askWindow())
     m.on(
+      m.askEffect,
+      ({ level }) => void this.#startEffect(level === 'strong' ? 'strong' : 'light'),
+    )
+    m.on(m.stopEffect, () => this.#plainCamera())
+    m.on(
       m.askDevice,
       ({ kind, id }) => void this.#changeDevice(kind === 'video' ? 'video' : 'audio', String(id)),
     )
@@ -797,6 +855,8 @@ export default class MeetingCall
     registerDestructor(this, () => this.#stopTranscriber())
     registerDestructor(this, () => this.#stopSpeech())
     registerDestructor(this, () => clearTimeout(this.#captionTimer))
+    // A view that goes away gives the plain camera back to the call.
+    registerDestructor(this, () => this.#plainCamera())
     ensureBrowserTranscriber()
     this.#syncTranscriber()
     this.#syncMeters()
@@ -821,8 +881,8 @@ export default class MeetingCall
 
   /** True while the view is narrow: it shows one large tile and a strip of small tiles. */
   @tracked private narrow = false
-  setWidth = (width: number, element: HTMLElement) => {
-    this.#root = element
+  setRoot = (element: HTMLElement) => (this.#root = element)
+  setWidth = (width: number) => {
     const narrow = width < NARROW
     if (narrow !== this.narrow) this.narrow = narrow
   }
@@ -934,7 +994,8 @@ export default class MeetingCall
     const devices = audio
       ? deviceOptions(this.deviceList, 'audioinput', texts.microphoneNumber)
       : deviceOptions(this.deviceList, 'videoinput', texts.cameraNumber)
-    const inUse = this.picked[kind] ?? deviceOf(this.args.call.local(kind))
+    const camera = audio ? undefined : this.#rawCamera
+    const inUse = this.picked[kind] ?? deviceOf(camera ?? this.args.call.local(kind))
     const speakers =
       audio && CAN_CHOOSE_SPEAKER
         ? deviceOptions(this.deviceList, 'audiooutput', texts.speakerFallback)
@@ -951,6 +1012,7 @@ export default class MeetingCall
       speakerHeading: texts.speaker,
       speakerId: this.outputId ?? speakers[0]?.id,
       chooseSpeaker: id => (this.picked = { ...this.picked, speaker: id }),
+      background: audio ? undefined : this.background,
     }
   }
 
@@ -984,12 +1046,20 @@ export default class MeetingCall
       const track = (kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0]
       if (isDestroying(this)) return stopTrack(track)
       if (!track) return this.m.deviceRefused()
-      const before = call.local(kind)
+      // The call never gets the new camera without the blur that is on.
+      const published = kind === 'video' ? await this.#withEffect(track) : track
+      if (!published) return this.m.deviceRefused()
+      const before = (kind === 'video' ? this.#rawCamera : undefined) ?? call.local(kind)
       // The new device is muted or off, as the one before it.
-      track.enabled = !call.muted(kind)
-      if (before) call.replace(kind, track)
-      else call.publish(kind, track)
+      published.enabled = !call.muted(kind)
+      if (call.local(kind)) call.replace(kind, published)
+      else call.publish(kind, published)
       stopTrack(before)
+      if (published !== track) {
+        this.#rawCamera = track
+        this.#effectRun?.stop()
+        this.#effectRun = this.#nextRun
+      }
       this.picked = { ...this.picked, [kind]: id }
       this.m.deviceChanged()
       this.args.onDevice?.(kind, track, id)
@@ -1033,12 +1103,14 @@ export default class MeetingCall
       default:
         if (this.shareFailed) return this.texts.shareFailed
         if (this.deviceFailed) return this.texts.deviceFailed
+        if (this.effectFailed) return this.texts.effectFailed
         return this.transcriptFailed ? this.texts.transcriptFailed : null
     }
   }
 
   get messageIsAlert(): boolean {
-    const failed = this.shareFailed || this.deviceFailed || this.transcriptFailed
+    const failed =
+      this.shareFailed || this.deviceFailed || this.effectFailed || this.transcriptFailed
     return this.status === 'full' || (this.status === 'connected' && failed)
   }
 
@@ -1107,7 +1179,12 @@ export default class MeetingCall
     const muted = tile.local
       ? call.local('audio') !== undefined && call.muted('audio')
       : tile.audio?.enabled === false
-    const status = [host ? texts.hostMark : '', muted ? texts.mutedMark : ''].filter(Boolean)
+    const starting = tile.local && !tile.screen && this.m.matches(Effect.Loading)
+    const status = [
+      host ? texts.hostMark : '',
+      muted ? texts.mutedMark : '',
+      starting ? texts.effectStarting : '',
+    ].filter(Boolean)
     const state = tile.local ? undefined : call.peers.find(peer => peer.peer === tile.id)?.state
     return {
       status: status.length > 0 ? status.join(' · ') : undefined,
@@ -1128,6 +1205,7 @@ export default class MeetingCall
       togglePin: () => (pinned ? this.m.unpin() : this.m.pinTile(tile.id)),
       hideText: texts.hideSelf,
       hide: tile.local ? () => this.setSelfHidden(true) : undefined,
+      background: tile.local && !tile.screen ? this.background : undefined,
     }
   }
 
@@ -1139,13 +1217,117 @@ export default class MeetingCall
       if (m.pinned === 'local') m.unpin()
       m.hideSelf()
     } else m.showSelf()
-    this.args.store?.setItem(STORE_KEY, JSON.stringify({ selfHidden: hidden }))
+    this.#keep()
+  }
+
+  /** Keeps the choices of the user for the next call on this device. */
+  #keep() {
+    const kept = { selfHidden: this.m.matches(SelfView.Hidden), effect: this.m.wanted }
+    this.args.store?.setItem(STORE_KEY, JSON.stringify(kept))
   }
   toggleSelfView = () => this.setSelfHidden(!this.selfHidden)
 
+  // ------------------------------------------------------------------ the background blur
+
+  /** The plain track of the camera, while the call has the track of the engine. */
+  #rawCamera: CallMediaTrack | undefined
+  /** The run of the engine that makes the track of the call. */
+  #effectRun: VideoEffectRun | undefined
+
+  get effectFailed(): boolean {
+    void this.machineChanges
+    return this.m.matches(Effect.Failed)
+  }
+
+  /** The run for a new camera, from `#withEffect` to `#changeDevice`. */
+  #nextRun: VideoEffectRun | undefined
+
+  /** The level of the blur that is on, or undefined. */
+  get #blurLevel(): 'light' | 'strong' | undefined {
+    if (this.m.matches(Effect.Light)) return 'light'
+    return this.m.matches(Effect.Strong) ? 'strong' : undefined
+  }
+
+  get background(): BackgroundModel | undefined {
+    void this.machineChanges
+    if (!this.args.videoEffect || !this.hasCamera) return undefined
+    const texts = this.texts
+    return {
+      heading: texts.background,
+      options: [
+        { id: 'off', label: texts.backgroundOff },
+        { id: 'light', label: texts.blurLight },
+        { id: 'strong', label: texts.blurStrong },
+      ],
+      value: (this.m.matches(Effect.Loading) ? this.m.wanted : this.#blurLevel) ?? 'off',
+      choose: this.setBackground,
+    }
+  }
+
+  setBackground = (id: string) => {
+    const m = this.m
+    if (id === 'light' || id === 'strong') {
+      if (m.can.blur && id !== this.#blurLevel) m.blur(id)
+    } else if (m.can.clearEffect) m.clearEffect()
+    this.#keep()
+  }
+
+  retryEffect = () => {
+    if (this.m.wanted && this.m.can.blur) this.m.blur(this.m.wanted)
+  }
+
+  /** Asks the engine for the blur, and gives its track to the call in place of the camera. */
+  async #startEffect(level: 'light' | 'strong') {
+    const call = this.#call
+    const raw = this.#rawCamera ?? call.local('video')
+    try {
+      if (!raw || !this.args.videoEffect) throw new Error('The call has no camera or no engine.')
+      const run = await this.args.videoEffect.start(raw, level)
+      if (isDestroying(this)) return run.stop()
+      run.track.enabled = !call.muted('video')
+      call.replace('video', run.track)
+      this.#effectRun?.stop()
+      this.#effectRun = run
+      this.#rawCamera = raw
+      if (level === 'light') this.m.effectLight()
+      else this.m.effectStrong()
+    } catch {
+      if (isDestroying(this)) return
+      // A refused change of level: the camera continues without the blur.
+      this.#plainCamera()
+      this.m.effectRefused()
+    }
+  }
+
+  /** Stops the engine, and gives the plain camera to the call again. */
+  #plainCamera() {
+    const raw = this.#rawCamera
+    if (!raw) return
+    this.#rawCamera = undefined
+    this.#effectRun?.stop()
+    this.#effectRun = undefined
+    raw.enabled = !this.#call.muted('video')
+    this.#call.replace('video', raw)
+  }
+
+  /** The track of a new camera with the blur that is on, or undefined when the engine refuses. */
+  async #withEffect(track: MediaStreamTrack): Promise<CallMediaTrack | undefined> {
+    const level = this.#blurLevel
+    if (!level || !this.args.videoEffect) return track
+    try {
+      const run = await this.args.videoEffect.start(track, level)
+      // The run before it stops when the call has the new track: see `#changeDevice`.
+      this.#nextRun = run
+      return run.track
+    } catch {
+      track.stop()
+      return undefined
+    }
+  }
+
   // ------------------------------------------------------------------ captions and the stage
 
-  /** The element of the view: the browser fills the screen with it. `setWidth` gives it. */
+  /** The element of the view: the browser fills the screen with it. `setRoot` gives it. */
   #root: HTMLElement | undefined
   /** Changes when the last caption is too old, so the view hides it. */
   @tracked private captionAge = 0
@@ -1204,8 +1386,8 @@ export default class MeetingCall
       root?.querySelector<HTMLVideoElement>('video')
     const asked = stage === 'full' ? root?.requestFullscreen() : video?.requestPictureInPicture()
     const refused = () => !isDestroying(this) && this.m.can.stageEnded && this.m.stageEnded()
-    if (asked) asked.catch(refused)
-    else refused()
+    // The refusal comes after the transition, also when the view has nothing to show.
+    void (asked ?? Promise.reject(new Error('The view has no element.'))).catch(refused)
   }
 
   #askWindow() {
@@ -1257,6 +1439,12 @@ export default class MeetingCall
       const kept: unknown = JSON.parse(this.args.store?.getItem(STORE_KEY) ?? 'null')
       const hidden = typeof kept === 'object' && kept !== null && 'selfHidden' in kept
       if (hidden && kept.selfHidden === true) this.m.hideSelf()
+      const level = hidden && 'effect' in kept ? kept.effect : undefined
+      if (level !== 'light' && level !== 'strong') return
+      // After the render: the engine starts work, and that is not a part of a render.
+      queueMicrotask(() => {
+        if (!isDestroying(this) && this.background && this.m.can.blur) this.m.blur(level)
+      })
     } catch {
       // A store with an other text under the key: the view starts with the own tile.
     }
@@ -1560,7 +1748,7 @@ export default class MeetingCall
       data-stage={{this.stage}}
       aria-label={{this.texts.people}}
       style={{this.rootStyle}}
-      {{watchWidth this.setWidth}}
+      {{watchWidth this.setWidth this.setRoot}}
       {{on 'fullscreenchange' this.stageChanged}}
       {{on 'leavepictureinpicture' this.stageChanged}}
       ...attributes
@@ -1571,6 +1759,15 @@ export default class MeetingCall
           <Alert role='alert' data-test-inlay-meeting-message as |a|>
             <a.Description>{{this.message}}</a.Description>
           </Alert>
+          {{#if this.effectFailed}}
+            <Button
+              @size='sm'
+              @variant='outline'
+              style='justify-self: start'
+              data-test-inlay-meeting-effect-retry
+              {{on 'click' this.retryEffect}}
+            >{{this.texts.tryAgain}}</Button>
+          {{/if}}
         {{else}}
           <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
         {{/if}}
@@ -1746,6 +1943,21 @@ export default class MeetingCall
                     ><span style={{if item.on KNOB_ON_STYLE KNOB_OFF_STYLE}}></span></span>
                   </button>
                 {{/each}}
+                {{#if this.background}}
+                  <m.Separator />
+                  <m.Label>{{this.background.heading}}</m.Label>
+                  <m.RadioGroup
+                    @value={{this.background.value}}
+                    @onValueChange={{this.background.choose}}
+                    as |group|
+                  >
+                    {{#each this.background.options key='id' as |option|}}
+                      <group.Item @value={{option.id}} data-test-inlay-meeting-background>
+                        {{option.label}}
+                      </group.Item>
+                    {{/each}}
+                  </m.RadioGroup>
+                {{/if}}
               </m.Content>
             </DropdownMenu>
             <Button

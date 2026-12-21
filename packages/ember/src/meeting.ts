@@ -189,6 +189,14 @@ export interface MeetingTexts {
   /** The control that opens the menu with the options of the call. */
   more: string
   captions: string
+  background: string
+  backgroundOff: string
+  blurLight: string
+  blurStrong: string
+  /** On the own tile while the engine of the blur loads. */
+  effectStarting: string
+  effectFailed: string
+  tryAgain: string
   fullScreen: string
   pictureInPicture: string
   /** The name of the control that opens the devices of the microphone and the speakers. */
@@ -318,6 +326,13 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   pinnedMark: 'pinned',
   more: 'More',
   captions: 'Captions',
+  background: 'Background',
+  backgroundOff: 'Off',
+  blurLight: 'Light blur',
+  blurStrong: 'Strong blur',
+  effectStarting: 'The blur starts…',
+  effectFailed: 'The blur did not start. Your camera continues without it.',
+  tryAgain: 'Try again',
   fullScreen: 'Full screen',
   pictureInPicture: 'Picture-in-picture',
   microphoneDevices: 'Microphone and speaker devices',
@@ -494,3 +509,19 @@ export const AVATAR_COLOURS: readonly string[] = Object.freeze([
   '#7a3b3b',
   '#2f4f6f',
 ])
+
+/**
+ * The engine of a video effect, from the host app (for example `@inlay-ts/effects`). The view
+ * gives it the track of the camera, and gives the track that it makes to the call.
+ */
+export interface VideoEffect {
+  /** Makes a track with the background of `track` blurred. Rejects when it cannot. */
+  start(track: CallMediaTrack, level: 'light' | 'strong'): Promise<VideoEffectRun>
+}
+
+/** One run of a video effect: its track, until `stop`. */
+export interface VideoEffectRun {
+  track: CallMediaTrack
+  /** Stops the work of this run. Its track ends. The track of the camera continues. */
+  stop(): void
+}

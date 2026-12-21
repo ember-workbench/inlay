@@ -6,7 +6,7 @@ interface WidthState {
 }
 
 interface WidthArgs {
-  positional: [(width: number, element: HTMLElement) => void]
+  positional: [(width: number) => void, ((element: HTMLElement) => void)?]
 }
 
 /**
@@ -16,8 +16,10 @@ interface WidthArgs {
  */
 function watch(
   element: HTMLElement,
-  tell: (width: number, element: HTMLElement) => void,
+  tell: (width: number) => void,
+  ready?: (element: HTMLElement) => void,
 ): (() => void) | undefined {
+  ready?.(element)
   if (typeof ResizeObserver === 'undefined') return undefined
   let frame: number | undefined
   const observer = new ResizeObserver(entries => {
@@ -26,7 +28,7 @@ function watch(
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       frame = undefined
-      tell(width, element)
+      tell(width)
     })
   })
   observer.observe(element)
@@ -36,13 +38,16 @@ function watch(
   }
 }
 
-/** `{{watchWidth this.setWidth}}`: calls the function with the width of the element in pixels. */
+/**
+ * `{{watchWidth this.setWidth}}`: calls the function with the width of the element in pixels.
+ * A second function gets the element one time, when the element is in the page.
+ */
 export const watchWidth = setModifierManager(
   () => ({
     capabilities: capabilities('3.22'),
     createModifier: (): WidthState => ({ stop: undefined }),
     installModifier(state: WidthState, element: HTMLElement, args: WidthArgs) {
-      state.stop = watch(element, args.positional[0])
+      state.stop = watch(element, args.positional[0], args.positional[1])
     },
     updateModifier() {},
     destroyModifier(state: WidthState) {

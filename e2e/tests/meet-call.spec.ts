@@ -103,7 +103,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await expect(item('Captions')).toHaveAttribute('aria-disabled', 'true')
   // The name of an item is on one line, at the side of its icon.
   expect((await item('Full screen').boundingBox())?.width).toBeGreaterThan(200)
-  expect((await page.getByRole('menu').boundingBox())?.width).toBeGreaterThan(240)
+  expect((await page.locator('.meet-more-menu').boundingBox())?.width).toBeGreaterThan(240)
   await page.screenshot({ path: it.info().outputPath('call-more.png') })
   await item('Full screen').click()
   await expect(callRoot).toHaveAttribute('data-stage', 'full')

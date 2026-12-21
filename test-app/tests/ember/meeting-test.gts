@@ -1,12 +1,12 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render, settled } from '@ember/test-helpers'
+import { clearRender, render, settled } from '@ember/test-helpers'
 import { on } from '@ember/modifier'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
-import type { MeetingTexts, PrejoinChoice, TranscriberState } from '@inlay-ts/ember'
+import type { MeetingTexts, PrejoinChoice, TranscriberState, VideoEffect } from '@inlay-ts/ember'
 import type { Meeting, MeetingDocument, TranscriptionConfig } from '@inlay-ts/core'
 import {
   InlayHarness,
@@ -256,12 +256,14 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       engine?: FakeTranscriber
       /** The call shows before the app has the meeting. */
       lateMeeting?: boolean
+      effect?: VideoEffect
+      store?: Pick<Storage, 'getItem' | 'setItem'>
     } = {},
   ) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const { meeting, engine } = options
+    const { meeting, engine, effect, store } = options
     const host = new HostApp(options.transcription)
     if (!options.lateMeeting) host.meeting = meeting
     const said = new Log()
@@ -286,6 +288,8 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @onTranscriber={{state}}
           @now={{now}}
           @newId={{newId}}
+          @videoEffect={{effect}}
+          @store={{store}}
         />
         <p data-test-log>{{lines call.log out.lines}}</p>
         <p data-test-engine>{{logOf engine}}</p>
@@ -589,7 +593,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       await view.stage.should.equal('full')
       // The user presses Escape: the browser ends the full screen.
       browser.end()
-      await settled()
+      await until(async () => (await view.stage()) === 'window')
       await view.stage.should.equal('window')
       await view.openMore()
       await view.chooseMenuItem('Full screen')
@@ -601,7 +605,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       browser.state.refuse = true
       await view.openMore()
       await view.chooseMenuItem('Full screen')
-      await settled()
+      await until(async () => (await view.stage()) === 'window')
       await view.stage.should.equal('window')
     } finally {
       browser.remove()
@@ -617,7 +621,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       await view.chooseMenuItem('Picture-in-picture')
       await view.stage.should.equal('floating')
       browser.end()
-      await settled()
+      await until(async () => (await view.stage()) === 'window')
       await view.stage.should.equal('window')
       await log().text.should.contain('floating')
       await log().text.should.not.contain('exit floating')
@@ -706,6 +710,117 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     box.width = 800
     await settled()
     await laidOut(view, 'grid')
+  })
+
+  /** A blur engine as a fake. It writes what the view asks into the log of the call. */
+  function fakeEffect(call: FakeCall) {
+    const say = (line: string) => (call.log = [...call.log, line])
+    const state = { refuse: false, release: undefined as (() => void) | undefined, hold: false }
+    const effect: VideoEffect = {
+      async start(_track, level) {
+        say(`blur ${level}`)
+        if (state.hold) await new Promise<void>(resolve => (state.release = resolve))
+        if (state.refuse) throw new Error('no model')
+        return { track: fakeVideo(`Ana ${level}`), stop: () => void say('blur stop') }
+      },
+    }
+    return { effect, state }
+  }
+
+  test('the user blurs the background: the call gets the picture with the blur', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.backgrounds.should.deep.equal(['Off', 'Light blur', 'Strong blur'])
+    await view.background.should.equal('Off')
+    // The plain camera shows until the engine is ready.
+    state.hold = true
+    await view.chooseBackground('Light blur')
+    await view.captions.should.contain('Ana Lima (you) · The blur starts…')
+    await log().text.should.equal('blur light')
+    state.release?.()
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('blur light | replace video')
+    await view.captions.should.contain('Ana Lima (you)')
+    await a11yAuditChecked()
+    await view.openMore()
+    await view.background.should.equal('Light blur')
+    state.hold = false
+    await view.chooseBackground('Strong blur')
+    // The run of the light blur stops when the call has the strong one.
+    await until(() => call.log.length === 5)
+    await view.openMore()
+    await view.background.should.equal('Strong blur')
+    // Off: the call gets the plain camera again.
+    await view.chooseBackground('Off')
+    await log().text.should.equal(
+      'blur light | replace video | blur strong | replace video | blur stop | blur stop | replace video',
+    )
+    await view.openMore()
+    await view.background.should.equal('Off')
+  })
+
+  test('a new camera gets the blur that is on before the call gets its picture', async function () {
+    const call = threePeople()
+    const { effect } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openDevices('camera')
+    await view.backgrounds.should.deep.equal(['Off', 'Light blur', 'Strong blur'])
+    await view.chooseBackground('Strong blur')
+    await until(() => call.log.length === 2)
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 5)
+    await log().text.should.contain(
+      'blur strong | replace video | blur strong | replace video | blur stop',
+    )
+    await view.openTileMenu('Ana Lima (you)')
+    await view.background.should.equal('Strong blur')
+  })
+
+  test('says so when the blur did not start: the camera continues, and the user tries again', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    state.refuse = true
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Strong blur')
+    await until(() => call.log.length === 1)
+    await view.message.should.equal('The blur did not start. Your camera continues without it.')
+    await log().text.should.equal('blur strong')
+    await a11yAuditChecked()
+    state.refuse = false
+    await view.retryBackground()
+    await until(() => call.log.length === 3)
+    await log().text.should.equal('blur strong | blur strong | replace video')
+    await view.message.should.be.null()
+  })
+
+  test('the blur of the last call starts with the next call, and no engine means no choice', async function () {
+    const call = threePeople()
+    const saved = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+    const { effect } = fakeEffect(call)
+    const first = await show(call, { effect, store })
+    await first.view.openMore()
+    await first.view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    // The view goes away: the call gets the plain camera again.
+    await clearRender()
+    const second = await show(call, { effect, store })
+    await until(() => call.log.length === 6)
+    await log().text.should.equal(
+      'blur light | replace video | blur stop | replace video | blur light | replace video',
+    )
+    await second.view.openMore()
+    await second.view.background.should.equal('Light blur')
+    const plain = await show(threePeople())
+    await plain.view.openMore()
+    await plain.view.backgrounds.should.deep.equal([])
   })
 
   test('the choice to hide the own tile stays in the store of the host app', async function () {

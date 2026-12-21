@@ -328,6 +328,31 @@ export class MeetingCallHarness extends InlayHarness {
     await devices.nth(names.indexOf(name)).click()
   }
 
+  /** The background choices of the open menu: `Off` and the levels of the blur. */
+  async backgrounds(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-background')).texts()).map(oneLine)
+  }
+
+  /** The background choice that is in use, in the open menu, or null. */
+  async background(): Promise<string | null> {
+    for (const choice of await this.elementBy(testId('inlay-meeting-background')).all()) {
+      if ((await choice.attribute('aria-checked')) === 'true') return oneLine(await choice.text())
+    }
+    return null
+  }
+
+  /** Chooses the background `name` of the open menu. */
+  async chooseBackground(name: string): Promise<void> {
+    const choices = this.elementBy(testId('inlay-meeting-background'))
+    const names = (await choices.texts()).map(oneLine)
+    await choices.nth(names.indexOf(name)).click()
+  }
+
+  /** Presses "Try again" in the note of a blur that did not start. */
+  async retryBackground(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-effect-retry')).click()
+  }
+
   /** Closes the open menu with the Escape key. */
   async closeMenu(): Promise<void> {
     await this.elementBy(role('menu')).first().press('Escape')

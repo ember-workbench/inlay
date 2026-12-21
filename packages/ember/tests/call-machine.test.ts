@@ -3,6 +3,7 @@ import {
   CallMachine,
   Captions,
   Device,
+  Effect,
   Pin,
   SelfView,
   Share,
@@ -170,5 +171,41 @@ describe('CallMachine: captions and the stage', () => {
     expect(m.matches(Stage.Window)).toBe(true)
     expect(m.can.stageEnded).toBe(false)
     expect(asked).toEqual(['floating'])
+  })
+})
+
+describe('CallMachine: the video effect', () => {
+  it('asks for the blur, and has its level when the engine has it', () => {
+    const m = new CallMachine()
+    const asked: string[] = []
+    m.on(m.askEffect, ({ level }) => asked.push(String(level)))
+    m.on(m.stopEffect, () => asked.push('stop'))
+    expect(m.matches(Effect.Off)).toBe(true)
+    expect(m.can.clearEffect).toBe(false)
+    m.blur('light')
+    expect(m.matches(Effect.Loading)).toBe(true)
+    // One request at a time.
+    expect(m.can.blur).toBe(false)
+    m.effectLight()
+    expect(m.matches(Effect.Light)).toBe(true)
+    m.blur('strong')
+    m.effectStrong()
+    expect(m.matches(Effect.Strong)).toBe(true)
+    m.clearEffect()
+    expect(m.matches(Effect.Off)).toBe(true)
+    expect(asked).toEqual(['light', 'strong', 'stop'])
+  })
+
+  it('says so when the engine refuses, and the user can try again or go back to no effect', () => {
+    const m = new CallMachine()
+    m.blur('strong')
+    m.effectRefused()
+    expect(m.matches(Effect.Failed)).toBe(true)
+    expect(m.wanted).toBe('strong')
+    m.blur('strong')
+    expect(m.matches(Effect.Loading)).toBe(true)
+    m.effectRefused()
+    m.clearEffect()
+    expect(m.matches(Effect.Off)).toBe(true)
   })
 })

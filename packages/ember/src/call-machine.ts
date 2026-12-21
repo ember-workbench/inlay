@@ -1,5 +1,5 @@
 // The call controls of `<MeetingCall>` as one Switchyard statechart: the screen share, the
-// transcript of the user, the own tile, the pin, the captions and the stage. The component does the work of each emit, and sends each result of
+// transcript of the user, the own tile, the pin, the captions, the stage and the video effect. The component does the work of each emit, and sends each result of
 // the browser and of the engine as an event. Each state value and each event method has a JSDoc
 // line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
@@ -58,6 +58,21 @@ export class Device extends State {
   static Failed = Device.of('failed')
 }
 
+/** The video effect of the camera of the user: a blur of the background. */
+export class Effect extends State {
+  declare private readonly brand: never
+  /** The call has the plain camera. */
+  static Off = Effect.of('off')
+  /** The view asked the engine for the blur. The camera before it continues. */
+  static Loading = Effect.of('loading')
+  /** The call has the camera with a light blur. */
+  static Light = Effect.of('light')
+  /** The call has the camera with a strong blur. */
+  static Strong = Effect.of('strong')
+  /** The engine refused. The call has the plain camera, and says so. */
+  static Failed = Effect.of('failed')
+}
+
 /** The captions: the last line of the transcript on the video, in the view of the user only. */
 export class Captions extends State {
   declare private readonly brand: never
@@ -79,8 +94,8 @@ export class Stage extends State {
 }
 
 /**
- * The call controls. It emits `askScreen`, `stopScreen`, `askDevice`, `askFull`, `askFloating`
- * and `askWindow`.
+ * The call controls. It emits `askScreen`, `stopScreen`, `askDevice`, `askFull`, `askFloating`,
+ * `askWindow`, `askEffect` and `stopEffect`.
  */
 export class CallMachine extends Machine<{
   share: Share
@@ -90,6 +105,7 @@ export class CallMachine extends Machine<{
   device: Device
   captions: Captions
   stage: Stage
+  effect: Effect
 }> {
   @region(Share) declare share: Share
   @region(Transcript) declare transcript: Transcript
@@ -98,6 +114,10 @@ export class CallMachine extends Machine<{
   @region(Device) declare device: Device
   @region(Captions) declare captions: Captions
   @region(Stage) declare stage: Stage
+  @region(Effect) declare effect: Effect
+
+  /** The level of the blur that the user asked for last, or undefined for none. */
+  wanted: 'light' | 'strong' | undefined = undefined
 
   /** The id of the tile that has the pin: `local` for the user, else the peer id. */
   pinned: string | undefined = undefined
@@ -156,6 +176,35 @@ export class CallMachine extends Machine<{
   /** The user brings the own tile back. */
   @transition({ from: SelfView.Hidden, to: SelfView.Shown })
   showSelf() {}
+
+  /** The user asks for the blur `level`: a first time, an other level, or again after a refusal. */
+  @transition({
+    from: [Effect.Off, Effect.Light, Effect.Strong, Effect.Failed],
+    to: Effect.Loading,
+  })
+  blur(level: 'light' | 'strong') {
+    this.wanted = level
+    this.emit(this.askEffect, { level })
+  }
+
+  /** The call has the camera with the light blur. */
+  @transition({ from: Effect.Loading, to: Effect.Light })
+  effectLight() {}
+
+  /** The call has the camera with the strong blur. */
+  @transition({ from: Effect.Loading, to: Effect.Strong })
+  effectStrong() {}
+
+  /** The engine refused the blur. */
+  @transition({ from: Effect.Loading, to: Effect.Failed })
+  effectRefused() {}
+
+  /** The user goes back to the plain camera. */
+  @transition({ from: [Effect.Light, Effect.Strong, Effect.Failed], to: Effect.Off })
+  clearEffect() {
+    this.wanted = undefined
+    this.emit(this.stopEffect)
+  }
 
   /** The user turns the captions on. */
   @transition({ from: Captions.Off, to: Captions.On })
@@ -225,4 +274,8 @@ export class CallMachine extends Machine<{
   askFloating() {}
   /** The view asks the browser to end the full screen or the floating window. */
   askWindow() {}
+  /** The view asks the engine for the blur. The event has its `level`. */
+  askEffect() {}
+  /** The view stops the engine, and gives the plain camera to the call. */
+  stopEffect() {}
 }
