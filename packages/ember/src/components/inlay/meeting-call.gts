@@ -355,7 +355,10 @@ const TILE_MENU_CSS =
   '[data-inlay-meeting-tile]:hover [data-inlay-meeting-tile-menu],' +
   '[data-inlay-meeting-tile-menu]:focus-visible,' +
   "[data-inlay-meeting-tile-menu][aria-expanded='true']{opacity:1}" +
-  '@media (hover:none){[data-inlay-meeting-tile-menu]{opacity:1}}'
+  '@media (hover:none){[data-inlay-meeting-tile-menu]{opacity:1}}' +
+  // On a small tile the name needs the space of the host badge: a screen reader reads it still.
+  '@container (max-width:9rem){[data-inlay-meeting-host]{position:absolute;width:1px;height:1px;' +
+  'overflow:hidden;clip-path:inset(50%)}}'
 const MARK_STYLE = htmlSafe(
   'display: grid; place-items: center; min-width: 2rem; height: 2rem; font-size: 1.125rem; ' +
     'background: var(--background); border-radius: var(--radius)',
@@ -491,7 +494,11 @@ const Tile = <template>
       {{/if}}
       <span data-test-inlay-meeting-tile-name style={{NAME_STYLE}}>{{@tile.label}}</span>
       {{#if @tile.host}}
-        <span data-test-inlay-meeting-tile-host style={{HOST_STYLE}}>{{@texts.hostMark}}</span>
+        <span
+          data-inlay-meeting-host
+          data-test-inlay-meeting-tile-host
+          style={{HOST_STYLE}}
+        >{{@texts.hostMark}}</span>
       {{/if}}
     </figcaption>
     {{#if @tile.quality}}

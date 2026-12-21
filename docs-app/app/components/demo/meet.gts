@@ -804,9 +804,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.matches(Link.Failed)
   }
 
-  /** A screen share is the large tile in each mode. The stage has a large tile always. */
+  /**
+   * A screen share is the large tile in each mode. The stage has a large tile always. So has the
+   * workspace: its call is a narrow column, and a grid there makes each tile too small.
+   */
   get callLayout(): 'grid' | 'speaker' {
-    return this.spotlight || this.m.matches(Mode.Stage) ? 'speaker' : 'grid'
+    return this.spotlight || !this.m.matches(Mode.Grid) ? 'speaker' : 'grid'
   }
 
   get spotlight(): boolean {

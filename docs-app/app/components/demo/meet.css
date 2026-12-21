@@ -1282,6 +1282,18 @@ body:has(.meet-page) {
     padding: 1rem 1rem 0;
   }
 
+  /* The workspace has a large tile always: the other people are a strip of three below it. */
+  .meet-layout[data-state='workspace'][data-view='speaker'] > .meet-call {
+    --inlay-meeting-tile-ratio: 16 / 9;
+  }
+
+  .meet-layout[data-state='workspace'][data-view='speaker'] .meet-call > [data-columns] {
+    --inlay-meeting-strip-columns: repeat(3, minmax(0, 1fr));
+
+    justify-content: stretch;
+    padding-block-start: 0.5rem;
+  }
+
   .meet-layout[data-state='workspace'] .meet-call > [data-columns] figure > span[aria-hidden] {
     background: none;
     font-size: 3rem !important;
