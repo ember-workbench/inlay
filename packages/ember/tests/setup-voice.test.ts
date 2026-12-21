@@ -458,4 +458,25 @@ describe('SetupVoice', () => {
     await flush()
     expect(voice.state).toBe('listening')
   })
+  it('skips the speech recognition of the browser when the person chooses a microphone', async () => {
+    // The browser hears only its default microphone, so it cannot hear the chosen one.
+    const removeBrowser = registerTranscriber('browser', {
+      audio: 'third-party',
+      create: () => new FakeEngine(),
+    })
+    const microphone = fakeMicrophone()
+    const voice = new SetupVoice({
+      transcription: [{ engine: 'browser', allowThirdParty: true }, { engine: 'voice-fake' }],
+      microphone: microphone.open,
+      send: async () => '',
+    })
+    await voice.start()
+    expect(voice.audio).toBe('third-party')
+    await voice.chooseMicrophone('usb')
+    expect(voice.audio).toBe('host')
+    expect(FakeEngine.last?.track).toBe(microphone.track)
+    await voice.chooseMicrophone('default')
+    expect(voice.audio).toBe('third-party')
+    removeBrowser()
+  })
 })

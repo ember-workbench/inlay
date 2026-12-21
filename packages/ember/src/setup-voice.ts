@@ -165,9 +165,13 @@ export class SetupVoice {
     return this.#meter?.read() ?? 0
   }
 
-  #startEngine(track: MediaStreamTrack, at: number, run: number) {
+  #startEngine(track: MediaStreamTrack, at: number, run: number): void {
     const config = this.#configs[at]
     if (!config) return this.#fail(VOICE_ERRORS.engine)
+    // The speech recognition of the browser hears only the default microphone: with an other
+    // microphone, the next engine hears the chosen one.
+    const chosen = this.microphoneId !== undefined && this.microphoneId !== 'default'
+    if (chosen && config.engine === 'browser') return this.#startEngine(track, at + 1, run)
     const next = () => {
       if (run !== this.#run) return
       this.#stopEngine()
