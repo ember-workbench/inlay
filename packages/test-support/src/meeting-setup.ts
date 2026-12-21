@@ -11,7 +11,8 @@ async function lines(query: Query): Promise<string[]> {
 }
 
 /**
- * `<Inlay::MeetingSetup>`: the meeting setup page. `state()` is `draft`, `opening` or `open`.
+ * `<Inlay::MeetingSetup>`: the meeting setup page. `state()` is `draft`, `opening`, `open` or
+ * `failed`.
  * The interview, the form, the livery card, the preview of the guest and the theme file.
  */
 @Harness({ host: testId('inlay-meeting-setup') })
@@ -640,6 +641,12 @@ export class MeetingSetupHarness extends InlayHarness {
 
   async openRoom(): Promise<void> {
     await this.elementBy(testId('inlay-setup-open')).click()
+  }
+
+  /** The error after the room did not open, or empty. */
+  async openError(): Promise<string> {
+    const error = this.elementBy(testId('inlay-setup-open-error'))
+    return (await error.count()) === 0 ? '' : this.#text('inlay-setup-open-error')
   }
 
   async saveDraft(): Promise<void> {

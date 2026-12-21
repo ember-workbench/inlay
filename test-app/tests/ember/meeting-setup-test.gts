@@ -437,6 +437,42 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('"Open the room" says so when the room did not open, and opens it at the next click', async function () {
+    const { draft, agent } = designSetup('acme')
+    const meeting = memoryMeeting()
+    const opened = new Written()
+    const onOpenRoom = () => opened.add('opened')
+    let fails = 1
+    const createDocument = (kind: string) =>
+      fails-- > 0 ? Promise.reject(new Error('The relay is down.')) : Promise.resolve(`new-${kind}`)
+    await render(
+      <template>
+        <MeetingSetup
+          @draft={{draft}}
+          @agent={{agent}}
+          @meeting={{meeting}}
+          @user="ana"
+          @createDocument={{createDocument}}
+          @onOpenRoom={{onOpenRoom}}
+        />
+        <ol data-test-written>
+          {{#each opened.lines as |line|}}
+            <li data-test-written-line>{{line}}</li>
+          {{/each}}
+        </ol>
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.openRoom()
+    await setup.state.should.equal('failed')
+    await setup.openError.should.equal('The room did not open. Try again.')
+    await setup.openRoom()
+    await setup.state.should.equal('open')
+    await setup.openError.should.equal('')
+    const lines = InlayHarness.at(ember(), testId('written'))
+    await lines.text.should.equal('opened')
+  })
+
   test('"Open the room" writes the meeting before the first person joins', async function () {
     const { draft, agent } = designSetup('acme')
     const meeting = memoryMeeting()
@@ -751,7 +787,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.barsWave.should.be.false()
   })
 
-  test('"Talk": the big button mutes while the agent works, and the microphone stays off after the reply', async function () {
+  test('"Talk": the big button mutes while the agent works: the agent does not speak, and the microphone stays off after the reply', async function () {
     let answer: () => void = () => undefined
     const hold = new Promise<void>(resolve => (answer = resolve))
     const { setup } = await showVoice(silentDevices, { hold })
@@ -763,14 +799,23 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.pressOrb()
     await setup.orbLabel.should.equal('Unmute')
     answer()
-    await setup.voiceIn('speaking')
-    await setup.pressStop()
     await setup.voiceIn('listening')
     await setup.activity.should.equal('Muted')
     await say('Not this.')
     await setup.hearing.should.equal('')
     await setup.pressOrb()
     await setup.orbLabel.should.equal('Mute')
+  })
+
+  test('"Talk": the big button mutes the conversation while the agent speaks', async function () {
+    const { setup } = await showVoice(silentDevices)
+    await setup.talk()
+    await say(VOICE_LINES[0])
+    await setup.voiceIn('speaking')
+    await setup.pressOrb()
+    await setup.orbLabel.should.equal('Unmute')
+    await setup.voiceIn('listening')
+    await setup.activity.should.equal('Muted')
   })
 
   test('"Talk" lists the microphones, and opens the one that the host chooses', async function () {
@@ -866,6 +911,10 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
 /** What the meeting has, line by line, after "Open the room". */
 class Written {
   @tracked lines: string[] = []
+
+  add(line: string) {
+    this.lines = [...this.lines, line]
+  }
 
   read(meeting: Meeting) {
     const { title, tenant, start, minutes, zone } = meeting.info()
