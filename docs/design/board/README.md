@@ -82,10 +82,13 @@ Each red pixel of the `diff` pictures is from the first or the second line of th
    the card is above the lane. In Inlay the count is from the document, so it changes when the
    card drops.
 6. **The colours are from the tokens of Joinery.** Each colour is a token, or a mix of two
-   tokens that gives the design value. `board.spec.ts` checks the lane, the card, the border and
-   the text in the two schemes: each one is not more than 6 apart in a channel from the design
-   value. The accent values
-   (`#047857` and `#34d399`, the tint of the target lane and the shadows) are the design values.
+   tokens that gives the design value. `board.spec.ts` checks the lane, the card and the text in
+   the two schemes, and the border in the light scheme: each one is not more than 3 apart in a
+   channel from the design value. No test checks the dark border (`#393a3c`, and `#33333b` in the
+   design) and the dark muted text (`#a4a4ae`, and `#a9a9b3` in the design): they are 7 and 5
+   apart. The accent values (`#047857` and `#34d399`, the tint of the target lane and the
+   shadows) are the design values, and the test reads the alpha of the slot from the computed
+   style.
 7. **The font.** The style sheet names `Inter, system-ui, sans-serif`, as the design does. The
    design loads Inter from a font service. Inlay does not load a font, so a machine with no Inter
    shows its system font.

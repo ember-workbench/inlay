@@ -43,9 +43,13 @@ const colour = (locator: Locator, property: string) =>
     return [...context.getImageData(0, 0, 1, 1).data]
   }, property)
 
-/** True when each channel of two colours is not more than `by` apart. */
-const near = (one: number[], two: number[], by = 3) =>
-  one.every((channel, index) => Math.abs(channel - (two[index] ?? -999)) <= by)
+/**
+ * True when each channel of two colours is not more than 3 apart. Use it only for an opaque
+ * colour: a canvas keeps a colour with a low alpha with less precision, so a test reads such a
+ * colour from the computed style (`toHaveCSS`).
+ */
+const near = (one: number[], two: number[]) =>
+  one.every((channel, index) => Math.abs(channel - (two[index] ?? -999)) <= 3)
 
 /** Opens the demo page and gives the boards of Ana and Ben. */
 async function demo(page: Page): Promise<[Locator, Locator]> {
@@ -123,7 +127,7 @@ test.describe('the board demo', () => {
     // The pickup: a scale of 1.04, an accent border, and 0.2s with a small overshoot.
     await expect(lifted).toHaveCSS('animation-duration', '0.2s')
     await expect(lifted).toHaveCSS('animation-timing-function', 'cubic-bezier(0.2, 0.9, 0.3, 1.1)')
-    expect(near(await colour(lifted, 'border-top-color'), [52, 211, 153, 115])).toBe(true)
+    await expect(lifted).toHaveCSS('border-top-color', 'rgba(52, 211, 153, 0.45)')
     // The pointer is still: the card has the rest angle of 1.8deg and the scale of 1.04.
     await expect
       .poll(async () => {
@@ -281,7 +285,7 @@ test.describe('the board demo in the dark scheme', () => {
     // The design: the lane is #17171a, the card is #222227 and the text is #f4f4f5.
     expect(near(await colour(lane(ana, 'To do'), 'background-color'), [23, 23, 26, 255])).toBe(true)
     expect(near(await colour(item, 'background-color'), [34, 34, 39, 255])).toBe(true)
-    expect(near(await colour(item, 'color'), [244, 244, 245, 255], 6)).toBe(true)
+    expect(near(await colour(item, 'color'), [244, 244, 245, 255])).toBe(true)
     await pickUp(page, ana, 'Ship the demos')
     await moveBefore(page, ana, 'Build the relay')
     // The accent of Inlay in the dark scheme is #34d399.
@@ -291,8 +295,9 @@ test.describe('the board demo in the dark scheme', () => {
       )
       .toBe(true)
     const slot = ana.locator('.lt-board-drop-slot')
-    // A canvas keeps a colour with a low alpha with less precision.
-    expect(near(await colour(slot, 'background-color'), [52, 211, 153, 31], 12)).toBe(true)
+    // The slot is the accent with an alpha of 0.12, and its line has an alpha of 0.45.
+    await expect(slot).toHaveCSS('background-color', 'rgba(52, 211, 153, 0.12)')
+    await expect(slot).toHaveCSS('box-shadow', /^rgba\(52, 211, 153, 0\.45\) /)
     await shot(page, 'board-dark-drag')
     await page.mouse.up()
   })
@@ -322,8 +327,9 @@ test.describe('the board demo in the light scheme', () => {
       )
       .toBe(true)
     const slot = ana.locator('.lt-board-drop-slot')
-    // A canvas keeps a colour with a low alpha with less precision.
-    expect(near(await colour(slot, 'background-color'), [4, 120, 87, 26], 12)).toBe(true)
+    // The slot is the accent with an alpha of 0.1, and its line has an alpha of 0.4.
+    await expect(slot).toHaveCSS('background-color', 'rgba(4, 120, 87, 0.1)')
+    await expect(slot).toHaveCSS('box-shadow', /^rgba\(4, 120, 87, 0\.4\) /)
     await shot(page, 'board-light-drag')
     await page.mouse.up()
   })
@@ -382,7 +388,7 @@ test.describe('the board demo with reduced motion', () => {
     ).toBeGreaterThan(0)
     expect(await pose()).toEqual([1, 0])
     // The card still shows that it is lifted: the accent border and the deep shadow.
-    expect(near(await colour(lifted, 'border-top-color'), [52, 211, 153, 115])).toBe(true)
+    await expect(lifted).toHaveCSS('border-top-color', 'rgba(52, 211, 153, 0.45)')
     expect(await style(lifted, 'box-shadow')).toContain('0px 24px 48px -10px')
     await page.mouse.up()
   })
