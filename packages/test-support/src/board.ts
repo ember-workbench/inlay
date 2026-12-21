@@ -1,4 +1,5 @@
-import { Harness, role, testId, text } from '@harnessed-ts/core'
+import { Harness, nth, role, testId, text } from '@harnessed-ts/core'
+import type { Selector } from '@harnessed-ts/core'
 import { InlayHarness } from './inlay-harness'
 
 const PREFIX = '@inlay-ts/test-support:'
@@ -75,20 +76,34 @@ export class BoardLaneHarness extends InlayHarness {
   async cards(): Promise<string[]> {
     const titles = this.elementBy(testId('inlay-board-card-title'))
     if ((await titles.count()) > 0) return (await titles.texts()).map(oneLine)
-    return (await this.elementBy(role('option')).texts()).map(card => card.trim())
+    return (await this.elementBy(role('option')).texts()).map(oneLine)
   }
 
-  /** The harness of the card with `title` in this lane. */
-  card(title: string): BoardCardHarness {
+  /**
+   * The harness of the card with `title` in this lane. The title of the card is exactly `title`:
+   * `Card 1` does not find `Card 12`. With two cards of one title, the first one. The harness is
+   * of the card at that place in the lane, so get it again after a move of a card.
+   */
+  async card(title: string): Promise<BoardCardHarness> {
     return BoardCardHarness.at(this._env, testId('inlay-board-card'), [
       ...this._scope,
-      role('option', { name: new RegExp(escape(title), 'u') }),
+      await this.#option(title),
     ])
   }
 
-  /** Clicks the card with `title`: the card gets the focus. */
+  /**
+   * Clicks the card with `title`: the card gets the focus. The title of the card is exactly
+   * `title`.
+   */
   async select(title: string): Promise<void> {
-    await this.elementBy(role('option', { name: new RegExp(escape(title), 'u') })).click()
+    await this.elementBy(await this.#option(title)).click()
+  }
+
+  /** The option of the first card whose title is exactly `title`, on one line. */
+  async #option(title: string): Promise<Selector> {
+    const index = (await this.cards()).indexOf(oneLine(title))
+    if (index === -1) throw new Error(`${PREFIX} the lane has no card "${title}".`)
+    return nth(role('option'), index)
   }
 
   /**
@@ -99,8 +114,6 @@ export class BoardLaneHarness extends InlayHarness {
     await this.elementBy(text(title)).waitFor('visible', { timeout })
   }
 }
-
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
 /**
  * A Lattice board with the Inlay look (`<LatticeBoard @dropPlace='gap'>` and the styles of

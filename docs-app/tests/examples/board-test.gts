@@ -113,7 +113,7 @@ module('Guide | board', function (hooks) {
     )
     // #region card
     const peerBoard = BoardHarness.at(ember(), role('region', { name: 'Peer' }))
-    const card = peerBoard.lane('To do').card('Build the relay')
+    const card = await peerBoard.lane('To do').card('Build the relay')
     await card.tags.should.deep.equal(['Docs'])
     await card.assignee.should.equal('Jo Grant')
     await card.due.should.equal('Jan 8')
