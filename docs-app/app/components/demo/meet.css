@@ -1044,6 +1044,38 @@ body:has(.meet-page) {
   color: var(--background);
 }
 
+/* A control with its device menu: the arrow is at the side of the control. */
+.meet-split {
+  position: relative;
+  display: inline-flex;
+}
+
+.meet-page .meet-controls .meet-split > button:first-child {
+  width: 4rem;
+  border-radius: 10px 0 0 10px;
+}
+
+.meet-page .meet-controls .meet-split .meet-devices {
+  width: 1.75rem;
+  height: 4rem;
+  background: var(--meet-raised);
+  border-radius: 0 10px 10px 0;
+}
+
+/* In the rail of the workspace the controls are in a column: the arrow is on the corner. */
+.meet-page .meet-layout[data-state='workspace'] .meet-controls .meet-split > button:first-child {
+  width: 4.5rem;
+  border-radius: 10px;
+}
+
+.meet-page .meet-layout[data-state='workspace'] .meet-controls .meet-split .meet-devices {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+}
+
 /* An item of the More menu: an icon, the name, and a switch at the end. */
 .meet-more-item {
   display: flex;

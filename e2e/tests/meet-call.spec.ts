@@ -77,6 +77,24 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await page.getByRole('button', { name: 'Show', exact: true }).click()
   await expect(tiles(page)).toHaveCount(3)
 
+  // The person changes the microphone in the call. The fake devices of Chrome have many.
+  await page.getByRole('button', { name: 'Microphone and speaker devices' }).click()
+  const microphones = page.getByRole('menuitemradio')
+  await expect(microphones.first()).toBeVisible()
+  await page.screenshot({ path: it.info().outputPath('call-devices.png') })
+  const other = microphones.and(page.locator('[aria-checked="false"]')).first()
+  const name = await other.innerText()
+  await other.click()
+  await expect(page.locator('[data-test-inlay-meeting-message]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Microphone and speaker devices' }).click()
+  await expect(page.getByRole('menuitemradio', { name, exact: true }).first()).toHaveAttribute(
+    'aria-checked',
+    'true',
+  )
+  await page.keyboard.press('Escape')
+  // The other people continue to hear and see the person.
+  await expect(tiles(ben)).toHaveCount(3)
+
   await ben.context().close()
   await cy.context().close()
 })

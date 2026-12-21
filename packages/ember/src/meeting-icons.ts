@@ -64,3 +64,5 @@ export const EYE_OFF: IconNode = [
   ['circle', { cx: '12', cy: '12', r: '2.5' }],
   ['path', { d: 'M4 4l16 16' }],
 ]
+/** An arrow up: the devices of a control. */
+export const CHEVRON_UP: IconNode = [['path', { d: 'M6 15l6-6 6 6' }]]

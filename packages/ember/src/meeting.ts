@@ -188,6 +188,16 @@ export interface MeetingTexts {
   pinnedMark: string
   /** The control that opens the menu with the options of the call. */
   more: string
+  /** The name of the control that opens the devices of the microphone and the speakers. */
+  microphoneDevices: string
+  /** The name of the control that opens the devices of the camera. */
+  cameraDevices: string
+  /** The heading of the speakers in the device menu. */
+  speaker: string
+  /** A speaker with no label. `{number}`: its number. */
+  speakerFallback: string
+  /** The message when the browser refused the device that the user chose. */
+  deviceFailed: string
   /** After the name of the documents tab when documents are open. `{count}`: how many. */
   documentsCount: string
 }
@@ -304,6 +314,11 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   unpin: 'Remove the pin',
   pinnedMark: 'pinned',
   more: 'More',
+  microphoneDevices: 'Microphone and speaker devices',
+  cameraDevices: 'Camera devices',
+  speaker: 'Speaker',
+  speakerFallback: 'Speaker {number}',
+  deviceFailed: 'The device did not change.',
   documentsCount: '({count})',
 })
 
@@ -428,7 +443,7 @@ export function cameraSize(quality: CameraQuality): MediaTrackConstraints {
 /** The devices of `kind`. A device with no label gets `fallback` with its number. */
 export function deviceOptions(
   devices: readonly MeetingDeviceInfo[],
-  kind: 'audioinput' | 'videoinput',
+  kind: 'audioinput' | 'videoinput' | 'audiooutput',
   fallback: string,
 ): DeviceOption[] {
   return devices

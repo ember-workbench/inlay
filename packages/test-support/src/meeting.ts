@@ -296,6 +296,43 @@ export class MeetingCallHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-more')).click()
   }
 
+  /** True when the view has the device menus of the microphone and the camera. */
+  async hasDeviceMenus(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-meeting-devices')).count()) > 0
+  }
+
+  /** Opens the device menu of the microphone (with the speakers) or of the camera. */
+  async openDevices(kind: 'microphone' | 'camera'): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-devices'))
+      .nth(kind === 'microphone' ? 0 : 1)
+      .click()
+  }
+
+  /** The names of the devices of the open menu, in order. */
+  async deviceNames(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-device')).texts()).map(oneLine)
+  }
+
+  /** The names of the devices of the open menu that are in use. */
+  async selectedDevices(): Promise<string[]> {
+    const devices = await this.elementBy(testId('inlay-meeting-device')).map(async device =>
+      (await device.attribute('aria-checked')) === 'true' ? oneLine(await device.text()) : null,
+    )
+    return devices.filter(device => device !== null)
+  }
+
+  /** Chooses the device `name` of the open menu. */
+  async chooseDevice(name: string): Promise<void> {
+    const devices = this.elementBy(testId('inlay-meeting-device'))
+    const names = (await devices.texts()).map(oneLine)
+    await devices.nth(names.indexOf(name)).click()
+  }
+
+  /** Closes the open menu with the Escape key. */
+  async closeMenu(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-device')).first().press('Escape')
+  }
+
   /** The names of the items of the open menu, in order. */
   async menuItems(): Promise<string[]> {
     return (await this.elementBy(testId('inlay-meeting-menu-item')).texts()).map(oneLine)
@@ -331,7 +368,9 @@ export class MeetingCallHarness extends InlayHarness {
   /** The name of the button that has the focus, or null. */
   async focusedControl(): Promise<string | null> {
     for (const button of await this.elementBy(role('button')).all()) {
-      if ((await elementOf(button)) === document.activeElement) return oneLine(await button.text())
+      if ((await elementOf(button)) !== document.activeElement) continue
+      // A control with an icon only has its name in `aria-label`.
+      return oneLine(await button.text()) || (await button.attribute('aria-label'))
     }
     return null
   }

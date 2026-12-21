@@ -23,6 +23,7 @@ import {
   AVATAR_COLOURS,
   callStatus,
   callTiles,
+  deviceOptions,
   fillText,
   initials,
   meetingTexts,
@@ -31,6 +32,8 @@ import {
 import type {
   CallStatus,
   CallTile,
+  DeviceOption,
+  MeetingDeviceInfo,
   MeetingDevices,
   MeetingTexts,
   TranscriberState,
@@ -39,10 +42,11 @@ import { playTrack } from '../../media.ts'
 import { audioMeter } from '../../audio-meter.ts'
 import type { LevelMeter } from '../../audio-meter.ts'
 import { Speaking } from '../../speaking.ts'
-import { CallMachine, Pin, SelfView, Share, Transcript } from '../../call-machine.ts'
+import { CallMachine, Device, Pin, SelfView, Share, Transcript } from '../../call-machine.ts'
 import { watchWidth } from '../../width.ts'
 import {
   CAMERA,
+  CHEVRON_UP,
   EYE_OFF,
   LEAVE,
   LEVELS,
@@ -124,6 +128,12 @@ export interface MeetingCallSignature {
      * the engine hears now, and a failure. Give the state to `<MeetingPanel @transcriber>`.
      */
     onTranscriber?: ((state: TranscriberState) => void) | undefined
+    /**
+     * The view calls this after the user changed the microphone (`audio`) or the camera (`video`)
+     * in the call: the new track of the call, and the id of its device. The view stopped the
+     * track before it. A host app that keeps the tracks takes the new one here.
+     */
+    onDevice?: ((kind: 'audio' | 'video', track: MediaStreamTrack, id: string) => void) | undefined
     /** The clock, for the time of a line. `Date.now` without it. */
     now?: (() => number) | undefined
     /** Makes the id of a line. `crypto.randomUUID` without it. */
@@ -152,6 +162,10 @@ export interface MeetingCallControls {
   readonly selfHidden: boolean
   /** The id of the tile that the user pinned (`local` for the own tile), or undefined. */
   readonly pinned: string | undefined
+  /** The device menu of the microphone and the speakers, or undefined with no `@devices`. */
+  readonly microphoneMenu: DeviceMenuModel | undefined
+  /** The device menu of the camera, or undefined with no `@devices`. */
+  readonly cameraMenu: DeviceMenuModel | undefined
   toggleSelfView: () => void
   /** Removes the pin of the user. */
   unpin: () => void
@@ -166,6 +180,26 @@ export interface MeetingCallControls {
 export interface MeetingCallMark {
   symbol: string
   label: string
+}
+
+/** A device menu of the call: the devices of one kind, and for the microphone the speakers. */
+export interface DeviceMenuModel {
+  /** The name of the control that opens the menu. */
+  label: string
+  heading: string
+  devices: readonly DeviceOption[]
+  /** The id of the device in use. */
+  value: string | undefined
+  choose: (id: string) => void
+  /** Reads the devices of the browser when the menu opens. */
+  opened: (open: boolean) => void
+  /** How loud the microphone is now, from 0 to 100, or undefined for the camera. */
+  level: number | undefined
+  /** The speakers. Empty for the camera, and where the browser cannot change the output. */
+  speakers: readonly DeviceOption[]
+  speakerHeading: string
+  speakerId: string | undefined
+  chooseSpeaker: (id: string) => void
 }
 
 /** The menu of a tile: the name of its button, and its items. */
@@ -343,6 +377,14 @@ const KNOB =
 const KNOB_OFF_STYLE = htmlSafe(`${KNOB}; inset-inline-start: 0.125rem`)
 const KNOB_ON_STYLE = htmlSafe(`${KNOB}; inset-inline-start: 1rem`)
 
+const METER_STYLE = htmlSafe(
+  'height: 0.375rem; margin: 0.375rem 0.625rem 0.5rem; background: var(--muted); ' +
+    'border-radius: 0.1875rem; overflow: hidden',
+)
+/** The width of the level bar of the microphone, for `level` from 0 to 100. */
+const meterFill = (level: number): SafeString =>
+  htmlSafe(`width: ${level}%; height: 100%; background: var(--inlay-meeting-speaking, #0b8f61)`)
+
 /** A view that is narrower than this, in pixels, shows one large tile and a strip. */
 const NARROW = 480
 /** The key of the choices of the user in `@store`. */
@@ -379,6 +421,28 @@ const LEAVE_STYLE = htmlSafe(
   'background: var(--inlay-meeting-leave, var(--destructive)); ' +
     'color: var(--inlay-meeting-leave-foreground, var(--primary-foreground)); font-weight: 700',
 )
+
+const isLevel = (level: number | undefined): level is number => level !== undefined
+
+/** `value`, or `fallback` when the argument is not given. */
+const or = <T,>(value: T | undefined, fallback: T): T => value ?? fallback
+
+/** The id of the device of a real track of the browser, or undefined. */
+function deviceOf(track: CallMediaTrack | undefined): string | undefined {
+  if (typeof MediaStreamTrack === 'undefined' || !(track instanceof MediaStreamTrack)) {
+    return undefined
+  }
+  return track.getSettings().deviceId
+}
+
+/** Stops a real track of the browser: its device goes off. */
+function stopTrack(track: CallMediaTrack | undefined): void {
+  if (typeof MediaStreamTrack !== 'undefined' && track instanceof MediaStreamTrack) track.stop()
+}
+
+/** True where the browser can send the sound of an element to a chosen speaker. */
+const CAN_CHOOSE_SPEAKER =
+  typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype
 
 /** The view reads the level of each microphone at this interval, in milliseconds. */
 const SPEECH_READ = 200
@@ -434,6 +498,60 @@ const TileMarks = <template>
     </span>
   {{/if}}
 </template> satisfies TOC<{ Args: { marks: readonly MeetingCallMark[] } }>
+
+/**
+ * The device menu of a call control: `<MeetingDeviceMenu @menu={{controls.microphoneMenu}} />`.
+ * A host app with its own controls puts it at the side of its microphone or camera control.
+ */
+export const MeetingDeviceMenu: TOC<{
+  Args: {
+    menu: DeviceMenuModel
+    /** The side of the control where the menu opens. Default `top`. */
+    placement?: 'top' | 'right' | 'bottom' | 'left'
+  }
+  Element: HTMLElement
+}> = <template>
+  <DropdownMenu @placement={{or @placement 'top'}} @onOpenChange={{@menu.opened}} as |m|>
+    <Button
+      @variant='outline'
+      @size='icon'
+      aria-label={{@menu.label}}
+      data-test-inlay-meeting-devices
+      {{m.trigger}}
+      ...attributes
+    >
+      <Icon @icon={{CHEVRON_UP}} @size={{16}} />
+    </Button>
+    {{! Wide, so the name of a device is on one line. }}
+    <m.Content style='min-width: 17.5rem'>
+      <m.Label>{{@menu.heading}}</m.Label>
+      <m.RadioGroup @value={{@menu.value}} @onValueChange={{@menu.choose}} as |group|>
+        {{#each @menu.devices key='id' as |device|}}
+          <group.Item @value={{device.id}} data-test-inlay-meeting-device>
+            {{device.label}}
+          </group.Item>
+        {{/each}}
+      </m.RadioGroup>
+      {{#if (isLevel @menu.level)}}
+        {{! The level bar is a drawing: a menu has only items for a screen reader. }}
+        <div aria-hidden='true' data-test-inlay-meeting-level style={{METER_STYLE}}>
+          <div style={{meterFill @menu.level}}></div>
+        </div>
+      {{/if}}
+      {{#if @menu.speakers.length}}
+        <m.Separator />
+        <m.Label>{{@menu.speakerHeading}}</m.Label>
+        <m.RadioGroup @value={{@menu.speakerId}} @onValueChange={{@menu.chooseSpeaker}} as |group|>
+          {{#each @menu.speakers key='id' as |device|}}
+            <group.Item @value={{device.id}} data-test-inlay-meeting-device>
+              {{device.label}}
+            </group.Item>
+          {{/each}}
+        </m.RadioGroup>
+      {{/if}}
+    </m.Content>
+  </DropdownMenu>
+</template>
 
 /** One tile: the picture or the initials of a person, the name label and the marks. */
 const Tile = <template>
@@ -619,6 +737,10 @@ export default class MeetingCall
     m.start()
     m.subscribe(() => (this.machineChanges = ++this.#transitions))
     m.on(m.askScreen, () => void this.#askScreen())
+    m.on(
+      m.askDevice,
+      ({ kind, id }) => void this.#changeDevice(kind === 'video' ? 'video' : 'audio', String(id)),
+    )
     m.on(m.stopScreen, () => this.#stopShare())
     this.#restore()
     const bump = () => {
@@ -736,6 +858,103 @@ export default class MeetingCall
     return this.m.matches(Share.Failed)
   }
 
+  get deviceFailed(): boolean {
+    void this.machineChanges
+    return this.m.matches(Device.Failed)
+  }
+
+  // ------------------------------------------------------------------ the devices
+
+  /** The devices of the browser, as the last open device menu read them. */
+  @tracked private deviceList: readonly MeetingDeviceInfo[] = []
+  /** The device that the user chose in the call, for each kind. */
+  @tracked private picked: { audio?: string; video?: string; speaker?: string } = {}
+  /** How loud the microphone of the user is now, from 0 to 100, in steps of 5. */
+  @tracked private microphoneLevel = 0
+
+  #readDevices = async (open: boolean) => {
+    const devices = this.args.devices
+    if (!open || !devices) return
+    try {
+      const list = await devices.enumerateDevices()
+      if (!isDestroying(this)) this.deviceList = list
+    } catch {
+      // The browser gives no list: the menu shows the devices that it had.
+    }
+  }
+
+  #deviceMenu(kind: 'audio' | 'video'): DeviceMenuModel | undefined {
+    if (!this.args.devices) return undefined
+    void this.changes
+    const texts = this.texts
+    const audio = kind === 'audio'
+    const devices = audio
+      ? deviceOptions(this.deviceList, 'audioinput', texts.microphoneNumber)
+      : deviceOptions(this.deviceList, 'videoinput', texts.cameraNumber)
+    const inUse = this.picked[kind] ?? deviceOf(this.args.call.local(kind))
+    const speakers =
+      audio && CAN_CHOOSE_SPEAKER
+        ? deviceOptions(this.deviceList, 'audiooutput', texts.speakerFallback)
+        : []
+    return {
+      label: audio ? texts.microphoneDevices : texts.cameraDevices,
+      heading: audio ? texts.microphone : texts.camera,
+      devices,
+      value: devices.find(device => device.id === inUse)?.id ?? devices[0]?.id,
+      choose: id => this.#chooseDevice(kind, id),
+      opened: open => void this.#readDevices(open),
+      level: audio ? this.microphoneLevel : undefined,
+      speakers,
+      speakerHeading: texts.speaker,
+      speakerId: this.outputId ?? speakers[0]?.id,
+      chooseSpeaker: id => (this.picked = { ...this.picked, speaker: id }),
+    }
+  }
+
+  get microphoneMenu(): DeviceMenuModel | undefined {
+    return this.hasMicrophone ? this.#deviceMenu('audio') : undefined
+  }
+
+  get cameraMenu(): DeviceMenuModel | undefined {
+    return this.hasCamera ? this.#deviceMenu('video') : undefined
+  }
+
+  /** The speaker that the user chose, or undefined for the speaker of the system. */
+  get outputId(): string | undefined {
+    return this.picked.speaker
+  }
+
+  #chooseDevice(kind: 'audio' | 'video', id: string) {
+    void this.machineChanges
+    if (this.m.can.changeDevice) this.m.changeDevice(kind, id)
+  }
+
+  /** Asks the browser for the device, and gives its track to the call in place of the old one. */
+  async #changeDevice(kind: 'audio' | 'video', id: string) {
+    const devices = this.args.devices
+    const call = this.#call
+    try {
+      const wanted = { deviceId: { exact: id } }
+      const stream = await devices?.getUserMedia(
+        kind === 'audio' ? { audio: wanted } : { video: wanted },
+      )
+      const track = (kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0]
+      if (isDestroying(this)) return stopTrack(track)
+      if (!track) return this.m.deviceRefused()
+      const before = call.local(kind)
+      // The new device is muted or off, as the one before it.
+      track.enabled = !call.muted(kind)
+      if (before) call.replace(kind, track)
+      else call.publish(kind, track)
+      stopTrack(before)
+      this.picked = { ...this.picked, [kind]: id }
+      this.m.deviceChanged()
+      this.args.onDevice?.(kind, track, id)
+    } catch {
+      if (!isDestroying(this)) this.m.deviceRefused()
+    }
+  }
+
   /** No engine writes the words of the user: none started, or the last one ended. */
   get transcriptFailed(): boolean {
     void this.machineChanges
@@ -770,12 +989,13 @@ export default class MeetingCall
         return this.texts.left
       default:
         if (this.shareFailed) return this.texts.shareFailed
+        if (this.deviceFailed) return this.texts.deviceFailed
         return this.transcriptFailed ? this.texts.transcriptFailed : null
     }
   }
 
   get messageIsAlert(): boolean {
-    const failed = this.shareFailed || this.transcriptFailed
+    const failed = this.shareFailed || this.deviceFailed || this.transcriptFailed
     return this.status === 'full' || (this.status === 'connected' && failed)
   }
 
@@ -986,6 +1206,8 @@ export default class MeetingCall
     }
     const latest = this.#speaking.latest
     if (latest !== this.speakerId) this.speakerId = latest
+    const level = Math.min(100, Math.round((levels.get('local') ?? 0) * 20) * 5)
+    if (level !== this.microphoneLevel) this.microphoneLevel = level
   }
 
   #stopSpeech() {
@@ -1268,7 +1490,7 @@ export default class MeetingCall
             data-test-inlay-meeting-audio
             data-peer={{sound.peer}}
             autoplay
-            {{playTrack sound.track}}
+            {{playTrack sound.track this.outputId}}
           ></audio>
         {{/each}}
 
@@ -1292,6 +1514,9 @@ export default class MeetingCall
                 <Icon @icon={{MICROPHONE}} @size={{18}} data-test-inlay-meeting-control-icon />
                 <span data-inlay-meeting-control-label>{{this.texts.mute}}</span>
               </Toggle>
+              {{#if this.microphoneMenu}}
+                <MeetingDeviceMenu @menu={{this.microphoneMenu}} />
+              {{/if}}
             {{/if}}
             {{#if this.hasCamera}}
               <Toggle
@@ -1304,6 +1529,9 @@ export default class MeetingCall
                 <Icon @icon={{CAMERA}} @size={{18}} data-test-inlay-meeting-control-icon />
                 <span data-inlay-meeting-control-label>{{this.texts.cameraOff}}</span>
               </Toggle>
+              {{#if this.cameraMenu}}
+                <MeetingDeviceMenu @menu={{this.cameraMenu}} />
+              {{/if}}
             {{/if}}
             {{#if this.canShare}}
               <Toggle

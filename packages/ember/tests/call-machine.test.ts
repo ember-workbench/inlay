@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CallMachine, Pin, SelfView, Share, Transcript } from '../src/call-machine.ts'
+import { CallMachine, Device, Pin, SelfView, Share, Transcript } from '../src/call-machine.ts'
 
 function recorded() {
   const m = new CallMachine()
@@ -98,5 +98,27 @@ describe('CallMachine: the view of the user', () => {
     expect(m.matches(Share.On)).toBe(true)
     expect(m.matches(SelfView.Hidden)).toBe(true)
     expect(m.pinned).toBe('ben')
+  })
+})
+
+describe('CallMachine: the devices', () => {
+  it('changes a device, and says so when the browser refuses it', () => {
+    const m = new CallMachine()
+    const asked: string[] = []
+    m.on(m.askDevice, ({ kind, id }) => asked.push(`${String(kind)} ${String(id)}`))
+    expect(m.matches(Device.Steady)).toBe(true)
+    m.changeDevice('audio', 'mic-headset')
+    expect(m.matches(Device.Changing)).toBe(true)
+    // One change at a time: the browser answers the first one first.
+    expect(m.can.changeDevice).toBe(false)
+    m.deviceChanged()
+    expect(m.matches(Device.Steady)).toBe(true)
+    m.changeDevice('video', 'cam-usb')
+    m.deviceRefused()
+    expect(m.matches(Device.Failed)).toBe(true)
+    m.changeDevice('video', 'cam-front')
+    m.deviceChanged()
+    expect(m.matches(Device.Steady)).toBe(true)
+    expect(asked).toEqual(['audio mic-headset', 'video cam-usb', 'video cam-front'])
   })
 })

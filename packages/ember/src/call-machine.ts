@@ -47,17 +47,30 @@ export class Pin extends State {
   static Pinned = Pin.of('pinned')
 }
 
-/** The call controls. It emits `askScreen` and `stopScreen`. */
+/** A change of the microphone or of the camera during the call. */
+export class Device extends State {
+  declare private readonly brand: never
+  /** No change is in progress. */
+  static Steady = Device.of('steady')
+  /** The view asked the browser for the new device. */
+  static Changing = Device.of('changing')
+  /** The browser refused the device. The call continues with the device before it. */
+  static Failed = Device.of('failed')
+}
+
+/** The call controls. It emits `askScreen`, `stopScreen` and `askDevice`. */
 export class CallMachine extends Machine<{
   share: Share
   transcript: Transcript
   selfView: SelfView
   pin: Pin
+  device: Device
 }> {
   @region(Share) declare share: Share
   @region(Transcript) declare transcript: Transcript
   @region(SelfView) declare selfView: SelfView
   @region(Pin) declare pin: Pin
+  @region(Device) declare device: Device
 
   /** The id of the tile that has the pin: `local` for the user, else the peer id. */
   pinned: string | undefined = undefined
@@ -129,8 +142,24 @@ export class CallMachine extends Machine<{
     this.pinned = undefined
   }
 
+  /** The user chooses the device `id` for the microphone (`audio`) or the camera (`video`). */
+  @transition({ from: [Device.Steady, Device.Failed], to: Device.Changing })
+  changeDevice(kind: 'audio' | 'video', id: string) {
+    this.emit(this.askDevice, { kind, id })
+  }
+
+  /** The call has the track of the new device. */
+  @transition({ from: Device.Changing, to: Device.Steady })
+  deviceChanged() {}
+
+  /** The browser refused the new device. */
+  @transition({ from: Device.Changing, to: Device.Failed })
+  deviceRefused() {}
+
   // ------------------------------------------------------------------ emitted events
 
   askScreen() {}
   stopScreen() {}
+  /** The view asks the browser for a device. The event has its `kind` and its `id`. */
+  askDevice() {}
 }

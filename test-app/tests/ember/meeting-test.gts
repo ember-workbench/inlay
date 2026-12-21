@@ -40,6 +40,9 @@ const log = () => InlayHarness.at(ember(), testId('log'))
 /** The lines of each list, in one text: `a | b | c`. */
 const lines = (...lists: string[][]) => lists.flat().join(' | ')
 
+/** The lines of a call log that replace a track. */
+const replaced = (log: string[]) => log.filter(line => line.startsWith('replace'))
+
 /** A choice of the pre-join check, as one line. */
 const choiceLine = (choice: PrejoinChoice) =>
   [
@@ -88,6 +91,14 @@ async function laidOut(view: MeetingCallHarness, layout: string) {
     await new Promise(resolve => setTimeout(resolve, 50))
   }
   await view.layout.should.equal(layout)
+}
+
+/** Waits until `done` gives true: a browser answers a request for a device later. */
+async function until(done: () => boolean | Promise<boolean>) {
+  for (let tries = 0; tries < 60 && !(await done()); tries++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await settled()
 }
 
 let n = 0
@@ -560,6 +571,75 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await third.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
   })
 
+  test('the user changes the microphone and the camera in the call', async function () {
+    const call = threePeople()
+    const devices = new FakeDevices()
+    const changed = new Log()
+    const onDevice = (kind: string, _track: unknown, id: string) => changed.add(`${kind} ${id}`)
+    await render(
+      <template>
+        <MeetingCall
+          @call={{call}}
+          @name="Ana Lima"
+          @nameOf={{nameOf}}
+          @devices={{devices}}
+          @onDevice={{onDevice}}
+        />
+        <p data-test-log>{{lines (replaced call.log) devices.log changed.lines}}</p>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.toggleMicrophone()
+    await view.openDevices('microphone')
+    await view.deviceNames.should.deep.equal(['Built-in microphone', 'Headset', 'Speakers'])
+    await view.selectedDevices.should.deep.equal(['Built-in microphone', 'Speakers'])
+    await view.chooseDevice('Headset')
+    await until(() => changed.lines.length === 1)
+    await log().text.should.equal('replace audio | audio mic-headset | audio mic-headset')
+    // The new microphone is muted, as the one before it.
+    await view.microphoneMuted.should.be.true()
+    await view.muted.should.deep.equal(['Ana Lima (you)'])
+    await view.openDevices('microphone')
+    await view.selectedDevices.should.deep.equal(['Headset', 'Speakers'])
+    await view.closeMenu()
+
+    await view.openDevices('camera')
+    await view.deviceNames.should.deep.equal(['Front camera', 'Camera 2'])
+    await view.chooseDevice('Camera 2')
+    await until(() => changed.lines.length === 2)
+    await log().text.should.equal(
+      'replace audio | replace video | audio mic-headset | video cam-usb | audio mic-headset | video cam-usb',
+    )
+    await view.message.should.be.null()
+    await a11yAuditChecked()
+  })
+
+  test('says so when the browser refuses a device, and keeps the device before it', async function () {
+    const call = threePeople()
+    const devices = new FakeDevices()
+    devices.refuse = 'mic-headset'
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @devices={{devices}} />
+        <p data-test-log>{{lines (replaced call.log)}}</p>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.openDevices('microphone')
+    await view.chooseDevice('Headset')
+    await until(async () => (await view.message()) !== null)
+    await view.message.should.equal('The device did not change.')
+    await log().text.should.equal('')
+    await a11yAuditChecked()
+    await view.openDevices('microphone')
+    await view.selectedDevices.should.deep.equal(['Built-in microphone', 'Speakers'])
+  })
+
+  test('the call has no device menus without the devices of the browser', async function () {
+    const { view } = await show(threePeople(), { share: false })
+    await view.hasDeviceMenus.should.be.false()
+  })
+
   test('the view follows a change of @layout after the start', async function () {
     class State {
       @tracked layout: 'grid' | 'speaker' = 'grid'
@@ -632,7 +712,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.microphoneMuted.should.be.false()
     // Each control is a native button, so Enter and Space press it. Tab goes through them.
     await view.pressOn('Mute microphone', 'Tab')
-    await view.focusedControl.should.equal('Turn off camera')
+    await view.focusedControl.should.equal('Microphone and speaker devices')
     await view.pressOn('Share screen', 'Tab')
     await view.focusedControl.should.equal('Speaker view')
     await log().text.should.equal('mute audio | mute video | unmute audio')

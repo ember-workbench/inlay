@@ -49,6 +49,7 @@ import {
   Dictation,
   deviceOptions,
   MeetingCall,
+  MeetingDeviceMenu,
   MeetingPanel,
   MeetingPrejoin,
   REACTION_SYMBOLS,
@@ -833,7 +834,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.hasMeeting
   }
 
-  /** The reactions open above the bar of controls, and beside the rail of the workspace. */
+  /** A menu of a control opens above the bar of controls, and beside the rail of the workspace. */
   get reactionsSide(): 'top' | 'right' {
     return this.m.matches(Mode.Workspace) && !this.narrow ? 'right' : 'top'
   }
@@ -851,6 +852,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   get startOpen(): boolean {
     return this.m.matches(Menu.Start)
+  }
+
+  /** The call has a new microphone or camera: the page keeps its track, to stop it at the end. */
+  setDevice = (kind: 'audio' | 'video', track: MediaStreamTrack) => {
+    if (this.#choice) this.#choice = { ...this.#choice, [kind]: track }
   }
 
   get moreOpen(): boolean {
@@ -1755,31 +1761,55 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @transcription={{TRANSCRIPTION}}
                       @onTranscriber={{this.setTranscriber}}
                       @store={{VIEW_STORE}}
+                      @devices={{this.devices}}
+                      @onDevice={{this.setDevice}}
                     >
                       <:controls as |controls|>
                         <div class='meet-controls'>
                           <time class='meet-clock' data-test-meet-clock>{{this.clock}}</time>
                           {{#if this.hasMicrophone}}
-                            <RailButton
-                              @icon={{if this.microphoneMuted ICONS.microphoneOff ICONS.microphone}}
-                              @label='Mute'
-                              class={{if this.microphoneMuted 'meet-off'}}
-                              aria-label='Mute microphone'
-                              aria-pressed={{if this.microphoneMuted 'true' 'false'}}
-                              data-test-inlay-meeting-mute
-                              {{on 'click' this.toggleMicrophone}}
-                            />
+                            <span class='meet-split'>
+                              <RailButton
+                                @icon={{if
+                                  this.microphoneMuted
+                                  ICONS.microphoneOff
+                                  ICONS.microphone
+                                }}
+                                @label='Mute'
+                                class={{if this.microphoneMuted 'meet-off'}}
+                                aria-label='Mute microphone'
+                                aria-pressed={{if this.microphoneMuted 'true' 'false'}}
+                                data-test-inlay-meeting-mute
+                                {{on 'click' this.toggleMicrophone}}
+                              />
+                              {{#if controls.microphoneMenu}}
+                                <MeetingDeviceMenu
+                                  class='meet-devices'
+                                  @menu={{controls.microphoneMenu}}
+                                  @placement={{this.reactionsSide}}
+                                />
+                              {{/if}}
+                            </span>
                           {{/if}}
                           {{#if this.hasCamera}}
-                            <RailButton
-                              @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
-                              @label='Camera'
-                              class={{if this.cameraOff 'meet-off'}}
-                              aria-label='Turn off camera'
-                              aria-pressed={{if this.cameraOff 'true' 'false'}}
-                              data-test-inlay-meeting-camera-off
-                              {{on 'click' this.toggleCamera}}
-                            />
+                            <span class='meet-split'>
+                              <RailButton
+                                @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
+                                @label='Camera'
+                                class={{if this.cameraOff 'meet-off'}}
+                                aria-label='Turn off camera'
+                                aria-pressed={{if this.cameraOff 'true' 'false'}}
+                                data-test-inlay-meeting-camera-off
+                                {{on 'click' this.toggleCamera}}
+                              />
+                              {{#if controls.cameraMenu}}
+                                <MeetingDeviceMenu
+                                  class='meet-devices'
+                                  @menu={{controls.cameraMenu}}
+                                  @placement={{this.reactionsSide}}
+                                />
+                              {{/if}}
+                            </span>
                           {{/if}}
                           {{#if this.canShare}}
                             <RailButton
@@ -1842,7 +1872,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           <DropdownMenu
                             @open={{this.moreOpen}}
                             @onOpenChange={{fn this.setMenu 'more'}}
-                            @placement='top'
+                            @placement={{this.reactionsSide}}
                             as |menu|
                           >
                             <RailButton
