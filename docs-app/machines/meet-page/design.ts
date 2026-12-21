@@ -41,7 +41,7 @@ export default defineDesign<MeetMachine>({
       date: '2026-12-16',
       author: 'Inlay',
       change:
-        'The Chat control opens and closes the panel in each mode. One Menu region has the reactions and the start menu, so each menu closes the same way. The reactions and the hand are events.',
+        'The Chat control opens and closes the panel in each mode. One Menu region has the reactions, the start menu and the More menu, so each menu closes the same way. The reactions and the hand are events.',
     },
     {
       date: '2026-12-16',
@@ -137,6 +137,7 @@ export default defineDesign<MeetMachine>({
       toggleReactions: { say: 'A click on React' },
       react: { say: 'A click on a reaction', args: ['clap'] },
       toggleStart: { say: 'A click on New document' },
+      toggleMore: { say: 'A click on More' },
       closeMenu: { say: 'A click out of the open menu' },
       toggleHand: { say: 'A click on Hand' },
     },
@@ -250,7 +251,9 @@ export default defineDesign<MeetMachine>({
         ? 'The reactions, at the React control'
         : m.matches(Menu.Start)
           ? 'The kinds of document, at the New document control'
-          : 'No menu',
+          : m.matches(Menu.More)
+            ? 'The options of the call, at the More control'
+            : 'No menu',
     Presenter: m =>
       m.presenterName ? `${m.presenterName} presents ${m.presentedTitle}` : 'Nobody presents',
   },
@@ -605,6 +608,16 @@ export default defineDesign<MeetMachine>({
           say: 'Click out of the menu. The menu closes, and nothing else changes.',
           send: 'closeMenu',
           expect: { menu: 'closed', panel: 'closed' },
+        },
+        {
+          say: 'Click More. The options of the call show.',
+          send: 'toggleMore',
+          expect: { menu: 'more' },
+        },
+        {
+          say: 'Click More again. The menu closes.',
+          send: 'toggleMore',
+          expect: { menu: 'closed' },
         },
         { say: 'Click Chat. The panel opens.', send: 'toggleChat', expect: { panel: 'open' } },
         {

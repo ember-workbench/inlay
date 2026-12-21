@@ -463,7 +463,7 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await join()
     // The fake devices have a camera, no microphone and no screen share.
-    await call().controls.should.deep.equal(['Camera', 'Hand', 'React', 'Chat', 'Leave'])
+    await call().controls.should.deep.equal(['Camera', 'Hand', 'React', 'Chat', 'More', 'Leave'])
     await call().toggleCamera()
     await call().cameraOff.should.be.true()
     await call().leave()

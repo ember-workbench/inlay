@@ -172,6 +172,22 @@ export interface MeetingTexts {
   reconnectingMark: string
   /** The mark of a person whose connection is poor, on the tile. */
   poorConnection: string
+  /** The name of the menu button of a tile. `{name}`: the name of the tile. */
+  tileMenu: string
+  /** The menu item and the More item that hide the tile of the user in the own view. */
+  hideSelf: string
+  /** The note while the tile of the user is hidden. */
+  selfHidden: string
+  /** The button of the note that brings the tile of the user back. */
+  showSelf: string
+  /** The menu item that pins a tile for the user. */
+  pin: string
+  /** The menu item that removes the pin of a tile. */
+  unpin: string
+  /** The name of the mark of a pinned tile, in its caption. */
+  pinnedMark: string
+  /** The control that opens the menu with the options of the call. */
+  more: string
   /** After the name of the documents tab when documents are open. `{count}`: how many. */
   documentsCount: string
 }
@@ -280,6 +296,14 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   speaksMark: 'speaks',
   reconnectingMark: 'Reconnecting…',
   poorConnection: 'Poor connection',
+  tileMenu: 'Options for {name}',
+  hideSelf: 'Hide self view',
+  selfHidden: 'Your view is hidden',
+  showSelf: 'Show',
+  pin: 'Pin for me',
+  unpin: 'Remove the pin',
+  pinnedMark: 'pinned',
+  more: 'More',
   documentsCount: '({count})',
 })
 
@@ -360,10 +384,20 @@ export function callTiles(
   return tiles
 }
 
-/** The tile of the speaker view: a screen share first, else the first other person. */
-export function speakerTile(tiles: readonly CallTile[]): CallTile | undefined {
+/**
+ * The large tile of the speaker view, in this order: the tile that the user pinned, a screen
+ * share, the other person who spoke last, the first other person, the user.
+ */
+export function speakerTile(
+  tiles: readonly CallTile[],
+  options: { pinned?: string | undefined; speaker?: string | undefined } = {},
+): CallTile | undefined {
   return (
-    tiles.find(tile => tile.screen !== undefined) ?? tiles.find(tile => !tile.local) ?? tiles[0]
+    tiles.find(tile => tile.id === options.pinned) ??
+    tiles.find(tile => tile.screen !== undefined) ??
+    tiles.find(tile => !tile.local && tile.id === options.speaker) ??
+    tiles.find(tile => !tile.local) ??
+    tiles[0]
   )
 }
 

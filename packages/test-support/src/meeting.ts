@@ -273,9 +273,54 @@ export class MeetingCallHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-message')))
   }
 
-  /** The names of the buttons of the view, in order: the controls, and a request of a host. */
+  /**
+   * The names of the buttons of the view that have a text, in order: the controls, and a request
+   * of a host. The menu button of a tile has an icon only, so it is not in the list.
+   */
   async controls(): Promise<string[]> {
-    return (await this.elementBy(role('button')).texts()).map(oneLine)
+    return (await this.elementBy(role('button')).texts()).map(oneLine).filter(name => name !== '')
+  }
+
+  /** `grid` or `speaker`: the layout of the tiles now. */
+  async layout(): Promise<string | null> {
+    return this.self.attribute('data-layout')
+  }
+
+  /** Opens the menu of the tile with the name `name`. */
+  async openTileMenu(name: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Options for ${name}` })).click()
+  }
+
+  /** Opens the More menu of the controls. */
+  async openMore(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-more')).click()
+  }
+
+  /** The names of the items of the open menu, in order. */
+  async menuItems(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-menu-item')).texts()).map(oneLine)
+  }
+
+  /** Chooses the item `name` of the open menu. */
+  async chooseMenuItem(name: string): Promise<void> {
+    const items = this.elementBy(testId('inlay-meeting-menu-item'))
+    const names = (await items.texts()).map(oneLine)
+    await items.nth(names.indexOf(name)).click()
+  }
+
+  /** The note that says that the own tile is hidden, or null. */
+  async selfHidden(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-self-hidden-text')))
+  }
+
+  /** Brings the own tile back, with the button of the note. */
+  async showSelf(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-self-show')).click()
+  }
+
+  /** The name of each tile that has the pin of the user. */
+  async pinned(): Promise<string[]> {
+    return this.#tilesWith('data-pinned', 'true')
   }
 
   /** The number of controls that have an icon. */

@@ -7,7 +7,7 @@ import { htmlSafe } from '@ember/template'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
-import { Alert, Button, Icon, Toggle } from '@ember-joinery/ember'
+import { Alert, Button, DropdownMenu, Icon, Toggle } from '@ember-joinery/ember'
 import { createTranscriber, transcriberAudio, TRANSCRIPT_LIMIT } from '@inlay-ts/core'
 import type {
   AudioPlace,
@@ -39,13 +39,18 @@ import { playTrack } from '../../media.ts'
 import { audioMeter } from '../../audio-meter.ts'
 import type { LevelMeter } from '../../audio-meter.ts'
 import { Speaking } from '../../speaking.ts'
-import { CallMachine, Share, Transcript } from '../../call-machine.ts'
+import { CallMachine, Pin, SelfView, Share, Transcript } from '../../call-machine.ts'
+import { watchWidth } from '../../width.ts'
 import {
   CAMERA,
+  EYE_OFF,
   LEAVE,
   LEVELS,
   MICROPHONE,
   MICROPHONE_OFF,
+  MORE,
+  MORE_VERTICAL,
+  PIN,
   SCREEN,
   SPEAKER_VIEW,
 } from '../../meeting-icons.ts'
@@ -99,6 +104,11 @@ export interface MeetingCallSignature {
      * the view shows no such mark: a call gives no statistics yet.
      */
     qualityOf?: ((id: string) => 'poor' | undefined) | undefined
+    /**
+     * Where the view keeps the choices of the user for the next call on this device, for example
+     * `localStorage`. The view keeps if the own tile is hidden. Without it, it keeps nothing.
+     */
+    store?: Pick<Storage, 'getItem' | 'setItem'> | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
@@ -138,6 +148,13 @@ export interface MeetingCallControls {
   readonly canShare: boolean
   readonly sharing: boolean
   readonly speakerView: boolean
+  /** True while the tile of the user is hidden in the own view. Other people see the user. */
+  readonly selfHidden: boolean
+  /** The id of the tile that the user pinned (`local` for the own tile), or undefined. */
+  readonly pinned: string | undefined
+  toggleSelfView: () => void
+  /** Removes the pin of the user. */
+  unpin: () => void
   toggleMicrophone: () => void
   toggleCamera: () => void
   toggleShare: () => void
@@ -149,6 +166,17 @@ export interface MeetingCallControls {
 export interface MeetingCallMark {
   symbol: string
   label: string
+}
+
+/** The menu of a tile: the name of its button, and its items. */
+interface TileMenu {
+  label: string
+  /** `Pin for me`, or `Remove the pin` on the pinned tile. */
+  pinText: string
+  togglePin: () => void
+  hideText: string
+  /** Hides the tile of the user. Only the own tile has this item. */
+  hide: (() => void) | undefined
 }
 
 /** One tile, as the view shows it. */
@@ -174,6 +202,10 @@ interface TileView {
   link: 'reconnecting' | undefined
   /** `poor` when the host app says that the connection of the person is poor. */
   quality: 'poor' | undefined
+  /** True for the tile that the user pinned: the caption has a pin. */
+  pinned: boolean
+  /** The menu of the tile. */
+  menu: TileMenu
   local: boolean
   /** True for the own camera: the user sees it as a mirror does. The sent video does not change. */
   mirrored: boolean
@@ -209,21 +241,23 @@ const MIRRORED_STYLE = htmlSafe(`${MEDIA_STYLE.toString()}; transform: scaleX(-1
 /** A dark surface on a video: white text on it has enough contrast on each picture. */
 const ON_VIDEO = 'rgb(17 22 28 / 0.8)'
 /** The distance of the label from the edges of the tile: less on a small tile. */
-const CAPTION_INSET = 'clamp(0.375rem, 6.25cqi, 0.625rem)'
+const CAPTION_INSET = 'clamp(0.375rem, 12.5cqi - 0.625rem, 0.625rem)'
 
 // The name label: a dark pill with white text. It has its own colours, because a host can make
-// the background of the view transparent. Below a tile width of 10rem, each size goes down to
-// the size of a small tile.
+// the background of the view transparent. From a tile width of 10rem down to 8rem, each size
+// goes down in a line to the size of a small tile.
 const CAPTION_STYLE = htmlSafe(
   `position: absolute; inset-inline-start: ${CAPTION_INSET}; bottom: ${CAPTION_INSET}; ` +
     `max-width: calc(100% - 2 * ${CAPTION_INSET}); box-sizing: border-box; ` +
-    'display: flex; align-items: center; gap: clamp(0.25rem, 3.75cqi, 0.375rem); ' +
-    'padding: clamp(0.125rem, 2.5cqi, 0.25rem) clamp(0.4375rem, 6.25cqi, 0.625rem); ' +
-    'font-size: clamp(0.75rem, 8.75cqi, 0.875rem); line-height: clamp(1rem, 12.5cqi, 1.25rem); ' +
+    'display: flex; align-items: center; gap: clamp(0.25rem, 6.25cqi - 0.25rem, 0.375rem); ' +
+    'padding: clamp(0.125rem, 6.25cqi - 0.375rem, 0.25rem) ' +
+    'clamp(0.4375rem, 9.375cqi - 0.3125rem, 0.625rem); ' +
+    'font-size: clamp(0.75rem, 6.25cqi + 0.25rem, 0.875rem); ' +
+    'line-height: clamp(1rem, 12.5cqi, 1.25rem); ' +
     'font-weight: 600; ' +
     `background: var(--inlay-meeting-caption-background, ${ON_VIDEO}); ` +
     'color: var(--inlay-meeting-caption-foreground, #ffffff); ' +
-    'border-radius: var(--inlay-meeting-caption-radius, clamp(0.375rem, 5cqi, 0.5rem))',
+    'border-radius: var(--inlay-meeting-caption-radius, clamp(0.375rem, 6.25cqi - 0.125rem, 0.5rem))',
 )
 /** A long name gets an ellipsis. */
 const NAME_STYLE = htmlSafe(
@@ -267,9 +301,61 @@ function frame(base: SafeString, speaking: boolean): SafeString {
   return made
 }
 
+// The marks of the host are at the side of the menu button of the tile.
 const MARKS_STYLE = htmlSafe(
-  'position: absolute; inset-inline-end: 0.5rem; top: 0.5rem; display: flex; gap: 0.25rem',
+  'position: absolute; inset-inline-end: 3.25rem; top: 0.5rem; display: flex; gap: 0.25rem',
 )
+/** The menu button of a tile: a dark circle with three dots. It is smaller on a small tile. */
+const TILE_MENU_STYLE = htmlSafe(
+  `position: absolute; inset-inline-end: ${CAPTION_INSET}; top: ${CAPTION_INSET}; ` +
+    'width: clamp(1.5rem, 22cqi, 2.25rem); height: clamp(1.5rem, 22cqi, 2.25rem); ' +
+    'display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; ' +
+    `background: ${ON_VIDEO}; color: #ffffff; cursor: pointer`,
+)
+// An item of a menu: 44 px high, with its name on one line.
+const MENU_ITEM_STYLE = htmlSafe(
+  'display: flex; align-items: center; gap: 0.625rem; box-sizing: border-box; width: 100%; ' +
+    'min-width: 13.5rem; min-height: 2.75rem; font-size: 0.875rem; font-weight: 500; ' +
+    'white-space: nowrap; text-align: start',
+)
+/** The note of a hidden own tile: at the lower end of the tiles, on top of them. */
+const HIDDEN_NOTE =
+  'position: absolute; inset-inline-end: 0.75rem; z-index: 1; margin: 0; display: flex; ' +
+  'align-items: center; gap: 0.625rem; padding: 0.375rem 0.375rem 0.375rem 0.75rem; ' +
+  'font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; ' +
+  `background: ${ON_VIDEO}; color: #ffffff; border-radius: 0.625rem`
+const HIDDEN_NOTE_STYLE = htmlSafe(`${HIDDEN_NOTE}; bottom: 0.75rem`)
+/** In the speaker view, the note is on the large tile, which is before the small tiles. */
+const HIDDEN_NOTE_ON_SPEAKER_STYLE = htmlSafe(
+  `${HIDDEN_NOTE}; bottom: calc(100% + var(--inlay-meeting-gap, 0.75rem) + 0.75rem)`,
+)
+const SHOW_SELF_STYLE = htmlSafe(
+  'height: 2rem; padding: 0 0.75rem; border: 0; border-radius: 0.4375rem; ' +
+    'background: #ffffff; color: #1f2430; font: inherit; cursor: pointer',
+)
+/** The switch of a menu item: a drawing. The item has the state for a screen reader. */
+const SWITCH =
+  'flex: none; position: relative; width: 2.125rem; height: 1.25rem; border-radius: 0.625rem'
+const SWITCH_OFF_STYLE = htmlSafe(`${SWITCH}; background: #6b7280`)
+const SWITCH_ON_STYLE = htmlSafe(`${SWITCH}; background: var(--inlay-meeting-speaking, #0b8f61)`)
+const KNOB =
+  'position: absolute; top: 0.125rem; width: 1rem; height: 1rem; border-radius: 50%; background: #ffffff'
+const KNOB_OFF_STYLE = htmlSafe(`${KNOB}; inset-inline-start: 0.125rem`)
+const KNOB_ON_STYLE = htmlSafe(`${KNOB}; inset-inline-start: 1rem`)
+
+/** A view that is narrower than this, in pixels, shows one large tile and a strip. */
+const NARROW = 480
+/** The key of the choices of the user in `@store`. */
+const STORE_KEY = 'inlay:meeting:view'
+
+// The menu button of a tile shows when the pointer is on the tile, when the button has the
+// focus and while its menu is open. A device with no pointer shows it always.
+const TILE_MENU_CSS =
+  '[data-inlay-meeting-tile-menu]{opacity:0;transition:opacity 120ms}' +
+  '[data-inlay-meeting-tile]:hover [data-inlay-meeting-tile-menu],' +
+  '[data-inlay-meeting-tile-menu]:focus-visible,' +
+  "[data-inlay-meeting-tile-menu][aria-expanded='true']{opacity:1}" +
+  '@media (hover:none){[data-inlay-meeting-tile-menu]{opacity:1}}'
 const MARK_STYLE = htmlSafe(
   'display: grid; place-items: center; min-width: 2rem; height: 2rem; font-size: 1.125rem; ' +
     'background: var(--background); border-radius: var(--radius)',
@@ -311,7 +397,8 @@ const columnsOf = (count: number) => Math.max(1, Math.ceil(Math.sqrt(count)))
  */
 const gridStyle = (columns: number) =>
   htmlSafe(
-    'display: grid; gap: 0.5rem; grid-auto-rows: var(--inlay-meeting-tile-rows, auto); ' +
+    'position: relative; display: grid; gap: 0.5rem; ' +
+      'grid-auto-rows: var(--inlay-meeting-tile-rows, auto); ' +
       'grid-template-columns: repeat(auto-fit, minmax(' +
       `min(100%, max(10rem, calc((100% - ${columns - 1} * 0.5rem) / ${columns}))), 1fr))`,
   )
@@ -326,8 +413,8 @@ const FILL_STYLE = htmlSafe(
 )
 const FILL_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}; aspect-ratio: auto; min-height: 0`)
 const SMALL_TILES = htmlSafe(
-  'display: grid; gap: 0.5rem; grid-template-columns: ' +
-    'var(--inlay-meeting-strip-columns, repeat(auto-fill, minmax(8rem, 1fr)))',
+  'position: relative; display: grid; gap: 0.5rem; grid-template-columns: ' +
+    'var(--inlay-meeting-strip-columns, repeat(auto-fill, minmax(7rem, 1fr)))',
 )
 
 const TileMarks = <template>
@@ -356,6 +443,8 @@ const Tile = <template>
     data-speaking={{if @tile.speaking 'true'}}
     data-link={{@tile.link}}
     data-quality={{@tile.quality}}
+    data-pinned={{if @tile.pinned 'true'}}
+    data-inlay-meeting-tile
     aria-label={{@tile.label}}
     style={{frame @style @tile.speaking}}
     ...attributes
@@ -395,6 +484,11 @@ const Tile = <template>
           <Icon @icon={{LEVELS}} @size={{15}} />
         </span>
       {{/if}}
+      {{#if @tile.pinned}}
+        <span role='img' aria-label={{@texts.pinnedMark}} style='display: flex; flex: none'>
+          <Icon @icon={{PIN}} @size={{14}} />
+        </span>
+      {{/if}}
       <span data-test-inlay-meeting-tile-name style={{NAME_STYLE}}>{{@tile.label}}</span>
       {{#if @tile.host}}
         <span data-test-inlay-meeting-tile-host style={{HOST_STYLE}}>{{@texts.hostMark}}</span>
@@ -420,6 +514,34 @@ const Tile = <template>
       </span>
     {{/if}}
     <TileMarks @marks={{@tile.marks}} />
+    <DropdownMenu @placement='bottom-end' as |m|>
+      <button
+        type='button'
+        data-inlay-meeting-tile-menu
+        data-test-inlay-meeting-tile-menu
+        aria-label={{@tile.menu.label}}
+        style={{TILE_MENU_STYLE}}
+        {{m.trigger}}
+      >
+        <Icon @icon={{MORE_VERTICAL}} @size={{18}} />
+      </button>
+      <m.Content>
+        {{#if @tile.menu.hide}}
+          <m.Item @onSelect={{@tile.menu.hide}} data-test-inlay-meeting-menu-item>
+            <span style={{MENU_ITEM_STYLE}}>
+              <Icon @icon={{EYE_OFF}} @size={{18}} />
+              {{@tile.menu.hideText}}
+            </span>
+          </m.Item>
+        {{/if}}
+        <m.Item @onSelect={{@tile.menu.togglePin}} data-test-inlay-meeting-menu-item>
+          <span style={{MENU_ITEM_STYLE}}>
+            <Icon @icon={{PIN}} @size={{18}} />
+            {{@tile.menu.pinText}}
+          </span>
+        </m.Item>
+      </m.Content>
+    </DropdownMenu>
   </figure>
 </template> satisfies TOC<{
   Args: { tile: TileView; style: SafeString; texts: MeetingTexts }
@@ -491,10 +613,12 @@ export default class MeetingCall
     m.subscribe(() => (this.machineChanges = ++this.#transitions))
     m.on(m.askScreen, () => void this.#askScreen())
     m.on(m.stopScreen, () => this.#stopShare())
+    this.#restore()
     const bump = () => {
       this.changes++
       this.#syncTranscriber()
       this.#syncMeters()
+      this.#syncPin()
     }
     this.#bump = bump
     registerDestructor(this, args.call.subscribe(bump))
@@ -508,6 +632,8 @@ export default class MeetingCall
   }
 
   get speakerView(): boolean {
+    // A narrow view and a pin need the large tile.
+    if (this.narrow || this.pinned !== undefined) return true
     const { layout } = this.args
     const chosen = this.chosen
     return chosen && chosen.under === layout ? chosen.speaker : layout === 'speaker'
@@ -522,9 +648,37 @@ export default class MeetingCall
     return callStatus(this.args.call)
   }
 
-  get tiles(): TileView[] {
+  /** True while the view is narrow: it shows one large tile and a strip of small tiles. */
+  @tracked private narrow = false
+  setWidth = (width: number) => {
+    const narrow = width < NARROW
+    if (narrow !== this.narrow) this.narrow = narrow
+  }
+
+  get selfHidden(): boolean {
+    void this.machineChanges
+    return this.m.matches(SelfView.Hidden)
+  }
+
+  get pinned(): string | undefined {
+    void this.machineChanges
+    return this.m.pinned
+  }
+
+  /** `grid` or `speaker`: the layout of the tiles now. */
+  get layoutNow(): 'grid' | 'speaker' {
+    return this.speaker ? 'speaker' : 'grid'
+  }
+
+  /** The tiles of the call that the user sees: not the own tile while it is hidden. */
+  get #shown(): CallTile[] {
     void this.changes
     const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
+    return this.selfHidden ? tiles.filter(tile => !tile.local) : tiles
+  }
+
+  get tiles(): TileView[] {
+    const tiles = this.#shown
     return tiles.map(tile => this.#view(tile, tiles))
   }
 
@@ -538,9 +692,8 @@ export default class MeetingCall
 
   get speaker(): TileView | undefined {
     if (!this.speakerView) return undefined
-    const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
-    void this.changes
-    const speaker = speakerTile(tiles)
+    const tiles = this.#shown
+    const speaker = speakerTile(tiles, { pinned: this.pinned, speaker: this.speakerId })
     return speaker ? this.#view(speaker, tiles) : undefined
   }
 
@@ -695,10 +848,57 @@ export default class MeetingCall
     }
   }
 
+  #menu(tile: CallTile, label: string): TileMenu {
+    const texts = this.texts
+    const pinned = this.pinned === tile.id
+    return {
+      label: fillText(texts.tileMenu, { name: label }),
+      pinText: pinned ? texts.unpin : texts.pin,
+      togglePin: () => (pinned ? this.m.unpin() : this.m.pinTile(tile.id)),
+      hideText: texts.hideSelf,
+      hide: tile.local ? () => this.setSelfHidden(true) : undefined,
+    }
+  }
+
+  setSelfHidden = (hidden: boolean) => {
+    const m = this.m
+    if (hidden === m.matches(SelfView.Hidden)) return
+    if (hidden) {
+      // A hidden tile cannot be the large tile.
+      if (m.pinned === 'local') m.unpin()
+      m.hideSelf()
+    } else m.showSelf()
+    this.args.store?.setItem(STORE_KEY, JSON.stringify({ selfHidden: hidden }))
+  }
+  toggleSelfView = () => this.setSelfHidden(!this.selfHidden)
+  showSelf = () => this.setSelfHidden(false)
+  unpin = () => {
+    if (this.m.matches(Pin.Pinned)) this.m.unpin()
+  }
+
+  /** The choice of the last call on this device: the own tile starts hidden. */
+  #restore() {
+    try {
+      const kept: unknown = JSON.parse(this.args.store?.getItem(STORE_KEY) ?? 'null')
+      const hidden = typeof kept === 'object' && kept !== null && 'selfHidden' in kept
+      if (hidden && kept.selfHidden === true) this.m.hideSelf()
+    } catch {
+      // A store with an other text under the key: the view starts with the own tile.
+    }
+  }
+
+  /** Removes the pin of a tile that is not in the call. */
+  #syncPin() {
+    const pinned = this.m.pinned
+    if (pinned === undefined || pinned === 'local') return
+    if (!this.#call.peers.some(peer => peer.peer === pinned)) this.m.unpin()
+  }
+
   #view(tile: CallTile, tiles: readonly CallTile[]): TileView {
     const texts = this.texts
     const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
     const shared = {
+      pinned: this.pinned === tile.id,
       marks: this.args.marksOf?.(tile.id) ?? [],
       id: tile.id,
       initials: initials(tile.name),
@@ -707,9 +907,11 @@ export default class MeetingCall
       ...this.#marks(tile),
     }
     if (tile.screen) {
+      const label = fillText(texts.sharing, { name: tile.local ? name : tile.name })
       return {
         ...shared,
-        label: fillText(texts.sharing, { name: tile.local ? name : tile.name }),
+        label,
+        menu: this.#menu(tile, label),
         show: 'screen',
         track: tile.screen,
         mirrored: false,
@@ -718,6 +920,7 @@ export default class MeetingCall
     return {
       ...shared,
       label: name,
+      menu: this.#menu(tile, name),
       show: tile.video ? 'video' : 'initials',
       track: tile.video,
       mirrored: tile.local && tile.video !== undefined,
@@ -728,6 +931,8 @@ export default class MeetingCall
 
   /** The ids of the people who speak now: `local` for the user, else the peer id. */
   @tracked private speakingIds: readonly string[] = []
+  /** The id of the person who started to speak last, for the large tile of the speaker view. */
+  @tracked private speakerId: string | undefined
   readonly #speaking = new Speaking()
   /** The meter of each audio track of the call, and the person of the track. */
   readonly #meters = new Map<CallMediaTrack, { id: string; meter: LevelMeter }>()
@@ -772,6 +977,8 @@ export default class MeetingCall
     if (ids.length !== before.length || ids.some((id, index) => id !== before[index])) {
       this.speakingIds = ids
     }
+    const latest = this.#speaking.latest
+    if (latest !== this.speakerId) this.speakerId = latest
   }
 
   #stopSpeech() {
@@ -972,10 +1179,13 @@ export default class MeetingCall
     <section
       data-test-inlay-meeting-call
       data-state={{this.status}}
+      data-layout={{this.layoutNow}}
       aria-label={{this.texts.people}}
       style={{this.rootStyle}}
+      {{watchWidth this.setWidth}}
       ...attributes
     >
+      <style>{{TILE_MENU_CSS}}</style>
       {{#if this.message}}
         {{#if this.messageIsAlert}}
           <Alert role='alert' data-test-inlay-meeting-message as |a|>
@@ -1028,6 +1238,22 @@ export default class MeetingCall
           {{#each this.others key='id' as |tile|}}
             <Tile @tile={{tile}} @style={{this.tileStyle}} @texts={{this.texts}} />
           {{/each}}
+          {{#if this.selfHidden}}
+            <p
+              data-test-inlay-meeting-self-hidden
+              role='status'
+              style={{if this.speaker HIDDEN_NOTE_ON_SPEAKER_STYLE HIDDEN_NOTE_STYLE}}
+            >
+              <Icon @icon={{EYE_OFF}} @size={{16}} />
+              <span data-test-inlay-meeting-self-hidden-text>{{this.texts.selfHidden}}</span>
+              <button
+                type='button'
+                data-test-inlay-meeting-self-show
+                style={{SHOW_SELF_STYLE}}
+                {{on 'click' this.showSelf}}
+              >{{this.texts.showSelf}}</button>
+            </p>
+          {{/if}}
         </div>
 
         {{#each this.audio key='peer' as |sound|}}
@@ -1094,6 +1320,32 @@ export default class MeetingCall
               <Icon @icon={{SPEAKER_VIEW}} @size={{18}} data-test-inlay-meeting-control-icon />
               <span data-inlay-meeting-control-label>{{this.texts.speakerView}}</span>
             </Toggle>
+            <DropdownMenu @placement='top' as |m|>
+              <Button
+                @variant='outline'
+                data-test-inlay-meeting-control
+                data-test-inlay-meeting-more
+                {{m.trigger}}
+              >
+                <Icon @icon={{MORE}} @size={{18}} data-test-inlay-meeting-control-icon />
+                <span data-inlay-meeting-control-label>{{this.texts.more}}</span>
+              </Button>
+              <m.Content>
+                <button
+                  type='button'
+                  data-test-inlay-meeting-menu-item
+                  style={{MENU_ITEM_STYLE}}
+                  {{m.checkboxItem checked=this.selfHidden onCheckedChange=this.setSelfHidden}}
+                >
+                  <Icon @icon={{EYE_OFF}} @size={{18}} />
+                  <span style='flex: 1'>{{this.texts.hideSelf}}</span>
+                  <span
+                    aria-hidden='true'
+                    style={{if this.selfHidden SWITCH_ON_STYLE SWITCH_OFF_STYLE}}
+                  ><span style={{if this.selfHidden KNOB_ON_STYLE KNOB_OFF_STYLE}}></span></span>
+                </button>
+              </m.Content>
+            </DropdownMenu>
             <Button
               data-test-inlay-meeting-control
               data-test-inlay-meeting-leave

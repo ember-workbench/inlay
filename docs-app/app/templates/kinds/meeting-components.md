@@ -413,6 +413,7 @@ await view.controls.should.deep.equal([
   'Mute microphone',
   'Turn off camera',
   'Speaker view',
+  'More',
   'Leave',
 ])
 ```

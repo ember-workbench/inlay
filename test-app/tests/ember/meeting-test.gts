@@ -82,6 +82,14 @@ async function speaks(view: MeetingCallHarness, names: string[]) {
   await view.speaking.should.deep.equal(names)
 }
 
+/** Waits until the call has the layout `layout`: the view measures its width after the render. */
+async function laidOut(view: MeetingCallHarness, layout: string) {
+  for (let tries = 0; tries < 60 && (await view.layout()) !== layout; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await view.layout.should.equal(layout)
+}
+
 let n = 0
 const newId = () => `id-${++n}`
 
@@ -306,9 +314,10 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       'Turn off camera',
       'Share screen',
       'Speaker view',
+      'More',
       'Leave',
     ])
-    await view.controlIcons.should.equal(5)
+    await view.controlIcons.should.equal(6)
     await a11yAuditChecked()
   })
 
@@ -413,6 +422,142 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await settled()
     await view.reconnecting.should.deep.equal([])
     await a11yAuditChecked()
+  })
+
+  test('the user hides the own tile, and a note brings it back', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    await view.openTileMenu('Ana Lima (you)')
+    await view.menuItems.should.deep.equal(['Hide self view', 'Pin for me'])
+    await view.chooseMenuItem('Hide self view')
+    // The other tiles take the space. Other people continue to see the user.
+    await view.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    await view.selfHidden.should.equal('Your view is hidden')
+    await log().text.should.equal('')
+    await a11yAuditChecked()
+    await view.showSelf()
+    await view.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
+    await view.selfHidden.should.be.null()
+  })
+
+  test('the More menu hides the own tile and shows it again', async function () {
+    const { view } = await show(threePeople())
+    await view.openMore()
+    await view.menuItems.should.deep.equal(['Hide self view'])
+    await view.chooseMenuItem('Hide self view')
+    await view.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    await view.openMore()
+    await view.chooseMenuItem('Hide self view')
+    await view.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
+  })
+
+  test('the user pins a tile: it is the large tile until the user removes the pin', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    await view.speaker.should.be.null()
+    await view.openTileMenu('Chi Nguyen')
+    await view.menuItems.should.deep.equal(['Pin for me'])
+    await view.chooseMenuItem('Pin for me')
+    await view.speaker.should.equal('Chi Nguyen')
+    await view.pinned.should.deep.equal(['Chi Nguyen'])
+    await view.tiles.should.deep.equal(['Chi Nguyen', 'Ana Lima (you)', 'Ben Okafor'])
+    await a11yAuditChecked()
+    await view.openTileMenu('Chi Nguyen')
+    await view.menuItems.should.deep.equal(['Remove the pin'])
+    await view.chooseMenuItem('Remove the pin')
+    await view.speaker.should.be.null()
+    await view.pinned.should.deep.equal([])
+  })
+
+  test('the pin ends when the pinned person leaves', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    await view.openTileMenu('Ben Okafor')
+    await view.chooseMenuItem('Pin for me')
+    await view.speaker.should.equal('Ben Okafor')
+    call.removePeer('ben')
+    await settled()
+    await view.speaker.should.be.null()
+    await view.tiles.should.deep.equal(['Ana Lima (you)', 'Chi Nguyen'])
+  })
+
+  test('the large tile of the speaker view is the other person who spoke last', async function () {
+    const call = threePeople()
+    const levels = new Map<unknown, number>()
+    const meterOf = (track: unknown) => ({
+      read: () => levels.get(track) ?? 0,
+      stop: () => undefined,
+    })
+    await render(
+      <template>
+        <MeetingCall
+          @call={{call}}
+          @name="Ana Lima"
+          @nameOf={{nameOf}}
+          @meterOf={{meterOf}}
+          @layout="speaker"
+        />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.speaker.should.equal('Ben Okafor')
+    const chi = call.remoteTracks.find(entry => entry.peer === 'chi' && entry.kind === 'audio')
+    levels.set(chi?.track, 0.6)
+    await speaks(view, ['Chi Nguyen'])
+    await view.speaker.should.equal('Chi Nguyen')
+  })
+
+  test('a narrow view shows one large tile and a strip of small tiles', async function () {
+    const call = threePeople()
+    class Box {
+      @tracked width = 800
+    }
+    const box = new Box()
+    const style = (width: number) => `width: ${width}px`
+    await render(
+      <template>
+        <div style={{style box.width}}>
+          <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} />
+        </div>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await laidOut(view, 'grid')
+    await view.speaker.should.be.null()
+    box.width = 400
+    await settled()
+    await laidOut(view, 'speaker')
+    await view.speaker.should.equal('Ben Okafor')
+    box.width = 800
+    await settled()
+    await laidOut(view, 'grid')
+  })
+
+  test('the choice to hide the own tile stays in the store of the host app', async function () {
+    const call = threePeople()
+    const saved = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+    const shown = async () => {
+      await render(
+        <template>
+          <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @store={{store}} />
+        </template>,
+      )
+      return new MeetingCallHarness(ember())
+    }
+    const first = await shown()
+    await first.openMore()
+    await first.chooseMenuItem('Hide self view')
+    await first.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    // The next call on this device starts with the own tile hidden.
+    const second = await shown()
+    await second.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    await second.showSelf()
+    const third = await shown()
+    await third.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
   })
 
   test('the view follows a change of @layout after the start', async function () {

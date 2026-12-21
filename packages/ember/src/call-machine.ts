@@ -1,5 +1,5 @@
-// The call controls of `<MeetingCall>` as one Switchyard statechart: the screen share and the
-// transcript of the user. The component does the work of each emit, and sends each result of
+// The call controls of `<MeetingCall>` as one Switchyard statechart: the screen share, the
+// transcript of the user, the own tile and the pin. The component does the work of each emit, and sends each result of
 // the browser and of the engine as an event. Each state value and each event method has a JSDoc
 // line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
@@ -29,10 +29,38 @@ export class Transcript extends State {
   static Failed = Transcript.of('failed')
 }
 
+/** The tile of the user in the own view. Other people see the user in each state. */
+export class SelfView extends State {
+  declare private readonly brand: never
+  /** The tile of the user is with the other tiles. */
+  static Shown = SelfView.of('shown')
+  /** The user hid the own tile. A note brings it back. */
+  static Hidden = SelfView.of('hidden')
+}
+
+/** The pin of the user: one tile that stays the large tile, in the view of the user only. */
+export class Pin extends State {
+  declare private readonly brand: never
+  /** No tile has a pin. */
+  static None = Pin.of('none')
+  /** One tile has the pin: `pinned` is its id. */
+  static Pinned = Pin.of('pinned')
+}
+
 /** The call controls. It emits `askScreen` and `stopScreen`. */
-export class CallMachine extends Machine<{ share: Share; transcript: Transcript }> {
+export class CallMachine extends Machine<{
+  share: Share
+  transcript: Transcript
+  selfView: SelfView
+  pin: Pin
+}> {
   @region(Share) declare share: Share
   @region(Transcript) declare transcript: Transcript
+  @region(SelfView) declare selfView: SelfView
+  @region(Pin) declare pin: Pin
+
+  /** The id of the tile that has the pin: `local` for the user, else the peer id. */
+  pinned: string | undefined = undefined
 
   /** Where the engine sends the audio of the user, while it runs. */
   place: AudioPlace | undefined = undefined
@@ -79,6 +107,26 @@ export class CallMachine extends Machine<{ share: Share; transcript: Transcript 
   @transition({ from: [Transcript.On, Transcript.Failed], to: Transcript.Off })
   transcriberStopped() {
     this.place = undefined
+  }
+
+  /** The user hides the own tile. */
+  @transition({ from: SelfView.Shown, to: SelfView.Hidden })
+  hideSelf() {}
+
+  /** The user brings the own tile back. */
+  @transition({ from: SelfView.Hidden, to: SelfView.Shown })
+  showSelf() {}
+
+  /** The user pins the tile `id`. A pin on an other tile goes to this one. */
+  @transition({ from: [Pin.None, Pin.Pinned], to: Pin.Pinned })
+  pinTile(id: string) {
+    this.pinned = id
+  }
+
+  /** The user removes the pin, or the person of the pinned tile left. */
+  @transition({ from: Pin.Pinned, to: Pin.None })
+  unpin() {
+    this.pinned = undefined
   }
 
   // ------------------------------------------------------------------ emitted events

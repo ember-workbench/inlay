@@ -74,6 +74,8 @@ export class Menu extends State {
   static Reactions = Menu.of('reactions')
   /** The kinds of document show at the New document control. */
   static Start = Menu.of('start')
+  /** The options of the call show at the More control. */
+  static More = Menu.of('more')
 }
 
 /** The display mode of the page. The page follows the system until the person makes a choice. */
@@ -729,7 +731,7 @@ export class MeetMachine extends Machine<{
    * Esc closes the top layer only: an open menu, then the drawer of the grid, then the notice of
    * the presenter. Esc never leaves the call and never changes the mode.
    */
-  @transition({ from: [Menu.Reactions, Menu.Start], to: Menu.Closed })
+  @transition({ from: [Menu.Reactions, Menu.Start, Menu.More], to: Menu.Closed })
   @transition({
     from: Panel.Open,
     to: Panel.Closed,
@@ -768,7 +770,7 @@ export class MeetMachine extends Machine<{
 
   /** The React control opens the reactions, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Start],
+    from: [Menu.Closed, Menu.Start, Menu.More],
     to: Menu.Reactions,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
@@ -777,15 +779,24 @@ export class MeetMachine extends Machine<{
 
   /** The New document control opens the kinds of document, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Reactions],
+    from: [Menu.Closed, Menu.Reactions, Menu.More],
     to: Menu.Start,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
   @transition({ from: Menu.Start, to: Menu.Closed })
   toggleStart() {}
 
+  /** The More control opens the options of the call, and closes them when they are open. */
+  @transition({
+    from: [Menu.Closed, Menu.Reactions, Menu.Start],
+    to: Menu.More,
+    guard: (m: MeetMachine) => m.inCall,
+  })
+  @transition({ from: Menu.More, to: Menu.Closed })
+  toggleMore() {}
+
   /** A click out of the open menu closes it. Each menu of the page closes this way. */
-  @transition({ from: [Menu.Reactions, Menu.Start], to: Menu.Closed })
+  @transition({ from: [Menu.Reactions, Menu.Start, Menu.More], to: Menu.Closed })
   closeMenu() {}
 
   /**
@@ -803,7 +814,7 @@ export class MeetMachine extends Machine<{
 
   /** The person is out of the call, where the page has no menu. */
   @always({
-    from: [Menu.Reactions, Menu.Start],
+    from: [Menu.Reactions, Menu.Start, Menu.More],
     to: Menu.Closed,
     guard: (m: MeetMachine) => !m.inCall,
   })

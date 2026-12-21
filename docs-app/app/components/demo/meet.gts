@@ -21,6 +21,7 @@ import {
   AppShell,
   Button,
   ButtonGroup,
+  DropdownMenu,
   Empty,
   Icon,
   Input,
@@ -147,6 +148,16 @@ const ICONS = {
   send: [path('M5 12h14'), path('m13 6 6 6-6 6')],
   microphone: MICROPHONE,
   microphoneOff: [...MICROPHONE, SLASH],
+  more: [
+    ['circle', { cx: 5, cy: 12, r: 1.4, fill: 'currentColor' }],
+    ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }],
+    ['circle', { cx: 19, cy: 12, r: 1.4, fill: 'currentColor' }],
+  ],
+  eyeOff: [
+    path('M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z'),
+    ['circle', { cx: 12, cy: 12, r: 2.5 }],
+    path('M4 4l16 16'),
+  ],
   camera: CAMERA,
   cameraOff: [...CAMERA, SLASH],
   share: [
@@ -235,6 +246,9 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
 /** The engines of the transcript, from the build variables and the link. */
 registerWhisperTranscriber()
 const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
+
+/** The call keeps the choices of the person here, for the next meeting on this device. */
+const VIEW_STORE = window.localStorage
 
 /** The texts of the panel of this page. */
 const PANEL_TEXTS = {
@@ -836,6 +850,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.matches(Menu.Start)
   }
 
+  get moreOpen(): boolean {
+    return this.m.matches(Menu.More)
+  }
+
   get offline(): boolean {
     return this.m.matches(MeetingDoc.Unavailable)
   }
@@ -958,12 +976,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * A menu of the page tells the machine that its control, a press out of it or Esc changed it.
    * Each menu uses this, so each one opens and closes the same way.
    */
-  setMenu = (menu: 'reactions' | 'start', open: boolean) => {
-    const shown = menu === 'reactions' ? this.reactionsOpen : this.startOpen
-    if (open === shown) return
+  setMenu = (menu: 'reactions' | 'start' | 'more', open: boolean) => {
+    const shown = { reactions: this.reactionsOpen, start: this.startOpen, more: this.moreOpen }
+    if (open === shown[menu]) return
     if (!open) this.m.closeMenu()
     else if (menu === 'reactions') this.m.toggleReactions()
-    else this.m.toggleStart()
+    else if (menu === 'start') this.m.toggleStart()
+    else this.m.toggleMore()
   }
 
   /** The reactions that go up the screen now, each with the name of its person. */
@@ -1732,8 +1751,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @user={{this.user}}
                       @transcription={{TRANSCRIPTION}}
                       @onTranscriber={{this.setTranscriber}}
+                      @store={{VIEW_STORE}}
                     >
-                      <:controls>
+                      <:controls as |controls|>
                         <div class='meet-controls'>
                           <time class='meet-clock' data-test-meet-clock>{{this.clock}}</time>
                           {{#if this.hasMicrophone}}
@@ -1816,6 +1836,38 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               {{on 'click' (send this.m 'toggleChat')}}
                             />
                           {{/if}}
+                          <DropdownMenu
+                            @open={{this.moreOpen}}
+                            @onOpenChange={{fn this.setMenu 'more'}}
+                            @placement='top'
+                            as |menu|
+                          >
+                            <RailButton
+                              @icon={{ICONS.more}}
+                              @label='More'
+                              data-test-inlay-meeting-more
+                              {{menu.trigger}}
+                            />
+                            <menu.Content>
+                              <button
+                                type='button'
+                                class='meet-more-item'
+                                data-test-inlay-meeting-menu-item
+                                {{menu.checkboxItem
+                                  checked=controls.selfHidden
+                                  onCheckedChange=controls.toggleSelfView
+                                }}
+                              >
+                                <Icon @icon={{ICONS.eyeOff}} @size={{18}} />
+                                <span>Hide self view</span>
+                                <span
+                                  class='meet-switch'
+                                  data-on={{if controls.selfHidden 'true'}}
+                                  aria-hidden='true'
+                                ></span>
+                              </button>
+                            </menu.Content>
+                          </DropdownMenu>
                           <RailButton
                             class='meet-leave'
                             @icon={{ICONS.leave}}

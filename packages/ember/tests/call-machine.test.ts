@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CallMachine, Share, Transcript } from '../src/call-machine.ts'
+import { CallMachine, Pin, SelfView, Share, Transcript } from '../src/call-machine.ts'
 
 function recorded() {
   const m = new CallMachine()
@@ -59,5 +59,44 @@ describe('CallMachine', () => {
     expect(m.place).toBeUndefined()
     m.transcriberStopped()
     expect(m.matches(Transcript.Off)).toBe(true)
+  })
+})
+
+describe('CallMachine: the view of the user', () => {
+  it('hides the own tile, and shows it again', () => {
+    const m = new CallMachine()
+    expect(m.matches(SelfView.Shown)).toBe(true)
+    expect(m.can.showSelf).toBe(false)
+    m.hideSelf()
+    expect(m.matches(SelfView.Hidden)).toBe(true)
+    expect(m.can.hideSelf).toBe(false)
+    m.showSelf()
+    expect(m.matches(SelfView.Shown)).toBe(true)
+  })
+
+  it('pins one tile, pins an other tile in its place, and removes the pin', () => {
+    const m = new CallMachine()
+    expect(m.matches(Pin.None)).toBe(true)
+    expect(m.pinned).toBeUndefined()
+    m.pinTile('ben')
+    expect(m.matches(Pin.Pinned)).toBe(true)
+    expect(m.pinned).toBe('ben')
+    m.pinTile('chi')
+    expect(m.pinned).toBe('chi')
+    m.unpin()
+    expect(m.matches(Pin.None)).toBe(true)
+    expect(m.pinned).toBeUndefined()
+    expect(m.can.unpin).toBe(false)
+  })
+
+  it('the share and the view of the user do not change each other', () => {
+    const m = new CallMachine()
+    m.hideSelf()
+    m.pinTile('ben')
+    m.shareScreen()
+    m.screenGranted()
+    expect(m.matches(Share.On)).toBe(true)
+    expect(m.matches(SelfView.Hidden)).toBe(true)
+    expect(m.pinned).toBe('ben')
   })
 })
