@@ -14,6 +14,7 @@ import { spokenText } from '../../packages/whisper/src/recognizer.ts'
 import type { Recognizer } from '../../packages/whisper/src/recognizer.ts'
 import { speechSegments } from '../../packages/whisper/src/segments.ts'
 import { allowedOrigin } from '../../relay/src/origin.ts'
+import type { LiveStream } from './live.ts'
 
 /** Makes mono samples at 16 kHz from the audio of a browser. */
 export interface Decoder {
@@ -41,6 +42,11 @@ const SPEAK_QUEUE = 8
 export interface TranscribeOptions {
   /** Starts a decoder for one connection. It calls `onEnd` when it cannot read the audio. */
   decode(onAudio: (audio: Float32Array) => void, onEnd: () => void): Decoder
+  /**
+   * The live engine for a language, or undefined for none. A live engine gives the words while
+   * the person speaks; without one, Whisper reads each sentence after it ends.
+   */
+  live?: ((language: string | undefined) => LiveStream | undefined) | undefined
   /** The model for a language (a code of Whisper, such as `pt`, or undefined). */
   recognizer(language: string | undefined): Recognizer
   /** True for the `Origin` header of a page that can use the server. */
@@ -239,6 +245,15 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
     }
 
     const start = (language: string | undefined) => {
+      const live = options.live?.(language)
+      if (live) {
+        decoder = options.decode(audio => {
+          const said = live.push(audio)
+          if (said) send(said.text, said.final)
+        }, end)
+        socket.once('close', () => live.end())
+        return
+      }
       const recognize = options.recognizer(language)
       const segmenter = speechSegments({
         onSpeech: () => send('…', false),

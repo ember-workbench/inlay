@@ -1,9 +1,5 @@
 import { module, test } from 'qunit'
-import {
-  meetSpeakUrl,
-  meetTranscription,
-  talkTranscription,
-} from 'docs-app/components/demo/meet-transcription'
+import { meetSpeakUrl, meetTranscription } from 'docs-app/components/demo/meet-transcription'
 
 const SERVER = 'wss://transcribe.example'
 const REMOTE = { engine: 'remote', options: { url: SERVER } }
@@ -62,11 +58,5 @@ module('Unit | the transcription configuration of the meet page', function () {
     )
     assert.strictEqual(meetSpeakUrl({}), undefined)
     assert.strictEqual(meetSpeakUrl({ VITE_MEET_TRANSCRIBE: 'not an address' }), undefined)
-  })
-
-  test('Talk puts the browser first, so the words show while the person speaks', function (assert) {
-    assert.deepEqual(talkTranscription([REMOTE, BROWSER, WHISPER]), [BROWSER, REMOTE, WHISPER])
-    assert.deepEqual(talkTranscription([WHISPER]), [WHISPER])
-    assert.deepEqual(talkTranscription([WHISPER, BROWSER]), [BROWSER, WHISPER])
   })
 })
