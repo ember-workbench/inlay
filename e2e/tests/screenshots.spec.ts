@@ -62,6 +62,8 @@ it.describe('the share link of a meeting', () => {
   it('the picture of the join screen with the short link', async ({ page }) => {
     await openDesignMeeting(page)
     await page.getByRole('button', { name: 'Go to the room' }).click()
+    // The browser refuses the camera after a time. Then the button is active.
+    await expect(page.getByRole('button', { name: 'Join now' })).toBeEnabled()
     await page.evaluate(() => document.fonts.ready)
     // The camera of the test browser and the id of the new room change from run to run: they
     // are masked.
