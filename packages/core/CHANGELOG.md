@@ -1,5 +1,21 @@
 # @inlay-ts/core
 
+## 0.8.0
+
+### Minor Changes
+
+- aa775bc: A web address in a chat message of `<MeetingPanel>` is a link that opens in a new tab. With the
+  new `@unfurl` argument, the first link of a message has a preview card: the site, the title, the
+  description and the picture of the page. `remoteUnfurl(server)` asks a server for the preview
+  (`GET /unfurl?url=`); the setup agent server of the meet page has that path, with the guard for
+  public addresses. `@inlay-ts/core` has `linkParts`, `firstLink` and `parseLinkPreview`.
+  `MeetingPanelHarness` has `links`, `linkAddress` and `previews`.
+
+### Patch Changes
+
+- e513db8: The remote transcriber records at once, and sends the audio when the socket opens: a server that
+  answers slowly does not lose the first words.
+
 ## 0.7.0
 
 ### Minor Changes
