@@ -1434,6 +1434,76 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     }
   })
 
+  test('a web address in a message is a link that opens in a new tab', async function () {
+    const meeting = memoryMeeting()
+    const panel = await show(meeting)
+    await panel.send('Read https://ember-workbench.dev/jig/ before the call.')
+    await panel.messages.should.deep.equal([
+      'Ana Lima: Read https://ember-workbench.dev/jig/ before the call.',
+    ])
+    await panel.links.should.deep.equal(['https://ember-workbench.dev/jig/'])
+    await panel.linkAddress.should.equal('https://ember-workbench.dev/jig/')
+    await panel.previews.should.deep.equal([])
+    await panel.send('javascript:alert(1)')
+    await panel.links.should.deep.equal(['https://ember-workbench.dev/jig/'])
+    await a11yAuditChecked()
+  })
+
+  test('with @unfurl, a message with a link has a preview card, one request for each address', async function (assert) {
+    const meeting = memoryMeeting()
+    const asked: string[] = []
+    const unfurl = (url: string) => {
+      asked.push(url)
+      return Promise.resolve(
+        url.includes('jig')
+          ? {
+              url,
+              title: 'Jig',
+              description: 'Stories for Ember components.',
+              image: null,
+              site: 'Ember Workbench',
+            }
+          : null,
+      )
+    }
+    await render(
+      <template>
+        <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @unfurl={{unfurl}} />
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.send('https://ember-workbench.dev/jig/')
+    await panel.send('Again: https://ember-workbench.dev/jig/ and https://a.dev/none')
+    await panel.send('https://a.dev/none')
+    await settled()
+    await panel.previews.should.deep.equal(['Ember Workbench: Jig', 'Ember Workbench: Jig'])
+    assert.deepEqual(
+      asked,
+      ['https://ember-workbench.dev/jig/', 'https://a.dev/none'],
+      'the panel asks one time for each address',
+    )
+    await a11yAuditChecked()
+  })
+
+  test('a preview that does not come, or that is not a preview, shows no card', async function () {
+    const meeting = memoryMeeting()
+    const unfurl = (url: string) =>
+      url.includes('down')
+        ? Promise.reject(new Error('The server is down.'))
+        : Promise.resolve({ url: 'javascript:alert(1)', title: 'Bad' })
+    await render(
+      <template>
+        <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @unfurl={{unfurl}} />
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.send('https://a.dev/down')
+    await panel.send('https://a.dev/bad')
+    await settled()
+    await panel.links.should.deep.equal(['https://a.dev/down', 'https://a.dev/bad'])
+    await panel.previews.should.deep.equal([])
+  })
+
   test('refuses an empty message', async function () {
     const panel = await show(memoryMeeting())
     await panel.send('   ')

@@ -35,3 +35,36 @@ it('Follow opens the document that the host presents', async ({ page }) => {
   await follow.click()
   await expect(follow).toHaveAttribute('aria-pressed', 'false')
 })
+
+it('a web address in the chat is a link, and its preview card opens the same address', async ({
+  page,
+}) => {
+  await page.goto(story('Inlay/Meeting/Panel, chat with links'))
+  const panel = test(page, 'inlay-meeting-panel')
+  const links = test(panel, 'inlay-meeting-chat-link')
+  await expect(links).toHaveText(['https://ember-workbench.dev/jig/', 'www.example.com/notes'])
+  await expect(links.first()).toHaveAttribute('href', 'https://ember-workbench.dev/jig/')
+  await expect(links.last()).toHaveAttribute('href', 'https://www.example.com/notes')
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
+
+  // One card: the second address has no preview.
+  const card = test(panel, 'inlay-meeting-chat-preview')
+  await expect(card).toHaveCount(1)
+  await expect(card).toHaveAttribute('href', 'https://ember-workbench.dev/jig/')
+  await expect(card).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(test(card, 'inlay-meeting-chat-preview-title')).toHaveText(
+    'Jig: stories for Ember components',
+  )
+
+  // A new message with an address is a link at once. Markup stays text.
+  await test(panel, 'inlay-meeting-chat-input').fill('<b>See</b> https://example.org/a.')
+  await test(panel, 'inlay-meeting-chat-send').click()
+  await expect(test(panel, 'inlay-meeting-chat-text').last()).toHaveText(
+    '<b>See</b> https://example.org/a.',
+  )
+  await expect(links.last()).toHaveAttribute('href', 'https://example.org/a')
+  await expect(links.last()).toHaveText('https://example.org/a')
+})

@@ -150,6 +150,13 @@ await render(
 `@now` is the clock (`Date.now` without it). `@newId` makes the id of a new message or agenda
 item (`crypto.randomUUID` without it).
 
+A web address in a message is a link that opens in a new tab. `@unfurl` gets the preview of a
+link: with it, the first link of a message has a card with the site, the title, the description
+and the picture of the page. A browser cannot read an other site, so a server reads the page.
+`remoteUnfurl(server)` of `@inlay-ts/ember` asks `GET <server>/unfurl?url=<address>` for the
+preview. The setup agent server (`meet-agent/`) has that path. It reads only public addresses.
+The panel checks each preview with `parseLinkPreview` of `@inlay-ts/core`.
+
 ### Documents and present mode
 
 The Documents tab lists the documents of the meeting. Each document has a present button. With

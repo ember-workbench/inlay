@@ -8,6 +8,8 @@ import type { TranscriptionConfig } from '@inlay-ts/core'
  *   the default list.
  * - `VITE_MEET_TRANSCRIBE`: the `wss:` address of a transcript server (`transcribe/`), for the
  *   default list.
+ * - `VITE_MEET_TRANSCRIBE_THIRD_PARTY`: `true` when that server sends the voice to a speech
+ *   service (AssemblyAI). The page then says that a third party hears the voice.
  */
 export type TranscriptionEnv = Readonly<Record<string, unknown>>
 
@@ -40,9 +42,12 @@ function fromVariable(json: unknown): TranscriptionConfig[] | undefined {
  * the browser, and in some browsers it starts and then hears nothing.
  * Whisper on the device is last, because the person must get the model.
  */
-function defaults(server: string | undefined): TranscriptionConfig[] {
+function defaults(server: string | undefined, thirdParty: boolean): TranscriptionConfig[] {
+  const remote: TranscriptionConfig = thirdParty
+    ? { engine: 'remote', allowThirdParty: true, options: { url: server, thirdParty: true } }
+    : { engine: 'remote', options: { url: server } }
   return [
-    ...(server ? [{ engine: 'remote', options: { url: server } }] : []),
+    ...(server ? [remote] : []),
     { engine: 'browser', allowThirdParty: true },
     { engine: 'whisper' },
   ]
@@ -54,7 +59,8 @@ function defaults(server: string | undefined): TranscriptionConfig[] {
  */
 export function meetTranscription(env: TranscriptionEnv, search: string): TranscriptionConfig[] {
   const list =
-    fromVariable(env['VITE_MEET_TRANSCRIPTION']) ?? defaults(text(env['VITE_MEET_TRANSCRIBE']))
+    fromVariable(env['VITE_MEET_TRANSCRIPTION']) ??
+    defaults(text(env['VITE_MEET_TRANSCRIBE']), env['VITE_MEET_TRANSCRIBE_THIRD_PARTY'] === 'true')
   const chosen = new URLSearchParams(search).get('transcriber')?.split(',') ?? []
   const found = chosen.flatMap(engine => list.filter(config => config.engine === engine))
   return found.length > 0 ? found : list

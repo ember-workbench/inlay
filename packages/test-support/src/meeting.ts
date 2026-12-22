@@ -604,6 +604,24 @@ export class MeetingPanelHarness extends InlayHarness {
     return names.map((name, index) => `${oneLine(name)}: ${oneLine(texts[index] ?? '')}`)
   }
 
+  /** The text of each link of the chat. */
+  async links(): Promise<string[]> {
+    return this.elementBy(testId('inlay-meeting-chat-link')).texts()
+  }
+
+  /** The address of the first link of the chat, or null. */
+  async linkAddress(): Promise<string | null> {
+    const link = this.elementBy(testId('inlay-meeting-chat-link'))
+    return (await link.count()) === 0 ? null : link.attribute('href')
+  }
+
+  /** The preview cards of the links, each as `site: title`. */
+  async previews(): Promise<string[]> {
+    const sites = await this.elementBy(testId('inlay-meeting-chat-preview-site')).texts()
+    const titles = await this.elementBy(testId('inlay-meeting-chat-preview-title')).texts()
+    return titles.map((title, index) => `${oneLine(sites[index] ?? '')}: ${oneLine(title)}`)
+  }
+
   /** Types `text` in the message field. */
   async type(text: string): Promise<void> {
     await this.elementBy(testId('inlay-meeting-chat-input')).fill(text)

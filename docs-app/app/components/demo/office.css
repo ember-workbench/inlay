@@ -443,13 +443,15 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
-  background: var(--muted);
+  background: var(--background);
 }
 
+/* The lanes are as high as their cards, so the body of the window scrolls a long board. */
 .demo-window .demo-pane-board {
   height: 100%;
   min-height: 12rem;
-  padding: 0.75rem;
+  padding: 0.25rem 0.75rem 0.5rem;
+  overflow-y: auto;
 }
 
 .demo-board-inspector {
@@ -474,27 +476,17 @@
   font-size: 0.8125rem;
 }
 
-/* A card that another person selects has the colour and the initial of that person. */
-.demo-card {
-  display: block;
+.demo-board-tags {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
 }
 
-.demo-card[style*='--demo-person'] {
-  margin: -0.25rem;
-  padding: 0.25rem;
-  border-radius: calc(var(--radius) - 4px);
-  box-shadow: 0 0 0 2px var(--demo-person);
-}
-
-.demo-card[data-people]:not([data-people=''])::after {
-  content: attr(data-people);
-  float: inline-end;
-  padding: 0 0.3rem;
-  border-radius: 999px;
-  background: var(--demo-person);
-  color: white;
-  font-size: 0.6875rem;
-  font-weight: 600;
+.demo-board-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
 }
 
 /* The sheet fills the body of its window. */
@@ -775,9 +767,6 @@
   color: var(--muted-foreground);
   white-space: nowrap;
 }
-.demo-card[data-dim] {
-  opacity: 0.35;
-}
 
 /* The meeting: round icon controls, tiles that stand out from the stage, the presented board. */
 .demo-meeting [data-inlay-meeting-control-label] {
@@ -812,15 +801,8 @@
 .demo-meeting-stage {
   grid-template-columns: minmax(0, 1fr);
 }
-.demo-meeting-presented .lt-board {
-  gap: 0.5rem;
-}
-.demo-meeting-presented .lt-board-lane {
-  flex: 1 1 0;
+.demo-meeting-presented .inlay-board {
   min-width: 0;
-}
-.demo-meeting-presented .lt-board-lane .lt-list-root {
-  block-size: 7rem;
 }
 /* A short window scrolls the stage, so the controls of the call stay in reach. */
 .demo-meeting-stage {

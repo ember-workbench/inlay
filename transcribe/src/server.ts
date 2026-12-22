@@ -14,7 +14,7 @@ import { spokenText } from '../../packages/whisper/src/recognizer.ts'
 import type { Recognizer } from '../../packages/whisper/src/recognizer.ts'
 import { speechSegments } from '../../packages/whisper/src/segments.ts'
 import { allowedOrigin } from '../../relay/src/origin.ts'
-import type { LiveStream } from './live.ts'
+import type { LiveOpen } from './live.ts'
 
 /** Makes mono samples at 16 kHz from the audio of a browser. */
 export interface Decoder {
@@ -36,6 +36,10 @@ export interface Speaker {
 
 /** The longest text of one request: about two sentences. The page sends one sentence. */
 export const SPEAK_MAX_CHARS = 600
+/** A text of this length or less is a short word: the server keeps its WAV file. */
+const SHORT_TEXT = 24
+/** The most short texts that the server keeps. */
+const SHORT_KEPT = 32
 /** The most requests that wait for the voice. More get 503, so a page cannot fill the queue. */
 const SPEAK_QUEUE = 8
 
@@ -46,7 +50,7 @@ export interface TranscribeOptions {
    * The live engine for a language, or undefined for none. A live engine gives the words while
    * the person speaks; without one, Whisper reads each sentence after it ends.
    */
-  live?: ((language: string | undefined) => LiveStream | undefined) | undefined
+  live?: ((language: string | undefined) => LiveOpen | undefined) | undefined
   /** The model for a language (a code of Whisper, such as `pt`, or undefined). */
   recognizer(language: string | undefined): Recognizer
   /** True for the `Origin` header of a page that can use the server. */
@@ -64,6 +68,8 @@ export interface TranscribeOptions {
   sessionMs?: number | undefined
   /** Reads texts aloud on `POST /speak`. Without it, the route is not there. */
   speaker?: Speaker | undefined
+  /** Short words that the voice renders when the server starts, such as the "Okay" of Talk. */
+  preload?: readonly { text: string; voice: string; speed: number }[] | undefined
 }
 
 export interface TranscribeServer {
@@ -172,6 +178,38 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
   // The voice has a queue of its own: the transcripts of a call do not wait for it.
   let speaking: Promise<void> = Promise.resolve()
   let waiting = 0
+  /**
+   * The WAV files of short texts. A page asks for the same short words ("Okay.") each time Talk
+   * starts: from memory they cost no CPU, so the microphone of the page does not wait. The map has
+   * at most SHORT_KEPT texts, so a page cannot fill the memory.
+   */
+  const short = new Map<string, Promise<Buffer>>()
+  const render = (speaker: Speaker, text: string, voice: string, speed: number) => {
+    const done = speaking.then(() => speaker.speak(text, voice, speed))
+    speaking = done.then(
+      () => undefined,
+      () => undefined,
+    )
+    return done.then(({ samples, rate }) => encodeWav(samples, rate))
+  }
+  const wavOf = (speaker: Speaker, text: string, voice: string, speed: number) => {
+    if (text.length > SHORT_TEXT) return render(speaker, text, voice, speed)
+    const key = `${voice} ${speed} ${text}`
+    const found = short.get(key)
+    if (found) return found
+    const made = render(speaker, text, voice, speed)
+    if (short.size < SHORT_KEPT) {
+      short.set(key, made)
+      // A failure is not kept: the next request tries again.
+      made.catch(() => short.delete(key))
+    }
+    return made
+  }
+  if (options.speaker)
+    for (const word of options.preload ?? [])
+      wavOf(options.speaker, word.text, word.voice, word.speed).catch((error: unknown) =>
+        console.error('inlay-transcribe: a short word did not render', error),
+      )
 
   const speak = async (request: IncomingMessage, response: ServerResponse, speaker: Speaker) => {
     const origin = request.headers.origin
@@ -189,15 +227,10 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
     if (!asked) return void response.writeHead(400).end()
     if (waiting >= SPEAK_QUEUE) return void response.writeHead(503).end()
     waiting += 1
-    const done = speaking.then(() => speaker.speak(asked.text, asked.voice, asked.speed))
-    speaking = done.then(
-      () => undefined,
-      () => undefined,
-    )
     try {
-      const { samples, rate } = await done
+      const wav = await wavOf(speaker, asked.text, asked.voice, asked.speed)
       response.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' })
-      response.end(encodeWav(samples, rate))
+      response.end(wav)
     } catch (error) {
       console.error('inlay-transcribe: the voice failed', error)
       response.writeHead(500).end()
@@ -245,12 +278,10 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
     }
 
     const start = (language: string | undefined) => {
-      const live = options.live?.(language)
-      if (live) {
-        decoder = options.decode(audio => {
-          const said = live.push(audio)
-          if (said) send(said.text, said.final)
-        }, end)
+      const open = options.live?.(language)
+      if (open) {
+        const live = open(send, end)
+        decoder = options.decode(audio => live.push(audio), end)
         socket.once('close', () => live.end())
         return
       }

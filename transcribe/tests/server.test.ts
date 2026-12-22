@@ -81,15 +81,14 @@ test('with a live engine, the words come while the person speaks, then the final
   const { server, languages, url } = await served({
     live: language =>
       language === 'en'
-        ? {
+        ? said => ({
             push: audio => {
               pushed.push(audio.length)
-              return audio[0] === 0
-                ? { text: 'Hello there', final: true }
-                : { text: 'Hello', final: false }
+              if (audio[0] === 0) said('Hello there', true)
+              else said('Hello', false)
             },
             end: () => undefined,
-          }
+          })
         : undefined,
   })
   try {

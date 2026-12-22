@@ -14,6 +14,9 @@ ARG VITE_MEET_TRANSCRIBE
 ENV VITE_MEET_TRANSCRIBE=$VITE_MEET_TRANSCRIBE
 ARG VITE_MEET_TRANSCRIPTION
 ENV VITE_MEET_TRANSCRIPTION=$VITE_MEET_TRANSCRIPTION
+# `true`: the transcript server sends the voice to a speech service, and the page says so.
+ARG VITE_MEET_TRANSCRIBE_THIRD_PARTY
+ENV VITE_MEET_TRANSCRIBE_THIRD_PARTY=$VITE_MEET_TRANSCRIBE_THIRD_PARTY
 # The address of the setup agent server (`meet-agent/`, ADR 0011). Without it, the setup page
 # uses the scripted agent.
 ARG VITE_MEET_AGENT

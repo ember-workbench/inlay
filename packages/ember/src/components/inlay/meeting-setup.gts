@@ -135,10 +135,16 @@ export interface MeetingSetupSignature {
         }[]
       | undefined
     /**
-     * Called by Back. With it, the header shows Back in place of the Inlay brand: for a host page
-     * that has its own brand bar, so the page has one bar.
+     * Called by Back. With it, the bar shows Back in place of the Inlay brand. A host page gives
+     * its own brand in the `brand` block, so the page has one bar.
      */
     onBack?: (() => void) | undefined
+  }
+  Blocks: {
+    /** The brand of the host page, at the start of the bar, so the page has one bar. */
+    brand: []
+    /** Controls of the host page at the end of the bar, for example its theme switch. */
+    end: []
   }
   Element: HTMLElement
 }
@@ -163,6 +169,12 @@ const LIGHT: Record<string, string> = {
   ring: '#047857',
   raised: '#ffffff',
   track: '#e1e8ec',
+  'warn-bg': '#fbf1dd',
+  'warn-fg': '#8a4b0f',
+  'bad-bg': '#fbeae8',
+  'bad-fg': '#a11f15',
+  'good-bg': '#e6f4ec',
+  'good-fg': '#116139',
 }
 const DARK: Record<string, string> = {
   background: '#0b1215',
@@ -180,6 +192,12 @@ const DARK: Record<string, string> = {
   ring: '#34d399',
   raised: '#22323a',
   track: '#0f171a',
+  'warn-bg': '#3a2a10',
+  'warn-fg': '#f5c37a',
+  'bad-bg': '#3b1512',
+  'bad-fg': '#ffb4ab',
+  'good-bg': '#123524',
+  'good-fg': '#86efac',
 }
 /** The tokens of an appearance. `auto` follows the `color-scheme` of the host page. */
 function pageTokens(appearance: 'light' | 'dark' | 'auto'): string {
@@ -202,8 +220,11 @@ const PAGE_BASE = `min-height: 100vh; ${PAGE_LOOK}`
 const PAGE_TALK =
   'height: var(--inlay-setup-height, 100dvh); display: flex; flex-direction: column; ' +
   `overflow: hidden; ${PAGE_LOOK}`
+// The one bar of the page. On a narrow window the modes wrap to a second row (the style block).
 const HEADER = css(
-  'display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 32px; ' +
+  'flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; ' +
+    'min-height: 64px; box-sizing: border-box; padding: 6px 24px; ' +
+    'padding-top: calc(6px + var(--jn-safe-top, env(safe-area-inset-top, 0px))); ' +
     'background: var(--card); border-bottom: 1px solid var(--border)',
 )
 const CARD = css(
@@ -241,8 +262,29 @@ const SECONDARY_RULES =
   'font-weight: 600; box-shadow: none'
 const PRIMARY = css(PRIMARY_RULES)
 const SECONDARY = css(SECONDARY_RULES)
-const REVIEW = css(`${SECONDARY_RULES}; margin-left: auto`)
-const REVIEW_READY = css(`${PRIMARY_RULES}; margin-left: auto`)
+// A button of the bar that is not the main action.
+const PLAIN = css(
+  'height: auto; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); ' +
+    'border-radius: 8px; background: var(--card); color: var(--foreground); font-size: 15px; ' +
+    'font-weight: 600; box-shadow: none',
+)
+const BACK = css(
+  'flex: none; display: inline-flex; align-items: center; justify-content: center; ' +
+    'width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; ' +
+    'color: var(--foreground); cursor: pointer',
+)
+const BAR_NAME = css('flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px')
+const BAR_TITLE = css(
+  'max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; ' +
+    'font-size: 16px; font-weight: 600',
+)
+const MODES = css(
+  'display: flex; gap: 2px; padding: 3px; background: var(--track); border-radius: 10px',
+)
+const BAR_ALERT = css(
+  'flex: none; padding: 10px 24px; background: var(--bad-bg); color: var(--bad-fg); ' +
+    'font-size: 14px; font-weight: 600',
+)
 const ROW = css(
   'display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; ' +
     'border: 1px solid var(--border); border-radius: 8px',
@@ -611,28 +653,19 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     )
   }
 
-  /** In the conversation the heading and the mode switch are one row, and the intro does not show. */
-  get introStyle(): SafeString {
-    return css(
-      this.talking
-        ? 'display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; ' +
-            'gap: 8px 16px; margin-bottom: 12px'
-        : 'display: block',
-    )
+  /** The bar shows the Inlay brand when the host gives no Back and no brand of its own. */
+  get ownBrand(): boolean {
+    return this.args.onBack === undefined
   }
 
-  get headingStyle(): SafeString {
-    return css(
-      `margin: 0; font-size: ${this.talking ? '22px' : '30px'}; font-weight: 700; ` +
-        'line-height: 1.2; letter-spacing: -0.02em',
-    )
+  /** The status of the room, as the bar says it. */
+  get statusLabel(): string {
+    return { draft: 'Draft', opening: 'Opening', open: 'Open', failed: 'Not open' }[this.status]
   }
 
-  get modeStyle(): SafeString {
-    return css(
-      'display: inline-flex; gap: 2px; padding: 3px; background: var(--track); ' +
-        `border-radius: 10px; margin-bottom: ${this.talking ? '0' : '20px'}`,
-    )
+  get statusStyle(): SafeString {
+    const look = this.status === 'failed' ? 'bad' : this.status === 'open' ? 'good' : 'warn'
+    return css(`flex: none; ${PILL}; background: var(--${look}-bg); color: var(--${look}-fg)`)
   }
 
   /** The conversation and, in "Talk" on a wide screen, the meeting so far beside it. */
@@ -1053,7 +1086,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           ? 'Your voice and the replies go to the transcript server of this site.'
           : 'Your voice goes to the transcript server of this site.'
       case 'third-party':
-        return 'Your browser sends your voice to its speech service.'
+        return 'A speech service hears your voice.'
       default:
         return ''
     }
@@ -1583,14 +1616,49 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             display: none !important;
           }
         }
-        @media (max-width: 640px) {
-          [data-inlay-meeting-setup-talking] [data-inlay-setup-brand],
-          [data-inlay-meeting-setup-talking] [data-inlay-setup-foot],
-          [data-inlay-meeting-setup-talking] [data-inlay-setup-int-title] {
+        /* Less than a desktop: the mark of the brand shows without its words, so the name of the
+           meeting has room. */
+        @media (max-width: 1023px) {
+          [data-inlay-setup-brand-words] {
             display: none !important;
           }
-          [data-inlay-meeting-setup-talking] > header {
-            padding: 8px 12px !important;
+        }
+        /* A narrow window: the modes are a second row of the bar, as wide as the bar. */
+        @media (max-width: 767px) {
+          [data-inlay-setup-bar] {
+            gap: 6px 8px !important;
+            padding-inline: 12px !important;
+          }
+          [data-inlay-setup-host-brand] {
+            display: none !important;
+          }
+          [data-test-inlay-setup-crumb] {
+            font-size: 15px !important;
+          }
+          [data-inlay-setup-name] {
+            flex-direction: column;
+            align-items: flex-start !important;
+            gap: 1px !important;
+          }
+          [data-inlay-setup-modes] {
+            order: 10;
+            flex: 1 0 100%;
+          }
+          [data-inlay-setup-modes] > button {
+            flex: 1;
+          }
+          [data-inlay-setup-save-rest] {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+          }
+        }
+        @media (max-width: 640px) {
+          [data-inlay-meeting-setup-talking] [data-inlay-setup-foot] {
+            display: none !important;
           }
           [data-inlay-meeting-setup-talking] [data-test-inlay-setup-body] {
             padding: 10px 12px 0 !important;
@@ -1621,19 +1689,15 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           }
         }
       </style>
-      <header style={{HEADER}}>
-        {{#if @onBack}}
-          <Button
-            @variant='outline'
-            data-test-inlay-setup-leave
-            style='height: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none'
-            {{on 'click' @onBack}}
-          >Back</Button>
-        {{else}}
+      <header data-inlay-setup-bar style={{HEADER}}>
+        {{#if (has-block 'brand')}}
+          <div data-inlay-setup-host-brand style='display: flex; align-items: center; gap: 12px'>
+            {{yield to='brand'}}
+          </div>
+        {{else if this.ownBrand}}
           <div
             data-test-inlay-setup-brand-mark
-            data-inlay-setup-brand
-            style='display: flex; align-items: center; gap: 10px'
+            style='flex: none; display: flex; align-items: center; gap: 10px'
           >
             <svg width='30' height='30' viewBox='0 0 64 64' role='img' aria-label='Inlay'>
               <defs><linearGradient id='{{this.id}}-lg' x1='0' y1='0' x2='1' y2='1'><stop
@@ -1656,89 +1720,105 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                 transform='translate(32 32) rotate(45)'
               />
             </svg>
-            <span style='font-weight: 700; font-size: 18px; letter-spacing: -0.01em'>Inlay</span>
             <span
+              data-inlay-setup-brand-words
+              style='font-weight: 700; font-size: 18px; letter-spacing: -0.01em'
+            >Inlay</span>
+            <span
+              data-inlay-setup-brand-words
               style='padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
             >Meets</span>
           </div>
         {{/if}}
-        <nav
-          data-inlay-setup-brand
-          aria-label='Breadcrumb'
-          style='display: flex; gap: 8px; color: var(--muted-foreground); font-size: 14px'
-        >
-          <span style='color: var(--primary)'>Meetings</span>
-          <span aria-hidden='true'>/</span>
-          <span data-test-inlay-setup-crumb style='color: var(--foreground); font-weight: 600'>
+        {{#if @onBack}}
+          <button
+            type='button'
+            aria-label='Back'
+            data-test-inlay-setup-leave
+            style={{BACK}}
+            {{on 'click' @onBack}}
+          ><svg
+              aria-hidden='true'
+              width='22'
+              height='22'
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              stroke-width='2'
+              stroke-linecap='round'
+              stroke-linejoin='round'
+            ><path d='M15 18l-6-6 6-6' /></svg></button>
+        {{/if}}
+        <div data-inlay-setup-name style={{BAR_NAME}}>
+          <span data-test-inlay-setup-crumb style={{BAR_TITLE}}>
             {{if this.title this.title 'New meeting'}}
           </span>
-        </nav>
-        <div
-          style='margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px'
-        >
-          <span
-            data-test-inlay-setup-status
-            style='padding: 2px 10px; border-radius: 999px; background: #fbf1dd; color: #8a4b0f; font-size: 12.5px; font-weight: 600'
-          >{{if this.opened 'Open' 'Draft'}}</span>
-          {{#if this.openFailed}}
-            <span
-              role='alert'
-              data-test-inlay-setup-open-error
-              style='color: #e5484d; font-size: 13.5px; font-weight: 600'
-            >The room did not open. Try again.</span>
-          {{/if}}
+          <span data-test-inlay-setup-status style={{this.statusStyle}}>{{this.statusLabel}}</span>
+        </div>
+        {{#if this.hasAgent}}
+          <div
+            role='group'
+            aria-label='How to set up the meeting'
+            data-inlay-setup-modes
+            data-test-inlay-setup-mode={{this.mode}}
+            style={{MODES}}
+          >
+            <button
+              type='button'
+              aria-pressed={{if this.withAgent 'true' 'false'}}
+              style={{this.segments.agent}}
+              {{on 'click' (fn this.setMode 'agent')}}
+            >With the agent</button>
+            <button
+              type='button'
+              aria-pressed={{if this.withAgent 'false' 'true'}}
+              style={{this.segments.hand}}
+              {{on 'click' (fn this.setMode 'hand')}}
+            >By hand</button>
+          </div>
+        {{/if}}
+        {{#if @onSaveDraft}}
           <Button
             @variant='outline'
             data-test-inlay-setup-save
-            style='height: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none'
+            style={{PLAIN}}
             {{on 'click' this.saveDraft}}
-          >Save the draft</Button>
+          >Save<span data-inlay-setup-save-rest>&nbsp;the draft</span></Button>
+        {{/if}}
+        {{! One main action. It follows the machine: the check comes before the room. }}
+        {{#if this.talking}}
+          <Button
+            data-test-inlay-setup-review
+            data-test-inlay-setup-main
+            data-ready={{if this.ready 'true' 'false'}}
+            style={{if this.ready PRIMARY SECONDARY}}
+            {{on 'click' this.review}}
+          >Check the meeting</Button>
+        {{else}}
           <Button
             data-test-inlay-setup-open
+            data-test-inlay-setup-main
             disabled={{this.cannotOpen}}
-            style='height: auto; min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 15px; font-weight: 600; box-shadow: none'
+            style={{PRIMARY}}
             {{on 'click' this.openTheRoom}}
-          >Open the room</Button>
-        </div>
+          >{{if this.opening 'Opening…' 'Open the room'}}</Button>
+        {{/if}}
+        {{yield to='end'}}
       </header>
+      {{#if this.openFailed}}
+        <div role='alert' data-test-inlay-setup-open-error style={{BAR_ALERT}}>
+          The room did not open. Try again.
+        </div>
+      {{/if}}
 
       <div data-test-inlay-setup-body style={{this.bodyStyle}}>
-        <div style={{this.introStyle}}>
-          <div
-            role='heading'
-            aria-level={{this.level}}
-            data-test-inlay-setup-heading
-            style={{this.headingStyle}}
-          >
-            Set up the meeting
-          </div>
-          {{#unless this.talking}}
-            <p style='margin: 6px 0 16px; max-width: 70ch; color: var(--muted-foreground)'>
-              Tell the agent about the meeting, or fill in the form by hand. The guest opens a room
-              that already has the name, the time, the agenda, the documents and your colours.
-            </p>
-          {{/unless}}
-          {{#if this.hasAgent}}
-            <div
-              role='group'
-              aria-label='How to set up the meeting'
-              data-test-inlay-setup-mode={{this.mode}}
-              style={{this.modeStyle}}
-            >
-              <button
-                type='button'
-                aria-pressed={{if this.withAgent 'true' 'false'}}
-                style={{this.segments.agent}}
-                {{on 'click' (fn this.setMode 'agent')}}
-              >With the agent</button>
-              <button
-                type='button'
-                aria-pressed={{if this.withAgent 'false' 'true'}}
-                style={{this.segments.hand}}
-                {{on 'click' (fn this.setMode 'hand')}}
-              >By hand</button>
-            </div>
-          {{/if}}
+        <div
+          role='heading'
+          aria-level={{this.level}}
+          data-test-inlay-setup-heading
+          style={{HIDDEN_TEXT}}
+        >
+          Set up the meeting
         </div>
 
         {{#if this.talking}}
@@ -1749,7 +1829,11 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             style={{TALK}}
           >
             <div style='display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px'>
-              <h2 id='{{this.id}}-int' data-inlay-setup-int-title style={{H2}}>Interview</h2>
+              <h2
+                id='{{this.id}}-int'
+                data-inlay-setup-int-title
+                style={{HIDDEN_TEXT}}
+              >Interview</h2>
               {{#if this.activity}}
                 <span data-test-inlay-setup-activity style={{ACTIVITY}}>
                   <span
@@ -1760,12 +1844,6 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
               <span data-test-inlay-setup-progress style={{SMALL}}>
                 {{this.progress}}
               </span>
-              <Button
-                data-test-inlay-setup-review
-                data-ready={{if this.ready 'true' 'false'}}
-                style={{if this.ready REVIEW_READY REVIEW}}
-                {{on 'click' this.review}}
-              >Check the meeting</Button>
             </div>
 
             <div data-inlay-setup-talk-grid data-voice-on={{this.voiceOn}} style={{this.talkGrid}}>

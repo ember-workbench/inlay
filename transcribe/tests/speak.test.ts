@@ -128,3 +128,36 @@ test('a WAV file has 16-bit samples, and a sample past the edge stays at the edg
   assert.equal(wav.readInt16LE(50), 32_767)
   assert.equal(wav.readInt16LE(52), -32_768)
 })
+
+test('renders a short word one time, and gives it from memory after that', async () => {
+  const { server, said, url } = await served()
+  try {
+    for (let index = 0; index < 3; index++) {
+      const response = await post(url, { text: 'Okay.', voice: 'af_heart', speed: 1.1 })
+      assert.equal(response.status, 200)
+      assert.equal(Buffer.from(await response.arrayBuffer()).readUInt32LE(40), 'Okay.'.length * 2)
+    }
+    assert.deepEqual(said, [{ text: 'Okay.', voice: 'af_heart', speed: 1.1 }])
+    // A long text is a reply: it is rendered each time.
+    const reply = 'Monday at ten works for both of you.'
+    await post(url, { text: reply }).then(response => response.arrayBuffer())
+    await post(url, { text: reply }).then(response => response.arrayBuffer())
+    assert.equal(said.filter(entry => entry.text === reply).length, 2)
+  } finally {
+    await server.close()
+  }
+})
+
+test('renders the short words of the page when it starts', async () => {
+  const { server, said, url } = await served({
+    preload: [{ text: 'Okay.', voice: 'af_heart', speed: 1.1 }],
+  })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    assert.deepEqual(said, [{ text: 'Okay.', voice: 'af_heart', speed: 1.1 }])
+    await post(url, { text: 'Okay.', voice: 'af_heart', speed: 1.1 }).then(r => r.arrayBuffer())
+    assert.equal(said.length, 1)
+  } finally {
+    await server.close()
+  }
+})

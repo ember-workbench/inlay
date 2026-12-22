@@ -200,11 +200,22 @@ export function remoteTranscriber(
   }
   return {
     start(track, onText, onEnd) {
-      // The recorder is first: if the browser cannot record the track, no socket opens.
+      // The recorder is first: if the browser cannot record the track, no socket opens. It
+      // records at once, and keeps the audio until the socket opens: a server that answers
+      // slowly does not lose the first words.
       const audio = deps.recorder(track)
+      const waiting: Blob[] = []
+      let opened = false
+      audio.onData(data => {
+        if (!live()) return
+        if (opened) open.send(data)
+        else waiting.push(data)
+      })
+      audio.start(SLICE_MS)
+      recording = true
+      recorder = audio
       const open = deps.socket(url)
       socket = open
-      recorder = audio
       // A frame after `stop` is of no use: the check is on the socket of this start.
       const live = () => socket === open
       open.onOpen(() => {
@@ -212,11 +223,8 @@ export function remoteTranscriber(
         open.send(
           JSON.stringify({ type: 'start', language: config.language, mimeType: audio.mimeType }),
         )
-        audio.onData(data => {
-          if (live()) open.send(data)
-        })
-        audio.start(SLICE_MS)
-        recording = true
+        for (const data of waiting.splice(0)) open.send(data)
+        opened = true
       })
       open.onMessage(data => {
         const text = live() ? textOf(data) : undefined

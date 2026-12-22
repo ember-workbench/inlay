@@ -1,0 +1,440 @@
+/*
+ * The Inlay board: the look and the motion of a `<LatticeBoard @dropPlace='gap'>` with
+ * `<Inlay::BoardLaneHeader>` and `<Inlay::BoardCard>`. The design is docs/design/board. The
+ * colours are the tokens of Joinery and the accent of Inlay. Lattice gives the state of a drag
+ * (attributes and custom properties), and this file gives each transition and animation.
+ *
+ * Put the board in an element with the class `inlay-board`: it scrolls the lanes when they do
+ * not fit. An app does not load the board styles of `@ember-lattice/theme` with this file.
+ */
+
+/* The colours. The design values are in the comments. */
+.inlay-board {
+  --inlay-board-accent: #047857;
+  --inlay-board-accent-soft: rgb(4 120 87 / 0.1);
+  --inlay-board-accent-line: rgb(4 120 87 / 0.4);
+  /* #f1f1f3 */
+  --inlay-board-lane: color-mix(in srgb, var(--muted) 98.5%, var(--foreground));
+  --inlay-board-lane-on: #e6f4ee;
+  /* #fff */
+  --inlay-board-card: var(--card);
+  /* #e4e4e7 */
+  --inlay-board-border: var(--border);
+  /* #18181b */
+  --inlay-board-text: color-mix(in srgb, var(--foreground) 94%, var(--background));
+  /* #5b5b66 */
+  --inlay-board-muted: color-mix(in srgb, var(--muted-foreground) 78%, var(--foreground));
+  /* #f4f4f5 */
+  --inlay-board-chip: var(--muted);
+  --inlay-board-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  --inlay-board-hover: 0 6px 14px -6px rgb(0 0 0 / 0.2);
+  --inlay-board-lift: 0 2px 6px rgb(0 0 0 / 0.08), 0 22px 44px -10px rgb(0 0 0 / 0.3);
+  /* The time and the curve of a card that moves to a new place. */
+  --inlay-board-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 10px 0 4px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.dark .inlay-board {
+  --inlay-board-accent: #34d399;
+  --inlay-board-accent-soft: rgb(52 211 153 / 0.12);
+  --inlay-board-accent-line: rgb(52 211 153 / 0.45);
+  /* #17171a */
+  --inlay-board-lane: var(--card);
+  --inlay-board-lane-on: #13251e;
+  /* #222227 */
+  --inlay-board-card: color-mix(in srgb, var(--muted) 65%, var(--card));
+  /* #33333b */
+  --inlay-board-border: color-mix(in srgb, var(--foreground) 11%, var(--inlay-board-card));
+  /* #f4f4f5 */
+  --inlay-board-text: color-mix(in srgb, var(--foreground) 97%, var(--background));
+  /* #a9a9b3 */
+  --inlay-board-muted: color-mix(in srgb, var(--muted-foreground) 94%, var(--foreground));
+  /* #2c2c33 */
+  --inlay-board-chip: color-mix(in srgb, var(--muted) 97%, var(--foreground));
+  --inlay-board-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --inlay-board-lift: 0 2px 6px rgb(0 0 0 / 0.4), 0 24px 48px -10px rgb(0 0 0 / 0.8);
+}
+
+/* The board: one column for each lane. The lanes are as high as their cards. */
+.inlay-board .lt-board {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(250px, 1fr);
+  gap: 14px;
+  align-items: start;
+  /* The board is as wide as its lanes at their smallest width, so `.inlay-board` scrolls it. */
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: min-content;
+  /* The preview of a drag does not make the page wider. */
+  overflow: clip;
+  color: var(--inlay-board-text);
+  background: transparent;
+  user-select: none;
+}
+
+/* A lane: a soft filled panel. */
+.inlay-board .lt-board-lane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--inlay-board-lane);
+  transition: background 0.18s;
+}
+.inlay-board .lt-board-lane[data-drop-target] {
+  background: var(--inlay-board-lane-on);
+}
+
+.inlay-board .lt-board-lane-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 2px 0 4px;
+  min-block-size: 28px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: normal;
+  color: var(--inlay-board-text);
+  background: transparent;
+}
+/* The element of `<Inlay::BoardLaneHeader>` has no box: its parts are in the row of the title. */
+.inlay-board-lane-header {
+  display: contents;
+}
+.inlay-board-lane-dot {
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+}
+.inlay-board-lane-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.inlay-board-lane-count,
+.inlay-board .lt-board-lane-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--inlay-board-muted);
+  font-variant-numeric: tabular-nums;
+}
+.inlay-board .inlay-board-lane-add {
+  margin-inline-start: auto;
+  inline-size: 28px;
+  block-size: 28px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--inlay-board-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.inlay-board .inlay-board-lane-add svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+.inlay-board .inlay-board-lane-add:focus-visible {
+  outline: 2px solid var(--inlay-board-accent);
+  outline-offset: 2px;
+}
+
+/*
+ * The list of a lane. Each card takes its height and 8px below it. The list is as high as its
+ * cards, and it does not scroll, so the ring and the name tag of a card show over its edge.
+ */
+.inlay-board .lt-list-root {
+  position: relative;
+  min-block-size: 56px;
+  block-size: auto;
+  background: transparent;
+}
+.inlay-board .lt-list,
+.inlay-board .lt-list-scroller {
+  block-size: auto;
+}
+.inlay-board .lt-list-scroller {
+  overflow: visible;
+}
+.inlay-board .lt-list-sizer {
+  position: relative;
+  inline-size: 100%;
+  /* Lattice gives the room of the gap. The last card has no 8px below it. */
+  margin-block-end: calc(var(--lt-board-gap, 0px) - 8px);
+}
+.inlay-board .lt-list-item {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 100%;
+  box-sizing: border-box;
+  padding: 0 0 8px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.inlay-board .lt-board-card {
+  border-radius: 10px;
+  cursor: grab;
+}
+
+/* A card. */
+.inlay-board-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--inlay-board-border, var(--border));
+  border-radius: 10px;
+  color: var(--inlay-board-text, var(--foreground));
+  background: var(--inlay-board-card, var(--card));
+  box-shadow: var(--inlay-board-shadow, 0 1px 2px rgb(0 0 0 / 0.06));
+  text-align: start;
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+.inlay-board .lt-board-card:hover > .inlay-board-card {
+  border-color: var(--inlay-board-accent-line);
+  box-shadow: var(--inlay-board-hover);
+}
+.inlay-board-card[data-ring] {
+  outline: 2px solid var(--inlay-board-ring);
+  outline-offset: 1px;
+}
+.inlay-board-card[data-dim] {
+  opacity: 0.35;
+}
+.inlay-board-card-ring {
+  position: absolute;
+  inset-block-start: -9px;
+  inset-inline-end: 10px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: normal;
+  color: #fff;
+  background: var(--inlay-board-ring);
+}
+.inlay-board-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inlay-board-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: normal;
+  color: var(--inlay-board-muted, var(--muted-foreground));
+  background: var(--inlay-board-chip, var(--muted));
+}
+.inlay-board-card-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+}
+.inlay-board-card-title {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.inlay-board-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 24px;
+  font-size: 12px;
+  line-height: normal;
+  color: var(--inlay-board-muted, var(--muted-foreground));
+}
+.inlay-board-card-avatar {
+  display: grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+}
+.inlay-board-card-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.inlay-board-card-grip {
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
+  inline-size: 28px;
+  block-size: 24px;
+  border-radius: 6px;
+  color: var(--inlay-board-muted, var(--muted-foreground));
+  background: var(--inlay-board-chip, var(--muted));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.inlay-board .lt-board-card:hover .inlay-board-card-grip,
+.inlay-board .lt-list-item:focus-visible .inlay-board-card-grip {
+  opacity: 1;
+}
+
+/* The card with the focus, and the card that the keyboard picked up. */
+.inlay-board .lt-list-item:focus-visible .inlay-board-card {
+  outline: 2px solid var(--inlay-board-accent);
+  outline-offset: 2px;
+}
+.inlay-board .lt-list-item[data-picked-up] .inlay-board-card {
+  outline: 2px dashed var(--inlay-board-accent);
+  outline-offset: 2px;
+}
+
+/*
+ * The gap (`@dropPlace='gap'` of Lattice). The card that the pointer moves is out of its lane,
+ * and the preview shows it. The slot is at the gap: Lattice sets its place and its size.
+ */
+.inlay-board .lt-board-card[data-drag-source] {
+  visibility: hidden;
+}
+.inlay-board .lt-board-drop-slot {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: var(--inlay-board-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--inlay-board-accent-line);
+  pointer-events: none;
+  animation: inlay-board-slot 0.16s ease-out;
+}
+.inlay-board .lt-board-drop-line {
+  position: absolute;
+  inset-inline: 12px;
+  block-size: 2px;
+  margin-block-start: -1px;
+  border-radius: 1px;
+  background: var(--inlay-board-accent);
+  pointer-events: none;
+}
+
+/* Motion 2: the other cards slide to open the gap, only during a drag. */
+.inlay-board .lt-board[data-drag-phase] .lt-board-card {
+  transition: transform 240ms var(--inlay-board-ease);
+}
+/* A keyboard move: the cards slide to their new places while a card is picked up. */
+.inlay-board .lt-board:has(.lt-list-item[data-picked-up]) .lt-list-item {
+  transition: transform 240ms var(--inlay-board-ease);
+}
+
+/*
+ * Motion 1 and 2: the card under the pointer. It lifts from its place with a larger scale, a
+ * deep shadow and an accent border. It tilts in the direction of the horizontal move, up to
+ * 6deg, and it goes to a rest angle of 1.8deg when the pointer stops (the tilt of Lattice is
+ * then 0).
+ */
+.inlay-board .lt-board-drag-preview {
+  z-index: 50;
+  cursor: grabbing;
+  opacity: 1;
+  background: transparent;
+  box-shadow: none;
+}
+.inlay-board .lt-board-drag-preview > .inlay-board-card {
+  --tilt: var(--lt-board-drag-tilt, 0);
+  transition:
+    transform 0.2s var(--inlay-board-ease),
+    box-shadow 0.2s,
+    border-color 0.15s;
+}
+.inlay-board .lt-board-drag-preview[data-lifted] > .inlay-board-card {
+  border-color: var(--inlay-board-accent-line);
+  box-shadow: var(--inlay-board-lift);
+  transform: rotate(
+      calc(var(--tilt) * 6deg + 1.8deg * max(0, 1 - var(--tilt) * var(--tilt) * 10000))
+    )
+    scale(1.04);
+  animation: inlay-board-pick 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.inlay-board .lt-board-drag-preview .inlay-board-card-grip {
+  display: none;
+}
+
+/*
+ * Motion 3: the put-down. The preview moves to the slot in 230ms, and Lattice commits the move
+ * after this transition. The scale, the tilt and the shadow go back at the same time. Then the
+ * card presses down, and an accent ring fades out.
+ */
+.inlay-board .lt-board-drag-preview[data-dropping] {
+  transition: transform 0.23s var(--inlay-board-ease);
+}
+.inlay-board .lt-board-drag-preview[data-dropping] > .inlay-board-card {
+  transform: rotate(0deg) scale(1);
+}
+.inlay-board .lt-board-card[data-landed] > .inlay-board-card {
+  animation: inlay-board-land 0.55s var(--inlay-board-ease);
+}
+
+@keyframes inlay-board-pick {
+  from {
+    transform: none;
+    box-shadow: var(--inlay-board-shadow);
+  }
+}
+@keyframes inlay-board-slot {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes inlay-board-land {
+  0% {
+    box-shadow: 0 0 0 3px var(--inlay-board-accent-line);
+  }
+  35% {
+    transform: scale(0.988);
+  }
+}
+
+/*
+ * Motion 4: no animation and no wait. With no transition, Lattice commits a drop at once.
+ * The lifted card does not tilt and does not grow: Lattice sets the tilt at each move of the
+ * pointer, and with no transition each change of the angle is a jump. The accent border and the
+ * deep shadow still show that the card is lifted.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .inlay-board,
+  .inlay-board * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .inlay-board .lt-board-drag-preview[data-lifted] > .inlay-board-card {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .inlay-board .lt-board-lane,
+  .inlay-board-card {
+    border: 1px solid CanvasText;
+  }
+  .inlay-board .lt-board-drop-slot {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+}

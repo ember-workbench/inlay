@@ -9,6 +9,8 @@ import type { FakeReply } from './setup-fakes.ts'
 
 /** The id of the fake engine in the registry of the transcribers. */
 export const FAKE_VOICE_ENGINE = 'fake-voice'
+/** The same fake engine, as a server that sends the voice to a speech service. */
+export const FAKE_SERVICE_ENGINE = 'fake-voice-service'
 
 /** The engine that runs now: `say` gives it text. */
 let running: { onText: (text: TranscriptText) => void } | undefined
@@ -26,6 +28,10 @@ class FakeVoiceEngine implements Transcriber {
 export function ensureFakeVoice(): void {
   if (TRANSCRIBERS().includes(FAKE_VOICE_ENGINE)) return
   registerTranscriber(FAKE_VOICE_ENGINE, { audio: 'host', create: () => new FakeVoiceEngine() })
+  registerTranscriber(FAKE_SERVICE_ENGINE, {
+    audio: 'third-party',
+    create: () => new FakeVoiceEngine(),
+  })
 }
 
 /** True while the page listens with the fake engine. */

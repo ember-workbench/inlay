@@ -1,5 +1,19 @@
 # @inlay-ts/whisper
 
+## 0.8.0
+
+### Minor Changes
+
+- 7d56d60: "Talk": the big button mutes and unmutes in each state, also while the agent works or speaks. A Stop button beside it skips the rest of the reply, or stops the agent. The harness has `stopLabel` and `pressStop`. `whisperRecognizer` takes `options.threads`, the most threads of the model on a server.
+
+### Patch Changes
+
+- 8ba7d5a: The default Whisper models load from a pinned commit, and the recognizers of all the languages
+  share one loaded model.
+- Updated dependencies [aa775bc]
+- Updated dependencies [e513db8]
+  - @inlay-ts/core@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

@@ -160,6 +160,8 @@ class FakeLinks extends Service {
   codes = new Map<string, string>()
   cards: { room: string; title: string }[] = []
   shown: string[] = []
+  /** The hash of the last short link that the page showed. */
+  hash = ''
   async create(_relay: string, card: { room: string; title: string }) {
     if (this.failing) throw new Error('The relay made no code.')
     this.cards.push(card)
@@ -173,8 +175,9 @@ class FakeLinks extends Service {
     const room = this.codes.get(code)
     return room ? { code, room, title: '', brand: '', colours: {}, image: false } : undefined
   }
-  show(code: string) {
+  show(code: string, hash: string) {
     this.shown.push(code)
+    this.hash = hash
   }
 }
 
@@ -400,9 +403,8 @@ module('Acceptance | the meet page', function (hooks) {
     await InlayHarness.at(ember(), role('navigation', { name: 'Guide' })).should.be.absent()
     await join()
     await InlayHarness.at(ember(), role('tab', { name: 'Stage' })).self.click()
-    const location = this.owner.lookup('service:demo-location')
-    if (location.hash !== '#mode=stage')
-      throw new Error(`The hash of a short link has more than the mode: ${location.hash}`)
+    if (links.hash !== '#mode=stage')
+      throw new Error(`The hash of a short link has more than the mode: ${links.hash}`)
     await a11yAudit()
   })
 
@@ -499,8 +501,12 @@ module('Acceptance | the meet page', function (hooks) {
     await layout().state.should.equal('workspace')
     await layout().self.waitFor('visible', { timeout: TIMEOUT })
     // The room has a short link, so its path keeps the room, and the hash has the mode only.
-    if (location.hash !== '#mode=workspace')
-      throw new Error(`The hash has no workspace mode: ${location.hash}`)
+    // The page writes it with the short link, and the hash of the location does not change.
+    const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
+    if (links.hash !== '#mode=workspace')
+      throw new Error(`The hash has no workspace mode: ${links.hash}`)
+    if (location.hash !== ROOM_HASH)
+      throw new Error(`The page changed the hash of the location: ${location.hash}`)
   })
 
   test('before the call, the page has no modes, and the room link has a copy control', async function () {

@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/ember",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Inlay for Ember: the outline, poll, slides and presence components, on Joinery.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -23,6 +23,7 @@
       "types": "./declarations/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./board.css": "./dist/board.css",
     "./*": {
       "types": "./declarations/*.d.ts",
       "default": "./dist/*.js"
@@ -101,6 +102,8 @@
     "type": "addon",
     "main": "addon-main.cjs",
     "app-js": {
+      "./components/inlay/board-card.js": "./dist/_app_/components/inlay/board-card.js",
+      "./components/inlay/board-lane-header.js": "./dist/_app_/components/inlay/board-lane-header.js",
       "./components/inlay/booking-page.js": "./dist/_app_/components/inlay/booking-page.js",
       "./components/inlay/code.js": "./dist/_app_/components/inlay/code.js",
       "./components/inlay/map-follow.js": "./dist/_app_/components/inlay/map-follow.js",

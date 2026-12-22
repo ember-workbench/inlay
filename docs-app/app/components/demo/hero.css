@@ -29,8 +29,9 @@ body:has(.hero-demo) {
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
 
+/* The lanes of the board are soft panels, so the pane has the colour of the page. */
 .hero-demo .demo-room-panes > [role='group'] {
-  background: var(--card);
+  background: var(--background);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
@@ -52,17 +53,4 @@ body:has(.hero-demo) {
 
 .hero-demo [aria-label='Pane of Ben'] .demo-pane-name::before {
   background: #b91c1c;
-}
-
-.hero-demo .lt-board-lane-title {
-  font-size: 0.85rem;
-}
-
-.hero-demo .demo-pane-board {
-  height: 250px;
-}
-
-/* The three lanes fit the pane, so no lane is cut at the edge. */
-.hero-demo .demo-pane-board .lt-board-lane {
-  min-width: 0;
 }

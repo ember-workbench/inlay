@@ -19,11 +19,26 @@
 }
 
 .wbd-defs path {
-  fill: var(--foreground);
+  fill: var(--wbd-ink);
 }
 
+/* The board is white paper with dark ink in the light and the dark scheme, as the notes are.
+   Without this rule, the dark scheme of Spline paints a black surface below the dark ink. */
 .wbd {
-  --spline-edge-stroke: var(--foreground);
+  --wbd-ink: #0b1215;
+}
+
+.wbd .spline {
+  --spline-background: #fff;
+  --spline-edge-stroke: var(--wbd-ink);
+  /* The light values of Spline, for the parts that this file does not paint (a section). */
+  --spline-node-color: #1a192b;
+  --spline-node-background: #fff;
+  --spline-node-border: #1a192b;
+  --spline-handle-color: #1a192b;
+  --spline-handle-border: #fff;
+
+  color-scheme: light;
 }
 
 .wbd .spline-edge-path {
@@ -46,7 +61,7 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: #0b1215;
+  color: var(--wbd-ink);
 }
 
 .wbd-sticky,
@@ -68,7 +83,7 @@
 .selected > .wbd-shape,
 .selected > .wbd-label,
 .selected > .wbd-stroke {
-  outline: 2px solid var(--foreground);
+  outline: 2px solid var(--wbd-ink);
   outline-offset: 1px;
 }
 
@@ -114,7 +129,7 @@
 
 .wbd-shape > svg > * {
   fill: var(--wbd-fill);
-  stroke: #0b1215;
+  stroke: var(--wbd-ink);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
@@ -127,7 +142,7 @@
 }
 
 .wbd-label {
-  color: var(--foreground);
+  color: var(--wbd-ink);
 }
 
 .wbd-label .wbd-text {
@@ -237,7 +252,7 @@
 
 .wbd-cursor path {
   fill: var(--wbd-peer);
-  stroke: #0b1215;
+  stroke: var(--wbd-ink);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
