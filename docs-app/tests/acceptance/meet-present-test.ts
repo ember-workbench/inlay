@@ -580,6 +580,13 @@ module('Acceptance | the meet page | present a document on the stage', function 
       await eventually(() => stage().kind(), kind, `The stage of ${title}`)
       await stage().title.should.equal(`Ana Lima presents ${title}`)
       await stage().mark.should.equal('View only')
+      // The sheet loads in a worker after the stage shows: count its controls after the load.
+      if (kind === 'sheet')
+        await eventually(
+          async () => (await stage().reads(role('grid'))).length > 0,
+          true,
+          'The grid of Sheet on the stage',
+        )
       await eventually(() => stage().controls(), 0, `The controls of ${title} on the stage`)
     }
     await a11yAudit()
