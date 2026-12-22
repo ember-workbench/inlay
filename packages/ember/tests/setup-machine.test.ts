@@ -253,6 +253,25 @@ describe('SetupMachine', () => {
     expect(hand.m.can.talk).toBe(true)
   })
 
+  it('opens the room only after the check, or by hand: the interview cannot open it', () => {
+    const { m, took } = recorded()
+    expect(m.can.openRoom).toBe(false)
+    m.openRoom()
+    expect(m.matches(Room.Draft)).toBe(true)
+    expect(took()).toEqual([])
+
+    m.review()
+    expect(m.can.openRoom).toBe(true)
+    m.back()
+    expect(m.can.openRoom).toBe(false)
+
+    m.useHand()
+    expect(m.can.openRoom).toBe(true)
+    m.openRoom()
+    expect(m.matches(Room.Opening)).toBe(true)
+    expect(took()).toEqual(['createRoom'])
+  })
+
   it('opens the room, and offers it again when the relay made no room', () => {
     const { m, took } = recorded()
     m.review()

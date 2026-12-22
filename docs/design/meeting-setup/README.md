@@ -14,6 +14,13 @@ The conversation with the agent and the start screen of the meet page have a lat
 page shows the conversation only, then a check step with the summary and the preview of the
 guest. The form shows only "By hand". `Main.dc.html` is still the reference for the form.
 
+The top of the setup page has a later design (2026-12-21), the canvas "Meeting setup: one top
+bar", alternative A (https://claude.ai/artifact/7DYtJghJ44NwArFER1CJUZ). The page has one bar:
+Back or the brand, the name of the meeting, the status of the room, the modes and one main action.
+The main action is "Check the meeting" in the interview, and "Open the room" in the check step and
+by hand. On a phone the modes are a second row. The bar of `Main.dc.html` and of `setup.png` is
+older; the end-to-end tests have the pictures of the bar (`bar-*.png`).
+
 ## The pictures of the build
 
 `compare.mjs` takes pictures of the built stories, at the size of the design, and drives the

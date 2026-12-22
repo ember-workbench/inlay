@@ -48,8 +48,10 @@ export default defineDesign<SetupMachine>({
       useHand: { say: 'A click on By hand' },
       useAgent: { say: 'A click on With the agent' },
       review: { say: 'A click on Check the meeting' },
-      back: { say: 'A click on Back to the conversation' },
-      openRoom: { say: 'A click on Open the room' },
+      back: {
+        say: 'A click on Back of the bar, or on Back to the conversation, in the check step',
+      },
+      openRoom: { say: 'A click on Open the room: after the check, or by hand' },
       roomOpened: { say: 'The relay made the room and has the setup' },
       roomFailed: { say: 'The relay made no room' },
     },
@@ -293,6 +295,29 @@ export default defineDesign<SetupMachine>({
           send: 'talk',
           expect: { voice: 'starting' },
           emits: ['askMicrophone'],
+        },
+      ],
+    },
+    {
+      name: 'The check comes before the room, and Back of the check step keeps the setup',
+      steps: [
+        {
+          say: 'In the interview the bar has no Open the room. An open sends nothing.',
+          send: 'openRoom',
+          expect: { step: 'talk', room: 'draft' },
+        },
+        { say: 'Click Check the meeting.', send: 'review', expect: { step: 'check' } },
+        {
+          say: 'Click Back in the bar. The interview comes back with the same setup.',
+          send: 'back',
+          expect: { step: 'talk', room: 'draft' },
+        },
+        { say: 'Click Check the meeting again.', send: 'review', expect: { step: 'check' } },
+        {
+          say: 'Click Open the room.',
+          send: 'openRoom',
+          expect: { room: 'opening' },
+          emits: ['createRoom'],
         },
       ],
     },

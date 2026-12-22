@@ -140,17 +140,20 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.type('Keyboard meeting')
   await page.keyboard.press('Tab')
   await expect(setup.field('Date')).toBeFocused()
-  await page.keyboard.type('03022027')
+  // Chrome on macOS takes the order of the parts of a date field (month, day, year) from the
+  // region of the computer, not from the locale of the browser. So the test sets the date as a
+  // value, the same on each computer. The Tab key still goes through the field.
+  await setup.field('Date').fill('2027-03-02')
   await page.keyboard.press('Tab')
-  // The date field has three parts: month, day and year.
   while (!(await setup.field('Start').evaluate(element => element === document.activeElement)))
     await page.keyboard.press('Tab')
   await page.keyboard.type('0930AM')
   await expect(setup.field('Date')).toHaveValue('2027-03-02')
   await expect(setup.field('Start')).toHaveValue('09:30')
 
+  // On macOS an arrow key opens the list of a select. Type-ahead selects an option on each platform.
   await setup.field('Length').focus()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('45')
   await expect(setup.field('Length')).toHaveValue('45')
 
   await setup.field('New agenda item').focus()
@@ -165,7 +168,7 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min')
 
   await setup.field('Corners').focus()
-  await page.keyboard.press('ArrowUp')
+  await page.keyboard.type('Slight')
   await expect(setup.field('Corners')).toHaveValue('3px')
   await setup.field('Paste hex codes').focus()
   await page.keyboard.type('#0e7490 #0b1720')
