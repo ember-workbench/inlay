@@ -16,7 +16,7 @@ import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { drawSync } from '@inlay-ts/meridian'
-import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
+import type { DrawSync, MapFeature, StoredFeature } from '@inlay-ts/meridian'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard } from './board-data.ts'
@@ -455,17 +455,20 @@ export function seedMap(handle: DocHandle): void {
 }
 
 export class MapPane extends Component<PaneSignature> {
+  /** For Draw: a new array only after a remote change, so an edit of the user goes on. */
   @tracked features: StoredFeature[]
+  /** For the card: it also has the changes of the user. */
+  @tracked listed: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: PaneSignature['Args']) {
     super(owner, args)
     this.sync = drawSync(openDoc(args.handle, 'map'))
-    this.features = this.sync.features()
+    this.features = this.listed = this.sync.features()
     registerDestructor(
       this,
-      this.sync.subscribe(() => (this.features = this.sync.features())),
+      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
     )
   }
 
@@ -475,11 +478,16 @@ export class MapPane extends Component<PaneSignature> {
   }
 
   get status(): string {
-    const count = this.features.length
+    const count = this.listed.length
     return count === 1 ? '1 feature' : `${count} features`
   }
 
   choose = (mode: string) => (this.mode = mode)
+
+  change = (features: MapFeature[]) => {
+    this.sync.onChange(features)
+    this.listed = this.sync.features()
+  }
 
   <template>
     <AppWindow @app='Map' @handle={{@handle}} @status={{this.status}}>
@@ -499,7 +507,7 @@ export class MapPane extends Component<PaneSignature> {
               @map={{map}}
               @mode={{this.mode}}
               @features={{this.features}}
-              @onChange={{this.sync.onChange}}
+              @onChange={{this.change}}
               @onSelect={{follow.onSelect}}
               @onDeselect={{follow.onDeselect}}
             />
@@ -507,7 +515,7 @@ export class MapPane extends Component<PaneSignature> {
           </MeridianMap>
           <MapTools
             @awareness={{@handle.awareness}}
-            @features={{this.features}}
+            @features={{this.listed}}
             @mode={{this.mode}}
             @onMode={{this.choose}}
           />

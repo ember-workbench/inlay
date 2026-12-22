@@ -29,7 +29,8 @@ sync.features() // the point, without `selected`
 - It removes a feature only when the user deletes it.
 - `features()` goes to `@features`. It reads only valid features from the document: an id that is
   a UUID v4, a point, a line or a polygon with valid coordinates, and a known mode.
-- `subscribe(listener)` calls the listener after each remote change.
+- `subscribe(listener)` calls the listener after each remote change. It does not call it for the
+  changes of the user, so a list of the features reads `features()` again after `onChange`.
 
 `<Draw>` changes only the features with a changed id, so the feature that a person draws stays.
 A remote change drops the selection in `<Draw>`.
@@ -42,21 +43,29 @@ uses the follow statechart of the slides:
 
 ```ts
 class SharedMap extends Component<{ Args: { features: Records; awareness: PresenceAwareness } }> {
+  /** For Draw: a new array only after a remote change, so an edit of the user goes on. */
   @tracked features: StoredFeature[]
+  /** For the card: it also has the changes of the user. */
+  @tracked listed: StoredFeature[]
   @tracked mode = 'polygon'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: { features: Records; awareness: PresenceAwareness }) {
     super(owner, args)
     this.sync = drawSync(args.features)
-    this.features = this.sync.features()
+    this.features = this.listed = this.sync.features()
     registerDestructor(
       this,
-      this.sync.subscribe(() => (this.features = this.sync.features())),
+      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
     )
   }
 
   choose = (mode: string) => (this.mode = mode)
+
+  change = (features: MapFeature[]) => {
+    this.sync.onChange(features)
+    this.listed = this.sync.features()
+  }
 
   <template>
     <MapFollow @awareness={{@awareness}} @camera={{camera}} as |follow|>
@@ -72,14 +81,14 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
           @map={{map}}
           @mode={{this.mode}}
           @features={{this.features}}
-          @onChange={{this.sync.onChange}}
+          @onChange={{this.change}}
           @onSelect={{follow.onSelect}}
           @onDeselect={{follow.onDeselect}}
         />
       </MeridianMap>
       <MapTools
         @awareness={{@awareness}}
-        @features={{this.features}}
+        @features={{this.listed}}
         @mode={{this.mode}}
         @onMode={{this.choose}}
       />

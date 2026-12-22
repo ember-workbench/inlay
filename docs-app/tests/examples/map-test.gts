@@ -15,7 +15,7 @@ import { createDoc, MemoryAwareness, MemoryMap, openDoc, records } from '@inlay-
 import type { PresenceAwareness, Records } from '@inlay-ts/core'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { drawSync } from '@inlay-ts/meridian'
-import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
+import type { DrawSync, MapFeature, StoredFeature } from '@inlay-ts/meridian'
 import { InlayHarness, MapHarness } from '@inlay-ts/test-support'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 
@@ -30,21 +30,29 @@ const rome = { lng: 12.5, lat: 41.9, zoom: 10, bearing: 0, pitch: 0 }
 
 // #region component
 class SharedMap extends Component<{ Args: { features: Records; awareness: PresenceAwareness } }> {
+  /** For Draw: a new array only after a remote change, so an edit of the user goes on. */
   @tracked features: StoredFeature[]
+  /** For the card: it also has the changes of the user. */
+  @tracked listed: StoredFeature[]
   @tracked mode = 'polygon'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: { features: Records; awareness: PresenceAwareness }) {
     super(owner, args)
     this.sync = drawSync(args.features)
-    this.features = this.sync.features()
+    this.features = this.listed = this.sync.features()
     registerDestructor(
       this,
-      this.sync.subscribe(() => (this.features = this.sync.features())),
+      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
     )
   }
 
   choose = (mode: string) => (this.mode = mode)
+
+  change = (features: MapFeature[]) => {
+    this.sync.onChange(features)
+    this.listed = this.sync.features()
+  }
 
   <template>
     <MapFollow @awareness={{@awareness}} @camera={{camera}} as |follow|>
@@ -60,14 +68,14 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
           @map={{map}}
           @mode={{this.mode}}
           @features={{this.features}}
-          @onChange={{this.sync.onChange}}
+          @onChange={{this.change}}
           @onSelect={{follow.onSelect}}
           @onDeselect={{follow.onDeselect}}
         />
       </MeridianMap>
       <MapTools
         @awareness={{@awareness}}
-        @features={{this.features}}
+        @features={{this.listed}}
         @mode={{this.mode}}
         @onMode={{this.choose}}
       />

@@ -92,6 +92,9 @@ export default class MapFollow extends Component<MapFollowSignature> {
     registerDestructor(this, () => {
       stop()
       this.#write.cancel()
+      // The awareness can live longer than the map, for example when a different document opens.
+      setCursor(args.awareness, null)
+      setSelection(args.awareness, null)
     })
   }
 

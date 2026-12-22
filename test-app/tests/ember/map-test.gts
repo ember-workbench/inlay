@@ -82,6 +82,11 @@ class Mode {
   set = (mode: string) => (this.mode = mode)
 }
 
+/** Opens and closes the map of a person. */
+class Shown {
+  @tracked map = true
+}
+
 module('Ember | <Inlay::MapFollow>', function (hooks) {
   setupRenderingTest(hooks)
 
@@ -248,6 +253,47 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area · Ana edits it' })
     yielded.api!.onDeselect()
     await settled()
+    await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
+  })
+
+  test('removes the pointer and the selection of the user when the map closes', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
+    mirror(ana, chi, 'ana')
+    const yielded = new Yielded()
+    const state = new Mode()
+    const shown = new Shown()
+    await render(
+      <template>
+        {{#if shown.map}}
+          <MapFollow @awareness={{ana}} @camera={{paris}} data-test-ana as |map|>
+            {{yielded.keep map}}
+          </MapFollow>
+        {{/if}}
+        <MapFollow @awareness={{chi}} @camera={{oslo}} data-test-chi />
+        <MapTools
+          @awareness={{chi}}
+          @features={{features}}
+          @mode={{state.mode}}
+          @onMode={{state.set}}
+        />
+      </template>,
+    )
+    const chiMap = MapHarness.at(ember(), testId('chi'))
+    const tools = new MapToolsHarness(ember())
+    yielded.api!.onLoad({
+      on: (type, listener) => {
+        if (type === 'mousemove') listener({ lngLat: { lng: 2.3, lat: 48.8 } })
+      },
+      project: ([lng, lat]) => ({ x: lng, y: lat }),
+    })
+    yielded.api!.onSelect({ id: 'f1' })
+    await settled()
+    await chiMap.pointers.should.deep.equal([{ name: 'Ana', lng: 2.3, lat: 48.8 }])
+    await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area · Ana edits it' })
+    shown.map = false
+    await settled()
+    await chiMap.pointers.should.deep.equal([])
     await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
   })
 })

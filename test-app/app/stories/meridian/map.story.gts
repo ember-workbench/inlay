@@ -14,7 +14,7 @@ import type { PresenceAwareness, Records } from '@inlay-ts/core'
 import { pipe, pipeAwareness, sync } from '@inlay-ts/conformance'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { drawSync } from '@inlay-ts/meridian'
-import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
+import type { DrawSync, MapFeature, StoredFeature } from '@inlay-ts/meridian'
 import Surface from '../ember/surface.gts'
 
 /**
@@ -85,15 +85,18 @@ interface MapPaneSignature {
 
 /** One map of a person: the map with Draw, the pointers, the tools and follow. */
 class MapPane extends Component<MapPaneSignature> {
+  /** For Draw: a new array only after a remote change, so an edit of the user goes on. */
   @tracked features: StoredFeature[]
+  /** For the card: it also has the changes of the user. */
+  @tracked listed: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: MapPaneSignature['Args']) {
     super(owner, args)
     this.sync = drawSync(args.features)
-    this.features = this.sync.features()
-    const stop = this.sync.subscribe(() => (this.features = this.sync.features()))
+    this.features = this.listed = this.sync.features()
+    const stop = this.sync.subscribe(() => (this.features = this.listed = this.sync.features()))
     registerDestructor(this, stop)
   }
 
@@ -103,6 +106,11 @@ class MapPane extends Component<MapPaneSignature> {
   }
 
   choose = (mode: string) => (this.mode = mode)
+
+  change = (features: MapFeature[]) => {
+    this.sync.onChange(features)
+    this.listed = this.sync.features()
+  }
 
   <template>
     <section aria-label={{@label}}>
@@ -120,7 +128,7 @@ class MapPane extends Component<MapPaneSignature> {
             @map={{map}}
             @mode={{this.mode}}
             @features={{this.features}}
-            @onChange={{this.sync.onChange}}
+            @onChange={{this.change}}
             @onSelect={{follow.onSelect}}
             @onDeselect={{follow.onDeselect}}
           />
@@ -128,7 +136,7 @@ class MapPane extends Component<MapPaneSignature> {
         </MeridianMap>
         <MapTools
           @awareness={{@awareness}}
-          @features={{this.features}}
+          @features={{this.listed}}
           @mode={{this.mode}}
           @onMode={{this.choose}}
         />

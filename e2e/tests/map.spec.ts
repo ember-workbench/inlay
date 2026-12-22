@@ -1,0 +1,27 @@
+// The map story with the real Draw: the features card of each person follows each change.
+import { expect, test as it } from '@playwright/test'
+import { story, test } from './setup-page'
+
+it('the card shows what the user draws and deletes, to the user and to the other person', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1200 })
+  await page.goto(story('Inlay/Map/Two maps'))
+  const ana = page.getByRole('region', { name: 'Ana', exact: true })
+  const ben = page.getByRole('region', { name: 'Ben', exact: true })
+  const venue = (person: typeof ana) =>
+    person.getByRole('listitem').filter({ hasText: 'Venue area' })
+  // Draw loads after the map, so the click repeats until Draw selects the venue area.
+  await expect(async () => {
+    await ben.locator('canvas').click()
+    await expect(venue(ben)).toContainText('you edit it', { timeout: 1000 })
+  }).toPass()
+  await page.keyboard.press('Delete')
+  await expect(venue(ana)).toHaveCount(0)
+  await expect(venue(ben)).toHaveCount(0)
+
+  await ben.getByRole('button', { name: 'Point' }).click()
+  await ben.locator('canvas').click()
+  await expect(test(ana, 'inlay-map-count')).toHaveText('3')
+  await expect(test(ben, 'inlay-map-count')).toHaveText('3')
+})
