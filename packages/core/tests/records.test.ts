@@ -169,17 +169,36 @@ describe('the index of field keys', () => {
     return { map, reads }
   }
 
-  it('get, setField, patch and remove do not read all entries for each call', () => {
+  /** A map that counts its listeners that are not stopped. */
+  function listened() {
+    const map = new MemoryMap()
+    const onChange = map.onChange.bind(map)
+    const live = { count: 0 }
+    map.onChange = listener => {
+      live.count++
+      const stop = onChange(listener)
+      let stopped = false
+      return () => {
+        if (!stopped) live.count--
+        stopped = true
+        stop()
+      }
+    }
+    return { map, live }
+  }
+
+  it('get, setField, patch and remove do not read all entries for each call, while a listener is on', () => {
     const values: Record<string, JsonValue> = {}
     for (let i = 0; i < 50; i++) values[`r${i}`] = { id: `r${i}`, rank: 'V', parent: null }
     const { map, reads } = counted(values)
     const items = records(map)
+    items.onChange(() => {})
     for (let i = 0; i < 50; i++) items.get(`r${i}`)
     items.setField('r1', 'title', 'One')
     items.patch('r1', { title: 'Uno', note: 'n' })
     items.get('r1')
     items.remove('r2')
-    // The first read builds the index. After it, no call reads all the entries.
+    // The listener builds the index. After it, no call reads all the entries.
     expect(reads.count).toBeLessThanOrEqual(1)
     expect(items.get('r1')).toMatchObject({ title: 'Uno', note: 'n' })
     expect(map.get(fieldKey('r1', 'title'))).toEqual({ value: 'Uno' })
@@ -204,6 +223,33 @@ describe('the index of field keys', () => {
     items.onChange(ids => seen.push(...ids.map(id => items.get(id)?.['title'])))
     map.set(fieldKey('a', 'title'), { value: 'A2' }, 'remote')
     expect(seen).toEqual(['A2'])
+  })
+
+  it('a Records with no listener leaves no listener on the map', () => {
+    const { map, live } = listened()
+    for (let i = 0; i < 100; i++) {
+      const items = records(map)
+      items.put({ id: `r${i}` })
+      items.setField(`r${i}`, 'title', 'T')
+      items.get(`r${i}`)
+    }
+    expect(live.count).toBe(0)
+  })
+
+  it('stops the index when the last listener stops, and reads the map again after it', () => {
+    const { map, live } = listened()
+    const items = records(map)
+    const stopOne = items.onChange(() => {})
+    const stopTwo = items.onChange(() => {})
+    items.put({ id: 'a', title: 'A' })
+    stopOne()
+    stopOne()
+    expect(live.count).toBe(1)
+    stopTwo()
+    expect(live.count).toBe(0)
+    // With no index, a remote field write still shows.
+    map.set(fieldKey('a', 'title'), { value: 'A2' }, 'remote')
+    expect(items.get('a')).toMatchObject({ title: 'A2' })
   })
 
   it('a second Records on the same map sees the field writes of the first one', () => {

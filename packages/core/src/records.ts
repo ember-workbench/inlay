@@ -1,6 +1,14 @@
 // Records: JSON objects by id in one shared map, with a rank for the order and a parent for trees
 // (ADR 0001). The model uses only `RecordMap`, so it works on each Dovetail engine.
-import { applyFields, changedIds, fieldKey, fieldKeyParts, withFields, writeField } from './fields'
+import {
+  applyFields,
+  changedIds,
+  fieldKey,
+  fieldKeyParts,
+  withFields,
+  writeField,
+  writtenFields,
+} from './fields'
 import { compareRanks, isRank, rankBetween } from './rank'
 import type { JsonObject, JsonValue, RecordMap } from './map'
 
@@ -46,11 +54,12 @@ function byRank(a: DocRecord, b: DocRecord): number {
 /** The records in the map of a document. */
 export class Records {
   /**
-   * The fields that have a field key, by record id (ADR 0013). The first read of one record
-   * builds it from all the entries of the map. Then `map.onChange` keeps it, so `get` reads only
-   * the keys of its record. `undefined` until the first read.
+   * The fields that have a field key, by record id (ADR 0013). The first `onChange` listener
+   * builds it from all the entries of the map, and the listeners keep it, so `get` reads only the
+   * keys of its record. `undefined` while no listener is on.
    */
   #fields: Map<string, Set<string>> | undefined
+  #listeners = 0
 
   constructor(readonly map: RecordMap) {}
 
@@ -164,22 +173,33 @@ export class Records {
     this.deleteFields(id, origin)
   }
 
-  /** Calls `listener` with the changed ids, for local and merged changes. */
+  /**
+   * Calls `listener` with the changed ids, for local and merged changes. While a listener is on,
+   * an index of the field keys makes each read of a record fast. With no listener, a read reads the
+   * map, so a short-lived `Records` leaves no listener on the map.
+   */
   onChange(listener: (ids: string[], origin: unknown) => void): () => void {
-    return this.map.onChange((keys, origin) => {
+    if (this.#listeners++ === 0) {
+      this.#fields = new Map()
+      for (const [key] of this.map.entries()) this.noteKey(key)
+    }
+    const stop = this.map.onChange((keys, origin) => {
       // The listener can read the changed records: the index has the changed keys first.
       this.noteKeys(keys)
       listener(changedIds(keys), origin)
     })
+    let stopped = false
+    return () => {
+      if (stopped) return
+      stopped = true
+      stop()
+      if (--this.#listeners === 0) this.#fields = undefined
+    }
   }
 
   /** The fields of the record `id` that have a field key in the map. */
   private written(id: string): ReadonlySet<string> {
-    if (!this.#fields) {
-      this.#fields = new Map()
-      for (const [key] of this.map.entries()) this.noteKey(key)
-      this.map.onChange(keys => this.noteKeys(keys))
-    }
+    if (!this.#fields) return writtenFields(this.map, id)
     return this.#fields.get(id) ?? NO_FIELDS
   }
 

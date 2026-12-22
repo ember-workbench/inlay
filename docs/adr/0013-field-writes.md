@@ -74,9 +74,10 @@ on 2026-12-22 that each tag of a card has its own key. This ADR changes one cons
   newer client keeps showing the field writes over that value. So all the clients of a document
   must use the new version. The demos of the guide and the stories use the new client.
 - The field keys of a record can be anywhere in the map. So each `Records` keeps an index of the
-  field keys by record id. The first read of one record builds the index from all the entries of
-  the map, and `onChange` of the map keeps it. Then `Records.get` reads only the keys of its record,
-  and a loop over the changed ids stays O(n). `Records.all` and `Records.tree` still read the map
+  field keys by record id while it has an `onChange` listener. The first listener builds the index
+  from all the entries of the map, and the listeners keep it. Then `Records.get` reads only the keys
+  of its record, and a loop over the changed ids in a listener stays O(n). With no listener, `get`
+  reads the map, so a short-lived `Records` leaves no listener on the map. `Records.all` and `Records.tree` still read the map
   one time. `getWithFields` of `@inlay-ts/core` reads all the entries: use it for one read only.
 - The conformance suite (`packages/conformance/suite/records.ts`) checks field writes on Yjs, Loro
   and Automerge.
