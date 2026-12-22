@@ -3,6 +3,9 @@ import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render, settled, waitUntil } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
+import { Draw } from '@meridian-ts/draw'
+import { MeridianMap } from '@meridian-ts/ember'
+import type { StyleSpecification } from 'maplibre-gl'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import type { MapFollowApi } from '@inlay-ts/ember'
 import { cursors, MemoryAwareness, setSelection, views } from '@inlay-ts/core'
@@ -75,6 +78,15 @@ const lunch: StoredFeature = {
 }
 const features = [area, walk, lunch]
 const none: StoredFeature[] = []
+
+/** A style with only a background, so the test loads nothing from the network. */
+const STYLE: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'land', type: 'background', paint: { 'background-color': '#dbe4ea' } }],
+}
+/** Draw accepts only a UUID as the id of a feature. */
+const drawn = [{ ...area, id: '0b0e7a52-6f0c-4d0a-9d0e-3c1b5f7a9e21' }]
 
 /** Keeps the mode that the tools give, as the owner of a map does. */
 class Mode {
@@ -261,7 +273,53 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
   })
 
-  test('removes the pointer and the selection of the user when the map closes', async function () {
+  test('a new tool ends the edit of the selected feature, with the real <Draw>', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const state = new Mode()
+    let select = () => {}
+    const ready = (draw: { selectFeature(id: string): void }) => {
+      select = () => draw.selectFeature(drawn[0]!.id)
+    }
+    await render(
+      <template>
+        <MapFollow @awareness={{ana}} @camera={{paris}} as |follow|>
+          <MeridianMap
+            style="height: 320px"
+            @mapStyle={{STYLE}}
+            @viewState={{follow.camera}}
+            @onMove={{follow.onMove}}
+            @onLoad={{follow.onLoad}}
+            as |map|
+          >
+            <Draw
+              @map={{map}}
+              @mode={{state.mode}}
+              @features={{drawn}}
+              @onReady={{ready}}
+              @onSelect={{follow.onSelect}}
+              @onDeselect={{follow.onDeselect}}
+            />
+          </MeridianMap>
+          <MapTools
+            @awareness={{ana}}
+            @features={{drawn}}
+            @mode={{state.mode}}
+            @onMode={{state.set}}
+          />
+        </MapFollow>
+      </template>,
+    )
+    const tools = new MapToolsHarness(ember())
+    select()
+    await settled()
+    await tools.features.should.deep.equal([{ name: 'Venue area', detail: 'Area · you edit it' }])
+    // Draw deselects the feature while it renders the new mode.
+    await tools.choose('Line')
+    await tools.state.should.equal('linestring')
+    await tools.features.should.deep.equal([{ name: 'Venue area', detail: 'Area' }])
+  })
+
+  test('removes the camera, the pointer and the selection of the user when the map closes', async function () {
     const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
     const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
     mirror(ana, chi, 'ana')
@@ -295,10 +353,14 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     yielded.api!.onSelect({ id: 'f1' })
     await settled()
     await chiMap.pointers.should.deep.equal([{ name: 'Ana', lng: 2.3, lat: 48.8 }])
+    await chiMap.follow('Ana')
+    await chiMap.state.should.equal('following')
     await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area · Ana edits it' })
     shown.map = false
     await settled()
     await chiMap.pointers.should.deep.equal([])
+    await chiMap.people.should.deep.equal([])
+    await chiMap.state.should.equal('idle')
     await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
   })
 })

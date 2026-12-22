@@ -16,6 +16,8 @@ it('the card shows what the user draws and deletes, to the user and to the other
     await ben.locator('canvas').click()
     await expect(venue(ben)).toContainText('you edit it', { timeout: 1000 })
   }).toPass()
+  // A screen reader reads a change of the status only when the status is in the page before it.
+  await expect(ana.getByRole('status').and(test(ana, 'inlay-map-status'))).toHaveCount(1)
   await page.keyboard.press('Delete')
   await expect(venue(ana)).toHaveCount(0)
   await expect(venue(ben)).toHaveCount(0)

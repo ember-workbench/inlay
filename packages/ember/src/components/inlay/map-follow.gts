@@ -6,11 +6,12 @@ import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { htmlSafe } from '@ember/template'
 import { Button } from '@ember-joinery/ember'
-import { cursors, setCursor, setSelection, views } from '@inlay-ts/core'
-import type { PeerUser, PresenceAwareness } from '@inlay-ts/core'
+import { cursors, setCursor, setSelection, setView, views } from '@inlay-ts/core'
+import type { PeerUser, PresenceAwareness, Selection } from '@inlay-ts/core'
 import { cameraWriter, isUserMove, readCamera, sameCamera } from '@inlay-ts/meridian'
 import type { Camera } from '@inlay-ts/meridian'
 import { FollowMachine, FollowState } from '../../follow.ts'
+import { inkOn } from '../../ink.ts'
 
 /** A camera event of `<MeridianMap>`: its `viewState`, and the DOM event of a move of the user. */
 export interface MapMoveEvent {
@@ -93,6 +94,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
       stop()
       this.#write.cancel()
       // The awareness can live longer than the map, for example when a different document opens.
+      setView(args.awareness, null)
       setCursor(args.awareness, null)
       setSelection(args.awareness, null)
     })
@@ -141,7 +143,9 @@ export default class MapFollow extends Component<MapFollowSignature> {
     const places = cursors(this.args.awareness).filter(({ value }) => Math.abs(value.y) <= 90)
     return places.map(({ clientId, user, value }) => {
       const at = this.map?.project([value.x, value.y])
-      const style = at && `--inlay-person: ${user.color}; translate: ${at.x}px ${at.y}px`
+      const style =
+        at &&
+        `--inlay-person: ${user.color}; --inlay-ink: ${inkOn(user.color)}; translate: ${at.x}px ${at.y}px`
       return { clientId, user, lng: value.x, lat: value.y, style: style && htmlSafe(style) }
     })
   }
@@ -178,9 +182,16 @@ export default class MapFollow extends Component<MapFollowSignature> {
   }
 
   onSelect = (feature: { id?: string | number }) =>
-    setSelection(this.args.awareness, { kind: 'feature', ids: [String(feature.id)] })
+    this.#select({ kind: 'feature', ids: [String(feature.id)] })
 
-  onDeselect = () => setSelection(this.args.awareness, null)
+  onDeselect = () => this.#select(null)
+
+  /** Draw deselects while it renders a new mode, so the write waits for the end of the render. */
+  #select(selection: Selection | null): void {
+    void Promise.resolve().then(() => {
+      if (!isDestroying(this)) setSelection(this.args.awareness, selection)
+    })
+  }
 
   /** The chip of a person: it follows the person, or stops follow when it is pressed. */
   toggle = (person: string) => (this.isFollowed(person) ? this.unfollow() : this.follow(person))
@@ -260,7 +271,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
               class='inlay-map-face'
               aria-hidden='true'
               data-initial={{initial peer.user.name}}
-              style='--inlay-person: {{peer.user.color}}'
+              style='--inlay-person: {{peer.user.color}}; --inlay-ink: {{inkOn peer.user.color}}'
             ></span>
             <span class='inlay-map-chip-text'>
               {{if (this.isFollowed peer.user.id) 'Following' 'Follow'}}
@@ -315,7 +326,11 @@ export default class MapFollow extends Component<MapFollowSignature> {
           inset-inline-end: 0.75rem;
           z-index: 3;
           display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
           gap: 0.5rem;
+          /* The chips stay clear of the note at the centre. */
+          max-width: calc(50% - 7rem);
         }
         .inlay-map-chip.inlay-map-chip {
           gap: 0.5rem;
@@ -323,6 +338,9 @@ export default class MapFollow extends Component<MapFollowSignature> {
           height: 2.75rem;
           padding-inline: 0.4375rem 0.875rem;
           border-radius: 999px;
+        }
+        /* The focus ring of Joinery is also a shadow. */
+        .inlay-map-chip.inlay-map-chip:not(:focus-visible) {
           box-shadow:
             0 1px 2px rgb(0 0 0 / 10%),
             0 6px 16px rgb(0 0 0 / 14%);
@@ -336,7 +354,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
           border: 2px solid #fff;
           border-radius: 50%;
           background: var(--inlay-person);
-          color: #fff;
+          color: var(--inlay-ink);
           font-size: 0.75rem;
           font-weight: 700;
         }
@@ -360,7 +378,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
           padding: 2px 6px;
           border-radius: 6px;
           background: var(--inlay-person);
-          color: #fff;
+          color: var(--inlay-ink);
           font-size: 0.75rem;
           font-weight: 700;
           white-space: nowrap;
@@ -380,7 +398,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
           inset-inline-start: 50%;
           z-index: 3;
           transform: translateX(-50%);
-          display: none;
+          display: flex;
           align-items: center;
           gap: 0.75rem;
           padding: 0.25rem 0.25rem 0.25rem 1rem;
@@ -395,13 +413,22 @@ export default class MapFollow extends Component<MapFollowSignature> {
             0 1px 2px rgb(0 0 0 / 10%),
             0 6px 16px rgb(0 0 0 / 14%);
         }
-        .inlay-map[data-state='following'] > .inlay-map-note {
-          display: flex;
+        /* The status is always in the page: a screen reader reads a change of it, not a new one. */
+        .inlay-map[data-state='idle'] > .inlay-map-note {
+          display: block;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          border: 0;
+          overflow: hidden;
+          clip-path: inset(50%);
         }
-        /* The chips and the tools have no room for the note: the pressed chip stops follow. The
-           status stays in the page for a screen reader. */
+        /* The chips and the tools have no room for the note: the pressed chip stops follow. */
         @container (max-width: 760px) {
-          .inlay-map[data-state='following'] > .inlay-map-note {
+          .inlay-map-people {
+            max-width: calc(100% - 6.5rem);
+          }
+          .inlay-map > .inlay-map-note {
             display: block;
             width: 1px;
             height: 1px;
