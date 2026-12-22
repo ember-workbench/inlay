@@ -2107,10 +2107,8 @@ body:has(.meet-page) {
     display: none;
   }
 
-  /* A slide of this width has no rule below its title. */
+  /* The slide on a narrow stage: less space around it. The rule below its title shows. */
   .meet-page .demo-room .meet-stage-deck {
-    --demo-app: transparent;
-
     padding: 0 1rem 1rem;
   }
 
