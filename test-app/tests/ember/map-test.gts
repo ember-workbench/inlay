@@ -6,6 +6,7 @@ import { ember } from '@harnessed-ts/ember'
 import { Draw } from '@meridian-ts/draw'
 import { MeridianMap } from '@meridian-ts/ember'
 import type { StyleSpecification } from 'maplibre-gl'
+import type { TerraDraw } from 'terra-draw'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import type { MapFollowApi } from '@inlay-ts/ember'
 import { cursors, MemoryAwareness, setSelection, views } from '@inlay-ts/core'
@@ -276,9 +277,9 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
   test('a new tool ends the edit of the selected feature, with the real <Draw>', async function () {
     const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
     const state = new Mode()
-    let select = () => {}
-    const ready = (draw: { selectFeature(id: string): void }) => {
-      select = () => draw.selectFeature(drawn[0]!.id)
+    const held: { draw?: TerraDraw } = {}
+    const ready = (draw: TerraDraw) => {
+      held.draw = draw
     }
     await render(
       <template>
@@ -310,7 +311,12 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
       </template>,
     )
     const tools = new MapToolsHarness(ember())
-    select()
+    // Draw gets its mode and its features after the style of the map loads.
+    const { id } = drawn[0]!
+    await waitUntil(() => held.draw?.getMode() === 'select' && held.draw.hasFeature(id), {
+      timeout: 10_000,
+    })
+    held.draw!.selectFeature(id)
     await settled()
     await tools.features.should.deep.equal([{ name: 'Venue area', detail: 'Area · you edit it' }])
     // Draw deselects the feature while it renders the new mode.
