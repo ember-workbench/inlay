@@ -187,6 +187,38 @@ it.describe('the lifted card', () => {
       await page.mouse.up()
     })
 
+    it(`${board.name}: a vertical drag with 1px of horizontal jitter does not tilt the card`, async ({
+      page,
+    }) => {
+      const lanes = await ready(page, board)
+      const at = await liftStraight(page, lanes, 12)
+      const lifted = preview(lanes).locator('.inlay-board-card')
+      // A real mouse or finger moves 1px to the left or to the right on some steps.
+      for (let step = 1; step <= 16; step++) {
+        await page.mouse.move(at.x + (step % 2 === 0 ? 1 : -1), at.y + step * 3)
+      }
+      await page.mouse.move(at.x, at.y + 50)
+      await page.waitForTimeout(400)
+      expect(await angle(lifted)).toBe(0)
+      await page.mouse.up()
+    })
+
+    it(`${board.name}: after a clear horizontal move, the card rests at the angle of that direction`, async ({
+      page,
+    }) => {
+      const lanes = await ready(page, board)
+      const at = await liftStraight(page, lanes, 12)
+      const lifted = preview(lanes).locator('.inlay-board-card')
+      await page.mouse.move(at.x + 20, at.y + 6, { steps: 4 })
+      // Then jitter of 1px in the other direction: the rest angle stays.
+      await page.mouse.move(at.x + 19, at.y + 12)
+      await page.mouse.move(at.x + 20, at.y + 18)
+      await page.mouse.move(at.x + 19, at.y + 24)
+      await page.waitForTimeout(400)
+      expect(await angle(lifted)).toBe(1.8)
+      await page.mouse.up()
+    })
+
     it(`${board.name}: the shadow of the lifted card is not cut`, async ({ page }) => {
       const lanes = await ready(page, board)
       const card = cardsOf(lanes).first()
