@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/conformance",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "The record convergence suite of Inlay. It runs on each Dovetail CRDT engine.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
