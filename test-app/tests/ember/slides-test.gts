@@ -3,7 +3,8 @@ import { setupRenderingTest } from 'ember-qunit'
 import { render, settled } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { Slides } from '@inlay-ts/ember'
-import { MemoryAwareness, MemoryMap, records } from '@inlay-ts/core'
+import { MemoryAwareness, MemoryMap, records, setView } from '@inlay-ts/core'
+import type { JsonValue } from '@inlay-ts/core'
 import { testId } from '@harnessed-ts/core'
 import { SlidesHarness } from '@inlay-ts/test-support'
 
@@ -15,6 +16,18 @@ function deck(...titles: string[]) {
   for (const title of titles) slides.put({ id: title.toLowerCase(), title })
   const awareness = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
   return { slides, awareness }
+}
+
+/**
+ * An awareness that tells a change only when a local value changes, as the awareness of Yjs does:
+ * a write of the same value tells nothing. `MemoryAwareness` tells each write.
+ */
+class ChangeOnlyAwareness extends MemoryAwareness {
+  override setLocalStateField(field: string, value: JsonValue): void {
+    const local = this.getStates().get(this.clientId)
+    if (JSON.stringify(local?.[field]) === JSON.stringify(value)) return
+    super.setLocalStateField(field, value)
+  }
 }
 
 module('Ember | <Inlay::Slides>', function (hooks) {
@@ -146,7 +159,11 @@ module('Ember | <Inlay::Slides>', function (hooks) {
   })
 
   test('with a presenter, the deck shows the slide of the presenter, with no list and no follow control', async function () {
-    const { slides, awareness } = deck('Intro', 'Plan', 'Ship')
+    const { slides } = deck('Intro', 'Plan', 'Ship')
+    // The view of the user is on the first slide already, as on a page that showed the deck
+    // before its stage: the first write of the deck is the same, so it tells no change.
+    const awareness = new ChangeOnlyAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    setView(awareness, { slide: 'intro' })
     awareness.peer('c2', { user: ben, view: { slide: 'plan' } })
     await render(
       <template>
