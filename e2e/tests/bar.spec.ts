@@ -95,3 +95,13 @@ it('on the meet page, the setup page has the one bar of the page', async ({ page
   await bar(page).getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('.meet-header')).toHaveCount(1)
 })
+
+it('on the meet page at 390 px, the name of the meeting is not cut', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(MEET)
+  await page.getByRole('button', { name: 'Set up a meeting' }).click()
+  const name = test(page, 'inlay-setup-crumb')
+  await expect(name).toHaveText('New meeting')
+  const cut = await name.evaluate(element => element.scrollWidth > element.clientWidth)
+  expect(cut, 'the name has an ellipsis').toBe(false)
+})

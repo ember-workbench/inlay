@@ -299,6 +299,26 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('in the check step, Back goes to the interview and keeps the setup', async function (assert) {
+    const { draft, agent } = designSetup('acme')
+    let left = 0
+    const back = () => left++
+    await render(
+      <template>
+        <MeetingSetup @draft={{draft}} @agent={{agent}} @sample="acme" @onBack={{back}} />
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.checkMeeting()
+    await setup.step.should.equal('check')
+    await setup.leave()
+    await setup.step.should.equal('talk')
+    await setup.barName.should.equal('Q1 planning')
+    assert.strictEqual(left, 0, 'Back in the check step does not leave the page')
+    await setup.leave()
+    assert.strictEqual(left, 1, 'Back in the interview leaves the page')
+  })
+
   test('without @onBack, the header shows the brand and no Back', async function () {
     const draft = new SetupDraft()
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
