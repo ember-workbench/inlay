@@ -6,7 +6,12 @@
  *
  * Put the board in an element with the class `inlay-board`: it scrolls the lanes when they do
  * not fit. An app does not load the board styles of `@ember-lattice/theme` with this file.
+ *
+ * The font of the design is Inter (400, 500 and 600). This file loads the variable font of
+ * `@fontsource-variable/inter` from the files of the package, not from a font service. Only the
+ * board uses it: the rule is on `.inlay-board`.
  */
+@import '@fontsource-variable/inter/wght.css';
 
 /* The colours. The design values are in the comments. */
 .inlay-board {
@@ -35,7 +40,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   padding: 10px 0 4px;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
 }
 
 .dark .inlay-board {
@@ -346,9 +351,26 @@
 /*
  * Motion 1 and 2: the card under the pointer. It lifts from its place with a larger scale, a
  * deep shadow and an accent border. It tilts in the direction of the horizontal move, up to
- * 6deg, and it goes to a rest angle of 1.8deg when the pointer stops (the tilt of Lattice is
- * then 0).
+ * 6deg. When the pointer stops, it goes to a rest angle of 1.8deg in the direction of the last
+ * clear horizontal move. Before the first clear horizontal move (a vertical drag), it does not
+ * tilt when the pointer stops.
+ *
+ * Lattice gives only the tilt of the last move (`--lt-board-drag-tilt`, from -1 to 1: 0.1 for
+ * each px of horizontal travel), and the tilt is 0 when the pointer stops. A real mouse or finger
+ * moves 1px to the side in a vertical drag, so a move is clear only when the tilt is more than
+ * 0.3 (3px). `--inlay-board-rest` keeps the direction of the last clear move: during a clear move
+ * it gets the direction of the tilt at once. At all other times a very long transition delay
+ * keeps the value that it had. A new preview starts at 0.
+ *
+ * Only `calc()`, `max()` and `clamp()`: a browser without `abs()` or `sign()` keeps the
+ * transform and the transition.
  */
+@property --inlay-board-rest {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 .inlay-board .lt-board-drag-preview {
   z-index: 50;
   cursor: grabbing;
@@ -356,19 +378,53 @@
   background: transparent;
   box-shadow: none;
 }
+
+/*
+ * The whole shadow of the lifted card shows. The lanes are in elements that scroll or clip (the
+ * board, the pane of an app window, the stage of a meeting), and a box in them cannot paint
+ * outside them. So the preview is fixed to the window, and CSS anchor positioning puts it on the
+ * board: its top left corner is the top left corner of `.lt-board`, as Lattice expects. Lattice
+ * still moves it with `transform`, and the lanes scroll as before. `anchor-scope` keeps the anchor
+ * of each board in its own board. Lattice writes `position`, `left` and `top` in the style
+ * attribute of the preview, so these three values need `!important`.
+ *
+ * All these rules are in one `@supports` block. A browser without anchor positioning, or without
+ * `anchor-scope` (then the preview of one board can go on a different board), keeps the preview
+ * where Lattice puts it. Then the board can cut the shadow.
+ */
+@supports (position-anchor: --a) and (anchor-scope: all) {
+  .inlay-board {
+    anchor-scope: --inlay-board-lanes;
+  }
+  .inlay-board .lt-board {
+    anchor-name: --inlay-board-lanes;
+  }
+  .inlay-board .lt-board-drag-preview {
+    position: fixed !important;
+    position-anchor: --inlay-board-lanes;
+    left: anchor(left) !important;
+    top: anchor(top) !important;
+  }
+}
+
 .inlay-board .lt-board-drag-preview > .inlay-board-card {
   --tilt: var(--lt-board-drag-tilt, 0);
+  /* 1 while the tilt is 0, and 0 while the card tilts. */
+  --level: max(0, 1 - var(--tilt) * var(--tilt) * 1000000);
+  /* 1 during a clear horizontal move (the tilt is more than 0.3 or less than -0.3), else 0. */
+  --clear: clamp(0, (var(--tilt) * var(--tilt) - 0.09) * 1000000, 1);
+  /* The direction of the tilt: 1 or -1 (0 for no tilt). It changes only during a clear move. */
+  --inlay-board-rest: clamp(-1, var(--tilt) * 100000, 1);
   transition:
     transform 0.2s var(--inlay-board-ease),
     box-shadow 0.2s,
-    border-color 0.15s;
+    border-color 0.15s,
+    --inlay-board-rest 0s linear calc((1 - var(--clear)) * 1000000s);
 }
 .inlay-board .lt-board-drag-preview[data-lifted] > .inlay-board-card {
   border-color: var(--inlay-board-accent-line);
   box-shadow: var(--inlay-board-lift);
-  transform: rotate(
-      calc(var(--tilt) * 6deg + 1.8deg * max(0, 1 - var(--tilt) * var(--tilt) * 10000))
-    )
+  transform: rotate(calc(var(--tilt) * 6deg + var(--level) * var(--inlay-board-rest) * 1.8deg))
     scale(1.04);
   animation: inlay-board-pick 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }

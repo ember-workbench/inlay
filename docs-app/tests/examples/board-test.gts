@@ -13,7 +13,7 @@ import { LatticeBoard } from '@ember-lattice/ember'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { pipe, sync } from '@inlay-ts/conformance'
 import { createDoc, openDoc } from '@inlay-ts/core'
-import { BoardCard, BoardLaneHeader, boardCardOf } from '@inlay-ts/ember'
+import { BoardCard, BoardLaneHeader, boardCardOf, tagField } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { BoardHarness, BoardLaneHarness } from '@inlay-ts/test-support'
@@ -96,7 +96,7 @@ module('Guide | board', function (hooks) {
       id: 'c2',
       title: 'Build the relay',
       status: 'todo',
-      tags: ['Docs'],
+      'tag:Docs': true,
       assignee: 'Jo Grant',
       due: '2027-01-08',
     })
@@ -118,6 +118,14 @@ module('Guide | board', function (hooks) {
     await card.assignee.should.equal('Jo Grant')
     await card.due.should.equal('Jan 8')
     // #endregion
+
+    // #region set-field
+    cards.setField('c2', 'assignee', 'Mara Kim')
+    cards.setField('c2', tagField('Relay'), true)
+    // #endregion
+    await settled()
+    await card.assignee.should.equal('Mara Kim')
+    await card.tags.should.deep.equal(['Docs', 'Relay'])
 
     // #region drag
     const mine = BoardHarness.at(ember(), role('region', { name: 'Mine' }))

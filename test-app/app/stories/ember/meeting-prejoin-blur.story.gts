@@ -1,5 +1,5 @@
 // The check with the background choice: the preview has the light blur of the last visit. The
-// engine is a fake that gives a new picture; the real one is `@inlay-ts/effects` (ADR 0013).
+// engine is a fake that gives a new picture; the real one is `@inlay-ts/effects` (ADR 0014).
 import { MeetingPrejoin } from '@inlay-ts/ember'
 import type { VideoEffect } from '@inlay-ts/ember'
 import Surface from './surface.gts'

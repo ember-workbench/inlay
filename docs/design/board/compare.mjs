@@ -49,6 +49,22 @@ const designStyle = between(source, '<style>', '</style>')
 const designMarkup = between(source, '</helmet>', '</x-dc>')
 const designScript = between(source, 'data-dc-script', '</script>').replace(/^[^>]*>/u, '')
 
+/**
+ * The font of the design page: the files of `@fontsource-variable/inter`, the files that the
+ * board loads, with the family name `Inter` of the design. The design loads Inter from a font
+ * service, and the picture does not use the network. So the two sides show the same font, also
+ * on a machine with a different Inter or with no Inter.
+ */
+const fontCss = createRequire(join(here, '../../../packages/ember/package.json')).resolve(
+  '@fontsource-variable/inter/wght.css',
+)
+const designFont = readFileSync(fontCss, 'utf8')
+  .replaceAll("font-family: 'Inter Variable'", "font-family: 'Inter'")
+  .replace(/url\(\.\/files\/([^)]+)\)/gu, (_, file) => {
+    const data = readFileSync(join(dirname(fontCss), 'files', file)).toString('base64')
+    return `url(data:font/woff2;base64,${data})`
+  })
+
 /** The values that the script of the design gives to its markup, for a state. */
 function designValues({ dark, drag }) {
   class DCLogic {
@@ -113,9 +129,10 @@ function expandDesign({ markup, values }) {
 async function openDesign(browser, viewport, state) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
   await page.setContent(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${designStyle}</style></head><body></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${designFont}${designStyle}</style></head><body></body></html>`,
   )
   await page.evaluate(expandDesign, { markup: designMarkup, values: designValues(state) })
+  await page.evaluate(() => document.fonts.ready)
   return page
 }
 

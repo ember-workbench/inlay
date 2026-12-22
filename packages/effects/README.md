@@ -40,7 +40,7 @@ closes. MediaPipe has no option to turn this off. Its `NOTICE` file says that yo
 consent of its users where the law requires it.
 
 To block the metrics, wrap `fetch` before the first blur. After the first send fails, MediaPipe
-sends nothing more. The Inlay Meet page does this (ADR 0013):
+sends nothing more. The Inlay Meet page does this (ADR 0014):
 
 ```ts
 import { refuseMetrics } from '@inlay-ts/effects'

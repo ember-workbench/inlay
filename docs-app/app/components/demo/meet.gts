@@ -266,10 +266,10 @@ const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 /** The call keeps the choices of the person here, for the next meeting on this device. */
 const VIEW_STORE = window.localStorage
 
-// MediaPipe sends usage metrics to Google. The page refuses them (ADR 0013).
+// MediaPipe sends usage metrics to Google. The page refuses them (ADR 0014).
 globalThis.fetch = refuseMetrics(globalThis.fetch)
 
-/** The background blur: MediaPipe in the browser, with its files from this site (ADR 0013). */
+/** The background blur: MediaPipe in the browser, with its files from this site (ADR 0014). */
 const BLUR = blurEngine({ wasmLoaderPath, wasmBinaryPath, model: blurModel })
 
 /** The texts of the panel of this page. */

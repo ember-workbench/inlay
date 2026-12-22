@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { records } from '@inlay-ts/core'
 import type { Records } from '@inlay-ts/core'
+import { board } from '@inlay-ts/lattice'
 import { sync } from '../src/index.ts'
 import type { DocEngine, DocHandle } from '@dovetail-ts/crdt'
 
@@ -97,6 +98,65 @@ export function recordsSuite(engine: () => DocEngine): void {
       ]).toContainEqual(value)
     })
 
+    it('keep a field write and a parallel move of the record (ADR 0013)', () => {
+      const [a, b] = twoPeers('x', 'y')
+      list(a).move('x', { after: 'y' })
+      list(b).setField('x', 'title', 'X2')
+      sync(a, b)
+      for (const handle of [a, b]) {
+        expect(ids(handle)).toEqual(['y', 'x'])
+        expect(list(handle).get('x')).toMatchObject({ title: 'X2' })
+      }
+    })
+
+    it('keep two parallel field writes of two fields of one record (ADR 0013)', () => {
+      const [a, b] = twoPeers('x')
+      list(a).setField('x', 'title', 'X2')
+      list(b).setField('x', 'tags', ['b'])
+      list(b).setField('x', 'due', undefined)
+      sync(a, b)
+      for (const handle of [a, b])
+        expect(list(handle).get('x')).toMatchObject({ title: 'X2', tags: ['b'] })
+    })
+
+    it('show in an open Records the field writes and deletes that a sync merges (ADR 0013)', () => {
+      const [a, b] = twoPeers('x')
+      const mine = list(a)
+      const theirs = list(b)
+      // The first read builds the index of field keys of `mine`.
+      expect(mine.get('x')).not.toHaveProperty('title')
+      theirs.setField('x', 'title', 'X2')
+      sync(a, b)
+      expect(mine.get('x')).toMatchObject({ title: 'X2' })
+      theirs.remove('x')
+      theirs.put({ id: 'x', title: 'New' })
+      sync(a, b)
+      expect(mine.get('x')).toMatchObject({ title: 'New' })
+      mine.setField('x', 'title', 'Mine')
+      sync(a, b)
+      expect(theirs.get('x')).toMatchObject({ title: 'Mine' })
+    })
+
+    it('keep a card field write and a parallel move to a different lane (ADR 0013)', async () => {
+      const a = make()
+      const cards = (handle: DocHandle) => board(handle.map('records:board'), { lane: 'status' })
+      cards(a).add({ id: 'c', title: 'C', status: 'todo', tags: ['x'] })
+      cards(a).add({ id: 'd', title: 'D', status: 'doing' })
+      const b = peer(a)
+      await cards(a).move({ id: 'c' }, 'doing', 1, 'todo')
+      cards(b).setField('c', 'title', 'C2')
+      cards(b).setField('c', 'tags', ['x', 'y'])
+      sync(a, b)
+      for (const handle of [a, b]) {
+        const items = cards(handle).items()
+        expect(items.map(card => [card.id, card['status']])).toEqual([
+          ['d', 'doing'],
+          ['c', 'doing'],
+        ])
+        expect(items[1]).toMatchObject({ title: 'C2', tags: ['x', 'y'] })
+      }
+    })
+
     it('give each of 10,000 moves to the place just after the first a distinct rank (FR-2)', () => {
       const handle = make()
       const items = list(handle)
@@ -172,7 +232,7 @@ export function recordsSuite(engine: () => DocEngine): void {
   function shape(handle: DocHandle): unknown[] {
     const items = list(handle)
     const tree = (parent: string | null): unknown[] =>
-      items.children(parent).map(record => [record.id, record.step, tree(record.id)])
+      items.children(parent).map(record => [record.id, record.step, record.note, tree(record.id)])
     return tree(null)
   }
 
@@ -195,6 +255,8 @@ export function recordsSuite(engine: () => DocEngine): void {
       )
     } else if (action.kind === 'patch') {
       items.patch(pick(action.a)!, { step: index })
+    } else if (action.kind === 'field') {
+      items.setField(pick(action.a)!, action.under ? 'step' : 'note', index)
     } else {
       items.remove(pick(action.a)!)
     }
@@ -206,7 +268,7 @@ export function recordsSuite(engine: () => DocEngine): void {
 }
 
 interface Step {
-  kind: 'put' | 'move' | 'patch' | 'remove'
+  kind: 'put' | 'move' | 'patch' | 'field' | 'remove'
   peer: number
   a: number
   b: number
@@ -216,7 +278,18 @@ interface Step {
 }
 
 const step: fc.Arbitrary<Step> = fc.record({
-  kind: fc.constantFrom('put', 'put', 'put', 'move', 'move', 'move', 'move', 'patch', 'remove'),
+  kind: fc.constantFrom(
+    'put',
+    'put',
+    'put',
+    'move',
+    'move',
+    'move',
+    'move',
+    'patch',
+    'field',
+    'remove',
+  ),
   peer: fc.nat(),
   a: fc.nat(),
   b: fc.nat(),

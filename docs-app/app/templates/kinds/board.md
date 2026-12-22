@@ -22,18 +22,43 @@ cards.add({
   id: 'c2',
   title: 'Build the relay',
   status: 'todo',
-  tags: ['Docs'],
+  'tag:Docs': true,
   assignee: 'Jo Grant',
   due: '2027-01-08',
 })
 ```
 
-| Field      | Value                                    |
-| ---------- | ---------------------------------------- |
-| `title`    | The title of the card.                   |
-| `tags`     | A list of tag names. Optional.           |
-| `assignee` | The name of the person. Optional.        |
-| `due`      | The due date, as `YYYY-MM-DD`. Optional. |
+| Field        | Value                                                                          |
+| ------------ | ------------------------------------------------------------------------------ |
+| `title`      | The title of the card.                                                         |
+| `tag:<name>` | `true` when the card has the tag `<name>`, `false` when not. Optional.         |
+| `tags`       | A list of tag names: the tags of a card of 0.8 or earlier. The board reads it. |
+| `assignee`   | The name of the person. Optional.                                              |
+| `due`        | The due date, as `YYYY-MM-DD`. Optional.                                       |
+
+Each tag has its own field, so two people who change two different tags of one card at the same
+time keep the two changes. `tagField(name)` of `@inlay-ts/ember` gives the field of a tag.
+`cardTags(card, order)` gives the tags of a card: the tags of `order` first, then the other tags.
+A tag field changes one tag of the `tags` list of an old card.
+
+## Change a card
+
+`setField(id, field, value)` writes one field of a card in its own key of the map
+([ADR 0013](https://github.com/ember-workbench/inlay/blob/main/docs/adr/0013-field-writes.md)).
+When a different person moves the card or changes a different field at the same time, the two
+changes stay. `undefined` removes the field. `setField` does not write `id` or `rank`: `move`
+writes them. It gives the card with the change.
+
+To add a tag, write `true` in its field. To remove it, write `false`. On an old card, the
+`tags` list stays, and the field of a tag changes only that tag:
+
+```ts
+cards.setField('c2', 'assignee', 'Mara Kim')
+cards.setField('c2', tagField('Relay'), true)
+```
+
+Two parallel writes of the same field keep one value: the last write wins. A client of version
+0.8 or earlier does not read the field writes. Use the same version on each client.
 
 ## Show the board
 
@@ -45,7 +70,8 @@ cards.add({
 - `<Inlay::BoardLaneHeader>` is the title of a lane: a status dot, the name, the count and an
   add button (with `@onAdd`).
 - `boardCardOf(card, palette)` reads the fields of a card record. The palette gives the colour
-  of each tag and of each person.
+  of each tag and of each person. The tags of the palette come first, in the order of the
+  palette.
 - `@inlay-ts/ember/board.css` has the styles and the motion. The two components load it. Put
   the board in an element with the class `inlay-board`. Do not load the board styles of
   `@ember-lattice/theme` with it.

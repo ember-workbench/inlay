@@ -1,5 +1,5 @@
 // The user blurs the background: the call has the picture of the engine. The engine here is a
-// fake that gives a new picture; the real one is `@inlay-ts/effects` (ADR 0013).
+// fake that gives a new picture; the real one is `@inlay-ts/effects` (ADR 0014).
 import { MeetingCall } from '@inlay-ts/ember'
 import type { VideoEffect } from '@inlay-ts/ember'
 import Surface from './surface.gts'

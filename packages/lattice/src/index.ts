@@ -1,6 +1,15 @@
 // @inlay-ts/lattice: a Lattice board on a map of cards with a string rank (FR-5, ADR 0001). The
 // binding types the board structurally, so it has no Lattice import.
-import { isRank, rankBetween } from '@inlay-ts/core'
+import {
+  changedIds,
+  deleteFields,
+  getWithFields,
+  isRank,
+  rankBetween,
+  withFields,
+  writeField,
+  writtenFields,
+} from '@inlay-ts/core'
 import type { JsonObject, JsonValue, RecordMap } from '@inlay-ts/core'
 
 /** The rank of a card. A number rank is from a board before Inlay (Dovetail ADR 0031). */
@@ -49,6 +58,12 @@ export interface Board {
    * because no string rank sorts before a number rank.
    */
   move(item: { id: string }, toLane: JsonValue, toIndex: number, fromLane: JsonValue): Promise<void>
+  /**
+   * Writes one field of the card `id` in its own key of the map (ADR 0013), for example its
+   * title. A parallel move of the card or a parallel write of a different field does not remove
+   * it. `undefined` removes the field. The id and the rank are not fields: `move` writes them.
+   */
+  setField(id: string, field: string, value: JsonValue | undefined): Card
   /** Calls `listener` with the changed ids, for local and merged changes. */
   onChange(listener: (ids: string[], origin: unknown) => void): () => void
 }
@@ -57,8 +72,7 @@ export interface Board {
 export function board(map: RecordMap, options: BoardOptions): Board {
   const { lane, origin } = options
   const items = () =>
-    map
-      .entries()
+    withFields(map.entries())
       .flatMap(([key, value]) => (isCard(key, value) ? [value] : []))
       .sort(byRank)
 
@@ -74,24 +88,43 @@ export function board(map: RecordMap, options: BoardOptions): Board {
     return rankBetween(before, strings[next]?.rank as string | undefined)
   }
 
+  /** The value of the card `id` in the map, with no field writes. */
+  const stored = (id: string): Card => {
+    const current = map.get(id)
+    if (!isCard(id, current)) throw new Error(`There is no card with the id "${id}".`)
+    return current
+  }
+
   return {
     items,
     add(card) {
       if (isCard(card.id, map.get(card.id)))
         throw new Error(`A card with the id "${card.id}" exists.`)
+      // A peer can write a field of a card that this peer removed. The new card does not get it.
+      deleteFields(map, card.id, origin)
       const value: Card = { ...card, rank: rankAt(card[lane] ?? null, Infinity, card.id) }
       map.set(card.id, value, origin)
       return value
     },
     async move(item, toLane, toIndex) {
-      const current = map.get(item.id)
-      if (!isCard(item.id, current)) throw new Error(`There is no card with the id "${item.id}".`)
-      map.set(
-        item.id,
-        { ...current, [lane]: toLane, rank: rankAt(toLane, toIndex, item.id) },
-        origin,
-      )
+      const current = stored(item.id)
+      const rank = rankAt(toLane, toIndex, item.id)
+      // The value of the card gets only the new rank (and the lane), so a parallel field write
+      // stays. A lane that has a field write changes with a field write.
+      if (writtenFields(map, item.id).has(lane)) {
+        writeField(map, item.id, lane, toLane, origin)
+        map.set(item.id, { ...current, rank }, origin)
+      } else map.set(item.id, { ...current, [lane]: toLane, rank }, origin)
     },
-    onChange: listener => map.onChange(listener),
+    setField(id, field, value) {
+      if (field === 'id' || field === 'rank')
+        throw new Error(`setField cannot write the field "${field}".`)
+      stored(id)
+      writeField(map, id, field, value, origin)
+      const card = getWithFields(map, id)
+      if (!isCard(id, card)) throw new Error(`There is no card with the id "${id}".`)
+      return card
+    },
+    onChange: listener => map.onChange((keys, from) => listener(changedIds(keys), from)),
   }
 }

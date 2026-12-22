@@ -1,4 +1,4 @@
-# 0013: A background blur with MediaPipe in the browser, behind a seam in the call
+# 0014: A background blur with MediaPipe in the browser, behind a seam in the call
 
 Status: accepted (2026-12-21). The maintainer chose the blur, two levels and MediaPipe in the
 browser in the plan of the Meet call UI (the ten questions of 2026-12-21), approved the design

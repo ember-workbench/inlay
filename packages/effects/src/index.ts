@@ -1,4 +1,4 @@
-// The background blur of a meeting call (ADR 0013). The MediaPipe Image Segmenter finds the
+// The background blur of a meeting call (ADR 0014). The MediaPipe Image Segmenter finds the
 // person in each frame of the camera, in the browser of the person. A canvas draws the frame
 // blurred, then the person sharp on top, and gives the canvas as a new video track.
 import type { ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision'
