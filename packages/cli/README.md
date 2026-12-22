@@ -16,10 +16,10 @@ as necessary.
 
 `npx @inlay-ts/cli list` shows the names.
 
-| Part                                                                         | What it is                                                                   |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `outline`, `poll`, `slides`, `presence-ring`, `code`, `map-follow`           | The components of `@inlay-ts/ember`, in `app/inlay/components/inlay/`.       |
-| `lattice`, `lattice-sheet`, `codemirror`, `formwright`, `spline`, `meridian` | The bindings: `@inlay-ts/lattice`, `@inlay-ts/lattice/sheet` and the others. |
+| Part                                                                                                  | What it is                                                                   |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `outline`, `poll`, `slides`, `presence-ring`, `code`, `map-follow`, `board-card`, `board-lane-header` | The components of `@inlay-ts/ember`, in `app/inlay/components/inlay/`.       |
+| `lattice`, `lattice-sheet`, `codemirror`, `formwright`, `spline`, `meridian`                          | The bindings: `@inlay-ts/lattice`, `@inlay-ts/lattice/sheet` and the others. |
 
 The core (`@inlay-ts/core`) is not a part. The copies install it from npm, so that each copy
 reads and writes the same records as the packages on npm.
