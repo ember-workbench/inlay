@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fieldKey, fieldKeyParts, isRank, MemoryMap, records } from '../src/index.ts'
+import type { JsonValue } from '../src/index.ts'
 
 describe('records', () => {
   it('ignores a remote record whose rank is not valid, so a later move works (review 6)', () => {
@@ -152,5 +153,70 @@ describe('field writes', () => {
     items.put({ id: 'a', title: 'A' })
     map.set(fieldKey('a', 'title'), 'not a field value')
     expect(items.get('a')).toMatchObject({ title: 'A' })
+  })
+})
+
+describe('the index of field keys', () => {
+  /** A map that counts the reads of all its entries. */
+  function counted(values: Record<string, JsonValue> = {}) {
+    const map = new MemoryMap(values)
+    const entries = map.entries.bind(map)
+    const reads = { count: 0 }
+    map.entries = () => {
+      reads.count++
+      return entries()
+    }
+    return { map, reads }
+  }
+
+  it('get, setField, patch and remove do not read all entries for each call', () => {
+    const values: Record<string, JsonValue> = {}
+    for (let i = 0; i < 50; i++) values[`r${i}`] = { id: `r${i}`, rank: 'V', parent: null }
+    const { map, reads } = counted(values)
+    const items = records(map)
+    for (let i = 0; i < 50; i++) items.get(`r${i}`)
+    items.setField('r1', 'title', 'One')
+    items.patch('r1', { title: 'Uno', note: 'n' })
+    items.get('r1')
+    items.remove('r2')
+    // The first read builds the index. After it, no call reads all the entries.
+    expect(reads.count).toBeLessThanOrEqual(1)
+    expect(items.get('r1')).toMatchObject({ title: 'Uno', note: 'n' })
+    expect(map.get(fieldKey('r1', 'title'))).toEqual({ value: 'Uno' })
+  })
+
+  it('follows a remote write and a remote delete of a field key', () => {
+    const { map } = counted({ a: { id: 'a', rank: 'V', parent: null, title: 'A' } })
+    const items = records(map)
+    expect(items.get('a')).toMatchObject({ title: 'A' })
+    // A peer writes the field key: the map merges it, and onChange gives the key.
+    map.set(fieldKey('a', 'title'), { value: 'A2' }, 'remote')
+    expect(items.get('a')).toMatchObject({ title: 'A2' })
+    map.delete(fieldKey('a', 'title'), 'remote')
+    expect(items.get('a')).toMatchObject({ title: 'A' })
+  })
+
+  it('is up to date in an onChange listener that reads the changed record', () => {
+    const map = new MemoryMap({ a: { id: 'a', rank: 'V', parent: null, title: 'A' } })
+    const items = records(map)
+    const seen: (JsonValue | undefined)[] = []
+    // The listener is added before the index is built.
+    items.onChange(ids => seen.push(...ids.map(id => items.get(id)?.['title'])))
+    map.set(fieldKey('a', 'title'), { value: 'A2' }, 'remote')
+    expect(seen).toEqual(['A2'])
+  })
+
+  it('a second Records on the same map sees the field writes of the first one', () => {
+    const map = new MemoryMap()
+    const one = records(map)
+    const two = records(map)
+    one.put({ id: 'a', title: 'A' })
+    expect(two.get('a')).toMatchObject({ title: 'A' })
+    one.setField('a', 'title', 'A2')
+    expect(two.get('a')).toMatchObject({ title: 'A2' })
+    one.remove('a')
+    expect(two.get('a')).toBeUndefined()
+    two.put({ id: 'a', title: 'New' })
+    expect(one.get('a')).toMatchObject({ title: 'New' })
   })
 })

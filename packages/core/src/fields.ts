@@ -40,7 +40,7 @@ function isFieldValue(value: JsonValue | undefined): value is FieldValue {
  * field keys. A field write of a key that has no object value shows nothing.
  */
 export function withFields(entries: [string, JsonValue][]): [string, JsonValue][] {
-  const writes = new Map<string, [string, FieldValue][]>()
+  const writes = new Map<string, [string, JsonValue][]>()
   const values: [string, JsonValue][] = []
   for (const [key, value] of entries) {
     const parts = fieldKeyParts(key)
@@ -54,18 +54,32 @@ export function withFields(entries: [string, JsonValue][]): [string, JsonValue][
   }
   return values.map(([key, value]) => {
     const list = writes.get(key)
-    if (!list || typeof value !== 'object' || value === null || Array.isArray(value))
-      return [key, value]
-    const merged: JsonObject = { ...value }
-    for (const [field, write] of list) {
-      if ('value' in write) merged[field] = write.value
-      else delete merged[field]
-    }
-    return [key, merged]
+    return [key, list ? applyFields(value, list) : value]
   })
 }
 
-/** The value of the key `id` with its field writes on it, or undefined. */
+/**
+ * The value of a record with the field writes `writes` on it. A write that is not a field value
+ * is ignored, and a value that is not an object gets no field writes.
+ */
+export function applyFields<V extends JsonValue | undefined>(
+  value: V,
+  writes: [field: string, write: JsonValue | undefined][],
+): V | JsonObject {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  const merged: JsonObject = { ...value }
+  for (const [field, write] of writes) {
+    if (!isFieldValue(write)) continue
+    if ('value' in write) merged[field] = write.value
+    else delete merged[field]
+  }
+  return merged
+}
+
+/**
+ * The value of the key `id` with its field writes on it, or undefined. It reads all the entries
+ * of the map: `Records.get` keeps an index of the field keys and does not.
+ */
 export function getWithFields(map: RecordMap, id: string): JsonValue | undefined {
   const entries = map.entries().filter(([key]) => key === id || fieldKeyParts(key)?.[0] === id)
   return withFields(entries).find(([key]) => key === id)?.[1]

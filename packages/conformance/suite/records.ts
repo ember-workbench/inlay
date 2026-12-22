@@ -119,6 +119,24 @@ export function recordsSuite(engine: () => DocEngine): void {
         expect(list(handle).get('x')).toMatchObject({ title: 'X2', tags: ['b'] })
     })
 
+    it('show in an open Records the field writes and deletes that a sync merges (ADR 0013)', () => {
+      const [a, b] = twoPeers('x')
+      const mine = list(a)
+      const theirs = list(b)
+      // The first read builds the index of field keys of `mine`.
+      expect(mine.get('x')).not.toHaveProperty('title')
+      theirs.setField('x', 'title', 'X2')
+      sync(a, b)
+      expect(mine.get('x')).toMatchObject({ title: 'X2' })
+      theirs.remove('x')
+      theirs.put({ id: 'x', title: 'New' })
+      sync(a, b)
+      expect(mine.get('x')).toMatchObject({ title: 'New' })
+      mine.setField('x', 'title', 'Mine')
+      sync(a, b)
+      expect(theirs.get('x')).toMatchObject({ title: 'Mine' })
+    })
+
     it('keep a card field write and a parallel move to a different lane (ADR 0013)', async () => {
       const a = make()
       const cards = (handle: DocHandle) => board(handle.map('records:board'), { lane: 'status' })

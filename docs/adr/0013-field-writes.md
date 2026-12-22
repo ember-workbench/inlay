@@ -52,7 +52,10 @@ of the pull request.
   peers show the same card in the same place, and the card is not lost.
 - A client before this change (0.8.0 or earlier) does not read the field writes. It shows the
   value of the record without them. The demos of the guide and the stories use the new client.
-- `Records.get` reads all the entries of the map, because the field keys of a record can be
-  anywhere in the map. `Records.all` and `Records.tree` still read the map one time.
+- The field keys of a record can be anywhere in the map. So each `Records` keeps an index of the
+  field keys by record id. The first read of one record builds the index from all the entries of
+  the map, and `onChange` of the map keeps it. Then `Records.get` reads only the keys of its record,
+  and a loop over the changed ids stays O(n). `Records.all` and `Records.tree` still read the map
+  one time. `getWithFields` of `@inlay-ts/core` reads all the entries: use it for one read only.
 - The conformance suite (`packages/conformance/suite/records.ts`) checks field writes on Yjs, Loro
   and Automerge.
