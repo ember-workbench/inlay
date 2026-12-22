@@ -1,7 +1,16 @@
 // Meet page: the words and the wiring that the model does not carry.
 import { defineDesign } from '@switchyard-ts/cli/design'
 import { DEFAULT_LIVERY } from '@inlay-ts/core'
-import { MeetMachine, Menu, Mode, Page, Panel, Screen } from './machine'
+import {
+  MeetMachine,
+  Menu,
+  Mode,
+  Page,
+  Panel,
+  Presentation,
+  Screen,
+  StageDocument,
+} from './machine'
 import { TOURS } from './tours'
 
 export default defineDesign<MeetMachine>({
@@ -42,6 +51,12 @@ export default defineDesign<MeetMachine>({
         'A Setup state has the meeting setup page. setUp and closeSetup go to it and back. openSetupRoom makes the room and keeps the setup until the relay gives the meeting.',
     },
     {
+      date: '2026-12-22',
+      author: 'Inlay',
+      change:
+        'Present a document on the stage. A Presentation region (none, mine, mineAway, theirs, takeOverAsked) replaces Presenter, and follow goes. A StageDocument region has the open, the failure and Retry of the presented document. The Menu region has the Present menu. The machine keeps the mode, the document and the panel that the page puts back.',
+    },
+    {
       date: '2026-12-21',
       author: 'Inlay',
       change:
@@ -49,7 +64,13 @@ export default defineDesign<MeetMachine>({
     },
   ],
   machine: MeetMachine,
-  links: [{ label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' }],
+  links: [
+    { label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' },
+    {
+      label: 'Present a document (the stage)',
+      href: 'https://claude.ai/artifact/HrLVLFQEJbWhVT56NLY97d',
+    },
+  ],
   inputs: {},
   create: () => new MeetMachine(),
   events: {
@@ -96,8 +117,8 @@ export default defineDesign<MeetMachine>({
       unmuteMicrophone: { say: 'A click on Unmute microphone' },
       stopCamera: { say: 'A click on Turn off camera' },
       startCamera: { say: 'A click on Turn on camera' },
-      shareScreen: { say: 'A click on Share screen' },
-      stopShare: { say: 'A click on Stop the share' },
+      shareScreen: { say: 'A click on "Your screen or a window", in the Present menu' },
+      stopShare: { say: 'A click on the screen row of the Present menu, while the screen shows' },
       leave: { say: 'A click on Leave' },
     },
     'The modes and the panel': {
@@ -128,11 +149,28 @@ export default defineDesign<MeetMachine>({
     },
     'The workspace': {
       newDocument: { say: 'A click on a kind of document, in the start menu', args: ['board'] },
-      openDocument: { say: 'A click on Open, in the Documents tab', args: ['Roadmap'] },
-      follow: { say: 'A click on Follow, in the notice of the presenter' },
-      unfollow: { say: 'A click on Stop follow' },
+      openDocument: {
+        say: 'A click on a document tab, or on Open in the Documents tab',
+        args: [{ id: 'd-board', title: 'Board' }],
+      },
       acceptMuteRequest: { say: 'A click on Mute now, in the request of the host' },
       dismissMuteRequest: { say: 'A click on Dismiss, in the request of the host' },
+    },
+    'The presentation': {
+      togglePresent: { say: 'A click on Present, in the call controls' },
+      present: {
+        say: 'A click on a document, in the Present menu or in the Documents tab',
+        args: [{ id: 'd-slides', title: 'Slides' }],
+      },
+      presentThis: { say: 'A click on "Present this document", in the bar of the presenter' },
+      stopPresenting: { say: 'A click on "Stop presenting"' },
+      askTakeOver: {
+        say: 'A choice in the Present menu, on the stage of a different presenter',
+        args: [{ id: 'd-board', title: 'Board' }],
+      },
+      confirmTakeOver: { say: 'A click on "Present <title>", in the take-over question' },
+      cancelTakeOver: { say: 'A click on Cancel, in the take-over question' },
+      retryStageDocument: { say: 'A click on Retry, on the stage' },
     },
     'The browser': {
       microphoneReady: { say: 'The browser gave the microphone' },
@@ -159,10 +197,19 @@ export default defineDesign<MeetMachine>({
       meetingOpened: { say: 'The relay gave the meeting of the room' },
       meetingFailed: { say: 'The relay did not give the meeting' },
       retryMeeting: { say: 'A click on Retry, in the notice of the relay' },
-      documentOpened: { say: 'The relay gave the document' },
+      documentOpened: {
+        say: 'The relay gave the document',
+        args: [{ id: 'd-board', title: 'Board' }],
+      },
       documentFailed: { say: 'The relay did not give the document' },
-      presentationStarted: { say: 'A host presents a document', args: ['Ana Ruiz', 'Roadmap'] },
-      presentationEnded: { say: 'The host stopped the presentation' },
+      presentationStarted: {
+        say: 'A different person presents a document, or changes the presented document',
+        args: ['Ana Lima', { id: 'd-slides', title: 'Slides' }],
+      },
+      presentationEnded: { say: 'The meeting has no presentation: the presenter stopped' },
+      presenterLeft: { say: 'The presenter is no longer among the people of the call' },
+      stageDocumentOpened: { say: 'The relay gave the presented document' },
+      stageDocumentFailed: { say: 'The relay did not give the presented document' },
       muteRequested: { say: 'A host asked this person to mute' },
     },
   },
@@ -198,9 +245,14 @@ export default defineDesign<MeetMachine>({
     writeLink: 'The page writes the link into the clipboard. It sends linkCopied or copyFailed.',
     createCode:
       'The page sends the card of the meeting to the relay. It sends shareLinkMade or shareLinkFailed.',
-    openPresented: 'The page opens the document that the host presents, in the workspace.',
-    showPresented:
-      'The entry of the following state: it emits openPresented one time, also when the mode changes in the same event.',
+    writePresentation:
+      'The page writes the presentation of this person into the meeting: the person, the name and the document.',
+    clearPresentation:
+      'The page stops the presentation in the meeting: that of this person, or that of a presenter who is not in the call.',
+    openStageDocument:
+      'The page opens the presented document through the relay, for the stage. It sends stageDocumentOpened or stageDocumentFailed.',
+    restoreView:
+      'The stage ended: the page closes the stage document, and the workspace has the document of before. The machine puts back the mode and the panel.',
     resolveMuteRequest: 'The page marks the request of the host as done in the meeting.',
   },
   watch: {
@@ -236,9 +288,23 @@ export default defineDesign<MeetMachine>({
         ? 'The reactions, at the React control'
         : m.matches(Menu.Start)
           ? 'The kinds of document, at the New document control'
-          : 'No menu',
+          : m.matches(Menu.Present)
+            ? 'Present to the meeting, at the Present control'
+            : 'No menu',
     Presenter: m =>
-      m.presenterName ? `${m.presenterName} presents ${m.presentedTitle}` : 'Nobody presents',
+      m.matches(Presentation.None)
+        ? 'Nobody presents'
+        : m.matches(Presentation.Mine) || m.matches(Presentation.MineAway)
+          ? m.presentedTitle
+          : `${m.presenterName ?? ''} presents ${m.presentedTitle}`,
+    Stage: m =>
+      m.matches(StageDocument.Idle)
+        ? 'No stage'
+        : m.matches(StageDocument.Opening)
+          ? 'The document opens.'
+          : m.matches(StageDocument.Failed)
+            ? 'The relay did not give the document.'
+            : 'The presented document, read-only',
   },
   keys: { Escape: 'pressEscape' },
   tours: TOURS,
