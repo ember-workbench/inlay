@@ -58,21 +58,10 @@
   color: var(--card-foreground);
 }
 
-/* The lanes of a board share the width of the pane, and the board scrolls when it is narrow. */
-.demo-pane-board .lt-board {
-  gap: 0.5rem;
-  overflow-x: auto;
-}
-.demo-pane-board .lt-board-lane {
-  flex: 1 1 0;
-  min-width: 6.5rem;
-}
-
 .demo-slide-body {
   margin: 0.75rem 0;
 }
 
-.demo-pane-board,
 .demo-pane-map {
   display: grid;
   gap: 0.5rem;

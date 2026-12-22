@@ -1,5 +1,60 @@
 # @inlay-ts/ember
 
+## 0.8.0
+
+### Minor Changes
+
+- 1a3d93f: The board has the look and the motion of the new design (`docs/design/board`).
+
+  - `@inlay-ts/ember`: `<Inlay::BoardCard>` shows the tag chips, the title, the avatar of the assignee and the due date of a card. It also shows the ring and the name tag of a person who selects the card. `<Inlay::BoardLaneHeader>` shows the status dot, the name, the count and the add button of a lane. `boardCardOf` reads the fields `tags`, `assignee` and `due` of a card record. `@inlay-ts/ember/board.css` has the styles and the motion of a `<LatticeBoard @dropPlace='gap'>`: the pickup, the tilt, the gap, the put-down and the landed ring. With `prefers-reduced-motion`, it has no animation, and the lifted card has no tilt and no larger scale.
+  - `@inlay-ts/test-support`: `BoardCardHarness` reads the fields of a card. `BoardHarness` reads the states of a drag (`state`, `dropTarget`, `slot`, `preview`, `landed`) and drags a card (`startDrag`, `moveDrag`, `endDrag`, `drag`). `BoardLaneHarness.cards` gives the titles of the cards, and `await card(title)` gives the `BoardCardHarness` of the card with exactly that title. `select(title)` also finds the card with exactly that title. `BoardLaneHeaderHarness` reads the title of a lane (`label`, `cardCount`, `canAdd`) and clicks its add button (`add`), and `await BoardHarness.header(name)` gives it. `AppWindowHarness` gets `choose`, `toggle` and `isChecked`.
+  - `@inlay-ts/lattice`: the README tells how to show a board with the new components. The board needs Lattice 1.6.0 or later for the gap.
+
+- aa775bc: A web address in a chat message of `<MeetingPanel>` is a link that opens in a new tab. With the
+  new `@unfurl` argument, the first link of a message has a preview card: the site, the title, the
+  description and the picture of the page. `remoteUnfurl(server)` asks a server for the preview
+  (`GET /unfurl?url=`); the setup agent server of the meet page has that path, with the guard for
+  public addresses. `@inlay-ts/core` has `linkParts`, `firstLink` and `parseLinkPreview`.
+  `MeetingPanelHarness` has `links`, `linkAddress` and `previews`.
+- 53fb991: The call controls and the meeting panel run on statecharts. `CallMachine` has the screen share
+  and the transcript of the user. `PanelMachine` has the tab, the problem of the chat draft and
+  follow. A share that did not start says so until the next try.
+- 314ef34: Talk says a short word ("Okay") at once when the words of the person go to the agent. A server
+  voice loads the short words when Talk starts (`SetupSpeaker.prepare` and `acknowledge`). The first
+  piece of a long reply with no comma is its first 5 words, so the voice starts sooner.
+- f8d6a02: Dictation runs on a statechart, `DictationMachine`: off, starting, listening or failed.
+- 313f001: The join screen runs on a statechart, `PrejoinMachine`: the devices, the microphone, the camera,
+  the name and the join. A person cannot join while the browser still answers for the devices.
+- fa76560: The setup page runs on one statechart, `SetupMachine`: the step, the room, the mode and Talk.
+  Mute mutes the whole conversation: the microphone and the voice of the agent. A room that did
+  not open says so, and the next click opens it.
+- d015e5d: "Talk" answers sooner. The page waits 0.4 s after a final text of the transcript server, which already waited for 0.7 s of silence. The voice reads the reply while the agent writes it (`SetupSpeaker.open`, `SpeechStream`, `sentenceFeed`), and the first piece ends at the first comma. `serverSpeaker` has a `speed`, and starts each piece at the end of the one before it, so there is no gap. `browserSpeaker` reads a little faster than normal.
+- 7c367dd: "Talk": while the agent works, the bars make a slow wave out from the big button. With "Reduce motion", the bars and the working dots fade in place. The page waits 0.8 s, not 1.2 s, after the final text of an engine that is not the transcript server. The harness has `barsWave`.
+- 7d56d60: "Talk": the big button mutes and unmutes in each state, also while the agent works or speaks. A Stop button beside it skips the rest of the reply, or stops the agent. The harness has `stopLabel` and `pressStop`. `whisperRecognizer` takes `options.threads`, the most threads of the model on a server.
+- aa775bc: The setup page has one bar. It has Back or the brand, the name of the meeting, the status of the
+  room, the modes and one main action: `Check the meeting` in the interview, `Open the room` in the
+  check step and by hand. On a phone the modes are a second row. A host page gives its own brand
+  and controls in the new `brand` and `end` blocks. `Save the draft` shows only with `@onSaveDraft`.
+  `MeetingSetupHarness` has `mainAction`, `barName`, `roomStatus` and `hasSaveDraft`.
+
+### Patch Changes
+
+- a1aaa05: The meet page can say that its transcript server sends the voice to a speech service
+  (`VITE_MEET_TRANSCRIBE_THIRD_PARTY`).
+- 3956942: Talk on the meet page uses the transcript server first again. Its live engine gives the words
+  while the person speaks.
+- 50be470: "Talk": when the speech recognition of the browser gives no word for 2 s while the microphone hears speech, the page takes the next engine and asks the person to say it again (`SetupVoice.notice`). Mute stops the engine too, so it also stops the speech recognition of the browser, which hears the microphone on its own.
+- 65d874a: Talk on the meet page starts with the speech engine of the browser, so the words show while the
+  person speaks. When the browser hears nothing, the page changes to the engine of the site.
+- 7d11388: "Talk" skips the speech recognition of the browser when the host chooses a microphone other than the default. The browser hears only its default microphone, so the next engine hears the chosen one.
+- c39df83: `audioMeter` resumes an audio context that starts suspended, as in Safari and some app browsers, so the level of the microphone is not always 0.
+- 566d290: "Talk": a click on the big button reaches it. The ring around the button took the clicks.
+- 67f7cb9: The note of Talk says "A speech service hears your voice." for each engine that sends the voice on.
+- Updated dependencies [aa775bc]
+- Updated dependencies [e513db8]
+  - @inlay-ts/core@0.8.0
+  - @inlay-ts/meridian@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

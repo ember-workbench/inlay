@@ -1,5 +1,13 @@
 # @inlay-ts/spline
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [aa775bc]
+- Updated dependencies [e513db8]
+  - @inlay-ts/core@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes
