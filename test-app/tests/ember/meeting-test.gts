@@ -208,6 +208,10 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.previewTrack.should.equal(plain)
     // The choice keeps its level, so the user can choose Off.
     await check.background.should.equal('Light')
+    // A press of the pressed level tries the blur again.
+    await check.chooseBackground('Light')
+    await until(() => devices.log.filter(line => line === 'blur light').length === 2)
+    await log().text.should.match(/blur light \| .*blur light/)
     await check.chooseBackground('Strong')
     await until(() => devices.log.filter(line => line === 'blur strong').length === 2)
     await check.backgroundNote.should.be.null()
@@ -1073,6 +1077,36 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.background.should.equal('Off')
   })
 
+  test('the user changes the level while a new camera gets the blur: the call sends no picture until it is on', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    state.hold = true
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    await view.openMore()
+    await view.chooseBackground('Strong blur')
+    await until(() => call.log.length === 4)
+    state.release()
+    // The light run of the new camera is old. The strong blur comes on the old camera first, then
+    // the new camera starts it again.
+    await until(() => call.log.length === 10)
+    await log().text.should.equal(
+      'blur light | replace video | blur light | blur strong | blur stop | replace video | blur stop | blur stop | replace video | blur strong',
+    )
+    await trackIs(call, call.local('video'), 'off')
+    state.release()
+    await until(() => call.log.length === 11)
+    await log().text.should.match(/blur strong \| replace video$/)
+    await trackIs(call, call.local('video'), 'on')
+    await view.openMore()
+    await view.background.should.equal('Strong blur')
+  })
+
   test('a blur that did not start shows its level, so the user can choose Off', async function () {
     const call = threePeople()
     const { effect, state } = fakeEffect(call)
@@ -1083,9 +1117,12 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.openMore()
     await view.background.should.equal('Light blur')
     await view.chooseBackground('Off')
-    await until(() => !(store.saved.get('inlay:meeting:view') ?? '').includes('light'))
     await view.openMore()
     await view.background.should.equal('Off')
+    // The store has the plain camera for the next call.
+    call.log = [...call.log, store.saved.get('inlay:meeting:view') ?? '']
+    await log().text.should.contain('"selfHidden":false}')
+    await log().text.should.not.contain('light"')
   })
 
   test('the choice to hide the own tile stays in the store of the host app', async function () {

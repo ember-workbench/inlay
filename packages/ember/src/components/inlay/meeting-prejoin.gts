@@ -431,8 +431,13 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   }
 
   chooseBackground = (id: string | string[]) => {
-    // A second press of the pressed item gives no value: the choice stays.
-    if (id === '' || Array.isArray(id)) return
+    if (Array.isArray(id)) return
+    // A second press of the pressed item gives no value: the choice stays, or after a refusal
+    // the blur tries again.
+    if (id === '') {
+      if (this.m.matches(Effect.Failed) && this.m.wanted) this.m.blur(this.m.wanted)
+      return
+    }
     const level = id === 'light' || id === 'strong' ? id : undefined
     if (level) this.m.blur(level)
     else if (this.m.can.clearEffect) this.m.clearEffect()

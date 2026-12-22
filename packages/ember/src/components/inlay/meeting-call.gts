@@ -502,6 +502,12 @@ function stopTrack(track: CallMediaTrack | undefined): void {
   if (typeof MediaStreamTrack !== 'undefined' && track instanceof MediaStreamTrack) track.stop()
 }
 
+/** A copy of `track`, or undefined for a track that is not a `MediaStreamTrack`. */
+function copyOf(track: CallMediaTrack): MediaStreamTrack | undefined {
+  if (typeof MediaStreamTrack === 'undefined' || !(track instanceof MediaStreamTrack)) return
+  return track.clone()
+}
+
 /** True where the browser can send the sound of an element to a chosen speaker. */
 const CAN_CHOOSE_SPEAKER =
   typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype
@@ -1071,8 +1077,12 @@ export default class MeetingCall
         return stopTrack(track)
       }
       if (run === null) return this.m.deviceRefused()
-      this.#publishDevice(kind, run?.track ?? track)
-      if (kind === 'video') this.#useCamera(track, run)
+      const again = kind === 'video' && !run ? this.#blurAgain() : undefined
+      if (again) this.#holdNewCamera(track, again)
+      else {
+        this.#publishDevice(kind, run?.track ?? track)
+        if (kind === 'video') this.#useCamera(track, run)
+      }
       this.picked = { ...this.picked, [kind]: id }
       this.m.deviceChanged()
       this.args.onDevice?.(kind, track, id)
@@ -1104,21 +1114,63 @@ export default class MeetingCall
 
   /** Keeps the new camera and its blur run, if any. */
   #useCamera(camera: MediaStreamTrack, run: VideoEffectRun | undefined) {
-    if (run) {
-      camera.enabled = !this.#videoOff()
-      this.#rawCamera = camera
-      this.#effectRun?.stop()
-      this.#effectRun = run
+    if (!run) {
+      this.#rawCamera = undefined
       return
     }
+    camera.enabled = !this.#videoOff()
+    this.#rawCamera = camera
+    this.#effectRun?.stop()
+    this.#effectRun = run
+  }
+
+  /** The blur that loads, or that is on, for an old camera: a new camera must get it again. */
+  #blurAgain(): 'light' | 'strong' | undefined {
+    return this.m.matches(Effect.Loading) ? this.m.wanted : this.#blurLevel
+  }
+
+  /** The new camera starts the blur `level` again, and the call sends no picture until then. */
+  #holdNewCamera(camera: MediaStreamTrack, level: 'light' | 'strong') {
+    const before = this.#ownTrack('video')
     this.#effectRun?.stop()
     this.#effectRun = undefined
-    this.#rawCamera = undefined
-    // A blur that loads or is on for the old camera starts again for this one.
-    const level = this.m.matches(Effect.Loading) ? this.m.wanted : this.#blurLevel
-    if (!level) return
-    if (this.#heldOff !== undefined) camera.enabled = false
+    this.#holdCamera(camera)
+    const call = this.#call
+    if (call.local('video')) call.replace('video', camera)
+    else call.publish('video', camera)
+    stopTrack(before)
     this.m.blur(level)
+  }
+
+  /**
+   * Until the blur is on, the call sends `camera` off, so the other people never see the room,
+   * and the engine reads a copy that is on. The copy is the camera after it.
+   */
+  #holdCamera(camera: CallMediaTrack) {
+    this.#heldOff ??= this.#videoOff()
+    stopTrack(this.#heldTrack)
+    const copy = copyOf(camera)
+    camera.enabled = false
+    // shortcut: a track that cannot copy itself is the one that the engine reads, so the engine
+    // gets black frames until the blur is on. Upgrade when the call types have `clone`.
+    if (!copy) {
+      this.#rawCamera = camera
+      this.#heldTrack = undefined
+      return
+    }
+    copy.enabled = true
+    this.#rawCamera = copy
+    this.#heldTrack = camera
+  }
+
+  /** The camera that the call sends while the first blur loads: it stops after it. */
+  #heldTrack: CallMediaTrack | undefined
+
+  /** The blur is on, or did not come: the track that the call sent off stops. */
+  #endHold() {
+    stopTrack(this.#heldTrack)
+    this.#heldTrack = undefined
+    this.#heldOff = undefined
   }
 
   /** No engine writes the words of the user: none started, or the last one ended. */
@@ -1374,14 +1426,15 @@ export default class MeetingCall
       if (!raw || !this.args.videoEffect) throw new Error('The call has no camera or no engine.')
       const run = await this.args.videoEffect.start(raw, level)
       if (old()) return run.stop()
-      // The engine reads the camera: a camera that is off gives it black frames.
-      raw.enabled = !this.#videoOff()
-      run.track.enabled = !this.#videoOff()
+      const off = this.#videoOff()
+      run.track.enabled = !off
       call.replace('video', run.track)
+      // After the call sends the blur: a camera that is off gives the engine black frames.
+      raw.enabled = !off
       this.#effectRun?.stop()
       this.#effectRun = run
       this.#rawCamera = raw
-      this.#heldOff = undefined
+      this.#endHold()
       if (level === 'light') this.m.effectLight()
       else this.m.effectStrong()
     } catch {
@@ -1407,18 +1460,15 @@ export default class MeetingCall
   #plainCamera() {
     const raw = this.#rawCamera
     const off = this.#videoOff()
-    this.#heldOff = undefined
-    if (!raw) {
-      // The first blur did not come: the call sends the camera again.
-      const camera = this.#call.local('video')
-      if (camera) camera.enabled = !off
-      return
+    if (raw) {
+      this.#rawCamera = undefined
+      this.#effectRun?.stop()
+      this.#effectRun = undefined
+      raw.enabled = !off
+      this.#call.replace('video', raw)
     }
-    this.#rawCamera = undefined
-    this.#effectRun?.stop()
-    this.#effectRun = undefined
-    raw.enabled = !off
-    this.#call.replace('video', raw)
+    // After the replace: the call stops the track that it sent off.
+    this.#endHold()
   }
 
   /**
@@ -1514,7 +1564,6 @@ export default class MeetingCall
 
   get moreItems(): MoreItem[] {
     const texts = this.texts
-    const stage = this.stage
     const item = (name: string, icon: IconNode, on: boolean, toggle: () => void): MoreItem => ({
       name,
       icon,
@@ -1532,11 +1581,13 @@ export default class MeetingCall
         // Captions are lines of the transcript: they need it.
         disabled: this.args.meeting?.transcribing() !== true,
       },
-      item(texts.fullScreen, FULL_SCREEN, stage === 'full', () => this.#toggleStage('enterFull')),
+      item(texts.fullScreen, FULL_SCREEN, this.m.matches(Stage.Full), () =>
+        this.#toggleStage('enterFull'),
+      ),
     ]
     if (document.pictureInPictureEnabled) {
       items.push(
-        item(texts.pictureInPicture, FLOATING, stage === 'floating', () =>
+        item(texts.pictureInPicture, FLOATING, this.m.matches(Stage.Floating), () =>
           this.#toggleStage('enterFloating'),
         ),
       )
@@ -1555,9 +1606,7 @@ export default class MeetingCall
     const level = kept.effect
     const camera = this.args.call.local('video')
     if (!level || !camera || !this.args.videoEffect) return
-    // The other people see no picture until the blur is on.
-    this.#heldOff = this.args.call.muted('video')
-    camera.enabled = false
+    this.#holdCamera(camera)
     // After the render: the engine starts work, and that is not a part of a render.
     queueMicrotask(() => {
       if (isDestroying(this)) return

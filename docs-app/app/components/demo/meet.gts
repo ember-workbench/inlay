@@ -1220,6 +1220,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   /** Leaves the call and stops each track of this person. */
   #leaveCall(): void {
+    this.#callControls = undefined
     this.#stopScreen()
     this.#stopCall?.()
     this.#stopCall = undefined
