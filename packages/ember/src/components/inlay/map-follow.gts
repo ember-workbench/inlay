@@ -426,7 +426,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
         /* The chips and the tools have no room for the note: the pressed chip stops follow. */
         @container (max-width: 760px) {
           .inlay-map-people {
-            max-width: calc(100% - 6.5rem);
+            max-width: calc(100% - 8.5rem);
           }
           .inlay-map > .inlay-map-note {
             display: block;
