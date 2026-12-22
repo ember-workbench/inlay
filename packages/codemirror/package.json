@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/codemirror",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Co-edited code in CodeMirror on Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
