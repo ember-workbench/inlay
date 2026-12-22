@@ -58,6 +58,11 @@ export class MeetingSetupHarness extends InlayHarness {
     return (await this.elementBy(testId('inlay-setup-brand-mark')).count()) > 0
   }
 
+  /** True when Back of the bar can be clicked. It is off while the room opens. */
+  async canLeave(): Promise<boolean> {
+    return this.elementBy(testId('inlay-setup-leave')).isEnabled()
+  }
+
   /** Clicks Back of the header: it leaves the setup page. */
   async leave(): Promise<void> {
     await this.elementBy(testId('inlay-setup-leave')).click()

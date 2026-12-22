@@ -4,12 +4,14 @@ import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn, hash } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
+import { htmlSafe } from '@ember/template'
 import { Button } from '@ember-joinery/ember'
-import { views } from '@inlay-ts/core'
-import type { PresenceAwareness } from '@inlay-ts/core'
+import { cursors, setCursor, setSelection, setView, views } from '@inlay-ts/core'
+import type { PeerUser, PresenceAwareness, Selection } from '@inlay-ts/core'
 import { cameraWriter, isUserMove, readCamera, sameCamera } from '@inlay-ts/meridian'
 import type { Camera } from '@inlay-ts/meridian'
 import { FollowMachine, FollowState } from '../../follow.ts'
+import { inkOn } from '../../ink.ts'
 
 /** A camera event of `<MeridianMap>`: its `viewState`, and the DOM event of a move of the user. */
 export interface MapMoveEvent {
@@ -17,11 +19,34 @@ export interface MapMoveEvent {
   originalEvent?: unknown
 }
 
+/** A place on the map. */
+export interface MapPlace {
+  lng: number
+  lat: number
+}
+
 /** What `<Inlay::MapFollow>` yields: the arguments `@viewState` and `@onMove` of the map. */
 export interface MapFollowApi {
   camera: Camera
   onMove: (event: MapMoveEvent) => void
+  /**
+   * The argument `@onLoad` of the map. The component then writes the place of the pointer of the
+   * user, and shows the pointer of each other person on the map.
+   */
+  onLoad: (map: PointerSource) => void
+  /** The arguments `@onSelect` and `@onDeselect` of `<Draw>`: they write which feature the user edits. */
+  onSelect: (feature: { id?: string | number }) => void
+  onDeselect: () => void
 }
+
+/** The parts of a MapLibre map that the pointers use. */
+export interface PointerSource {
+  on(type: 'mousemove' | 'mouseout', listener: (event: { lngLat: MapPlace }) => void): unknown
+  /** The point of a place, in pixels from the top left corner of the map. */
+  project(place: [number, number]): { x: number; y: number }
+}
+
+const initial = (name: string) => name.trim().charAt(0).toUpperCase()
 
 export interface MapFollowSignature {
   Args: {
@@ -42,11 +67,15 @@ export interface MapFollowSignature {
  * in its block, and writes it to the awareness at most 10 times each second. When the user
  * follows a person, the camera is the camera of the person until the user pans or zooms. A move
  * that the map makes to follow has no original event, so it does not stop follow.
+ *
+ * The chips, the note and the frame are on top of the map. In a map narrower than 760 px the note
+ * does not show, and the pressed chip is the control that stops follow.
  */
 export default class MapFollow extends Component<MapFollowSignature> {
   /** Changes at each change of the awareness or follow, so the getters read again. */
   @tracked private changes = 0
   @tracked private own: Camera
+  @tracked private map: PointerSource | undefined
   readonly machine: FollowMachine
   readonly #write
 
@@ -60,10 +89,17 @@ export default class MapFollow extends Component<MapFollowSignature> {
     void Promise.resolve().then(() => {
       if (!isDestroying(this)) this.#write(args.camera)
     })
-    const stop = args.awareness.onChange(() => this.#remote())
+    // The host can remove the awareness and the map in one render, so the destructor uses the
+    // awareness of the start, not the argument.
+    const awareness = args.awareness
+    const stop = awareness.onChange(() => this.#remote())
     registerDestructor(this, () => {
       stop()
       this.#write.cancel()
+      // The awareness can live longer than the map, for example when a different document opens.
+      setView(awareness, null)
+      setCursor(awareness, null)
+      setSelection(awareness, null)
     })
   }
 
@@ -93,14 +129,43 @@ export default class MapFollow extends Component<MapFollowSignature> {
     })
   }
 
-  get status(): string {
-    const person = this.people.find(peer => peer.user.id === this.machine.person)
-    return this.following && person ? `Following ${person.user.name}` : ''
+  /** The person that the user follows. */
+  get followed(): PeerUser | undefined {
+    if (!this.following) return undefined
+    return this.people.find(peer => peer.user.id === this.machine.person)?.user
   }
+
+  get status(): string {
+    return this.followed ? `You follow ${this.followed.name}` : ''
+  }
+
+  /** The pointer of each other person, and where it is on the map after the map loads. */
+  get pointers() {
+    void this.changes
+    // A peer is not trusted: `project` throws for a latitude past a pole.
+    const places = cursors(this.args.awareness).filter(({ value }) => Math.abs(value.y) <= 90)
+    return places.map(({ clientId, user, value }) => {
+      const at = this.map?.project([value.x, value.y])
+      const style =
+        at &&
+        `--inlay-person: ${user.color}; --inlay-ink: ${inkOn(user.color)}; translate: ${at.x}px ${at.y}px`
+      return { clientId, user, lng: value.x, lat: value.y, style: style && htmlSafe(style) }
+    })
+  }
+
+  get pointersText(): string {
+    return JSON.stringify(
+      this.pointers.map(({ user, lng, lat }) => ({ name: user.name, lng, lat })),
+    )
+  }
+
+  isFollowed = (person: string) => this.followed?.id === person
 
   onMove = (event: MapMoveEvent) => {
     const camera = readCamera(event.viewState)
     if (!camera) return
+    // Each move of the map moves the pointers.
+    this.changes++
     if (this.following) {
       // The map moves to the followed camera: only a move of the user stops follow.
       if (!isUserMove(event)) return
@@ -110,6 +175,29 @@ export default class MapFollow extends Component<MapFollowSignature> {
     this.changes++
     this.#write(camera)
   }
+
+  onLoad = (map: PointerSource) => {
+    this.map = map
+    map.on('mousemove', ({ lngLat }) =>
+      setCursor(this.args.awareness, { x: lngLat.lng, y: lngLat.lat }),
+    )
+    map.on('mouseout', () => setCursor(this.args.awareness, null))
+  }
+
+  onSelect = (feature: { id?: string | number }) =>
+    this.#select({ kind: 'feature', ids: [String(feature.id)] })
+
+  onDeselect = () => this.#select(null)
+
+  /** Draw deselects while it renders a new mode, so the write waits for the end of the render. */
+  #select(selection: Selection | null): void {
+    void Promise.resolve().then(() => {
+      if (!isDestroying(this)) setSelection(this.args.awareness, selection)
+    })
+  }
+
+  /** The chip of a person: it follows the person, or stops follow when it is pressed. */
+  toggle = (person: string) => (this.isFollowed(person) ? this.unfollow() : this.follow(person))
 
   follow = (person: string) => {
     this.machine.follow(person)
@@ -140,32 +228,235 @@ export default class MapFollow extends Component<MapFollowSignature> {
 
   <template>
     <section
+      class='inlay-map'
       data-test-inlay-map
       data-state={{if this.following 'following' 'idle'}}
       data-camera={{this.cameraText}}
-      style='display: grid; gap: 0.5rem'
+      data-pointers={{this.pointersText}}
       ...attributes
     >
-      {{yield (hash camera=this.camera onMove=this.onMove)}}
-      <div style='display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem'>
+      {{yield
+        (hash
+          camera=this.camera
+          onMove=this.onMove
+          onLoad=this.onLoad
+          onSelect=this.onSelect
+          onDeselect=this.onDeselect
+        )
+      }}
+      {{! The names of the people are in the chips, so the pointers are not for a screen reader. }}
+      <div class='inlay-map-pointers' aria-hidden='true'>
+        {{#each this.pointers key='clientId' as |pointer|}}
+          {{#if pointer.style}}
+            <span class='inlay-map-pointer' style={{pointer.style}}>{{pointer.user.name}}</span>
+          {{/if}}
+        {{/each}}
+      </div>
+      {{#if this.followed}}
+        <div
+          class='inlay-map-frame'
+          aria-hidden='true'
+          data-test-inlay-map-frame
+          data-color={{this.followed.color}}
+          style='--inlay-person: {{this.followed.color}}'
+        ></div>
+      {{/if}}
+      <div class='inlay-map-people' role='group' aria-label='Follow a person'>
         {{#each this.people key='clientId' as |peer|}}
           <Button
-            @variant='secondary'
-            @size='sm'
+            class='inlay-map-chip'
+            @variant={{if (this.isFollowed peer.user.id) 'default' 'outline'}}
+            aria-pressed={{if (this.isFollowed peer.user.id) 'true' 'false'}}
             data-test-inlay-map-follow
-            {{on 'click' (fn this.follow peer.user.id)}}
-          >Follow <span data-test-inlay-map-person>{{peer.user.name}}</span></Button>
+            {{on 'click' (fn this.toggle peer.user.id)}}
+          >
+            <span
+              class='inlay-map-face'
+              aria-hidden='true'
+              data-initial={{initial peer.user.name}}
+              style='--inlay-person: {{peer.user.color}}; --inlay-ink: {{inkOn peer.user.color}}'
+            ></span>
+            <span class='inlay-map-chip-text'>
+              {{if (this.isFollowed peer.user.id) 'Following' 'Follow'}}
+              <span data-test-inlay-map-person>{{peer.user.name}}</span>
+            </span>
+          </Button>
         {{/each}}
+      </div>
+      <div class='inlay-map-note'>
         <span role='status' data-test-inlay-map-status>{{this.status}}</span>
         {{#if this.following}}
           <Button
-            @variant='ghost'
+            @variant='outline'
             @size='sm'
             data-test-inlay-map-unfollow
             {{on 'click' this.unfollow}}
-          >Stop follow</Button>
+          >Stop</Button>
         {{/if}}
       </div>
+      <style>
+        .inlay-map {
+          position: relative;
+          container-type: inline-size;
+        }
+        /* The zoom buttons and the attribution of MapLibre, in the tokens of Joinery. An icon
+           of MapLibre is a black image: in the dark scheme, it shows white. */
+        .inlay-map .maplibregl-ctrl-group,
+        .inlay-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+          background: var(--popover);
+          color: var(--popover-foreground);
+        }
+        .inlay-map .maplibregl-ctrl-attrib a {
+          color: inherit;
+        }
+        .inlay-map .maplibregl-ctrl-group button + button {
+          border-top-color: var(--border);
+        }
+        .dark .inlay-map .maplibregl-ctrl-icon,
+        .dark .inlay-map .maplibregl-ctrl-attrib-button {
+          filter: invert(1);
+        }
+        .inlay-map-frame {
+          position: absolute;
+          inset: 0;
+          z-index: 2;
+          pointer-events: none;
+          box-shadow: inset 0 0 0 4px var(--inlay-person);
+        }
+        .inlay-map-people {
+          position: absolute;
+          inset-block-start: 0.75rem;
+          inset-inline-end: 0.75rem;
+          z-index: 3;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 0.5rem;
+          /* The chips stay clear of the note at the centre. */
+          max-width: calc(50% - 7rem);
+        }
+        .inlay-map-chip.inlay-map-chip {
+          gap: 0.5rem;
+          min-width: 2.75rem;
+          height: 2.75rem;
+          padding-inline: 0.4375rem 0.875rem;
+          border-radius: 999px;
+        }
+        /* The focus ring of Joinery is also a shadow. */
+        .inlay-map-chip.inlay-map-chip:not(:focus-visible) {
+          box-shadow:
+            0 1px 2px rgb(0 0 0 / 10%),
+            0 6px 16px rgb(0 0 0 / 14%);
+        }
+        .inlay-map-face {
+          flex: none;
+          display: grid;
+          place-items: center;
+          width: 1.75rem;
+          height: 1.75rem;
+          border: 2px solid #fff;
+          border-radius: 50%;
+          background: var(--inlay-person);
+          color: var(--inlay-ink);
+          font-size: 0.75rem;
+          font-weight: 700;
+        }
+        /* The initial is not in the text of the chip, so the name of the chip is plain. */
+        .inlay-map-face::before {
+          content: attr(data-initial);
+        }
+        /* The pointers are on the map and under its controls. The map is the first element of
+           the block, so a point of the map is a point of this layer. */
+        .inlay-map-pointers {
+          position: absolute;
+          inset: 0;
+          z-index: 1;
+          overflow: hidden;
+          pointer-events: none;
+        }
+        .inlay-map-pointer {
+          position: absolute;
+          inset: 0 auto auto 0;
+          margin: 14px 0 0 10px;
+          padding: 2px 6px;
+          border-radius: 6px;
+          background: var(--inlay-person);
+          color: var(--inlay-ink);
+          font-size: 0.75rem;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+        .inlay-map-pointer::before {
+          content: '';
+          position: absolute;
+          inset: -14px auto auto -10px;
+          width: 14px;
+          height: 18px;
+          background: var(--inlay-person);
+          clip-path: polygon(0 0, 0 100%, 34% 72%, 100% 70%);
+        }
+        .inlay-map-note {
+          position: absolute;
+          inset-block-start: 0.75rem;
+          inset-inline-start: 50%;
+          z-index: 3;
+          transform: translateX(-50%);
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          padding: 0.25rem 0.25rem 0.25rem 1rem;
+          border: 1px solid var(--border);
+          border-radius: 999px;
+          background: var(--popover);
+          color: var(--popover-foreground);
+          font-size: 0.875rem;
+          font-weight: 600;
+          white-space: nowrap;
+          box-shadow:
+            0 1px 2px rgb(0 0 0 / 10%),
+            0 6px 16px rgb(0 0 0 / 14%);
+        }
+        /* The status is always in the page: a screen reader reads a change of it, not a new one. */
+        .inlay-map[data-state='idle'] > .inlay-map-note {
+          display: block;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          border: 0;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        /* The chips and the tools have no room for the note: the pressed chip stops follow. */
+        @container (max-width: 760px) {
+          .inlay-map-people {
+            max-width: calc(100% - 8.5rem);
+          }
+          .inlay-map > .inlay-map-note {
+            display: block;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            border: 0;
+            overflow: hidden;
+            clip-path: inset(50%);
+          }
+          .inlay-map-note > button {
+            display: none;
+          }
+        }
+        @container (max-width: 480px) {
+          .inlay-map-chip.inlay-map-chip[aria-pressed='false'] {
+            padding-inline: 0.4375rem;
+          }
+          .inlay-map-chip[aria-pressed='false'] > .inlay-map-chip-text {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+          }
+        }
+      </style>
     </section>
   </template>
 }

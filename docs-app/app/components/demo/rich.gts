@@ -3,30 +3,27 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
-import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
-import { htmlSafe } from '@ember/template'
-import { Button, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
-import { LatticeBoard } from '@ember-lattice/ember'
+import { Button, Checkbox, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import { MeridianMap } from '@meridian-ts/ember'
 import { Draw } from '@meridian-ts/draw'
+import type { DrawFeature } from '@meridian-ts/draw'
 import type { StyleSpecification } from 'maplibre-gl'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
 import type { PeerUser, RecordMap } from '@inlay-ts/core'
-import { MapFollow } from '@inlay-ts/ember'
+import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { drawSync } from '@inlay-ts/meridian'
 import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
+import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard } from './board-data.ts'
+import BoardLanes from './board-lanes.gts'
 import { PLUS } from './icons.ts'
-import { initialOf } from './people.ts'
 import DemoRoom from './room.gts'
-// The layout of the board. An app loads the styles of `@ember-lattice/theme`.
-import './lattice-board.css'
 
 interface PaneSignature {
   Args: {
@@ -37,31 +34,69 @@ interface PaneSignature {
   }
 }
 
-const LANES = ['todo', 'doing', 'done']
-const LABELS: Record<string, string> = { todo: 'To do', doing: 'Doing', done: 'Done' }
-const laneLabel = (lane: string) => LABELS[lane] ?? lane
 const statusOf = (card: Card) => String(card['status'])
 const titleOf = (card: Card) => String(card['title'])
+const assigneeOf = (card: Card) => (typeof card['assignee'] === 'string' ? card['assignee'] : '')
+const dueOf = (card: Card) => (typeof card['due'] === 'string' ? card['due'] : '')
+const tagsOf = (card: Card): string[] =>
+  Array.isArray(card['tags']) ? card['tags'].filter(tag => typeof tag === 'string') : []
+const hasTag = (card: Card, tag: string) => tagsOf(card).includes(tag)
 
 export function seedBoard(handle: DocHandle): void {
   createDoc(handle, 'board')
   handle.map(DEMO_MAP).set('title', 'Release board')
   const cards = board(openDoc(handle, 'board'), { lane: 'status' })
-  cards.add({ id: 'c1', title: 'Write the PRD', status: 'done' })
-  cards.add({ id: 'c2', title: 'Build the relay', status: 'doing' })
-  cards.add({ id: 'c3', title: 'Ship the demos', status: 'todo' })
-  cards.add({ id: 'c4', title: 'Record the demo video', status: 'todo' })
-  cards.add({ id: 'c5', title: 'Write the release notes', status: 'todo' })
-  cards.add({ id: 'c6', title: 'Choose the engines', status: 'done' })
+  cards.add({
+    id: 'c1',
+    title: 'Write the PRD',
+    status: 'done',
+    tags: ['Docs'],
+    assignee: 'Jo Grant',
+    due: '2026-12-18',
+  })
+  cards.add({
+    id: 'c2',
+    title: 'Build the relay',
+    status: 'doing',
+    tags: ['Relay'],
+    assignee: 'Mara Kim',
+    due: '2026-12-29',
+  })
+  cards.add({
+    id: 'c3',
+    title: 'Ship the demos',
+    status: 'todo',
+    tags: ['Site', 'Q/A'],
+    assignee: 'Ali Ono',
+    due: '2027-01-08',
+  })
+  cards.add({
+    id: 'c4',
+    title: 'Record the demo video',
+    status: 'todo',
+    tags: ['Site'],
+    assignee: 'Rui Tan',
+  })
+  cards.add({
+    id: 'c5',
+    title: 'Write the release notes',
+    status: 'todo',
+    tags: ['Docs'],
+    assignee: 'Jo Grant',
+    due: '2027-01-12',
+  })
+  cards.add({ id: 'c6', title: 'Choose the engines', status: 'done', assignee: 'Mara Kim' })
 }
 
 class BoardPane extends Component<PaneSignature> {
+  readonly map: RecordMap
   readonly cards: Board
   @tracked items: Card[]
 
   constructor(owner: Owner, args: PaneSignature['Args']) {
     super(owner, args)
-    this.cards = board(openDoc(args.handle, 'board'), { lane: 'status' })
+    this.map = openDoc(args.handle, 'board')
+    this.cards = board(this.map, { lane: 'status' })
     this.items = this.cards.items()
     registerDestructor(
       this,
@@ -69,20 +104,17 @@ class BoardPane extends Component<PaneSignature> {
     )
   }
 
+  add = (lane: string) => addCard(this.cards, lane)
+
   <template>
-    <div class='demo-pane-board'>
-      <LatticeBoard
-        @items={{this.items}}
-        @label={{@label}}
-        @lanes={{LANES}}
-        @laneOf={{statusOf}}
-        @laneLabel={{laneLabel}}
-        @onMove={{this.cards.move}}
-        as |card|
-      >
-        {{titleOf card}}
-      </LatticeBoard>
-    </div>
+    <BoardLanes
+      class='demo-pane-board'
+      @cards={{this.cards}}
+      @items={{this.items}}
+      @label={{@label}}
+      @lanes={{LANES}}
+      @onAdd={{this.add}}
+    />
   </template>
 }
 
@@ -136,7 +168,7 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
   matches = (card: Card) => titleOf(card).toLowerCase().includes(this.query.trim().toLowerCase())
 
   /** A card that does not match stays in its lane, so the order of the lane is the same. */
-  dimOf = (card: Card) => (this.matches(card) ? undefined : 'true')
+  dimOf = (card: Card) => !this.matches(card)
 
   get found(): string {
     if (!this.query.trim()) return this.status
@@ -155,16 +187,14 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
     })
   }
 
-  /** The colour is a hex color (`selections` checks it), so it is safe in a style. */
-  ringOf = (id: string) => {
-    const first = this.peopleOn(id)[0]
-    return htmlSafe(first ? `--demo-person: ${first.color}` : '')
-  }
+  /** The colour of the ring of a card: the colour of the first person who selects it. */
+  ringOf = (id: string) => this.peopleOn(id)[0]?.color
 
-  initialsOf = (id: string) =>
+  /** The text of the name tag of the ring: the name of each person who selects the card. */
+  namesOf = (id: string) =>
     this.peopleOn(id)
-      .map(person => initialOf(person.name))
-      .join(' ')
+      .map(person => person.name)
+      .join(', ')
 
   /** The card that gets the focus is the selected card, here and in the presence. */
   focus = (event: FocusEvent) => {
@@ -174,12 +204,77 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
     setSelection(this.args.handle.awareness, { kind: 'board', ids: [id] })
   }
 
-  addCard = () => {
-    let number = this.items.length + 1
-    while (this.map.get(`card-${number}`) !== undefined) number++
-    const id = `card-${number}`
-    this.cards.add({ id, title: `Card ${number}`, status: 'todo' })
-    this.selected = id
+  /** Adds a card to a lane. The new card is the selected card, so the inspector shows it. */
+  addTo = (lane: string) => {
+    this.selected = addCard(this.cards, lane)
+  }
+
+  addCard = () => this.addTo('todo')
+
+  /** Writes one field of the selected card. An empty value removes the field. */
+  private setField(field: string, value: string | string[]) {
+    const card = this.card
+    if (!card) return
+    const next: Card = { ...card, [field]: value }
+    if (value.length === 0) delete next[field]
+    this.map.set(card.id, next)
+  }
+
+  setAssignee = (name: string) => this.setField('assignee', name)
+
+  /**
+   * The text of the date field while the person changes it, or null. The other people do not see
+   * it. Chrome sends `input` and `change` at each key of a date field, so a typed year gives the
+   * dates of the years 0002, 0020 and 0202 before the year 2027. The document gets only the
+   * complete date.
+   */
+  @tracked private dueDraft: string | null = null
+  /** True while the person types a date. A date from the calendar of the browser has no keys. */
+  #typesDue = false
+
+  /** The value of the date field: the draft, or the due date of the selected card. */
+  get due(): string {
+    return this.dueDraft ?? (this.card ? dueOf(this.card) : '')
+  }
+
+  draftDue = (due: string) => (this.dueDraft = due)
+
+  /** Writes the draft to the card, if it is different from the due date of the card. */
+  private writeDue() {
+    const due = this.dueDraft
+    this.dueDraft = null
+    this.#typesDue = false
+    if (due !== null && this.card && due !== dueOf(this.card)) this.setField('due', due)
+  }
+
+  /** A change with no keys is from the calendar of the browser: the date is complete. */
+  setDue = () => {
+    if (!this.#typesDue) this.writeDue()
+  }
+
+  /** A typed date is complete when the person presses Enter or leaves the field. */
+  dueKey = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') this.writeDue()
+    else if (event.key !== 'Tab') this.#typesDue = true
+  }
+
+  leaveDue = () => this.writeDue()
+
+  /**
+   * Adds or removes a tag of the selected card. The tags of the tag list come first, in the order
+   * of that list. A tag that is not in the list stays on the card, after them: a card from an old
+   * document or from a different client can have one.
+   */
+  toggleTag = (tag: string, checked: boolean | 'indeterminate') => {
+    const card = this.card
+    if (!card) return
+    const tags = new Set(tagsOf(card))
+    if (checked === true) tags.add(tag)
+    else tags.delete(tag)
+    this.setField('tags', [
+      ...BOARD_TAGS.filter(name => tags.has(name)),
+      ...[...tags].filter(name => !BOARD_TAGS.includes(name)),
+    ])
   }
 
   rename = (event: Event) => {
@@ -216,23 +311,17 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
       <:default>
         <div class='demo-board'>
           <div class='demo-pane-board' {{on 'focusin' this.focus}}>
-            <LatticeBoard
+            <BoardLanes
+              @cards={{this.cards}}
               @items={{this.items}}
               @label='Lanes of {{@name}}'
               @lanes={{LANES}}
-              @laneOf={{statusOf}}
-              @laneLabel={{laneLabel}}
-              @onMove={{unless @readOnly this.cards.move}}
-              @cardLabel={{titleOf}}
-              as |card|
-            >
-              <span
-                class='demo-card'
-                style={{this.ringOf card.id}}
-                data-people={{this.initialsOf card.id}}
-                data-dim={{this.dimOf card}}
-              >{{titleOf card}}</span>
-            </LatticeBoard>
+              @readOnly={{@readOnly}}
+              @onAdd={{unless @readOnly this.addTo}}
+              @ringOf={{this.ringOf}}
+              @ringLabelOf={{this.namesOf}}
+              @dimOf={{this.dimOf}}
+            />
           </div>
           {{#unless @readOnly}}
             <div class='demo-board-inspector' role='group' aria-label='Selected card of {{@name}}'>
@@ -255,12 +344,52 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
                     as |s|
                   >
                     {{#each LANES as |lane|}}
-                      <s.Option @value={{lane}}>{{laneLabel lane}}</s.Option>
+                      <s.Option @value={{lane.key}}>{{lane.label}}</s.Option>
                     {{/each}}
                   </NativeSelect>
                 </div>
+                <div class='demo-board-field'>
+                  <Label for='demo-card-assignee-{{@name}}'>Assignee</Label>
+                  <NativeSelect
+                    id='demo-card-assignee-{{@name}}'
+                    @size='sm'
+                    @value={{assigneeOf this.card}}
+                    @onValueChange={{this.setAssignee}}
+                    as |s|
+                  >
+                    <s.Option @value=''>Nobody</s.Option>
+                    {{#each BOARD_PEOPLE as |person|}}
+                      <s.Option @value={{person}}>{{person}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+                <div class='demo-board-field'>
+                  <Label for='demo-card-due-{{@name}}'>Due date</Label>
+                  <Input
+                    id='demo-card-due-{{@name}}'
+                    type='date'
+                    @value={{this.due}}
+                    @onValueChange={{this.draftDue}}
+                    {{on 'change' this.setDue}}
+                    {{on 'keydown' this.dueKey}}
+                    {{on 'blur' this.leaveDue}}
+                  />
+                </div>
+                <div class='demo-board-tags' role='group' aria-label='Tags of the card'>
+                  {{#each BOARD_TAGS as |tag|}}
+                    <span class='demo-board-tag'>
+                      <Checkbox
+                        id='demo-card-tag-{{tag}}-{{@name}}'
+                        @checked={{hasTag this.card tag}}
+                        @onCheckedChange={{fn this.toggleTag tag}}
+                      />
+                      <Label for='demo-card-tag-{{tag}}-{{@name}}'>{{tag}}</Label>
+                    </span>
+                  {{/each}}
+                </div>
               {{else}}
-                <p class='demo-board-hint'>Click a card to edit its title and its lane.</p>
+                <p class='demo-board-hint'>Click a card to edit its title, its lane, its assignee,
+                  its due date and its tags.</p>
               {{/if}}
             </div>
           {{/unless}}
@@ -292,7 +421,6 @@ const STYLE: StyleSpecification = {
   sources: {},
   layers: [{ id: 'land', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }],
 }
-const MODES = ['select', 'point', 'linestring', 'polygon']
 const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
 
 /** The features of the sample, near the centre of the camera. */
@@ -346,24 +474,21 @@ export function seedMap(handle: DocHandle): void {
   }
 }
 
-/** The label of a feature of the sample, or the type of the geometry of a drawn feature. */
-const featureName = (feature: StoredFeature) => {
-  const name = feature.properties['label']
-  return typeof name === 'string' ? name : feature.geometry.type
-}
-
 export class MapPane extends Component<PaneSignature> {
-  @tracked features: StoredFeature[]
+  /** For Draw: the array that Draw gave last, or the features after a remote change. */
+  @tracked features: DrawFeature[]
+  /** For the card: the features of the document. */
+  @tracked listed: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: PaneSignature['Args']) {
     super(owner, args)
     this.sync = drawSync(openDoc(args.handle, 'map'))
-    this.features = this.sync.features()
+    this.features = this.listed = this.sync.features()
     registerDestructor(
       this,
-      this.sync.subscribe(() => (this.features = this.sync.features())),
+      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
     )
   }
 
@@ -373,62 +498,53 @@ export class MapPane extends Component<PaneSignature> {
   }
 
   get status(): string {
-    const count = this.features.length
+    const count = this.listed.length
     return count === 1 ? '1 feature' : `${count} features`
   }
 
   choose = (mode: string) => (this.mode = mode)
-  isMode = (mode: string) => mode === this.mode
+
+  change = (features: DrawFeature[]) => {
+    this.sync.onChange(features)
+    // With an older array, Draw brings back what the user deleted.
+    this.features = features
+    this.listed = this.sync.features()
+  }
 
   <template>
     <AppWindow @app='Map' @handle={{@handle}} @status={{this.status}}>
-      <:sidebar>
-        <div class='demo-map-features' data-test-demo-map-features>
-          <h5>Features</h5>
-          <ul aria-label='Features of the {{@label}}'>
-            {{#each this.features key='id' as |feature|}}
-              <li data-geometry={{feature.geometry.type}}>{{featureName feature}}</li>
-            {{else}}
-              <li>No features</li>
-            {{/each}}
-          </ul>
-        </div>
-      </:sidebar>
-      <:default>
-        {{! A group, not a section: the window of the app is the landmark with this name. }}
-        <div role='group' aria-label={{@label}} class='demo-pane-map'>
-          {{#unless @readOnly}}
-            <div role='toolbar' aria-label='Draw mode of {{@label}}' class='demo-pane-tools'>
-              {{#each MODES as |mode|}}
-                <Button
-                  @size='sm'
-                  @variant={{if (this.isMode mode) 'default' 'outline'}}
-                  aria-pressed={{if (this.isMode mode) 'true' 'false'}}
-                  {{on 'click' (fn this.choose mode)}}
-                >{{mode}}</Button>
-              {{/each}}
-            </div>
-          {{/unless}}
-          <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
-            <MeridianMap
-              class='demo-pane-canvas'
-              @mapStyle={{STYLE}}
-              @options={{this.options}}
-              @viewState={{follow.camera}}
-              @onMove={{follow.onMove}}
-              as |map|
-            >
-              {{! Read-only: the static mode draws nothing, and no change goes to the document. }}
-              <Draw
-                @map={{map}}
-                @mode={{if @readOnly 'static' this.mode}}
-                @features={{this.features}}
-                @onChange={{unless @readOnly this.sync.onChange}}
-              />
-            </MeridianMap>
-          </MapFollow>
-        </div>
-      </:default>
+      {{! A group, not a section: the window of the app is the landmark with this name. }}
+      <div role='group' aria-label={{@label}} class='demo-pane-map'>
+        <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
+          <MeridianMap
+            class='demo-pane-canvas'
+            @mapStyle={{STYLE}}
+            @options={{this.options}}
+            @viewState={{follow.camera}}
+            @onMove={{follow.onMove}}
+            @onLoad={{follow.onLoad}}
+            as |map|
+          >
+            {{! Read-only: the static mode draws nothing, and no change goes to the document. }}
+            <Draw
+              @map={{map}}
+              @mode={{if @readOnly 'static' this.mode}}
+              @features={{this.features}}
+              @onChange={{unless @readOnly this.change}}
+              @onSelect={{follow.onSelect}}
+              @onDeselect={{follow.onDeselect}}
+            />
+            <map.NavigationControl @position='bottom-right' @showCompass={{false}} />
+          </MeridianMap>
+          <MapTools
+            @awareness={{@handle.awareness}}
+            @features={{this.listed}}
+            @mode={{this.mode}}
+            @onMode={{this.choose}}
+            @readOnly={{@readOnly}}
+          />
+        </MapFollow>
+      </div>
     </AppWindow>
   </template>
 }

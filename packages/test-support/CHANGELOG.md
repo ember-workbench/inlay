@@ -1,5 +1,32 @@
 # @inlay-ts/test-support
 
+## 0.8.0
+
+### Minor Changes
+
+- 1a3d93f: The board has the look and the motion of the new design (`docs/design/board`).
+
+  - `@inlay-ts/ember`: `<Inlay::BoardCard>` shows the tag chips, the title, the avatar of the assignee and the due date of a card. It also shows the ring and the name tag of a person who selects the card. `<Inlay::BoardLaneHeader>` shows the status dot, the name, the count and the add button of a lane. `boardCardOf` reads the fields `tags`, `assignee` and `due` of a card record. `@inlay-ts/ember/board.css` has the styles and the motion of a `<LatticeBoard @dropPlace='gap'>`: the pickup, the tilt, the gap, the put-down and the landed ring. With `prefers-reduced-motion`, it has no animation, and the lifted card has no tilt and no larger scale.
+  - `@inlay-ts/test-support`: `BoardCardHarness` reads the fields of a card. `BoardHarness` reads the states of a drag (`state`, `dropTarget`, `slot`, `preview`, `landed`) and drags a card (`startDrag`, `moveDrag`, `endDrag`, `drag`). `BoardLaneHarness.cards` gives the titles of the cards, and `await card(title)` gives the `BoardCardHarness` of the card with exactly that title. `select(title)` also finds the card with exactly that title. `BoardLaneHeaderHarness` reads the title of a lane (`label`, `cardCount`, `canAdd`) and clicks its add button (`add`), and `await BoardHarness.header(name)` gives it. `AppWindowHarness` gets `choose`, `toggle` and `isChecked`.
+  - `@inlay-ts/lattice`: the README tells how to show a board with the new components. The board needs Lattice 1.6.0 or later for the gap.
+
+- aa775bc: A web address in a chat message of `<MeetingPanel>` is a link that opens in a new tab. With the
+  new `@unfurl` argument, the first link of a message has a preview card: the site, the title, the
+  description and the picture of the page. `remoteUnfurl(server)` asks a server for the preview
+  (`GET /unfurl?url=`); the setup agent server of the meet page has that path, with the guard for
+  public addresses. `@inlay-ts/core` has `linkParts`, `firstLink` and `parseLinkPreview`.
+  `MeetingPanelHarness` has `links`, `linkAddress` and `previews`.
+- fa76560: The setup page runs on one statechart, `SetupMachine`: the step, the room, the mode and Talk.
+  Mute mutes the whole conversation: the microphone and the voice of the agent. A room that did
+  not open says so, and the next click opens it.
+- 7c367dd: "Talk": while the agent works, the bars make a slow wave out from the big button. With "Reduce motion", the bars and the working dots fade in place. The page waits 0.8 s, not 1.2 s, after the final text of an engine that is not the transcript server. The harness has `barsWave`.
+- 7d56d60: "Talk": the big button mutes and unmutes in each state, also while the agent works or speaks. A Stop button beside it skips the rest of the reply, or stops the agent. The harness has `stopLabel` and `pressStop`. `whisperRecognizer` takes `options.threads`, the most threads of the model on a server.
+- aa775bc: The setup page has one bar. It has Back or the brand, the name of the meeting, the status of the
+  room, the modes and one main action: `Check the meeting` in the interview, `Open the room` in the
+  check step and by hand. On a phone the modes are a second row. A host page gives its own brand
+  and controls in the new `brand` and `end` blocks. `Save the draft` shows only with `@onSaveDraft`.
+  `MeetingSetupHarness` has `mainAction`, `barName`, `roomStatus` and `hasSaveDraft`.
+
 ## 0.7.0
 
 ### Minor Changes

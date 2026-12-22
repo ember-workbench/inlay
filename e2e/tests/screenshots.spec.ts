@@ -65,6 +65,8 @@ it.describe('the share link of a meeting', () => {
   it('the picture of the join screen with the short link', async ({ page }) => {
     await openDesignMeeting(page)
     await page.getByRole('button', { name: 'Go to the room' }).click()
+    // The browser refuses the camera after a time. Then the button is active.
+    await expect(page.getByRole('button', { name: 'Join now' })).toBeEnabled()
     await page.evaluate(() => document.fonts.ready)
     // The camera of the test browser and the id of the new room change from run to run: they
     // are masked.
@@ -245,3 +247,45 @@ it.describe('present a document on the stage', () => {
     await picture(ben, 'present-phone.png')
   })
 })
+
+// The map (the design board "Map co-edit", version A): the tools, the features card, the chips,
+// the pointer of Ben and the frame of follow, in the map of Ana. At 1280 px the map has its wide
+// layout, in the light and the dark scheme. At 390 px it has its narrow layout.
+const MAPS = [
+  { file: 'map-1280.png', width: 1280, scheme: 'light' },
+  { file: 'map-dark-1280.png', width: 1280, scheme: 'dark' },
+  { file: 'map-390.png', width: 390, scheme: 'light' },
+]
+
+for (const shot of MAPS)
+  it(`the picture of the map at ${shot.width} px, ${shot.scheme}`, async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.setViewportSize({ width: shot.width, height: 1200 })
+    await page.goto(story('Inlay/Map/Two maps'))
+    // The dark scheme of Joinery is the class `dark` of the root element, as an app sets it.
+    await page.evaluate(
+      scheme => document.documentElement.classList.toggle('dark', scheme === 'dark'),
+      shot.scheme,
+    )
+    const ana = page.getByRole('region', { name: 'Ana', exact: true })
+    const ben = page.getByRole('region', { name: 'Ben', exact: true })
+    const edited = ana.locator('[data-test-inlay-map-feature-detail]').first()
+    // Ben clicks the venue area at the centre of his map. Draw loads after the map, so the click
+    // repeats until Draw selects the feature.
+    await expect(async () => {
+      await ben.locator('canvas').click()
+      await expect(edited).toHaveText('Area · Ben edits it', { timeout: 1000 })
+    }).toPass()
+    await ana.getByRole('button', { name: 'Follow Ben' }).click()
+    await expect(ana.locator('[data-test-inlay-map]')).toHaveAttribute('data-state', 'following')
+    // The click on the chip took the pointer from the map of Ben: put it there again.
+    await ben.locator('canvas').hover()
+    await expect(ana.locator('.inlay-map-pointer')).toHaveText('Ben')
+    // The attribution of MapLibre closes by itself after a time in a narrow map, so the picture
+    // does not have it.
+    await page.addStyleTag({ content: '.maplibregl-ctrl-attrib { visibility: hidden }' })
+    await page.evaluate(() => document.fonts.ready)
+    await expect(ana).toHaveScreenshot(shot.file)
+    expect(errors).toEqual([])
+  })

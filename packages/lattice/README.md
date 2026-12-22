@@ -34,6 +34,36 @@ cards.add({ id: 'c1', title: 'Write the PRD', status: 'todo' })
   the first place after the number ranks of the lane, because no string rank sorts before a
   number rank.
 
+## The look of the board
+
+`@inlay-ts/ember` has the look and the motion of the Inlay board, for a board in the template
+form of Lattice 1.6.0 or later:
+
+```hbs
+<div class='inlay-board'>
+  <LatticeBoard
+    @items={{this.items}}
+    @label='Cards by status'
+    @laneOf={{this.statusOf}}
+    @onMove={{this.cards.move}}
+    @dropPlace='gap'
+    as |b|
+  >
+    <b.Lane @key='todo' @label='To do'>
+      <:header as |lane|>
+        <Inlay::BoardLaneHeader @label={{lane.label}} @count={{lane.count}} />
+      </:header>
+    </b.Lane>
+    <b.Card as |card|><Inlay::BoardCard @title={{card.title}} /></b.Card>
+  </LatticeBoard>
+</div>
+```
+
+- A card can have `tags` (a list of names), `assignee` (a name) and `due` (`YYYY-MM-DD`).
+  `boardCardOf(card, palette)` of `@inlay-ts/ember` reads them for `<Inlay::BoardCard>`.
+- `@dropPlace='gap'` makes the cards open a gap at the drop place. `@inlay-ts/ember/board.css`
+  has the motion. The guide page of the board kind has the full sample.
+
 ## The sheet
 
 `@inlay-ts/lattice/sheet` keeps a Lattice sheet (`@ember-lattice/sheet` 1.2) on a sheet document

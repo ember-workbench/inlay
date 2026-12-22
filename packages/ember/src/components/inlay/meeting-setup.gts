@@ -1505,6 +1505,12 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   readonly brandLimit = ROOM_BRAND_LIMIT
 
+  /** Back of the bar: the check step goes back to the interview, the rest leaves the page. */
+  leave = () => {
+    if (this.m.can.back) this.m.back()
+    else this.args.onBack?.()
+  }
+
   saveDraft = () => this.args.onSaveDraft?.(this.draft.preset())
 
   openTheRoom = () => {
@@ -1626,7 +1632,11 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         /* A narrow window: the modes are a second row of the bar, as wide as the bar. */
         @media (max-width: 767px) {
           [data-inlay-setup-bar] {
-            gap: 6px 8px !important;
+            gap: 6px !important;
+            padding-inline: 12px !important;
+          }
+          /* The name of the meeting needs the room: the main action is narrower. */
+          [data-test-inlay-setup-main] {
             padding-inline: 12px !important;
           }
           [data-inlay-setup-host-brand] {
@@ -1735,8 +1745,9 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             type='button'
             aria-label='Back'
             data-test-inlay-setup-leave
+            disabled={{this.opening}}
             style={{BACK}}
-            {{on 'click' @onBack}}
+            {{on 'click' this.leave}}
           ><svg
               aria-hidden='true'
               width='22'

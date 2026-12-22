@@ -10,6 +10,8 @@ export default {
     // `<Inlay::Outline>` and the other components resolve in the host app.
     addon.appReexports(['components/**/*.js']),
     addon.dependencies(),
+    // The components import their styles (`board.css`): keep the import and the file.
+    addon.keepAssets(['**/*.css']),
     babel({ extensions: ['.js', '.gjs', '.ts', '.gts'], babelHelpers: 'bundled' }),
     addon.gjs(),
     addon.declarations(

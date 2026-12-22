@@ -13,17 +13,20 @@ import { LatticeBoard } from '@ember-lattice/ember'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { pipe, sync } from '@inlay-ts/conformance'
 import { createDoc, openDoc } from '@inlay-ts/core'
+import { BoardCard, BoardLaneHeader, boardCardOf } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
-import { BoardLaneHarness } from '@inlay-ts/test-support'
-// The layout of the board. An app loads the styles of `@ember-lattice/theme`.
-import './lattice-board.css'
+import { BoardHarness, BoardLaneHarness } from '@inlay-ts/test-support'
 
 // #region component
-const LANES = ['todo', 'done']
-const laneLabel = (lane: string) => (lane === 'todo' ? 'To do' : 'Done')
+const LANES = [
+  { key: 'todo', label: 'To do', color: '#8b8b96' },
+  { key: 'done', label: 'Done', color: '#059669' },
+]
+const PALETTE = { tags: { Docs: '#2563eb' }, people: { 'Jo Grant': '#2563eb' } }
 const statusOf = (card: Card) => String(card['status'])
 const titleOf = (card: Card) => String(card['title'])
+const viewOf = (card: Card) => boardCardOf(card, PALETTE)
 
 class SharedBoard extends Component<{ Args: { cards: Board; label: string } }> {
   @tracked items: Card[]
@@ -38,17 +41,38 @@ class SharedBoard extends Component<{ Args: { cards: Board; label: string } }> {
   }
 
   <template>
-    <div style='height: 280px'>
+    <div class='inlay-board'>
       <LatticeBoard
         @items={{this.items}}
         @label={{@label}}
-        @lanes={{LANES}}
         @laneOf={{statusOf}}
-        @laneLabel={{laneLabel}}
         @onMove={{@cards.move}}
-        as |card|
+        @cardLabel={{titleOf}}
+        @estimateSize={{118}}
+        @dropPlace='gap'
+        as |b|
       >
-        {{titleOf card}}
+        {{#each LANES key='key' as |lane|}}
+          <b.Lane @key={{lane.key}} @label={{lane.label}}>
+            <:header as |title|>
+              <BoardLaneHeader
+                @label={{title.label}}
+                @count={{title.count}}
+                @color={{lane.color}}
+              />
+            </:header>
+          </b.Lane>
+        {{/each}}
+        <b.Card as |card|>
+          {{#let (viewOf card) as |view|}}
+            <BoardCard
+              @title={{view.title}}
+              @tags={{view.tags}}
+              @assignee={{view.assignee}}
+              @due={{view.due}}
+            />
+          {{/let}}
+        </b.Card>
       </LatticeBoard>
     </div>
   </template>
@@ -67,6 +91,17 @@ module('Guide | board', function (hooks) {
     const cards = board(openDoc(handle, 'board'), { lane: 'status' })
     cards.add({ id: 'c1', title: 'Write the PRD', status: 'todo' })
     // #endregion
+    // #region fields
+    cards.add({
+      id: 'c2',
+      title: 'Build the relay',
+      status: 'todo',
+      tags: ['Docs'],
+      assignee: 'Jo Grant',
+      due: '2027-01-08',
+    })
+    // #endregion
+    cards.add({ id: 'c3', title: 'Choose the engines', status: 'done' })
     sync(handle, peer)
     pipe(handle, peer)
     const peerCards = board(openDoc(peer, 'board'), { lane: 'status' })
@@ -76,12 +111,34 @@ module('Guide | board', function (hooks) {
         <SharedBoard @cards={{peerCards}} @label='Peer' />
       </template>,
     )
-    // #region harness
-    await cards.move({ id: 'c1' }, 'done', 0, 'todo')
+    // #region card
+    const peerBoard = BoardHarness.at(ember(), role('region', { name: 'Peer' }))
+    const card = await peerBoard.lane('To do').card('Build the relay')
+    await card.tags.should.deep.equal(['Docs'])
+    await card.assignee.should.equal('Jo Grant')
+    await card.due.should.equal('Jan 8')
+    // #endregion
+
+    // #region drag
+    const mine = BoardHarness.at(ember(), role('region', { name: 'Mine' }))
+    await mine.startDrag('Write the PRD')
+    await mine.state.should.equal('dragging')
+    await mine.moveDrag('Done', 0)
+    await mine.dropTarget.should.equal('Done')
+    await mine.slot.should.deep.equal({ lane: 'Done', index: 0 })
+    await mine.endDrag()
     await settled()
-    const peerBoard = [role('region', { name: 'Peer' })]
-    const done = BoardLaneHarness.at(ember(), role('listbox', { name: 'Done' }), peerBoard)
-    await done.cards.should.deep.equal(['Write the PRD'])
+    await mine.landed.should.equal('Write the PRD')
+    await peerBoard.lane('Done').cards.should.deep.equal(['Write the PRD', 'Choose the engines'])
+    // #endregion
+
+    // #region harness
+    await cards.move({ id: 'c2' }, 'done', 0, 'todo')
+    await settled()
+    const done = BoardLaneHarness.at(ember(), role('listbox', { name: 'Done' }), [
+      role('region', { name: 'Peer' }),
+    ])
+    await done.cards.should.deep.equal(['Build the relay', 'Write the PRD', 'Choose the engines'])
     // #endregion
     handle.destroy()
     peer.destroy()

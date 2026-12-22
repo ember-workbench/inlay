@@ -28,6 +28,11 @@ New in `@inlay-ts/ember`:
   `data-read-only`. The arrows still move the focus, so a screen reader reads the tree.
 - `<Poll @readOnly>`: the poll shows the question and the votes. The options are disabled, and
   the button that closes or opens the poll does not show.
+- `<MapTools @readOnly>`: the card shows the features, and the draw tools do not show.
+
+A fix of `@inlay-ts/ember`: `<MapFollow>` removes the camera, the pointer and the selection of
+the user from the awareness of its start. Before, a host that removed the awareness and the map
+in one render got an error.
 
 Changes of `@inlay-ts/test-support`:
 
