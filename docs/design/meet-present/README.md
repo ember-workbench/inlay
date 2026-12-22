@@ -36,17 +36,17 @@ camera off. The room has a Slides document and a Board document. Ana presents Sl
 
 ## The decisions (owner, 2026-12-21)
 
-| #   | Topic                             | Decision                                                                                                                      |
-| --- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Design                            | B, "On stage". To present a document is the same act as to share a screen.                                                    |
-| 2   | Edits                             | Only the presenter can change the presented document. The audience sees it read-only.                                         |
-| 3   | The presenter opens a second tab  | The stage stays on the presented document. The bar offers "Present this document" for the open tab.                           |
-| 4   | Leave the stage                   | Not possible while the presentation runs. The mode tabs are disabled for the audience.                                        |
-| 5   | Take over                         | Each person can take the presentation, after the question of B4.                                                              |
-| 6   | Names                             | The call control is "Present". The link button of the header is "Invite". The Share button of a document keeps its name.      |
-| 7   | Kinds                             | Each of the 10 kinds shows read-only on the stage. Only slides follows the place of the presenter (the current slide).        |
-| 8   | The join screen bug               | The fix is a part of this work (see "The bug").                                                                               |
-| 9   | Guide pages                       | `kinds/meeting.md` and `kinds/meeting-components.md` change with this work.                                                   |
+| #   | Topic                            | Decision                                                                                                                 |
+| --- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Design                           | B, "On stage". To present a document is the same act as to share a screen.                                               |
+| 2   | Edits                            | Only the presenter can change the presented document. The audience sees it read-only.                                    |
+| 3   | The presenter opens a second tab | The stage stays on the presented document. The bar offers "Present this document" for the open tab.                      |
+| 4   | Leave the stage                  | Not possible while the presentation runs. The mode tabs are disabled for the audience.                                   |
+| 5   | Take over                        | Each person can take the presentation, after the question of B4.                                                         |
+| 6   | Names                            | The call control is "Present". The link button of the header is "Invite". The Share button of a document keeps its name. |
+| 7   | Kinds                            | Each of the 10 kinds shows read-only on the stage. Only slides follows the place of the presenter (the current slide).   |
+| 8   | The join screen bug              | The fix is a part of this work (see "The bug").                                                                          |
+| 9   | Guide pages                      | `kinds/meeting.md` and `kinds/meeting-components.md` change with this work.                                              |
 
 ## The behaviour
 
