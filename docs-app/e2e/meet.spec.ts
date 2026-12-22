@@ -61,7 +61,7 @@ test('a person starts a room, checks the camera and joins the call', async ({ pa
   for (const name of [
     'Mute microphone',
     'Turn off camera',
-    'Share screen',
+    'Present',
     'Raise hand',
     'React',
     'Chat',
@@ -410,7 +410,7 @@ test.describe('one interface in each mode', () => {
       seen.push({ names, sizes, looks })
       await shot(page, `controls-${name.toLowerCase()}`)
     }
-    expect(seen[0]!.names).toEqual(['Mute', 'Camera', 'Share', 'Hand', 'React', 'Chat', 'Leave'])
+    expect(seen[0]!.names).toEqual(['Mute', 'Camera', 'Present', 'Hand', 'React', 'Chat', 'Leave'])
 
     // A microphone or a camera that is off is red, as Leave is, in each mode.
     const colour = (locator: Locator) =>
