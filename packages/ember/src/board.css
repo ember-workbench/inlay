@@ -6,7 +6,12 @@
  *
  * Put the board in an element with the class `inlay-board`: it scrolls the lanes when they do
  * not fit. An app does not load the board styles of `@ember-lattice/theme` with this file.
+ *
+ * The font of the design is Inter (400, 500 and 600). This file loads the variable font of
+ * `@fontsource-variable/inter` from the files of the package, not from a font service. Only the
+ * board uses it: the rule is on `.inlay-board`.
  */
+@import '@fontsource-variable/inter/wght.css';
 
 /* The colours. The design values are in the comments. */
 .inlay-board {
@@ -35,7 +40,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   padding: 10px 0 4px;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
 }
 
 .dark .inlay-board {

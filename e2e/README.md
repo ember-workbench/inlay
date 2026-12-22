@@ -22,6 +22,7 @@ that runs on that port.
 | `keyboard.spec.ts`    | FR-B5: each control has a name, and the Tab key reaches it                 |
 | `phone.spec.ts`       | At 390 px the columns stack and nothing goes past the edge                 |
 | `meet-setup.spec.ts`  | The meet page: the start screen, its message box, Back, the page at 390 px |
+| `board.spec.ts`       | The boards: the font Inter, the angle and the shadow of a lifted card      |
 | `screenshots.spec.ts` | The pictures at the sizes of the design, in `tests/__screenshots__/`       |
 
 The site has no relay, so these tests open no room. The test of a room that a host sets up and a
