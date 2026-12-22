@@ -76,6 +76,12 @@ export class RichTextState {
   /** Changes at each transaction of the editor, so the getters read it again. */
   @tracked changes = 0
   #dovetail: Dovetail | null = null
+  /** True: a person cannot change the text. The stage of the meet page sets it. */
+  readonly readOnly: boolean
+
+  constructor(options: { readOnly?: boolean } = {}) {
+    this.readOnly = options.readOnly === true
+  }
 
   /**
    * Starts an editor in `element` on the field `field` of `handle`. Returns the stop. The editor
@@ -100,11 +106,13 @@ export class RichTextState {
     const editor = new Editor({
       element,
       extensions: [...extensions(), dovetail.extension],
+      editable: !this.readOnly,
       editorProps: {
         attributes: {
           role: 'textbox',
           'aria-multiline': 'true',
           'aria-label': label,
+          ...(this.readOnly ? { 'aria-readonly': 'true' } : {}),
           class: 'demo-rich-text-editor',
         },
       },

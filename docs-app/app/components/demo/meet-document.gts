@@ -153,7 +153,12 @@ export const MeetDocument = <template>
     {{else if (is @kind 'board')}}
       <BoardAppPane @handle={{@handle}} @name={{@name}} />
     {{else if (is @kind 'slides')}}
-      <SlidesPane @handle={{@handle}} @name={{@name}} />
+      <SlidesPane
+        @handle={{@handle}}
+        @name={{@name}}
+        @followControls={{false}}
+        @pointer={{@presenting}}
+      />
     {{else if (is @kind 'sheet')}}
       <SheetPane @handle={{@handle}} @label='Sheet of {{@name}}' />
     {{else if (is @kind 'outline')}}
@@ -170,4 +175,12 @@ export const MeetDocument = <template>
       <FormPane @handle={{@handle}} @name={{@name}} />
     {{/if}}
   </div>
-</template> satisfies TOC<{ Args: { kind: string; handle: DocHandle; name: string } }>
+</template> satisfies TOC<{
+  Args: {
+    kind: string
+    handle: DocHandle
+    name: string
+    /** True while this person presents the document: the others see the pointer on a slide. */
+    presenting?: boolean
+  }
+}>

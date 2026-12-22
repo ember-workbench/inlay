@@ -74,6 +74,8 @@ export class Menu extends State {
   static Reactions = Menu.of('reactions')
   /** The kinds of document show at the New document control. */
   static Start = Menu.of('start')
+  /** The documents of the meeting and the screen show at the Present control. */
+  static Present = Menu.of('present')
 }
 
 /** The display mode of the page. The page follows the system until the person makes a choice. */
@@ -85,15 +87,32 @@ export class Scheme extends State {
   static Light = Scheme.of('light')
 }
 
-/** A host presents a document of the meeting. */
-export class Presenter extends State {
+/** The presentation of a document of the meeting. One person presents at a time. */
+export class Presentation extends State {
   declare private readonly brand: never
-  /** Nobody presents, or the person closed the notice. */
-  static None = Presenter.of('none')
-  /** The page shows who presents, with a Follow button. */
-  static Offered = Presenter.of('offered')
-  /** The workspace shows the document of the host and follows its view. */
-  static Following = Presenter.of('following')
+  /** Nobody presents a document. */
+  static None = Presentation.of('none')
+  /** This person presents, and the workspace shows the presented document. */
+  static Mine = Presentation.of('mine')
+  /** This person presents and looks at a different tab. The stage of the others does not change. */
+  static MineAway = Presentation.of('mineAway')
+  /** A different person presents. This page is on the stage, and it cannot leave the stage. */
+  static Theirs = Presentation.of('theirs')
+  /** The take-over question shows above the stage. */
+  static TakeOverAsked = Presentation.of('takeOverAsked')
+}
+
+/** The presented document on the stage of the audience. The page opens it through the relay. */
+export class StageDocument extends State {
+  declare private readonly brand: never
+  /** The page is not on the stage. */
+  static Idle = StageDocument.of('idle')
+  /** The page asked the relay for the presented document. The stage says "The document opens." */
+  static Opening = StageDocument.of('opening')
+  /** The stage shows the presented document, read-only. */
+  static Shown = StageDocument.of('shown')
+  /** The relay did not give the document. The stage says so, with a Retry button. */
+  static Failed = StageDocument.of('failed')
 }
 
 /** The screen share. A share makes the spotlight: the screen is large and the people are a strip. */
@@ -201,6 +220,18 @@ export class ShareSheet extends State {
 /** The tab of the panel that a button of the grid opens. */
 export type PanelTab = 'chat' | 'people'
 
+/** The name of a mode. */
+export type ModeName = 'grid' | 'stage' | 'workspace'
+
+/** A document of the meeting, as the machine knows it: its id and its title. */
+export interface MeetDocumentRef {
+  id: string
+  title: string
+}
+
+/** What a person can present: a document of the meeting, or the screen. */
+export type PresentTarget = MeetDocumentRef | 'screen'
+
 /**
  * The meet page. It emits the work of the page (`joinCall`, `openMeeting`, `askScreen`). The
  * call, the relay and the browser send each result as an event.
@@ -215,7 +246,8 @@ export class MeetMachine extends Machine<{
   panel: Panel
   menu: Menu
   scheme: Scheme
-  presenter: Presenter
+  presentation: Presentation
+  stageDocument: StageDocument
   screen: Screen
   microphone: Microphone
   camera: Camera
@@ -231,7 +263,8 @@ export class MeetMachine extends Machine<{
   @region(Panel) declare panel: Panel
   @region(Menu) declare menu: Menu
   @region(Scheme) declare scheme: Scheme
-  @region(Presenter) declare presenter: Presenter
+  @region(Presentation) declare presentation: Presentation
+  @region(StageDocument) declare stageDocument: StageDocument
   @region(Screen) declare screen: Screen
   @region(Microphone) declare microphone: Microphone
   @region(Camera) declare camera: Camera
@@ -258,10 +291,36 @@ export class MeetMachine extends Machine<{
   panelAuto = false
   /** The window is narrow (a phone): the panel is a sheet, and it opens only on a click. */
   narrow = false
-  /** The name of the host who presents, or null. */
+  /** The name of the person who presents, or null. For this person it is the name of the join screen. */
   presenterName: string | null = null
-  /** The title of the document that the host presents. */
+  /** The title of the presented document. */
   presentedTitle = ''
+  /** The id of the presented document, or null. */
+  presentedDocument: string | null = null
+  /** The document that the workspace shows, or null. */
+  shownDocument: MeetDocumentRef | null = null
+  /** The document that the page opens now, from a tab, the panel or a presentation. */
+  wantedDocument: MeetDocumentRef | null = null
+  /** A presentation of this person started, and the workspace did not open its document yet. */
+  openRequest: MeetDocumentRef | null = null
+  /** A presentation of this person started, and the page did not go to the workspace yet. */
+  workspaceRequest = false
+  /** The stage must open the presented document, and the page did not ask the relay yet. */
+  stageRequest = false
+  /** The person took over with the screen, and the page did not ask the browser yet. */
+  screenRequest = false
+  /** The screen share of this person started, and the presentation of a document did not stop yet. */
+  shareEnds = false
+  /** What the take-over question is about: a document or the screen. */
+  takeOver: PresentTarget | null = null
+  /** The mode that the page had before the stage. The page puts it back. */
+  restoreMode: ModeName | null = null
+  /** The document that the workspace had before the stage. The page puts it back. */
+  restoreDocument: string | null = null
+  /** The panel as it was before the stage, until the person opens or closes it. */
+  restorePanel: 'open' | 'closed' | null = null
+  /** The text of the live region: who presents, and who stopped. */
+  announcement = ''
   /** The setup that the page writes into the new room, until the relay gives its meeting. */
   preset: MeetingPreset | null = null
 
@@ -310,11 +369,6 @@ export class MeetMachine extends Machine<{
     return this.matches(Mode.Grid)
   }
 
-  /** No drawer and no menu is the top layer, so Esc can close the notice of the presenter. */
-  get noDrawer(): boolean {
-    return this.menuClosed && !(this.matches(Panel.Open) && this.matches(Mode.Grid))
-  }
-
   /** No menu is open. */
   get menuClosed(): boolean {
     return this.matches(Menu.Closed)
@@ -330,14 +384,126 @@ export class MeetMachine extends Machine<{
     return this.matches(Document.Opening)
   }
 
-  /** The page is not in the workspace, so it cannot follow a presenter. */
-  get outOfWorkspace(): boolean {
-    return !this.matches(Mode.Workspace)
+  /** A different person presents: the page is on the stage, with or without the question. */
+  get onStage(): boolean {
+    return this.matches(Presentation.Theirs) || this.matches(Presentation.TakeOverAsked)
   }
 
-  /** The notice of the presenter shows. */
-  get followOffered(): boolean {
-    return this.matches(Presenter.Offered)
+  /** The page is not on the stage, so the person can choose a mode. */
+  get offStage(): boolean {
+    return !this.onStage
+  }
+
+  /** The page is on the stage, and the workspace, the place of the stage, can show. */
+  get stageInView(): boolean {
+    return this.onStage && this.workspaceOpen
+  }
+
+  /** This person presents a document. */
+  get presents(): boolean {
+    return this.matches(Presentation.Mine) || this.matches(Presentation.MineAway)
+  }
+
+  /** The workspace can show, and the page is not on the stage. */
+  get canShowWorkspace(): boolean {
+    return this.workspaceOpen && !this.onStage
+  }
+
+  /** The person can open or make a document: the meeting is there, and the page is not on the stage. */
+  get canOpenDocument(): boolean {
+    return this.hasMeeting && !this.onStage
+  }
+
+  /** The person can present a document: in the call, with the meeting. */
+  get canPresent(): boolean {
+    return this.inCall && this.hasMeeting
+  }
+
+  /** The presenter looks at a tab that is not the presented document. */
+  get looksAway(): boolean {
+    return (
+      this.matches(Document.Open) &&
+      this.shownDocument !== null &&
+      this.shownDocument.id !== this.presentedDocument
+    )
+  }
+
+  /** The presenter looks at the presented document, or the workspace opens a document now. */
+  get looksAtPresented(): boolean {
+    return !this.looksAway
+  }
+
+  /** A presentation of this person started, and the workspace must open its document. */
+  get opensRequested(): boolean {
+    return this.openRequest !== null && this.hasMeeting
+  }
+
+  /** A presentation of this person started, and the page must go to the workspace. */
+  get workspaceRequested(): boolean {
+    return this.workspaceRequest && this.workspaceOpen
+  }
+
+  /** The stage must ask the relay for the presented document. */
+  get stageRequested(): boolean {
+    return this.stageRequest && this.onStage
+  }
+
+  /** The person took over with the screen, so the page must ask the browser for a screen. */
+  get screenRequested(): boolean {
+    return this.screenRequest && this.inCall
+  }
+
+  /** The screen share of this person started, so a presentation of a document must stop. */
+  get shareEndsPresentation(): boolean {
+    return this.shareEnds
+  }
+
+  /** The take-over question is about a document. */
+  get takesOverDocument(): boolean {
+    return this.takeOver !== null && this.takeOver !== 'screen'
+  }
+
+  /** The take-over question is about the screen. */
+  get takesOverScreen(): boolean {
+    return this.takeOver === 'screen'
+  }
+
+  /** The stage ended, and the page was in the grid before it. */
+  get restoresGrid(): boolean {
+    return !this.onStage && this.restoreMode === 'grid'
+  }
+
+  /** The stage ended, and the page was in the stage mode before it. */
+  get restoresStage(): boolean {
+    return !this.onStage && this.restoreMode === 'stage'
+  }
+
+  /** The stage ended, and the panel was closed before it. */
+  get restoresClosedPanel(): boolean {
+    return !this.onStage && this.restorePanel === 'closed'
+  }
+
+  /** The person shares the screen. */
+  get sharing(): boolean {
+    return this.matches(Screen.Mine)
+  }
+
+  /** The person presents a document and still has a screen share from before. */
+  get presentsWithOldShare(): boolean {
+    return this.presents && !this.shareEnds
+  }
+
+  /**
+   * The fields say that this person presents. The body of an event of the Presentation region
+   * reads this, because the region has no state while its event runs.
+   */
+  get presentsByFields(): boolean {
+    return this.presenterName !== null && this.restoreMode === null
+  }
+
+  /** The person is out of the call. */
+  get outOfCall(): boolean {
+    return !this.inCall
   }
 
   /** The largest count of columns of the grid: as many columns as rows, or one more. */
@@ -614,9 +780,25 @@ export class MeetMachine extends Machine<{
     this.emit(this.askScreen)
   }
 
-  /** The person chose a screen. It is the large tile for each person. */
+  /**
+   * The person chose a screen. It is the large tile for each person. A person has one shared
+   * thing at a time, so a presentation of a document stops.
+   */
   @transition({ from: Screen.Asking, to: Screen.Mine })
-  screenGranted() {}
+  screenGranted() {
+    this.shareEnds = !this.matches(Presentation.None)
+  }
+
+  /** The person took over with the screen: the browser asks which screen. */
+  @always({
+    from: [Screen.None, Screen.Refused, Screen.Theirs],
+    to: Screen.Asking,
+    guard: (m: MeetMachine) => m.screenRequested,
+  })
+  askScreenForTakeOver() {
+    this.screenRequest = false
+    this.emit(this.askScreen)
+  }
 
   /** The share did not start. The page says so. */
   @transition({ from: Screen.Asking, to: Screen.Refused })
@@ -650,25 +832,39 @@ export class MeetMachine extends Machine<{
 
   // ------------------------------------------------------------------ the modes and the panel
 
-  /** The person chooses the grid. The call and the panel stay as they are. */
-  @transition({ from: [Mode.Stage, Mode.Workspace], to: Mode.Grid })
+  /** The person chooses the grid. The call and the panel stay as they are. Not on the stage. */
+  @transition({
+    from: [Mode.Stage, Mode.Workspace],
+    to: Mode.Grid,
+    guard: (m: MeetMachine) => m.offStage,
+  })
   showGrid() {
+    this.restorePanel = null
     this.emit(this.saveMode, { mode: 'grid' })
   }
 
-  /** The person chooses the stage. The call stays as it is. */
-  @transition({ from: [Mode.Grid, Mode.Workspace], to: Mode.Stage })
+  /** The person chooses the stage mode. The call stays as it is. Not on the stage of a presenter. */
+  @transition({
+    from: [Mode.Grid, Mode.Workspace],
+    to: Mode.Stage,
+    guard: (m: MeetMachine) => m.offStage,
+  })
   showStage() {
+    this.restorePanel = null
     this.emit(this.saveMode, { mode: 'stage' })
   }
 
-  /** The person chooses the workspace. It is locked while the relay gives no meeting. */
+  /**
+   * The person chooses the workspace. It is locked while the relay gives no meeting. On the
+   * stage of a presenter the event does nothing.
+   */
   @transition({
     from: [Mode.Grid, Mode.Stage],
     to: Mode.Workspace,
-    guard: (m: MeetMachine) => m.workspaceOpen,
+    guard: (m: MeetMachine) => m.canShowWorkspace,
   })
   showWorkspace() {
+    this.restorePanel = null
     this.emit(this.saveMode, { mode: 'workspace' })
   }
 
@@ -684,12 +880,14 @@ export class MeetMachine extends Machine<{
   })
   openPanel(tab: PanelTab) {
     this.panelTab = tab
+    this.restorePanel = null
   }
 
   /** The person closes the panel. */
   @transition({ from: Panel.Open, to: Panel.Closed })
   closePanel() {
     this.panelAuto = false
+    this.restorePanel = null
   }
 
   /** The Chat control opens the panel on the chat, and closes an open panel. It needs the meeting. */
@@ -698,6 +896,7 @@ export class MeetMachine extends Machine<{
   toggleChat() {
     this.panelTab = 'chat'
     this.panelAuto = false
+    this.restorePanel = null
   }
 
   /** The stage and the workspace have the panel beside the call, so each one asks for it. */
@@ -717,6 +916,7 @@ export class MeetMachine extends Machine<{
   @transition({ from: [Panel.Closed, Panel.Open] })
   windowResized(narrow: boolean) {
     this.narrow = narrow
+    this.restorePanel = null
     // A wide window keeps the request of the mode: the meeting can come after the first size.
     if (narrow) this.panelAuto = false
   }
@@ -726,19 +926,20 @@ export class MeetMachine extends Machine<{
   closeLockedPanel() {}
 
   /**
-   * Esc closes the top layer only: an open menu, then the drawer of the grid, then the notice of
-   * the presenter. Esc never leaves the call and never changes the mode.
+   * Esc closes the top layer only: an open menu, then the take-over question, then the drawer of
+   * the grid. Esc never leaves the call, never changes the mode and never leaves the stage. The
+   * body is empty, because it runs one time for each region.
    */
-  @transition({ from: [Menu.Reactions, Menu.Start], to: Menu.Closed })
+  @transition({ from: [Menu.Reactions, Menu.Start, Menu.Present], to: Menu.Closed })
+  @transition({
+    from: Presentation.TakeOverAsked,
+    to: Presentation.Theirs,
+    guard: (m: MeetMachine) => m.menuClosed,
+  })
   @transition({
     from: Panel.Open,
     to: Panel.Closed,
     guard: (m: MeetMachine) => m.isGrid && m.menuClosed,
-  })
-  @transition({
-    from: Presenter.Offered,
-    to: Presenter.None,
-    guard: (m: MeetMachine) => m.noDrawer,
   })
   pressEscape() {}
 
@@ -768,7 +969,7 @@ export class MeetMachine extends Machine<{
 
   /** The React control opens the reactions, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Start],
+    from: [Menu.Closed, Menu.Start, Menu.Present],
     to: Menu.Reactions,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
@@ -777,15 +978,27 @@ export class MeetMachine extends Machine<{
 
   /** The New document control opens the kinds of document, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Reactions],
+    from: [Menu.Closed, Menu.Reactions, Menu.Present],
     to: Menu.Start,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
   @transition({ from: Menu.Start, to: Menu.Closed })
   toggleStart() {}
 
+  /**
+   * The Present control opens "Present to the meeting": the documents of the meeting and the
+   * screen. It closes the menu when it is open. Only a person in the call can present.
+   */
+  @transition({
+    from: [Menu.Closed, Menu.Reactions, Menu.Start],
+    to: Menu.Present,
+    guard: (m: MeetMachine) => m.inCall,
+  })
+  @transition({ from: Menu.Present, to: Menu.Closed })
+  togglePresent() {}
+
   /** A click out of the open menu closes it. Each menu of the page closes this way. */
-  @transition({ from: [Menu.Reactions, Menu.Start], to: Menu.Closed })
+  @transition({ from: [Menu.Reactions, Menu.Start, Menu.Present], to: Menu.Closed })
   closeMenu() {}
 
   /**
@@ -803,7 +1016,7 @@ export class MeetMachine extends Machine<{
 
   /** The person is out of the call, where the page has no menu. */
   @always({
-    from: [Menu.Reactions, Menu.Start],
+    from: [Menu.Reactions, Menu.Start, Menu.Present],
     to: Menu.Closed,
     guard: (m: MeetMachine) => !m.inCall,
   })
@@ -822,81 +1035,371 @@ export class MeetMachine extends Machine<{
 
   /**
    * The person makes a document of a kind in the meeting, from the start menu of the workspace.
-   * It needs the meeting.
+   * It needs the meeting. On the stage the event does nothing.
    */
   @transition({
     from: [Document.None, Document.Open, Document.Failed],
     to: Document.Opening,
-    guard: (m: MeetMachine) => m.hasMeeting,
+    guard: (m: MeetMachine) => m.canOpenDocument,
   })
   newDocument(kind: string) {
     this.documentKind = kind
+    this.wantedDocument = null
     this.emit(this.createDocument, { kind })
   }
 
-  /** The person opens a document of the meeting from the Documents tab. */
+  /**
+   * The person opens a document of the meeting, from its tab or from the Documents tab of the
+   * panel. On the stage the event does nothing.
+   */
   @transition({
     from: [Document.None, Document.Open, Document.Failed],
     to: Document.Opening,
-    guard: (m: MeetMachine) => m.hasMeeting,
+    guard: (m: MeetMachine) => m.canOpenDocument,
   })
-  openDocument(_title: string) {
-    this.emit(this.loadDocument)
+  openDocument(document: MeetDocumentRef) {
+    this.wantedDocument = document
+    this.emit(this.loadDocument, { document: document.id })
   }
 
-  /** The relay gave the document, so the workspace shows it. */
+  /** The presentation of this person started, so the workspace opens the presented document. */
+  @always({
+    from: [Document.None, Document.Open, Document.Failed],
+    to: Document.Opening,
+    guard: (m: MeetMachine) => m.opensRequested,
+  })
+  openPresentedDocument() {
+    const document = this.openRequest
+    this.openRequest = null
+    if (!document) return
+    this.wantedDocument = document
+    this.emit(this.loadDocument, { document: document.id })
+  }
+
+  /** The relay gave the document, so the workspace shows it. The page gives its id and its title. */
   @transition({ from: Document.Opening, to: Document.Open })
-  documentOpened() {}
+  documentOpened(document: MeetDocumentRef) {
+    this.shownDocument = document
+    this.wantedDocument = null
+  }
 
   /** The relay did not give the document. The workspace says so. */
   @transition({ from: Document.Opening, to: Document.Failed })
   documentFailed() {}
 
-  // ------------------------------------------------------------------ the presenter
+  // ------------------------------------------------------------------ the presentation
 
-  /** A host presents a document, so the page shows a notice with Follow. */
-  @transition({ from: [Presenter.None, Presenter.Offered], to: Presenter.Offered })
-  presentationStarted(name: string, title: string) {
-    this.presenterName = name
-    this.presentedTitle = title
+  /**
+   * The person chooses a row of the Present menu, or Present in the Documents tab. It closes the
+   * menu and sends the event of that choice: the question on the stage, the screen share, Stop
+   * presenting for the presented document, or Present.
+   */
+  choose(target: PresentTarget): void {
+    if (this.matches(Menu.Present)) this.closeMenu()
+    if (this.onStage) return this.askTakeOver(target)
+    if (target === 'screen') return this.sharing ? this.stopShare() : this.shareScreen()
+    if (this.presents && target.id === this.presentedDocument) return this.stopPresenting()
+    this.present(target)
   }
 
-  /** The host stopped, so the notice and the follow end. */
-  @transition({ from: [Presenter.Offered, Presenter.Following], to: Presenter.None })
-  presentationEnded() {
+  /** Records the presentation of this person, and asks for the workspace and the document. */
+  private startPresenting(document: MeetDocumentRef): void {
+    this.presenterName = this.name
+    this.presentedDocument = document.id
+    this.presentedTitle = document.title
+    this.announcement = `You present ${document.title}.`
+    this.restoreMode = null
+    this.restoreDocument = null
+    this.restorePanel = null
+    this.emit(this.writePresentation, { document: document.id })
+    this.workspaceRequest = !this.matches(Mode.Workspace)
+    this.openRequest = this.shownDocument?.id === document.id ? null : document
+  }
+
+  /** Clears the presentation, and says who stopped: `You` or the name of the presenter. */
+  private forgetPresentation(who: string | null): void {
+    this.announcement =
+      who === 'You' ? 'You stopped presenting.' : who ? `${who} stopped presenting.` : ''
     this.presenterName = null
     this.presentedTitle = ''
+    this.presentedDocument = null
+    this.takeOver = null
+    this.stageRequest = false
   }
 
   /**
-   * The person follows the presenter: the page goes to the workspace and opens the document of
-   * the host. The body is empty, because it runs one time for each region.
+   * The person presents a document of the meeting: the page writes the presentation, and the
+   * workspace shows the document. Each other person then sees it on the stage.
    */
-  @transition({ from: Presenter.Offered, to: Presenter.Following })
   @transition({
-    from: [Mode.Grid, Mode.Stage],
-    to: Mode.Workspace,
-    guard: (m: MeetMachine) => m.followOffered,
+    from: [Presentation.None, Presentation.Mine, Presentation.MineAway],
+    to: Presentation.Mine,
+    guard: (m: MeetMachine) => m.canPresent,
   })
-  follow() {}
-
-  /** The page opens the document of the host one time when the follow starts. */
-  @onEntry(Presenter.Following)
-  showPresented() {
-    this.emit(this.openPresented)
+  present(document: MeetDocumentRef) {
+    this.startPresenting(document)
   }
 
-  /** The person stops the follow. The notice shows again. */
-  @transition({ from: Presenter.Following, to: Presenter.Offered })
-  unfollow() {}
+  /** The presenter uses "Present this document": the open tab is the presented document now. */
+  @transition({ from: Presentation.MineAway, to: Presentation.Mine })
+  presentThis() {
+    const document = this.shownDocument
+    if (!document) return
+    this.presentedDocument = document.id
+    this.presentedTitle = document.title
+    this.announcement = `You present ${document.title}.`
+    this.emit(this.writePresentation, { document: document.id })
+  }
 
-  /** The person left the workspace, so the follow stops. The notice shows again. */
+  /** The presenter uses "Stop presenting". The page clears the presentation in the meeting. */
+  @transition({ from: [Presentation.Mine, Presentation.MineAway], to: Presentation.None })
+  stopPresenting() {
+    this.emit(this.clearPresentation, { mine: true })
+    this.forgetPresentation('You')
+  }
+
+  /** The presenter opened a tab that is not the presented document. */
   @always({
-    from: Presenter.Following,
-    to: Presenter.Offered,
-    guard: (m: MeetMachine) => m.outOfWorkspace,
+    from: Presentation.Mine,
+    to: Presentation.MineAway,
+    guard: (m: MeetMachine) => m.looksAway,
   })
-  stopFollowOutOfWorkspace() {}
+  lookAway() {}
+
+  /** The presenter opened the tab of the presented document again. */
+  @always({
+    from: Presentation.MineAway,
+    to: Presentation.Mine,
+    guard: (m: MeetMachine) => m.looksAtPresented,
+  })
+  lookAtPresented() {}
+
+  /** The presenter is out of the call, so the presentation stops. */
+  @always({
+    from: [Presentation.Mine, Presentation.MineAway],
+    to: Presentation.None,
+    guard: (m: MeetMachine) => m.outOfCall,
+  })
+  stopPresentingOutOfCall() {
+    this.emit(this.clearPresentation, { mine: true })
+    this.forgetPresentation('You')
+  }
+
+  /** The screen share of this person started, so the presentation of this person stops. */
+  @always({
+    from: [Presentation.Mine, Presentation.MineAway],
+    to: Presentation.None,
+    guard: (m: MeetMachine) => m.shareEndsPresentation,
+  })
+  stopPresentingForShare() {
+    this.shareEnds = false
+    this.emit(this.clearPresentation, { mine: true })
+    this.forgetPresentation('You')
+  }
+
+  /** This person took over with the screen, so the presentation of the other person stops. */
+  @always({
+    from: [Presentation.Theirs, Presentation.TakeOverAsked],
+    to: Presentation.None,
+    guard: (m: MeetMachine) => m.shareEndsPresentation,
+  })
+  endPresentationForShare() {
+    this.shareEnds = false
+    this.emit(this.clearPresentation, { mine: false })
+    this.forgetPresentation(this.presenterName)
+  }
+
+  /** The person presents a document, so the screen share of the person stops. */
+  @always({
+    from: Screen.Mine,
+    to: Screen.None,
+    guard: (m: MeetMachine) => m.presentsWithOldShare,
+  })
+  stopShareForPresentation() {
+    this.emit(this.stopScreen)
+  }
+
+  /**
+   * A different person presents a document, or changes the presented document. The page goes to
+   * the stage, and records the mode, the open document and the panel that it puts back later.
+   */
+  @transition({
+    from: [Presentation.None, Presentation.Mine, Presentation.MineAway, Presentation.Theirs],
+    to: Presentation.Theirs,
+  })
+  @transition({ from: Presentation.TakeOverAsked, to: Presentation.TakeOverAsked })
+  presentationStarted(name: string, document: MeetDocumentRef) {
+    // `restoreMode` has a value from the start of the stage to its end.
+    if (this.restoreMode === null) {
+      this.restoreMode = this.matches(Mode.Grid)
+        ? 'grid'
+        : this.matches(Mode.Stage)
+          ? 'stage'
+          : 'workspace'
+      this.restoreDocument = this.shownDocument?.id ?? null
+      this.restorePanel = this.matches(Panel.Open) ? 'open' : 'closed'
+    }
+    this.presenterName = name
+    this.presentedDocument = document.id
+    this.presentedTitle = document.title
+    this.announcement = `${name} presents ${document.title}.`
+    this.stageRequest = true
+  }
+
+  /** The meeting has no presentation: the presenter stopped, or closed the document. */
+  @transition({
+    from: [
+      Presentation.Mine,
+      Presentation.MineAway,
+      Presentation.Theirs,
+      Presentation.TakeOverAsked,
+    ],
+    to: Presentation.None,
+  })
+  presentationEnded() {
+    this.forgetPresentation(this.presentsByFields ? 'You' : this.presenterName)
+  }
+
+  /**
+   * The presenter is no longer among the people of the call (the browser closed). The page
+   * clears the presentation in the meeting, for each person.
+   */
+  @transition({
+    from: [Presentation.Theirs, Presentation.TakeOverAsked],
+    to: Presentation.None,
+  })
+  presenterLeft() {
+    this.emit(this.clearPresentation, { mine: false })
+    this.forgetPresentation(this.presenterName)
+  }
+
+  /** A person on the stage chose a document or the screen: the take-over question shows. */
+  @transition({
+    from: Presentation.Theirs,
+    to: Presentation.TakeOverAsked,
+    guard: (m: MeetMachine) => m.inCall,
+  })
+  askTakeOver(target: PresentTarget) {
+    this.takeOver = target
+  }
+
+  /** The person uses Cancel. The question closes, and the person stays on the stage. */
+  @transition({ from: Presentation.TakeOverAsked, to: Presentation.Theirs })
+  cancelTakeOver() {
+    this.takeOver = null
+  }
+
+  /**
+   * The person uses "Present <title>". For a document, this person presents now. For the
+   * screen, the browser asks which screen, and the stage stays until the share starts.
+   */
+  @transition({
+    from: Presentation.TakeOverAsked,
+    to: Presentation.Mine,
+    guard: (m: MeetMachine) => m.takesOverDocument,
+  })
+  @transition({
+    from: Presentation.TakeOverAsked,
+    to: Presentation.Theirs,
+    guard: (m: MeetMachine) => m.takesOverScreen,
+  })
+  confirmTakeOver() {
+    const target = this.takeOver
+    this.takeOver = null
+    if (target === 'screen') this.screenRequest = true
+    else if (target) this.startPresenting(target)
+  }
+
+  /** The person is out of the call, where no question shows. */
+  @always({
+    from: Presentation.TakeOverAsked,
+    to: Presentation.Theirs,
+    guard: (m: MeetMachine) => m.outOfCall,
+  })
+  dropTakeOver() {
+    this.takeOver = null
+  }
+
+  // ------------------------------------------------------------------ the stage
+
+  /** The stage is in the place of the workspace, so the page shows the workspace. */
+  @always({
+    from: [Mode.Grid, Mode.Stage],
+    to: Mode.Workspace,
+    guard: (m: MeetMachine) => m.stageInView,
+  })
+  goOnStage() {}
+
+  /** This person presents, so the page shows the workspace. The link keeps the mode. */
+  @always({
+    from: [Mode.Grid, Mode.Stage],
+    to: Mode.Workspace,
+    guard: (m: MeetMachine) => m.workspaceRequested,
+  })
+  showWorkspaceForPresentation() {
+    this.workspaceRequest = false
+    this.emit(this.saveMode, { mode: 'workspace' })
+  }
+
+  /** The stage ended: the page is in the grid again, as before. */
+  @always({ from: Mode.Workspace, to: Mode.Grid, guard: (m: MeetMachine) => m.restoresGrid })
+  restoreGrid() {
+    this.restoreMode = null
+  }
+
+  /** The stage ended: the page is in the stage mode again, as before. */
+  @always({ from: Mode.Workspace, to: Mode.Stage, guard: (m: MeetMachine) => m.restoresStage })
+  restoreStageMode() {
+    this.restoreMode = null
+  }
+
+  /** The stage ended: the panel is closed again, as before. */
+  @always({
+    from: Panel.Open,
+    to: Panel.Closed,
+    guard: (m: MeetMachine) => m.restoresClosedPanel,
+  })
+  restoreClosedPanel() {
+    this.restorePanel = null
+  }
+
+  /** The page is on the stage, so it asks the relay for the presented document. */
+  @always({
+    from: [StageDocument.Idle, StageDocument.Opening, StageDocument.Shown, StageDocument.Failed],
+    to: StageDocument.Opening,
+    guard: (m: MeetMachine) => m.stageRequested,
+  })
+  openStage() {
+    this.stageRequest = false
+    this.emit(this.openStageDocument, { document: this.presentedDocument })
+  }
+
+  /** The relay gave the presented document, so the stage shows it. */
+  @transition({ from: StageDocument.Opening, to: StageDocument.Shown })
+  stageDocumentOpened() {}
+
+  /** The relay did not give the presented document. The stage says so, with Retry. */
+  @transition({ from: StageDocument.Opening, to: StageDocument.Failed })
+  stageDocumentFailed() {}
+
+  /** The person uses Retry: the page asks the relay for the presented document again. */
+  @transition({ from: StageDocument.Failed, to: StageDocument.Opening })
+  retryStageDocument() {
+    this.emit(this.openStageDocument, { document: this.presentedDocument })
+  }
+
+  /** The stage ended. The page closes the stage document and puts back the view of before. */
+  @always({
+    from: [StageDocument.Opening, StageDocument.Shown, StageDocument.Failed],
+    to: StageDocument.Idle,
+    guard: (m: MeetMachine) => m.offStage,
+  })
+  closeStage() {
+    this.emit(this.restoreView, { mode: this.restoreMode, document: this.restoreDocument })
+    this.restoreDocument = null
+    // The workspace is the mode of the stage, so the mode has no change to wait for.
+    if (this.restoreMode === 'workspace') this.restoreMode = null
+  }
 
   // ------------------------------------------------------------------ the request of a host
 
@@ -949,6 +1452,9 @@ export class MeetMachine extends Machine<{
   loadDocument() {}
   writeLink() {}
   createCode() {}
-  openPresented() {}
+  writePresentation() {}
+  clearPresentation() {}
+  openStageDocument() {}
+  restoreView() {}
   resolveMuteRequest() {}
 }

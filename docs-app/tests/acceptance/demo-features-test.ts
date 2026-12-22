@@ -64,6 +64,14 @@ module('Acceptance | features of the demo apps', function (hooks) {
     const lane = BoardLaneHarness.at(ember(), role('listbox', { name: 'In progress' }), ANA)
     await lane.waitForCard('Plan the January release', TIMEOUT)
     await lane.cards.should.deep.equal(['Plan the January release', 'Review the budget'])
+    // Only the presenter can change the presented document.
+    await partOf(ANA, 'demo-meeting-presented').text.should.contain('View only')
+    if ((await partOf(ANA, 'demo-meeting-stage').self.attribute('inert')) === null)
+      throw new Error('Ana, who does not present, can change the presented document.')
+    if ((await partOf(BEN, 'demo-meeting-stage').self.attribute('inert')) !== null)
+      throw new Error('Ben, the presenter, cannot change the presented document.')
+    await partOf(BEN, 'demo-meeting-stop').self.click()
+    await partOf(ANA, 'demo-meeting-presented').should.be.absent()
   })
 
   test('meeting: a person who leaves the call sees the camera check again', async function () {

@@ -144,4 +144,74 @@ module('Ember | <Inlay::Slides>', function (hooks) {
     await SlidesHarness.at(ember(), testId('ana')).people.should.deep.equal(['Chi'])
     await SlidesHarness.at(ember(), testId('chi')).people.should.deep.equal(['Ana'])
   })
+
+  test('with a presenter, the deck shows the slide of the presenter, with no list and no follow control', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan', 'Ship')
+    awareness.peer('c2', { user: ben, view: { slide: 'plan' } })
+    await render(
+      <template>
+        <Slides
+          @slides={{slides}}
+          @label="Deck"
+          @awareness={{awareness}}
+          @presenter="ben"
+          as |slide field title|
+        >
+          {{title}}
+        </Slides>
+      </template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.state.should.equal('following')
+    await view.body.should.equal('Plan')
+    await view.hasList.should.equal(false)
+    await view.people.should.deep.equal([])
+    await view.place.should.deep.equal({ slide: 2, of: 3 })
+    awareness.peer('c2', { user: ben, view: { slide: 'ship' } })
+    await settled()
+    await view.body.should.equal('Ship')
+    await view.place.should.deep.equal({ slide: 3, of: 3 })
+  })
+
+  test('with a presenter who is not in the document yet, the deck shows the first slide, then follows', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan', 'Ship')
+    await render(
+      <template>
+        <Slides
+          @slides={{slides}}
+          @label="Deck"
+          @awareness={{awareness}}
+          @presenter="ben"
+          as |slide field title|
+        >
+          {{title}}
+        </Slides>
+      </template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.body.should.equal('Intro')
+    awareness.peer('c2', { user: ben, view: { slide: 'plan' } })
+    await settled()
+    await view.state.should.equal('following')
+    await view.body.should.equal('Plan')
+  })
+
+  test('with no follow controls, the deck has its list but no "Follow" button', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan')
+    awareness.peer('c2', { user: ben, view: { slide: 'plan' } })
+    await render(
+      <template>
+        <Slides
+          @slides={{slides}}
+          @label="Deck"
+          @awareness={{awareness}}
+          @followControls={{false}}
+        />
+      </template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.titles.should.deep.equal(['Intro', 'Plan'])
+    await view.hasList.should.equal(true)
+    await view.people.should.deep.equal([])
+  })
 })

@@ -23,7 +23,7 @@ import type {
 import { fillText, meetingTexts, REACTION_SYMBOLS } from '../../meeting.ts'
 import type { Unfurl } from '../../unfurl.ts'
 import type { MeetingTexts, TranscriberState } from '../../meeting.ts'
-import { Draft, Follow, PanelMachine } from '../../panel-machine.ts'
+import { Draft, PanelMachine } from '../../panel-machine.ts'
 
 export interface MeetingPanelSignature {
   Args: {
@@ -43,10 +43,19 @@ export interface MeetingPanelSignature {
     origin?: unknown
     /**
      * Opens a document of the meeting beside the call (WI-B4). The host app shows it. The panel
-     * calls it for the open button, and for each document of the presenter while the user
-     * follows. Without it, the panel has no open button and no follow control.
+     * calls it for the open button. Without it, the panel has no open button.
      */
     onOpenDocument?: ((document: MeetingDocument) => void) | undefined
+    /**
+     * True: each open button is disabled. A host app that shows the presented document to each
+     * person (a stage) sets it while a different person presents.
+     */
+    openDisabled?: boolean | undefined
+    /**
+     * The present button calls this, and the host app decides: it can ask a question first, and
+     * it writes the presentation. Without it, the panel writes the presentation of the user.
+     */
+    onPresent?: ((document: MeetingDocument) => void) | undefined
     /** The tab at the start: `chat` (the default), `hands`, `reactions`, `agenda` or `documents`. */
     tab?: string | undefined
     /**
@@ -263,8 +272,8 @@ const ACCENT_STYLE = htmlSafe(
  * A host or a co-host turns the transcript on. While it is on, a notice shows on each tab, and
  * the live region says each change of the switch. `<MeetingCall>` writes the lines.
  *
- * A person can present an open document. Each other person can follow the presenter: the panel
- * then opens each document that the presenter shows.
+ * A person can present an open document. The panel marks the presented document and says who
+ * presents. The host app shows the presented document to the other people.
  *
  * The livery is the livery of `<MeetingPrejoin>`.
  */
@@ -273,7 +282,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
   /** Changes at each change of the meeting, so the getters read it again. */
   @tracked private changes = 0
-  /** The statechart of the panel: the tab, the draft and follow (panel-machine.ts). */
+  /** The statechart of the panel: the tab and the draft (panel-machine.ts). */
   readonly m = new PanelMachine()
   /** Changes with each transition of the machine, so the getters re-render. */
   @tracked private machineChanges = 0
@@ -295,7 +304,6 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     m.start()
     if (args.tab !== undefined && isTab(args.tab)) m.showTab(args.tab)
     m.subscribe(() => (this.machineChanges = ++this.#transitions))
-    m.on(m.openPresented, () => this.#openPresented())
     this.#seenMessages = new Set(args.meeting.messages().map(message => message.id))
     this.#seenHands = new Set(args.meeting.hands().map(hand => hand.user))
     this.#seenPresentation = presentationKey(args.meeting)
@@ -305,7 +313,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       args.meeting.onChange(() => {
         this.changes++
         this.#announce()
-        this.#follow()
+        this.#announcePresenter()
         this.#scheduleExpiry()
       }),
     )
@@ -509,23 +517,6 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     return this.args.onOpenDocument !== undefined
   }
 
-  /** The presenter and the document, or undefined when nobody presents. */
-  get presentation() {
-    void this.changes
-    const { meeting, user } = this.args
-    const presentation = meeting.presentation()
-    if (!presentation) return undefined
-    const document = meeting.documents().find(open => open.id === presentation.document)
-    const title = document?.title ?? ''
-    const mine = presentation.user === user
-    return {
-      mine,
-      text: mine
-        ? fillText(this.texts.youPresent, { title })
-        : fillText(this.texts.presenting, { name: presentation.name, title }),
-    }
-  }
-
   /** The tab that shows. */
   get tab(): Tab {
     void this.machineChanges
@@ -536,12 +527,6 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   get draftProblem(): boolean {
     void this.machineChanges
     return this.m.matches(Draft.Problem)
-  }
-
-  /** The person follows the presenter. */
-  get following(): boolean {
-    void this.machineChanges
-    return this.m.matches(Follow.On)
   }
 
   get draftProblemId(): string | undefined {
@@ -581,27 +566,22 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     if (said !== undefined) this.announcement = said
   }
 
-  /** Opens the document of a new presentation of an other person, while the user follows. */
-  #follow() {
+  /**
+   * Says a new presentation of an other person in the live region. A host app that says it
+   * itself gives an empty `presenting` text.
+   */
+  #announcePresenter() {
     const { meeting, user } = this.args
     const key = presentationKey(meeting)
     if (key === this.#seenPresentation) return
     this.#seenPresentation = key
     const presentation = meeting.presentation()
-    if (!presentation || presentation.user === user) return
+    if (!presentation || presentation.user === user || this.texts.presenting === '') return
     const title = meeting.documents().find(open => open.id === presentation.document)?.title
     this.announcement = fillText(this.texts.presenting, {
       name: presentation.name,
       title: title ?? '',
     })
-    if (this.following) this.#openPresented()
-  }
-
-  #openPresented() {
-    const { meeting, onOpenDocument } = this.args
-    const presentation = meeting.presentation()
-    const document = meeting.documents().find(open => open.id === presentation?.document)
-    if (document && onOpenDocument) onOpenDocument(document)
   }
 
   /** Reads the reactions again when the first one that shows ends. */
@@ -702,15 +682,9 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   openDocument = (document: MeetingDocument) => this.args.onOpenDocument?.(document)
 
   present = (document: MeetingDocument) => {
-    const { meeting, user, name, origin } = this.args
+    const { meeting, user, name, origin, onPresent } = this.args
+    if (onPresent) return onPresent(document)
     meeting.present({ user, name, document: document.id, at: this.now }, origin)
-  }
-
-  stopPresenting = () => this.args.meeting.stopPresenting(this.args.user, this.args.origin)
-
-  setFollowing = (following: boolean) => {
-    if (following && this.m.can.follow) this.m.follow()
-    if (!following && this.m.can.unfollow) this.m.unfollow()
   }
 
   <template>
@@ -729,32 +703,6 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           <span aria-hidden='true' style={{NOTICE_DOT_STYLE}}></span>
           {{this.texts.transcriptOn}}
         </p>
-      {{/if}}
-      {{#if this.presentation}}
-        <div
-          data-test-inlay-meeting-presenter
-          style='display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem'
-        >
-          <p data-test-inlay-meeting-presenter-text style='flex: 1; margin: 0; font-weight: 600'>
-            {{this.presentation.text}}
-          </p>
-          {{#if this.presentation.mine}}
-            <Button
-              @variant='outline'
-              @size='sm'
-              data-test-inlay-meeting-stop-presenting
-              {{on 'click' this.stopPresenting}}
-            >{{this.texts.stopPresenting}}</Button>
-          {{else if this.canOpen}}
-            <Toggle
-              @variant='outline'
-              @size='sm'
-              @pressed={{this.following}}
-              @onPressedChange={{this.setFollowing}}
-              data-test-inlay-meeting-follow
-            >{{this.texts.follow}}</Toggle>
-          {{/if}}
-        </div>
       {{/if}}
       <Tabs @value={{this.tab}} @onValueChange={{this.chooseTab}} style={{TABS_STYLE}} as |t|>
         <div style={{TAB_ROW_STYLE}}>
@@ -1023,6 +971,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                       @variant='outline'
                       @size='sm'
                       aria-label={{item.openLabel}}
+                      disabled={{@openDisabled}}
                       {{on 'click' (fn this.openDocument item.document)}}
                     >{{this.texts.open}}</Button>
                   {{/if}}

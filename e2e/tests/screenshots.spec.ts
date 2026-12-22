@@ -4,7 +4,10 @@
 //
 //   pnpm test:e2e screenshots --update-snapshots
 import { expect, test as it } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import { story } from './setup-page'
+import { control, meeting, menuRow, point, present, presenterBar } from './present-page'
+import type { Scene } from './present-page'
 import { MEET, openDesignMeeting } from './share-page'
 
 const SHOTS = [
@@ -164,4 +167,71 @@ it('the picture of the chat with a link and its preview card', async ({ page }) 
   await expect(card.locator('img')).toHaveJSProperty('complete', true)
   await page.evaluate(() => document.fonts.ready)
   await expect(panel).toHaveScreenshot('chat-links.png')
+})
+
+// "Present a document on the stage" (docs/design/meet-present/): the five states of the design,
+// at the sizes of its pictures, with Ana Lima (the presenter), Ben Okafor and Chidi Mensah in a
+// real call. The id of the room, the clock and a video change from run to run: they are masked.
+it.describe('present a document on the stage', () => {
+  it.describe.configure({ timeout: 90_000 })
+
+  const shown = '[data-test-meet-stage][data-state="shown"]'
+
+  /** Compares the page of a person with the picture `file`. */
+  async function picture(page: Page, file: string): Promise<void> {
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(file, {
+      mask: [page.locator('.meet-room-id'), page.locator('.meet-clock'), page.locator('video')],
+    })
+  }
+
+  /** The meeting with Ana as the presenter of Slides, and the pointer on the slide. */
+  async function presented(browser: Browser, scene: Scene) {
+    const people = await meeting(browser, scene)
+    await present(people.ana, 'Slides')
+    await expect(presenterBar(people.ana)).toBeVisible()
+    await expect(people.ben.locator(shown)).toBeVisible()
+    await expect(people.chidi.locator(shown)).toBeVisible()
+    await point(people.ana)
+    await expect(people.ben.locator('[data-test-meet-stage-pointer]')).toBeVisible()
+    return people
+  }
+
+  it('the picture of the start: the menu "Present to the meeting"', async ({ browser }) => {
+    const { ana } = await meeting(browser, { pictured: 'ana' })
+    await ana.getByRole('tab', { name: /^Docs/u }).click()
+    await control(ana, 'Present').click()
+    await expect(menuRow(ana, 'Slides')).toBeVisible()
+    await picture(ana, 'present-start.png')
+  })
+
+  it('the picture of the presenter: the bar, the LIVE mark and the Presenting mark', async ({
+    browser,
+  }) => {
+    const { ana, ben, chidi } = await meeting(browser, { pictured: 'ana' })
+    await ana.getByRole('tab', { name: /^Docs/u }).click()
+    await present(ana, 'Slides')
+    await expect(presenterBar(ana)).toBeVisible()
+    await expect(ben.locator(shown)).toBeVisible()
+    await expect(chidi.locator(shown)).toBeVisible()
+    await ana.mouse.move(640, 700)
+    await picture(ana, 'present-presenter.png')
+  })
+
+  it('the picture of the audience: the stage', async ({ browser }) => {
+    const { ben } = await presented(browser, { pictured: 'ben', starter: 'chidi' })
+    await picture(ben, 'present-audience.png')
+  })
+
+  it('the picture of the take-over question', async ({ browser }) => {
+    const { ben } = await presented(browser, { pictured: 'ben', starter: 'chidi' })
+    await present(ben, 'Board')
+    await expect(ben.locator('[data-test-meet-take-over]')).toBeVisible()
+    await picture(ben, 'present-take-over.png')
+  })
+
+  it('the picture of the stage on a phone', async ({ browser }) => {
+    const { ben } = await presented(browser, { pictured: 'ben', phone: true })
+    await picture(ben, 'present-phone.png')
+  })
 })

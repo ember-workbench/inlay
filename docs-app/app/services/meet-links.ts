@@ -6,6 +6,12 @@ import { createCode, drawCard, findCode } from '../components/demo/meet-share.ts
 import type { ShareCard, ShareInfo } from '../components/demo/meet-share.ts'
 
 export default class MeetLinksService extends Service {
+  /**
+   * The code of the short link that the open meet page wrote into the address bar, or null. The
+   * router does not know that path: the route of a short link reads this, and keeps the page.
+   */
+  written: string | null = null
+
   /** The code of the room of `card`, from the relay at `relay`. The card picture goes with it. */
   async create(relay: string, card: ShareCard, font: string): Promise<string> {
     // A page with no canvas still gets its link: the card then has no picture.
@@ -37,8 +43,15 @@ export default class MeetLinksService extends Service {
    * its relay from the query (`?relay=`) for the call and for each document after this change.
    */
   show(code: string, hash: string): void {
-    if (!this.atRoot || config.locationType === 'none') return
+    if (!this.atRoot) return
+    this.written = code
+    if (config.locationType === 'none') return
     history.replaceState(history.state, '', `/${code}${window.location.search}${hash}`)
+  }
+
+  /** The meet page that wrote a short link closed, so the router opens that link as each other. */
+  forget(): void {
+    this.written = null
   }
 }
 
