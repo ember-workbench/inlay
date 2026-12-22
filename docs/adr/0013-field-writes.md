@@ -1,9 +1,9 @@
 # 0013: Field writes of records
 
-Status: proposed (2026-12-22). The owner approved the scope of the board follow-ups on 2026-12-22.
-The scope adds a field write to the record API of `@inlay-ts/core`. This ADR changes one
-consequence of [ADR 0001](0001-record-documents.md). The owner accepts or rejects it in the review
-of the pull request.
+Status: accepted (2026-12-22). The owner accepted this ADR on 2026-12-22, with its compatibility
+cost for the clients of version 0.8.x and earlier (see the consequences). The owner also decided
+on 2026-12-22 that each tag of a card has its own key. This ADR changes one consequence of
+[ADR 0001](0001-record-documents.md).
 
 ## Context
 
@@ -34,6 +34,16 @@ of the pull request.
 - `onChange` gives the id of the record for a change of a field key.
 - `withFields`, `fieldKey` and `fieldKeyParts` of `@inlay-ts/core` let other bindings read the
   records with their field writes.
+- Each tag of a card has its own field: `tag:<name>`, with the value `true` (the card has the tag)
+  or `false` (the card does not have it). The Board app writes one tag with
+  `Board.setField(id, tagField(name), on)`, so it writes one key of the map. `tagField` and
+  `cardTags` of `@inlay-ts/ember` give the field of a tag and the tags of a card.
+  `boardCardOf` shows the tags of the palette first, in the order of the palette, then the other
+  tags.
+- A card of version 0.8 or earlier has a `tags` list. A client reads each tag of the list that has
+  no tag field. A tag field changes only its tag. A change of a tag does not copy the list into tag
+  fields: the copy would also write the fields of the other tags of the list, so a parallel change
+  of one of those tags by a different person could be lost.
 
 ## Alternatives
 
@@ -43,6 +53,12 @@ of the pull request.
   `@inlay-ts/core` has no runtime dependency.
 - **Read the record again before each write.** The write is still a whole value, so a parallel
   write of a different peer is still lost.
+- **The tags as one list field.** A field write of the whole list keeps a parallel move, but two
+  people who change two different tags of one card at the same time keep only one change. The
+  owner chose one key for each tag on 2026-12-22.
+- **Copy the `tags` list of an old card into tag fields at the first change.** Two people who
+  change two different tags of one old card at the same time can then write two different values
+  in the same key, and one change is lost. The list stays, and the tag fields change it.
 
 ## Consequences
 
@@ -50,8 +66,13 @@ of the pull request.
   stay. Two parallel writes of the same field keep one value: the last write wins.
 - Two parallel moves can give a card the lane of one move and the rank of the other move. The two
   peers show the same card in the same place, and the card is not lost.
-- A client before this change (0.8.0 or earlier) does not read the field writes. It shows the
-  value of the record without them. The demos of the guide and the stories use the new client.
+- Two people who change two different tags of one card at the same time keep the two changes.
+  This is also true for a card of version 0.8 or earlier with a `tags` list.
+- The compatibility cost, which the owner accepted: a client of version 0.8.x or earlier does not
+  read the field writes and the tag fields. It shows the value of the record without them: an old
+  title, an old assignee, an old due date and the old `tags` list. When it writes a whole card, a
+  newer client keeps showing the field writes over that value. So all the clients of a document
+  must use the new version. The demos of the guide and the stories use the new client.
 - The field keys of a record can be anywhere in the map. So each `Records` keeps an index of the
   field keys by record id. The first read of one record builds the index from all the entries of
   the map, and `onChange` of the map keeps it. Then `Records.get` reads only the keys of its record,

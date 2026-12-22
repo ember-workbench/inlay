@@ -13,7 +13,7 @@ import type { Board, Card } from '@inlay-ts/lattice'
 import type { MeetingTexts } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
-import { PLAN_LANES, addCard } from './board-data.ts'
+import { PLAN_LANES, addCard, tagsOn } from './board-data.ts'
 import BoardLanes from './board-lanes.gts'
 import DemoMeetingCall from './meeting-call.gts'
 import DemoRoom from './room.gts'
@@ -66,7 +66,7 @@ function seedMeeting(handle: DocHandle): void {
     id: 'p1',
     title: 'Book the venue',
     status: 'next',
-    tags: ['Site'],
+    ...tagsOn('Site'),
     assignee: 'Ali Ono',
     due: '2027-01-12',
   })
@@ -74,7 +74,7 @@ function seedMeeting(handle: DocHandle): void {
     id: 'p2',
     title: 'Plan the January release',
     status: 'now',
-    tags: ['Relay'],
+    ...tagsOn('Relay'),
     assignee: 'Mara Kim',
     due: '2027-01-08',
   })
@@ -83,7 +83,7 @@ function seedMeeting(handle: DocHandle): void {
     id: 'p4',
     title: 'Choose the date',
     status: 'done',
-    tags: ['Docs'],
+    ...tagsOn('Docs'),
     assignee: 'Rui Tan',
     due: '2026-12-22',
   })
