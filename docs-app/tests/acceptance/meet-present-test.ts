@@ -265,7 +265,15 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await part('meet-share').text.should.equal('Invite')
     await presentControl().text.should.equal('Present')
     await eventually(() => presentControl().self.attribute('aria-label'), 'Present', 'aria-label')
-    await call().controls.should.deep.equal(['Camera', 'Present', 'Hand', 'React', 'Chat', 'Leave'])
+    await call().controls.should.deep.equal([
+      'Camera',
+      'Present',
+      'Hand',
+      'React',
+      'Chat',
+      'More',
+      'Leave',
+    ])
     await presentControl().self.click()
     await menu().self.waitFor('visible', { timeout: TIMEOUT })
     await menu().rows.should.deep.equal([
