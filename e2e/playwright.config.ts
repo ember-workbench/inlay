@@ -5,10 +5,12 @@
 //   pnpm build && pnpm guide:build && pnpm site:build
 //   pnpm test:e2e
 //
-// The server is `pnpm site:serve` (docs/site at http://127.0.0.1:4173/inlay/).
+// The server is e2e/serve.ts (docs/site at http://127.0.0.1:4173/inlay/). It is always the site of
+// this checkout: when a different checkout uses the port, set E2E_SITE_PORT and E2E_RELAY_PORT.
 import { existsSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
+import { SITE_PORT } from './site-port'
 
 // The browser, as the Ember tests choose it (testem.cjs): CHROME_BIN names a Chrome or a
 // Chromium; without it, the Google Chrome of the machine. The gate needs that Chrome already, so
@@ -46,7 +48,7 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     ...browser,
-    baseURL: 'http://127.0.0.1:4173/inlay/',
+    baseURL: `http://127.0.0.1:${SITE_PORT}/inlay/`,
     trace: 'off',
     locale: 'en-US',
   },
@@ -56,9 +58,11 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'node ../scripts/site-links.mjs --serve',
-      url: 'http://127.0.0.1:4173/inlay/',
-      reuseExistingServer: true,
+      command: 'node serve.ts',
+      env: { E2E_SITE_PORT: String(SITE_PORT) },
+      url: `http://127.0.0.1:${SITE_PORT}/inlay/`,
+      // A server that runs already can be of a different checkout, with a different site.
+      reuseExistingServer: false,
     },
     {
       // The relay in memory of the meet page (PGlite): the documents and the call of a room in
