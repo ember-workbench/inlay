@@ -181,19 +181,13 @@ it.describe('present a document on the stage', () => {
 
   /** Compares the page of a person with the picture `file`. */
   async function picture(page: Page, file: string): Promise<void> {
+    // The header of a document shows each person one time (decision 14), so the picture shows
+    // the people of the document. The picture waits until the three people are there.
+    const header = page.getByRole('list', { name: 'People in the file' })
+    if ((await header.count()) > 0) await expect(header.getByRole('listitem')).toHaveCount(3)
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(file, {
-      mask: [
-        page.locator('.meet-room-id'),
-        page.locator('.meet-clock'),
-        page.locator('video'),
-        // The presence of a document has each connection of the room, and the connections come
-        // one after the other: the people of the document, their count, and the file name
-        // between them change from run to run.
-        page.locator('.demo-window-people'),
-        page.locator('.demo-window-file'),
-        page.locator('[data-test-demo-app-status]'),
-      ],
+      mask: [page.locator('.meet-room-id'), page.locator('.meet-clock'), page.locator('video')],
     })
   }
 

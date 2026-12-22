@@ -293,3 +293,37 @@ it('decision 12: a person on the stage cannot move or delete a node of a whitebo
   await expect(mine).toContainText('Plan')
   await expect(mine).not.toContainText('Ben was here')
 })
+
+it('decision 14: the header of a document shows each person one time', async ({ browser }) => {
+  const { ana, ben, chidi } = await meeting(browser)
+  for (const page of [ben, chidi]) {
+    await mode(page, 'Workspace').click()
+    await page.getByRole('tab', { name: 'Slides' }).click()
+    await expect(test(page, 'meet-document')).toHaveAttribute('data-kind', 'slides')
+  }
+  // Each person has a connection for the call and one for each open document. The call
+  // connections are there before the documents open, so when the three names show, each
+  // connection of the three people is there.
+  const people = ana.getByRole('list', { name: 'People in the file' }).getByRole('listitem')
+  for (const name of ['Ana Lima', 'Ben Okafor', 'Chidi Mensah'])
+    await expect(people.filter({ hasText: name }).first()).toBeAttached()
+  await expect
+    .poll(async () => (await people.allTextContents()).map(text => text.trim()).sort())
+    .toEqual(['Ana Lima', 'Ben Okafor', 'Chidi Mensah'])
+  await expect(test(ana, 'demo-app-status')).toContainText('3 people here')
+})
+
+it('decision 15: on a phone, the stage shows the rule below the slide title', async ({
+  browser,
+}) => {
+  const { ana, ben } = await meeting(browser, { pictured: 'ben', phone: true })
+  await present(ana, 'Slides')
+  await expect(ben.locator(shown)).toBeVisible()
+  const title = ben.locator('[data-test-meet-stage-document] .demo-slide-title')
+  await expect(title).toBeVisible()
+  // The picture test of the phone accepts 1% of different pixels, and the rule is less than
+  // that. So this test reads the rule from the style of the title.
+  await expect(title).toHaveCSS('border-bottom-style', 'solid')
+  await expect(title).toHaveCSS('border-bottom-width', '2px')
+  await expect(title).not.toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)')
+})

@@ -22,18 +22,26 @@ export function localUser(awareness: PresenceAwareness): PeerUser | null {
  * in the order of the awareness.
  *
  * On the relay the id of a user is the id of the connection, and a person has one connection for
- * each open document of a meeting. So the name with the colour is the person, not the id.
+ * each open document of a meeting, and one for the call. Each connection of the meet page writes
+ * the id of the person in the meeting (`person`), so that id is the person. A connection with no
+ * `person` is the person of its name and its colour.
  */
 export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
+  const keys = (user: PeerUser, state: Record<string, unknown> | undefined) => {
+    const person = state?.['person']
+    return [user.id, `${user.name}\n${user.color}`, ...(typeof person === 'string' ? [person] : [])]
+  }
+  const states = awareness.getStates()
   const self = localUser(awareness)
   const people = self ? [self] : []
-  const key = (person: PeerUser) => `${person.name}\n${person.color}`
-  const seen = new Set(people.flatMap(person => [person.id, key(person)]))
-  for (const [clientId, state] of awareness.getStates()) {
+  const seen = new Set(self ? keys(self, states.get(awareness.clientId)) : [])
+  for (const [clientId, state] of states) {
     if (clientId === awareness.clientId) continue
     const user = readUser(state['user'])
-    if (!user || seen.has(user.id) || seen.has(key(user))) continue
-    seen.add(user.id).add(key(user))
+    if (!user) continue
+    const found = keys(user, state)
+    if (found.some(key => seen.has(key))) continue
+    for (const key of found) seen.add(key)
     people.push(user)
   }
   return people
