@@ -16,6 +16,13 @@ it('the card shows what the user draws and deletes, to the user and to the other
     await ben.locator('canvas').click()
     await expect(venue(ben)).toContainText('you edit it', { timeout: 1000 })
   }).toPass()
+  // A new tool ends the edit, and Select with a click starts it again.
+  await ben.getByRole('button', { name: 'Line' }).click()
+  await expect(venue(ben)).not.toContainText('edit')
+  await expect(venue(ana)).not.toContainText('edit')
+  await ben.getByRole('button', { name: 'Select' }).click()
+  await ben.locator('canvas').click()
+  await expect(venue(ana)).toContainText('Ben edits it')
   // A screen reader reads a change of the status only when the status is in the page before it.
   await expect(ana.getByRole('status').and(test(ana, 'inlay-map-status'))).toHaveCount(1)
   await page.keyboard.press('Delete')

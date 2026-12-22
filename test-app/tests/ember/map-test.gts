@@ -1,12 +1,9 @@
+import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render, settled, waitUntil } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
-import { Draw } from '@meridian-ts/draw'
-import { MeridianMap } from '@meridian-ts/ember'
-import type { StyleSpecification } from 'maplibre-gl'
-import type { TerraDraw } from 'terra-draw'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import type { MapFollowApi } from '@inlay-ts/ember'
 import { cursors, MemoryAwareness, setSelection, views } from '@inlay-ts/core'
@@ -80,19 +77,21 @@ const lunch: StoredFeature = {
 const features = [area, walk, lunch]
 const none: StoredFeature[] = []
 
-/** A style with only a background, so the test loads nothing from the network. */
-const STYLE: StyleSpecification = {
-  version: 8,
-  sources: {},
-  layers: [{ id: 'land', type: 'background', paint: { 'background-color': '#dbe4ea' } }],
-}
-/** Draw accepts only a UUID as the id of a feature. */
-const drawn = [{ ...area, id: '0b0e7a52-6f0c-4d0a-9d0e-3c1b5f7a9e21' }]
-
 /** Keeps the mode that the tools give, as the owner of a map does. */
 class Mode {
   @tracked mode = 'select'
   set = (mode: string) => (this.mode = mode)
+}
+
+/** Deselects while it renders a new mode, as `<Draw>` does. A real map needs WebGL, which CI has only for e2e. */
+class DrawLike extends Component<{ Args: { mode: string; onDeselect: () => void } }> {
+  #mode = 'select'
+  sync = () => {
+    if (this.args.mode === this.#mode) return
+    this.#mode = this.args.mode
+    this.args.onDeselect()
+  }
+  <template>{{(this.sync)}}</template>
 }
 
 /** Opens and closes the map of a person. */
@@ -274,36 +273,18 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
   })
 
-  test('a new tool ends the edit of the selected feature, with the real <Draw>', async function () {
+  test('a new tool ends the edit of the selected feature', async function () {
     const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const yielded = new Yielded()
     const state = new Mode()
-    const held: { draw?: TerraDraw } = {}
-    const ready = (draw: TerraDraw) => {
-      held.draw = draw
-    }
     await render(
       <template>
-        <MapFollow @awareness={{ana}} @camera={{paris}} as |follow|>
-          <MeridianMap
-            style="height: 320px"
-            @mapStyle={{STYLE}}
-            @viewState={{follow.camera}}
-            @onMove={{follow.onMove}}
-            @onLoad={{follow.onLoad}}
-            as |map|
-          >
-            <Draw
-              @map={{map}}
-              @mode={{state.mode}}
-              @features={{drawn}}
-              @onReady={{ready}}
-              @onSelect={{follow.onSelect}}
-              @onDeselect={{follow.onDeselect}}
-            />
-          </MeridianMap>
+        <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>
+          {{yielded.keep map}}
+          <DrawLike @mode={{state.mode}} @onDeselect={{map.onDeselect}} />
           <MapTools
             @awareness={{ana}}
-            @features={{drawn}}
+            @features={{features}}
             @mode={{state.mode}}
             @onMode={{state.set}}
           />
@@ -311,18 +292,12 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
       </template>,
     )
     const tools = new MapToolsHarness(ember())
-    // Draw gets its mode and its features after the style of the map loads.
-    const { id } = drawn[0]!
-    await waitUntil(() => held.draw?.getMode() === 'select' && held.draw.hasFeature(id), {
-      timeout: 10_000,
-    })
-    held.draw!.selectFeature(id)
+    yielded.api!.onSelect({ id: 'f1' })
     await settled()
-    await tools.features.should.deep.equal([{ name: 'Venue area', detail: 'Area · you edit it' }])
-    // Draw deselects the feature while it renders the new mode.
+    await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area · you edit it' })
     await tools.choose('Line')
     await tools.state.should.equal('linestring')
-    await tools.features.should.deep.equal([{ name: 'Venue area', detail: 'Area' }])
+    await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
   })
 
   test('removes the camera, the pointer and the selection of the user when the map closes', async function () {
