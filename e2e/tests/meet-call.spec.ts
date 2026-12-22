@@ -60,6 +60,25 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await names()
   await page.screenshot({ path: it.info().outputPath('call-grid.png') })
 
+  // A pin in the grid mode: the large tile and the strip of the other tiles do not overlap.
+  const tileMenu = page.getByRole('button', { name: 'Options for Ben' })
+  await tileMenu.click({ force: true })
+  await page.getByRole('menuitem', { name: 'Pin for me' }).click()
+  const large = page.locator('[data-test-inlay-meeting-speaker]')
+  await expect(large).toHaveAttribute('aria-label', 'Ben')
+  await expect
+    .poll(async () => {
+      const big = await large.boundingBox()
+      const strip = await page.locator('[data-test-inlay-meeting-tiles]').boundingBox()
+      if (!big || !strip) return false
+      return strip.y + strip.height <= big.y + 1 || big.y + big.height <= strip.y + 1
+    })
+    .toBe(true)
+  await page.screenshot({ path: it.info().outputPath('call-pinned.png') })
+  await tileMenu.click({ force: true })
+  await page.getByRole('menuitem', { name: 'Remove the pin' }).click()
+  await expect(large).toHaveCount(0)
+
   // In the workspace the call is a narrow column: one large tile and a strip of small tiles.
   await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
   await expect(page.locator('[data-test-meet-layout]')).toHaveAttribute('data-state', 'workspace')
