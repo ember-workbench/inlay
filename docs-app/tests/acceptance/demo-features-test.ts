@@ -10,6 +10,7 @@ import {
   CodeHarness,
   DemoHarness,
   InlayHarness,
+  MapToolsHarness,
   MeetingCallHarness,
   MeetingPanelHarness,
   MeetingPrejoinHarness,
@@ -107,10 +108,12 @@ module('Acceptance | features of the demo apps', function (hooks) {
   test('map: the list of features shows the features of the sample to each person', async function () {
     await open('map')
     for (const pane of [ANA, BEN]) {
-      const list = partOf(pane, 'demo-map-features')
-      await list.text.should.contain('Venue area')
-      await list.text.should.contain('Walk from the station')
-      await list.text.should.contain('Lunch')
+      const tools = MapToolsHarness.at(ember(), testId('inlay-map-tools'), pane)
+      await tools.features.should.deep.equal([
+        { name: 'Venue area', detail: 'Area' },
+        { name: 'Walk from the station', detail: 'Line' },
+        { name: 'Lunch', detail: 'Point' },
+      ])
     }
   })
 

@@ -1,12 +1,36 @@
 <!-- Meet setup and Talk: the rendered UI. The data-* attributes connect it to the machine.
      The live page has the look; this frame shows which part is in view in each state. -->
 <div class="ms">
+  <!-- The one bar: Back, the name, the status of the room, the modes and one main action. In the
+       check step Back goes to the interview; in the interview it leaves the page (the host). -->
   <header class="ms-head">
-    <b>Set up a meeting</b>
+    <button type="button" class="sd-btn small" data-send="back" data-when="step.check">Back</button>
+    <b>Board review</b>
+    <span class="ms-note" data-when="room.draft">Draft</span>
+    <span class="ms-note" data-when="room.opening">Opening</span>
+    <span class="ms-error" data-when="room.failed">Not open</span>
     <span class="ms-tabs">
       <button type="button" class="sd-btn small" data-send="useAgent">With the agent</button>
       <button type="button" class="sd-btn small" data-send="useHand">By hand</button>
     </span>
+    <button
+      type="button"
+      class="sd-btn primary"
+      data-send="review"
+      data-when="mode.agent"
+      data-when-not="step.check"
+    >
+      Check the meeting
+    </button>
+    <button
+      type="button"
+      class="sd-btn primary"
+      data-send="openRoom"
+      data-when="step.check mode.hand"
+      data-when-not="room.opening room.open"
+    >
+      Open the room
+    </button>
   </header>
 
   <section data-when="step.talk">
@@ -94,13 +118,8 @@
     </div>
 
     <div data-when="mode.hand" class="ms-form">
-      <button type="button" class="sd-btn primary" data-send="openRoom">Open the room</button>
       <label>Name <input type="text" value="Board review" /></label>
       <label>Time <input type="text" value="Friday 10:00" /></label>
-    </div>
-
-    <div class="ms-row" data-when="mode.agent">
-      <button type="button" class="sd-btn primary" data-send="review">Check the meeting</button>
     </div>
   </section>
 
@@ -110,7 +129,6 @@
     <p class="ms-note" data-when="room.opening">Opening the room…</p>
     <div class="ms-row">
       <button type="button" class="sd-btn" data-send="back">Back to the conversation</button>
-      <button type="button" class="sd-btn primary" data-send="openRoom">Open the room</button>
     </div>
   </section>
 

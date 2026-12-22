@@ -17,7 +17,11 @@ export type { SlidesSignature } from './components/inlay/slides.gts'
 export { default as Code } from './components/inlay/code.gts'
 export type { CodeSignature } from './components/inlay/code.gts'
 export { default as MapFollow } from './components/inlay/map-follow.gts'
+export { default as MapTools } from './components/inlay/map-tools.gts'
+export type { MapToolsSignature } from './components/inlay/map-tools.gts'
 export type {
+  MapPlace,
+  PointerSource,
   MapFollowApi,
   MapFollowSignature,
   MapMoveEvent,

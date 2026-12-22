@@ -189,8 +189,15 @@ export class SetupMachine extends Machine<{
   @always({ from: Step.Check, to: Step.Talk, guard: (m: SetupMachine) => m.matches(Mode.Hand) })
   leaveCheck() {}
 
-  /** The person opens the room: the page makes it on the relay and writes the setup into it. */
-  @transition({ from: [Room.Draft, Room.Failed], to: Room.Opening })
+  /**
+   * The person opens the room: the page makes it on the relay and writes the setup into it. With
+   * the agent, the check comes first: the interview cannot open the room.
+   */
+  @transition({
+    from: [Room.Draft, Room.Failed],
+    to: Room.Opening,
+    guard: (m: SetupMachine) => !m.canTalk,
+  })
   openRoom() {
     this.emit(this.createRoom)
   }

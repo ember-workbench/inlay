@@ -10,8 +10,9 @@ pnpm build && pnpm guide:build && pnpm site:build
 pnpm test:e2e
 ```
 
-The tests start `pnpm site:serve` (`docs/site` at http://127.0.0.1:4173/inlay/), or use the server
-that runs on that port.
+The tests serve `docs/site` of this checkout at http://127.0.0.1:4173/inlay/. They stop when a
+different server uses that port. Stop that server, or give the tests their own ports:
+`E2E_SITE_PORT=4273 E2E_RELAY_PORT=5286 pnpm test:e2e`.
 
 | File                  | What it tests                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------- |
@@ -22,6 +23,7 @@ that runs on that port.
 | `keyboard.spec.ts`    | FR-B5: each control has a name, and the Tab key reaches it                            |
 | `phone.spec.ts`       | At 390 px the columns stack and nothing goes past the edge                            |
 | `meet-setup.spec.ts`  | The meet page: the start screen, its message box, Back, the page at 390 px            |
+| `map.spec.ts`         | The map story: the features card follows what each person draws and deletes           |
 | `board.spec.ts`       | The boards: the font Inter, the angle and the shadow of a lifted card                 |
 | `board-css.spec.ts`   | The text of `board.css`: the anchor rules only in `@supports`, no `abs()` or `sign()` |
 | `screenshots.spec.ts` | The pictures at the sizes of the design, in `tests/__screenshots__/`                  |

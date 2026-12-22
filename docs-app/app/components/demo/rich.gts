@@ -3,17 +3,17 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
-import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { Button, Checkbox, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import { MeridianMap } from '@meridian-ts/ember'
 import { Draw } from '@meridian-ts/draw'
+import type { DrawFeature } from '@meridian-ts/draw'
 import type { StyleSpecification } from 'maplibre-gl'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
 import type { PeerUser, RecordMap } from '@inlay-ts/core'
-import { MapFollow, cardTags, tagField } from '@inlay-ts/ember'
+import { MapFollow, MapTools, cardTags, tagField } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { drawSync } from '@inlay-ts/meridian'
@@ -394,7 +394,6 @@ const STYLE: StyleSpecification = {
   sources: {},
   layers: [{ id: 'land', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }],
 }
-const MODES = ['select', 'point', 'linestring', 'polygon']
 const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
 
 /** The features of the sample, near the centre of the camera. */
@@ -448,24 +447,21 @@ export function seedMap(handle: DocHandle): void {
   }
 }
 
-/** The label of a feature of the sample, or the type of the geometry of a drawn feature. */
-const featureName = (feature: StoredFeature) => {
-  const name = feature.properties['label']
-  return typeof name === 'string' ? name : feature.geometry.type
-}
-
 export class MapPane extends Component<PaneSignature> {
-  @tracked features: StoredFeature[]
+  /** For Draw: the array that Draw gave last, or the features after a remote change. */
+  @tracked features: DrawFeature[]
+  /** For the card: the features of the document. */
+  @tracked listed: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: PaneSignature['Args']) {
     super(owner, args)
     this.sync = drawSync(openDoc(args.handle, 'map'))
-    this.features = this.sync.features()
+    this.features = this.listed = this.sync.features()
     registerDestructor(
       this,
-      this.sync.subscribe(() => (this.features = this.sync.features())),
+      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
     )
   }
 
@@ -475,59 +471,51 @@ export class MapPane extends Component<PaneSignature> {
   }
 
   get status(): string {
-    const count = this.features.length
+    const count = this.listed.length
     return count === 1 ? '1 feature' : `${count} features`
   }
 
   choose = (mode: string) => (this.mode = mode)
-  isMode = (mode: string) => mode === this.mode
+
+  change = (features: DrawFeature[]) => {
+    this.sync.onChange(features)
+    // With an older array, Draw brings back what the user deleted.
+    this.features = features
+    this.listed = this.sync.features()
+  }
 
   <template>
     <AppWindow @app='Map' @handle={{@handle}} @status={{this.status}}>
-      <:sidebar>
-        <div class='demo-map-features' data-test-demo-map-features>
-          <h5>Features</h5>
-          <ul aria-label='Features of the {{@label}}'>
-            {{#each this.features key='id' as |feature|}}
-              <li data-geometry={{feature.geometry.type}}>{{featureName feature}}</li>
-            {{else}}
-              <li>No features</li>
-            {{/each}}
-          </ul>
-        </div>
-      </:sidebar>
-      <:default>
-        {{! A group, not a section: the window of the app is the landmark with this name. }}
-        <div role='group' aria-label={{@label}} class='demo-pane-map'>
-          <div role='toolbar' aria-label='Draw mode of {{@label}}' class='demo-pane-tools'>
-            {{#each MODES as |mode|}}
-              <Button
-                @size='sm'
-                @variant={{if (this.isMode mode) 'default' 'outline'}}
-                aria-pressed={{if (this.isMode mode) 'true' 'false'}}
-                {{on 'click' (fn this.choose mode)}}
-              >{{mode}}</Button>
-            {{/each}}
-          </div>
-          <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
-            <MeridianMap
-              class='demo-pane-canvas'
-              @mapStyle={{STYLE}}
-              @options={{this.options}}
-              @viewState={{follow.camera}}
-              @onMove={{follow.onMove}}
-              as |map|
-            >
-              <Draw
-                @map={{map}}
-                @mode={{this.mode}}
-                @features={{this.features}}
-                @onChange={{this.sync.onChange}}
-              />
-            </MeridianMap>
-          </MapFollow>
-        </div>
-      </:default>
+      {{! A group, not a section: the window of the app is the landmark with this name. }}
+      <div role='group' aria-label={{@label}} class='demo-pane-map'>
+        <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
+          <MeridianMap
+            class='demo-pane-canvas'
+            @mapStyle={{STYLE}}
+            @options={{this.options}}
+            @viewState={{follow.camera}}
+            @onMove={{follow.onMove}}
+            @onLoad={{follow.onLoad}}
+            as |map|
+          >
+            <Draw
+              @map={{map}}
+              @mode={{this.mode}}
+              @features={{this.features}}
+              @onChange={{this.change}}
+              @onSelect={{follow.onSelect}}
+              @onDeselect={{follow.onDeselect}}
+            />
+            <map.NavigationControl @position='bottom-right' @showCompass={{false}} />
+          </MeridianMap>
+          <MapTools
+            @awareness={{@handle.awareness}}
+            @features={{this.listed}}
+            @mode={{this.mode}}
+            @onMode={{this.choose}}
+          />
+        </MapFollow>
+      </div>
     </AppWindow>
   </template>
 }

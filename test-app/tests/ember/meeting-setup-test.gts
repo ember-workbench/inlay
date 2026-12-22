@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render } from '@ember/test-helpers'
+import { render, settled } from '@ember/test-helpers'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -299,6 +299,26 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('in the check step, Back goes to the interview and keeps the setup', async function (assert) {
+    const { draft, agent } = designSetup('acme')
+    let left = 0
+    const back = () => left++
+    await render(
+      <template>
+        <MeetingSetup @draft={{draft}} @agent={{agent}} @sample="acme" @onBack={{back}} />
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.checkMeeting()
+    await setup.step.should.equal('check')
+    await setup.leave()
+    await setup.step.should.equal('talk')
+    await setup.barName.should.equal('Q1 planning')
+    assert.strictEqual(left, 0, 'Back in the check step does not leave the page')
+    await setup.leave()
+    assert.strictEqual(left, 1, 'Back in the interview leaves the page')
+  })
+
   test('without @onBack, the header shows the brand and no Back', async function () {
     const draft = new SetupDraft()
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
@@ -510,6 +530,40 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.openError.should.equal('')
     const lines = InlayHarness.at(ember(), testId('written'))
     await lines.text.should.equal('opened')
+  })
+
+  test('Back is off while the room opens, and on again when the room did not open', async function () {
+    const { draft, agent } = designSetup('acme')
+    const meeting = memoryMeeting()
+    let fail: (error: Error) => void = () => {}
+    const createDocument = () =>
+      new Promise<string>((_resolve, reject) => {
+        fail = reject
+      })
+    const back = () => {}
+    await render(
+      <template>
+        <MeetingSetup
+          @draft={{draft}}
+          @agent={{agent}}
+          @meeting={{meeting}}
+          @user="ana"
+          @createDocument={{createDocument}}
+          @onBack={{back}}
+        />
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.checkMeeting()
+    await setup.canLeave.should.be.true()
+    // The relay does not answer yet: the room stays in the opening state.
+    await setup.openRoom()
+    await setup.state.should.equal('opening')
+    await setup.canLeave.should.be.false()
+    fail(new Error('The relay is down.'))
+    await settled()
+    await setup.state.should.equal('failed')
+    await setup.canLeave.should.be.true()
   })
 
   test('"Open the room" writes the meeting before the first person joins', async function () {
