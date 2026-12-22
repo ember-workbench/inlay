@@ -140,7 +140,16 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.type('Keyboard meeting')
   await page.keyboard.press('Tab')
   await expect(setup.field('Date')).toBeFocused()
-  await page.keyboard.type('03022027')
+  // The browser shows the parts of a date in the order of the machine, not of the page. The year
+  // takes up to six digits, so ArrowRight goes to the part after it.
+  for (const { type } of new Intl.DateTimeFormat().formatToParts()) {
+    if (type === 'month') await page.keyboard.type('03')
+    if (type === 'day') await page.keyboard.type('02')
+    if (type === 'year') {
+      await page.keyboard.type('2027')
+      await page.keyboard.press('ArrowRight')
+    }
+  }
   await page.keyboard.press('Tab')
   // The date field has three parts: month, day and year.
   while (!(await setup.field('Start').evaluate(element => element === document.activeElement)))
@@ -149,8 +158,9 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await expect(setup.field('Date')).toHaveValue('2027-03-02')
   await expect(setup.field('Start')).toHaveValue('09:30')
 
+  // On macOS, ArrowDown opens the list of a select. The text of an option works on each machine.
   await setup.field('Length').focus()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('45')
   await expect(setup.field('Length')).toHaveValue('45')
 
   await setup.field('New agenda item').focus()
@@ -165,7 +175,8 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min')
 
   await setup.field('Corners').focus()
-  await page.keyboard.press('ArrowUp')
+  const small = setup.field('Corners').locator('option[value="3px"]')
+  await page.keyboard.type(await small.innerText())
   await expect(setup.field('Corners')).toHaveValue('3px')
   await setup.field('Paste hex codes').focus()
   await page.keyboard.type('#0e7490 #0b1720')
