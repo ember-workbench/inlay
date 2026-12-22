@@ -26,8 +26,6 @@ import {
   callTiles,
   deviceOptions,
   fillText,
-  keepView,
-  readView,
   initials,
   meetingTexts,
   speakerTile,
@@ -40,10 +38,10 @@ import type {
   MeetingDevices,
   MeetingTexts,
   TranscriberState,
-  VideoEffect,
-  VideoEffectRun,
-  ViewStore,
 } from '../../meeting.ts'
+import { keepView, readView } from '../../view-store.ts'
+import type { ViewStore } from '../../view-store.ts'
+import type { VideoEffect, VideoEffectRun } from '../../video-effect.ts'
 import { playTrack } from '../../media.ts'
 import { audioMeter } from '../../audio-meter.ts'
 import type { LevelMeter } from '../../audio-meter.ts'
@@ -1007,12 +1005,7 @@ export default class MeetingCall
     const devices = audio
       ? deviceOptions(this.deviceList, 'audioinput', texts.microphoneNumber)
       : deviceOptions(this.deviceList, 'videoinput', texts.cameraNumber)
-    const camera = audio ? undefined : this.#rawCamera
-    const inUse = this.picked[kind] ?? deviceOf(camera ?? this.args.call.local(kind))
-    const speakers =
-      audio && CAN_CHOOSE_SPEAKER
-        ? deviceOptions(this.deviceList, 'audiooutput', texts.speakerFallback)
-        : []
+    const inUse = this.picked[kind] ?? deviceOf(this.#ownTrack(kind))
     return {
       label: audio ? texts.microphoneDevices : texts.cameraDevices,
       heading: audio ? texts.microphone : texts.camera,
@@ -1021,11 +1014,29 @@ export default class MeetingCall
       choose: id => this.#chooseDevice(kind, id),
       opened: open => void this.#readDevices(open),
       level: audio ? this.microphoneLevel : undefined,
+      ...this.#speakerChoice(audio),
+      background: audio ? undefined : this.background,
+    }
+  }
+
+  /** The track of the device in use: the camera under the blur, not the track of the engine. */
+  #ownTrack(kind: 'audio' | 'video'): CallMediaTrack | undefined {
+    return (kind === 'video' ? this.#rawCamera : undefined) ?? this.args.call.local(kind)
+  }
+
+  /** The speakers of the microphone menu. The camera menu and some browsers have none. */
+  #speakerChoice(
+    audio: boolean,
+  ): Pick<DeviceMenuModel, 'speakers' | 'speakerHeading' | 'speakerId' | 'chooseSpeaker'> {
+    const speakers =
+      audio && CAN_CHOOSE_SPEAKER
+        ? deviceOptions(this.deviceList, 'audiooutput', this.texts.speakerFallback)
+        : []
+    return {
       speakers,
-      speakerHeading: texts.speaker,
+      speakerHeading: this.texts.speaker,
       speakerId: this.outputId ?? speakers[0]?.id,
       chooseSpeaker: id => (this.picked = { ...this.picked, speaker: id }),
-      background: audio ? undefined : this.background,
     }
   }
 
@@ -1049,14 +1060,8 @@ export default class MeetingCall
 
   /** Asks the browser for the device, and gives its track to the call in place of the old one. */
   async #changeDevice(kind: 'audio' | 'video', id: string) {
-    const devices = this.args.devices
-    const call = this.#call
     try {
-      const wanted = { deviceId: { exact: id } }
-      const stream = await devices?.getUserMedia(
-        kind === 'audio' ? { audio: wanted } : { video: wanted },
-      )
-      const track = (kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0]
+      const track = await this.#openDevice(kind, id)
       if (isDestroying(this)) return stopTrack(track)
       if (!track) return this.m.deviceRefused()
       // The call never gets the new camera without the blur that is on.
@@ -1066,32 +1071,54 @@ export default class MeetingCall
         return stopTrack(track)
       }
       if (run === null) return this.m.deviceRefused()
-      const published = run?.track ?? track
-      const off = kind === 'video' ? this.#videoOff() : call.muted(kind)
-      const before = (kind === 'video' ? this.#rawCamera : undefined) ?? call.local(kind)
-      // The new device is muted or off, as the one before it.
-      published.enabled = !off
-      if (call.local(kind)) call.replace(kind, published)
-      else call.publish(kind, published)
-      stopTrack(before)
-      if (run) {
-        this.#rawCamera = track
-        this.#effectRun?.stop()
-        this.#effectRun = run
-      } else if (kind === 'video') {
-        // A blur that loads for the old camera starts again for this one.
-        this.#rawCamera = undefined
-        if (this.m.matches(Effect.Loading) && this.m.wanted) {
-          if (this.#heldOff !== undefined) track.enabled = false
-          this.m.blur(this.m.wanted)
-        }
-      }
+      this.#publishDevice(kind, run?.track ?? track)
+      if (kind === 'video') this.#useCamera(track, run)
       this.picked = { ...this.picked, [kind]: id }
       this.m.deviceChanged()
       this.args.onDevice?.(kind, track, id)
     } catch {
       if (!isDestroying(this)) this.m.deviceRefused()
     }
+  }
+
+  /** The track of the device `id`, or undefined when the browser gives none. */
+  async #openDevice(kind: 'audio' | 'video', id: string) {
+    const wanted = { deviceId: { exact: id } }
+    const stream = await this.args.devices?.getUserMedia(
+      kind === 'audio' ? { audio: wanted } : { video: wanted },
+    )
+    return (kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks())?.[0]
+  }
+
+  /** Gives `published` to the call in place of the device before it, which stops. */
+  #publishDevice(kind: 'audio' | 'video', published: CallMediaTrack) {
+    const call = this.#call
+    const video = kind === 'video'
+    const before = this.#ownTrack(kind)
+    // The new device is muted or off, as the one before it.
+    published.enabled = !(video ? this.#videoOff() : call.muted(kind))
+    if (call.local(kind)) call.replace(kind, published)
+    else call.publish(kind, published)
+    stopTrack(before)
+  }
+
+  /** Keeps the new camera and its blur run, if any. */
+  #useCamera(camera: MediaStreamTrack, run: VideoEffectRun | undefined) {
+    if (run) {
+      camera.enabled = !this.#videoOff()
+      this.#rawCamera = camera
+      this.#effectRun?.stop()
+      this.#effectRun = run
+      return
+    }
+    this.#effectRun?.stop()
+    this.#effectRun = undefined
+    this.#rawCamera = undefined
+    // A blur that loads or is on for the old camera starts again for this one.
+    const level = this.m.matches(Effect.Loading) ? this.m.wanted : this.#blurLevel
+    if (!level) return
+    if (this.#heldOff !== undefined) camera.enabled = false
+    this.m.blur(level)
   }
 
   /** No engine writes the words of the user: none started, or the last one ended. */
@@ -1179,7 +1206,7 @@ export default class MeetingCall
   }
 
   get rootStyle() {
-    if (this.stage === 'full') return FULL_STYLE
+    if (this.m.matches(Stage.Full)) return FULL_STYLE
     return this.fill ? FILL_STYLE : STYLE
   }
 
@@ -1201,27 +1228,41 @@ export default class MeetingCall
     tile: CallTile,
   ): Pick<TileView, 'status' | 'host' | 'muted' | 'speaking' | 'link' | 'quality'> {
     const texts = this.texts
-    const { meeting, user, call } = this.args
+    const { meeting, user } = this.args
     const id = tile.local ? user : tile.id
     const host = meeting !== undefined && id !== undefined && meeting.roleOf(id) === 'host'
-    const muted = tile.local
-      ? call.local('audio') !== undefined && call.muted('audio')
-      : tile.audio?.enabled === false
-    const starting = tile.local && !tile.screen && this.m.matches(Effect.Loading)
+    const muted = this.#tileMuted(tile)
     const status = [
       host ? texts.hostMark : '',
       muted ? texts.mutedMark : '',
-      starting ? texts.effectStarting : '',
+      this.#blurStarts(tile) ? texts.effectStarting : '',
     ].filter(Boolean)
-    const state = tile.local ? undefined : call.peers.find(peer => peer.peer === tile.id)?.state
     return {
       status: status.length > 0 ? status.join(' · ') : undefined,
       host,
       muted,
       speaking: !muted && this.speakingIds.includes(tile.id),
-      link: state === 'disconnected' || state === 'failed' ? 'reconnecting' : undefined,
+      link: this.#tileLink(tile),
       quality: this.args.qualityOf?.(tile.id),
     }
+  }
+
+  /** True on the own camera tile while the blur starts. */
+  #blurStarts(tile: CallTile): boolean {
+    return tile.local && !tile.screen && this.m.matches(Effect.Loading)
+  }
+
+  #tileMuted(tile: CallTile): boolean {
+    const call = this.args.call
+    if (tile.local) return call.local('audio') !== undefined && call.muted('audio')
+    return tile.audio?.enabled === false
+  }
+
+  /** 'reconnecting' while the link to the peer of the tile is down. */
+  #tileLink(tile: CallTile): 'reconnecting' | undefined {
+    if (tile.local) return undefined
+    const state = this.args.call.peers.find(peer => peer.peer === tile.id)?.state
+    return state === 'disconnected' || state === 'failed' ? 'reconnecting' : undefined
   }
 
   #menu(tile: CallTile, label: string): TileMenu {
@@ -1298,7 +1339,11 @@ export default class MeetingCall
         { id: 'light', label: texts.blurLight },
         { id: 'strong', label: texts.blurStrong },
       ],
-      value: (this.m.matches(Effect.Loading) ? this.m.wanted : this.#blurLevel) ?? 'off',
+      // While it loads or after a refusal, the level that the user wants: Off is then a change.
+      value:
+        (this.m.matches(Effect.Loading) || this.m.matches(Effect.Failed)
+          ? this.m.wanted
+          : this.#blurLevel) ?? 'off',
       choose: this.setBackground,
     }
   }
@@ -1329,6 +1374,8 @@ export default class MeetingCall
       if (!raw || !this.args.videoEffect) throw new Error('The call has no camera or no engine.')
       const run = await this.args.videoEffect.start(raw, level)
       if (old()) return run.stop()
+      // The engine reads the camera: a camera that is off gives it black frames.
+      raw.enabled = !this.#videoOff()
       run.track.enabled = !this.#videoOff()
       call.replace('video', run.track)
       this.#effectRun?.stop()
@@ -1382,7 +1429,11 @@ export default class MeetingCall
     const level = this.#blurLevel
     if (!level || !this.args.videoEffect) return undefined
     try {
-      return await this.args.videoEffect.start(track, level)
+      const run = await this.args.videoEffect.start(track, level)
+      if (this.#blurLevel === level) return run
+      // The user chose an other level or Off while it started: the camera goes on with no run.
+      run.stop()
+      return undefined
     } catch {
       track.stop()
       return null
@@ -1428,17 +1479,17 @@ export default class MeetingCall
 
   /** True when the tiles fill the height of the view: `@fill`, or full screen. */
   get fill(): boolean {
-    return this.args.fill === true || this.stage === 'full'
+    return this.args.fill === true || this.m.matches(Stage.Full)
   }
 
   #toggleStage(enter: 'enterFull' | 'enterFloating') {
-    if (this.stage === 'window') this.m[enter]()
+    if (this.m.matches(Stage.Window)) this.m[enter]()
     else this.m.leaveStage()
   }
 
   /** The browser ended the full screen or the floating window. */
   stageChanged = () => {
-    const ended = this.stage === 'full' ? !document.fullscreenElement : true
+    const ended = this.m.matches(Stage.Full) ? !document.fullscreenElement : true
     if (ended && this.m.can.stageEnded) this.m.stageEnded()
   }
 
@@ -1568,15 +1619,7 @@ export default class MeetingCall
   /** Makes a meter for each new audio track, and stops the meter of each track that is gone. */
   #syncMeters() {
     if (isDestroying(this)) return
-    const call = this.#call
-    const wanted = new Map<CallMediaTrack, string>()
-    if (callStatus(call) === 'connected') {
-      const own = call.local('audio')
-      if (own) wanted.set(own, 'local')
-      for (const { peer, kind, track } of call.remoteTracks) {
-        if (kind === 'audio') wanted.set(track, peer)
-      }
-    }
+    const wanted = this.#audioTracks()
     for (const [track, { meter }] of this.#meters) {
       if (wanted.has(track)) continue
       meter.stop()
@@ -1590,6 +1633,19 @@ export default class MeetingCall
     if (this.#meters.size > 0)
       this.#speakTimer ??= setInterval(() => this.#readSpeech(), SPEECH_READ)
     else this.#stopSpeech()
+  }
+
+  /** Each audio track of a connected call, with the id of its tile. */
+  #audioTracks(): Map<CallMediaTrack, string> {
+    const call = this.#call
+    const tracks = new Map<CallMediaTrack, string>()
+    if (callStatus(call) !== 'connected') return tracks
+    const own = call.local('audio')
+    if (own) tracks.set(own, 'local')
+    for (const { peer, kind, track } of call.remoteTracks) {
+      if (kind === 'audio') tracks.set(track, peer)
+    }
+    return tracks
   }
 
   /** Reads each meter. A track that is off gives no speech. */

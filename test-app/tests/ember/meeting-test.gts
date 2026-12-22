@@ -6,7 +6,13 @@ import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
-import type { MeetingTexts, PrejoinChoice, TranscriberState, VideoEffect } from '@inlay-ts/ember'
+import type {
+  CallMediaTrack,
+  MeetingTexts,
+  PrejoinChoice,
+  TranscriberState,
+  VideoEffect,
+} from '@inlay-ts/ember'
 import type { Meeting, MeetingDocument, TranscriptionConfig } from '@inlay-ts/core'
 import {
   InlayHarness,
@@ -200,6 +206,8 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
       'The blur did not start. Your camera continues without it.',
     )
     await check.previewTrack.should.equal(plain)
+    // The choice keeps its level, so the user can choose Off.
+    await check.background.should.equal('Light')
     await check.chooseBackground('Strong')
     await until(() => devices.log.filter(line => line === 'blur strong').length === 2)
     await check.backgroundNote.should.be.null()
@@ -708,6 +716,12 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     // The own tile has no request, and a person who is not a host has none.
     await view.openTileMenu('Ana Lima (you)')
     await view.menuItems.should.not.contain('Ask to mute')
+    await view.closeMenu()
+    meeting.setRole('ana', 'ben', 'host')
+    meeting.setRole('ben', 'ana', null)
+    await settled()
+    await view.openTileMenu('Chi Nguyen')
+    await view.menuItems.should.deep.equal(['Pin for me'])
   })
 
   test('the user pins a tile: it is the large tile until the user removes the pin', async function () {
@@ -801,10 +815,13 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       hold: false,
       /** Lets each start that waits go on. */
       release: () => held.splice(0).forEach(go => go()),
+      /** The camera tracks that the engine got, in order. */
+      inputs: [] as CallMediaTrack[],
     }
     const effect: VideoEffect = {
-      async start(_track, level) {
+      async start(track, level) {
         say(`blur ${level}`)
+        state.inputs.push(track)
         if (state.hold) await new Promise<void>(resolve => held.push(resolve))
         if (state.refuse) throw new Error('no model')
         return { track: fakeVideo(`Ana ${level}`), stop: () => void say('blur stop') }
@@ -969,6 +986,106 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     const plain = await show(threePeople())
     await plain.view.openMore()
     await plain.view.backgrounds.should.deep.equal([])
+  })
+
+  /** Checks that `track` is on or off: the page shows it for a moment, and the harness reads it. */
+  async function trackIs(call: FakeCall, track: CallMediaTrack | undefined, want: 'on' | 'off') {
+    const before = call.log
+    call.log = [...before, `track ${track?.enabled ? 'on' : 'off'}`]
+    await log().text.should.match(new RegExp(`track ${want}$`))
+    call.log = before
+    await settled()
+  }
+
+  /** A store with the blur `level` of the last call. */
+  function keptBlur(level: 'light' | 'strong') {
+    const saved = new Map([['inlay:meeting:view', JSON.stringify({ effect: level })]])
+    return {
+      saved,
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+  }
+
+  test('a kept blur: the engine reads the camera on, and the call sends no picture until the blur is on', async function () {
+    const call = threePeople()
+    const camera = call.local('video')
+    const { effect, state } = fakeEffect(call)
+    state.hold = true
+    const { view } = await show(call, { effect, store: keptBlur('light') })
+    await until(() => call.log.length === 1)
+    // While the engine starts, the plain camera sends nothing.
+    await trackIs(call, camera, 'off')
+    // The user turns the camera off and on while the blur loads: the camera still sends nothing.
+    await view.toggleCamera()
+    await view.cameraOff.should.be.true()
+    await view.toggleCamera()
+    await view.cameraOff.should.be.false()
+    await trackIs(call, camera, 'off')
+    state.release()
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('blur light | replace video')
+    // The engine reads a camera that is on, so its picture is not black.
+    await trackIs(call, state.inputs[0], 'on')
+    await trackIs(call, call.local('video'), 'on')
+  })
+
+  test('camera off with the blur on turns off the camera too, also a new camera', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    await view.toggleCamera()
+    await trackIs(call, state.inputs[0], 'off')
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 6)
+    await log().text.should.equal(
+      'blur light | replace video | mute video | blur light | replace video | blur stop',
+    )
+    await view.cameraOff.should.be.true()
+    await trackIs(call, state.inputs[1], 'off')
+  })
+
+  test('the user turns the blur off while a new camera gets it: the call gets the plain new camera', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    state.hold = true
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    await view.openMore()
+    await view.chooseBackground('Off')
+    await until(() => call.log.length === 5)
+    state.release()
+    // The late run of the new camera stops, and the call gets the new camera with no blur.
+    await until(() => call.log.length === 7)
+    await log().text.should.equal(
+      'blur light | replace video | blur light | blur stop | replace video | blur stop | replace video',
+    )
+    await view.openMore()
+    await view.background.should.equal('Off')
+  })
+
+  test('a blur that did not start shows its level, so the user can choose Off', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const store = keptBlur('light')
+    state.refuse = true
+    const { view } = await show(call, { effect, store })
+    await until(() => call.log.length === 1)
+    await view.openMore()
+    await view.background.should.equal('Light blur')
+    await view.chooseBackground('Off')
+    await until(() => !(store.saved.get('inlay:meeting:view') ?? '').includes('light'))
+    await view.openMore()
+    await view.background.should.equal('Off')
   })
 
   test('the choice to hide the own tile stays in the store of the host app', async function () {
@@ -1221,7 +1338,9 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.acceptMuteRequest()
     await view.muteRequest.should.be.null()
     await view.microphoneMuted.should.be.true()
+    // A host who clicks two times makes two requests: one answer resolves both.
     meeting.request('ben', { id: 'r2', type: 'mute', target: 'ana', at: NOW })
+    meeting.request('ben', { id: 'r3', type: 'mute', target: 'ana', at: NOW })
     await settled()
     await view.dismissMuteRequest()
     await view.muteRequest.should.be.null()

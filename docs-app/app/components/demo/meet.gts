@@ -67,6 +67,7 @@ import {
 } from '@inlay-ts/ember'
 import type {
   Invite,
+  MeetingCallControls,
   MeetingCallMark,
   MeetingDevices,
   MeetingPreset,
@@ -991,7 +992,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   toggleMicrophone = () =>
     this.microphoneMuted ? this.m.unmuteMicrophone() : this.m.muteMicrophone()
 
-  toggleCamera = () => (this.cameraOff ? this.m.startCamera() : this.m.stopCamera())
+  /** The controls of the call: the camera goes through them, so the blur and its camera follow. */
+  #callControls: MeetingCallControls | undefined
+
+  toggleCamera = (controls?: MeetingCallControls) => {
+    this.#callControls = controls
+    if (this.cameraOff) this.m.startCamera()
+    else this.m.stopCamera()
+  }
 
   toggleShare = () => (this.sharing ? this.m.stopShare() : this.m.shareScreen())
 
@@ -1004,10 +1012,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   setMenu = (menu: 'reactions' | 'start' | 'more', open: boolean) => {
     const shown = { reactions: this.reactionsOpen, start: this.startOpen, more: this.moreOpen }
     if (open === shown[menu]) return
-    if (!open) this.m.closeMenu()
-    else if (menu === 'reactions') this.m.toggleReactions()
-    else if (menu === 'start') this.m.toggleStart()
-    else this.m.toggleMore()
+    if (!open) return this.m.closeMenu()
+    if (menu === 'reactions') return this.m.toggleReactions()
+    if (menu === 'start') return this.m.toggleStart()
+    this.m.toggleMore()
   }
 
   /** The reactions that go up the screen now, each with the name of its person. */
@@ -1077,7 +1085,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.on(m.joinCall, () => this.#joinCall()),
       m.on(m.leaveCall, () => this.#leaveCall()),
       m.on(m.setMicrophone, ({ muted }) => this.current?.call.mute('audio', muted === true)),
-      m.on(m.setCamera, ({ off }) => this.current?.call.mute('video', off === true)),
+      m.on(m.setCamera, ({ off }) => {
+        const controls = this.#callControls
+        if (!controls) return this.current?.call.mute('video', off === true)
+        if (controls.cameraOff !== (off === true)) controls.toggleCamera()
+      }),
       m.on(m.askScreen, () => void this.#askScreen()),
       m.on(m.stopScreen, () => this.#stopScreen()),
       m.on(m.saveMode, ({ mode }) => {
@@ -1842,7 +1854,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                 aria-label='Turn off camera'
                                 aria-pressed={{if this.cameraOff 'true' 'false'}}
                                 data-test-inlay-meeting-camera-off
-                                {{on 'click' this.toggleCamera}}
+                                {{on 'click' (fn this.toggleCamera controls)}}
                               />
                               {{#if controls.cameraMenu}}
                                 <MeetingDeviceMenu

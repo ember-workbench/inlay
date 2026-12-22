@@ -22,21 +22,14 @@ import {
   cameraSize,
   deviceOptions,
   isCameraQuality,
-  keepView,
   meetingTexts,
-  readView,
 } from '../../meeting.ts'
-import type {
-  CameraQuality,
-  DeviceOption,
-  MeetingDevices,
-  MeetingTexts,
-  VideoEffect,
-  VideoEffectRun,
-  ViewStore,
-} from '../../meeting.ts'
+import type { CameraQuality, DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
 import type { CallMediaTrack } from '../../call.ts'
 import { Effect } from '../../call-machine.ts'
+import { keepView, readView } from '../../view-store.ts'
+import type { ViewStore } from '../../view-store.ts'
+import type { VideoEffect, VideoEffectRun } from '../../video-effect.ts'
 import { playTrack } from '../../media.ts'
 import { roomWhen } from '../../setup.ts'
 import type { Meeting } from '@inlay-ts/core'
@@ -426,7 +419,8 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
 
   get background(): string {
     void this.machineChanges
-    return this.m.matches(Effect.Failed) ? 'off' : (this.m.wanted ?? 'off')
+    // After a refusal too: the note says so, and a choice of Off is a change.
+    return this.m.wanted ?? 'off'
   }
 
   /** The note under the choice: the blur starts, or it did not start. */
@@ -447,16 +441,17 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
 
   async #blurPreview(level: 'light' | 'strong') {
     const camera = this.video
+    // A later choice, a new camera or the end of the view replaced this request.
+    const old = () => isDestroying(this) || this.m.wanted !== level || this.video !== camera
     try {
       if (!camera || !this.args.videoEffect) throw new Error('No camera or no engine.')
       const run = await this.args.videoEffect.start(camera, level)
-      // A later choice or a new camera replaced this request.
-      if (isDestroying(this) || this.m.wanted !== level || this.video !== camera) return run.stop()
+      if (old()) return run.stop()
       this.#stopPreviewEffect()
       this.effectRun = run
       if (this.m.can.effectOn) this.m.effectOn()
     } catch {
-      if (isDestroying(this) || this.m.wanted !== level || this.video !== camera) return
+      if (old()) return
       this.#stopPreviewEffect()
       if (this.m.can.effectRefused) this.m.effectRefused()
     }

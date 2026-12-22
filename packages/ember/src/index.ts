@@ -81,10 +81,9 @@ export type {
   MeetingDevices,
   MeetingTexts,
   TranscriberState,
-  VideoEffect,
-  VideoEffectRun,
-  ViewStore,
 } from './meeting.ts'
+export type { VideoEffect, VideoEffectRun } from './video-effect.ts'
+export type { ViewStore } from './view-store.ts'
 export type {
   CallLike,
   CallLinkState,
