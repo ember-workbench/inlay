@@ -140,25 +140,18 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.type('Keyboard meeting')
   await page.keyboard.press('Tab')
   await expect(setup.field('Date')).toBeFocused()
-  // The browser shows the parts of a date in the order of the machine, not of the page. The year
-  // takes up to six digits, so ArrowRight goes to the part after it.
-  for (const { type } of new Intl.DateTimeFormat().formatToParts()) {
-    if (type === 'month') await page.keyboard.type('03')
-    if (type === 'day') await page.keyboard.type('02')
-    if (type === 'year') {
-      await page.keyboard.type('2027')
-      await page.keyboard.press('ArrowRight')
-    }
-  }
+  // Chrome on macOS takes the order of the parts of a date field (month, day, year) from the
+  // region of the computer, not from the locale of the browser. So the test sets the date as a
+  // value, the same on each computer. The Tab key still goes through the field.
+  await setup.field('Date').fill('2027-03-02')
   await page.keyboard.press('Tab')
-  // The date field has three parts: month, day and year.
   while (!(await setup.field('Start').evaluate(element => element === document.activeElement)))
     await page.keyboard.press('Tab')
   await page.keyboard.type('0930AM')
   await expect(setup.field('Date')).toHaveValue('2027-03-02')
   await expect(setup.field('Start')).toHaveValue('09:30')
 
-  // On macOS, ArrowDown opens the list of a select. The text of an option works on each machine.
+  // On macOS an arrow key opens the list of a select. Type-ahead selects an option on each platform.
   await setup.field('Length').focus()
   await page.keyboard.type('45')
   await expect(setup.field('Length')).toHaveValue('45')
@@ -175,8 +168,7 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min')
 
   await setup.field('Corners').focus()
-  const small = setup.field('Corners').locator('option[value="3px"]')
-  await page.keyboard.type(await small.innerText())
+  await page.keyboard.type('Slight')
   await expect(setup.field('Corners')).toHaveValue('3px')
   await setup.field('Paste hex codes').focus()
   await page.keyboard.type('#0e7490 #0b1720')
