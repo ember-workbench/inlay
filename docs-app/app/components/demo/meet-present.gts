@@ -271,13 +271,14 @@ export class Stage extends Component<StageSignature> {
               @person={{@presenterUser}}
             />
           {{else}}
-            {{! `inert`: a person cannot focus, click or type in the document. The tools of the
-                document do not show (meet.css). }}
-            <div class='meet-stage-view' inert>
+            {{! The read-only form of the kind: a screen reader reads the content, and a person
+                cannot change it. The frame of the window does not show (meet.css). }}
+            <div class='meet-stage-view'>
               <MeetDocument
                 @kind={{@staged.document.kind}}
                 @handle={{@staged.handle}}
                 @name={{@name}}
+                @readOnly={{true}}
               />
             </div>
           {{/if}}

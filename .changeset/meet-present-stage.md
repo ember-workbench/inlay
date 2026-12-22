@@ -24,6 +24,10 @@ New in `@inlay-ts/ember`:
   `--inlay-meeting-mark-size` change the mark for small tiles.
 - `<Slides @presenter>` is the stage form of a deck: the slide of the presenter, with no list
   and no follow controls. `<Slides @followControls={{false}}>` hides the "Follow" buttons.
+- `<Outline @readOnly>`: Tab, Shift+Tab and Alt+arrow do not move an item, and the tree has
+  `data-read-only`. The arrows still move the focus, so a screen reader reads the tree.
+- `<Poll @readOnly>`: the poll shows the question and the votes. The options are disabled, and
+  the button that closes or opens the poll does not show.
 
 Changes of `@inlay-ts/test-support`:
 
@@ -31,5 +35,9 @@ Changes of `@inlay-ts/test-support`:
   `hasFollow()`. It has no `presenter()`, `stopPresenting()`, `following()` and `toggleFollow()`.
 - `MeetingCallHarness` has `presenting()` and `presentingMark()`.
 - `SlidesHarness` has `hasList()` and `place()`.
+- `OutlineHarness` has `readOnly()`, `PollHarness` has `canToggle()`, and `BoardLaneHarness` has
+  `press(title, key)`.
 - New harnesses of the meet page: `MeetPresentMenuHarness`, `MeetPresenterBarHarness`,
-  `MeetStageHarness` and `MeetTakeOverHarness`.
+  `MeetStageHarness` and `MeetTakeOverHarness`. `MeetStageHarness.reads(selector)` gives the
+  parts of the stage that a screen reader reads (not an `inert` part), and `tryToChange()` uses
+  the keyboard and the pointer on each part that a person can reach.

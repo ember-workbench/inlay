@@ -29,7 +29,12 @@ import DemoRoom from './room.gts'
 import './lattice-board.css'
 
 interface PaneSignature {
-  Args: { handle: DocHandle; label: string }
+  Args: {
+    handle: DocHandle
+    label: string
+    /** True: the content shows, and a person cannot change it. The pane has no tools. */
+    readOnly?: boolean
+  }
 }
 
 const LANES = ['todo', 'doing', 'done']
@@ -86,7 +91,16 @@ class BoardPane extends Component<PaneSignature> {
  * panel that edits the card that has the focus. Each person sees the cards that the other people
  * select, with the colour and the initial of the person.
  */
-export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
+interface BoardAppPaneSignature {
+  Args: {
+    handle: DocHandle
+    name: string
+    /** True: the lanes and the cards show, and a person cannot move, add or edit a card. */
+    readOnly?: boolean
+  }
+}
+
+export class BoardAppPane extends Component<BoardAppPaneSignature> {
   readonly map: RecordMap
   readonly cards: Board
   @tracked items: Card[]
@@ -96,7 +110,7 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
   /** Changes at each change of the awareness, so the rings read it again. */
   @tracked private presence = 0
 
-  constructor(owner: Owner, args: { handle: DocHandle; name: string }) {
+  constructor(owner: Owner, args: BoardAppPaneSignature['Args']) {
     super(owner, args)
     this.map = openDoc(args.handle, 'board')
     this.cards = board(this.map, { lane: 'status' })
@@ -183,19 +197,21 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
   <template>
     <AppWindow @app='Board' @handle={{@handle}} @status={{this.status}}>
       <:toolbar>
-        <Button @variant='ghost' @size='sm' {{on 'click' this.addCard}}>
-          <Icon @icon={{PLUS}} @size={{16}} />
-          New card
-        </Button>
-        <Input
-          class='demo-board-find'
-          aria-label='Find a card'
-          placeholder='Find a card'
-          autocomplete='off'
-          @value={{this.query}}
-          @onValueChange={{this.setQuery}}
-        />
-        <span class='demo-board-found' data-test-demo-board-found>{{this.found}}</span>
+        {{#unless @readOnly}}
+          <Button @variant='ghost' @size='sm' {{on 'click' this.addCard}}>
+            <Icon @icon={{PLUS}} @size={{16}} />
+            New card
+          </Button>
+          <Input
+            class='demo-board-find'
+            aria-label='Find a card'
+            placeholder='Find a card'
+            autocomplete='off'
+            @value={{this.query}}
+            @onValueChange={{this.setQuery}}
+          />
+          <span class='demo-board-found' data-test-demo-board-found>{{this.found}}</span>
+        {{/unless}}
       </:toolbar>
       <:default>
         <div class='demo-board'>
@@ -206,7 +222,7 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
               @lanes={{LANES}}
               @laneOf={{statusOf}}
               @laneLabel={{laneLabel}}
-              @onMove={{this.cards.move}}
+              @onMove={{unless @readOnly this.cards.move}}
               @cardLabel={{titleOf}}
               as |card|
             >
@@ -218,34 +234,36 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
               >{{titleOf card}}</span>
             </LatticeBoard>
           </div>
-          <div class='demo-board-inspector' role='group' aria-label='Selected card of {{@name}}'>
-            {{#if this.card}}
-              <div class='demo-board-field'>
-                <Label for='demo-card-title-{{@name}}'>Card title</Label>
-                <Input
-                  id='demo-card-title-{{@name}}'
-                  @value={{titleOf this.card}}
-                  {{on 'input' this.rename}}
-                />
-              </div>
-              <div class='demo-board-field'>
-                <Label for='demo-card-lane-{{@name}}'>Lane</Label>
-                <NativeSelect
-                  id='demo-card-lane-{{@name}}'
-                  @size='sm'
-                  @value={{statusOf this.card}}
-                  @onValueChange={{this.setLane}}
-                  as |s|
-                >
-                  {{#each LANES as |lane|}}
-                    <s.Option @value={{lane}}>{{laneLabel lane}}</s.Option>
-                  {{/each}}
-                </NativeSelect>
-              </div>
-            {{else}}
-              <p class='demo-board-hint'>Click a card to edit its title and its lane.</p>
-            {{/if}}
-          </div>
+          {{#unless @readOnly}}
+            <div class='demo-board-inspector' role='group' aria-label='Selected card of {{@name}}'>
+              {{#if this.card}}
+                <div class='demo-board-field'>
+                  <Label for='demo-card-title-{{@name}}'>Card title</Label>
+                  <Input
+                    id='demo-card-title-{{@name}}'
+                    @value={{titleOf this.card}}
+                    {{on 'input' this.rename}}
+                  />
+                </div>
+                <div class='demo-board-field'>
+                  <Label for='demo-card-lane-{{@name}}'>Lane</Label>
+                  <NativeSelect
+                    id='demo-card-lane-{{@name}}'
+                    @size='sm'
+                    @value={{statusOf this.card}}
+                    @onValueChange={{this.setLane}}
+                    as |s|
+                  >
+                    {{#each LANES as |lane|}}
+                      <s.Option @value={{lane}}>{{laneLabel lane}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+              {{else}}
+                <p class='demo-board-hint'>Click a card to edit its title and its lane.</p>
+              {{/if}}
+            </div>
+          {{/unless}}
         </div>
       </:default>
     </AppWindow>
@@ -379,16 +397,18 @@ export class MapPane extends Component<PaneSignature> {
       <:default>
         {{! A group, not a section: the window of the app is the landmark with this name. }}
         <div role='group' aria-label={{@label}} class='demo-pane-map'>
-          <div role='toolbar' aria-label='Draw mode of {{@label}}' class='demo-pane-tools'>
-            {{#each MODES as |mode|}}
-              <Button
-                @size='sm'
-                @variant={{if (this.isMode mode) 'default' 'outline'}}
-                aria-pressed={{if (this.isMode mode) 'true' 'false'}}
-                {{on 'click' (fn this.choose mode)}}
-              >{{mode}}</Button>
-            {{/each}}
-          </div>
+          {{#unless @readOnly}}
+            <div role='toolbar' aria-label='Draw mode of {{@label}}' class='demo-pane-tools'>
+              {{#each MODES as |mode|}}
+                <Button
+                  @size='sm'
+                  @variant={{if (this.isMode mode) 'default' 'outline'}}
+                  aria-pressed={{if (this.isMode mode) 'true' 'false'}}
+                  {{on 'click' (fn this.choose mode)}}
+                >{{mode}}</Button>
+              {{/each}}
+            </div>
+          {{/unless}}
           <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
             <MeridianMap
               class='demo-pane-canvas'
@@ -398,11 +418,12 @@ export class MapPane extends Component<PaneSignature> {
               @onMove={{follow.onMove}}
               as |map|
             >
+              {{! Read-only: the static mode draws nothing, and no change goes to the document. }}
               <Draw
                 @map={{map}}
-                @mode={{this.mode}}
+                @mode={{if @readOnly 'static' this.mode}}
                 @features={{this.features}}
-                @onChange={{this.sync.onChange}}
+                @onChange={{unless @readOnly this.sync.onChange}}
               />
             </MeridianMap>
           </MapFollow>

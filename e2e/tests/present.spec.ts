@@ -105,8 +105,11 @@ it('criteria 7 and 8: a second tab of the presenter keeps the stage, and "Presen
   await test(ana, 'meet-present-this').click()
   await expectLine(test(ben, 'meet-stage-title'), 'Ana Lima presents Board')
   await expect(test(ben, 'meet-stage-document')).toHaveAttribute('data-kind', 'board')
-  // A board on the stage has no tools, and a person cannot use it.
-  await expect(test(ben, 'meet-stage-document').locator('[inert]')).toHaveCount(1)
+  // A board on the stage is read-only with no tools, and not inert: a screen reader reads it.
+  await expect(test(ben, 'meet-stage-document').locator('[inert]')).toHaveCount(0)
+  await expect(
+    test(ben, 'meet-stage-document').getByRole('heading', { name: 'To do' }),
+  ).toBeVisible()
   await expect(ben.getByRole('button', { name: 'New card' })).toBeHidden()
 })
 
@@ -254,4 +257,39 @@ it('criteria 18 and 19: the page has no Follow control, and the names are Invite
     await expect(page.getByRole('button', { name: /follow/iu })).toHaveCount(0)
     await expect(page.getByText(/follow/iu)).toHaveCount(0)
   }
+})
+
+it('decision 12: a person on the stage cannot move or delete a node of a whiteboard', async ({
+  browser,
+}) => {
+  const { ana, ben } = await meeting(browser)
+  await ana.getByRole('button', { name: 'New document' }).click()
+  await ana.getByRole('button', { name: 'New whiteboard', exact: true }).click()
+  await ana.getByRole('tab', { name: 'Whiteboard' }).waitFor()
+  await present(ana, 'Whiteboard')
+  await expect(ben.locator(shown)).toBeVisible()
+  const node = (page: typeof ana, where: string) =>
+    page.locator(`[${where}] .spline-node[data-id="p1"]`)
+  const mine = node(ana, 'data-test-meet-document')
+  const staged = node(ben, 'data-test-meet-stage-document')
+  // A screen reader reads the node on the stage: it is not in an inert part.
+  await expect(staged).toBeVisible()
+  await expect(ben.locator('[data-test-meet-stage-document] [inert]')).toHaveCount(0)
+  await expect(staged).toContainText('Plan')
+  const before = await mine.getAttribute('style')
+  const box = await staged.boundingBox()
+  if (!box) throw new Error('Ben has no node on the stage.')
+  // Ben drags the node, double-clicks it to edit its text, and presses Delete.
+  await ben.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await ben.mouse.down()
+  await ben.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 60, { steps: 8 })
+  await ben.mouse.up()
+  await staged.dblclick()
+  await ben.keyboard.type('Ben was here')
+  await ben.keyboard.press('Delete')
+  await ben.keyboard.press('Backspace')
+  await ana.waitForTimeout(1000)
+  await expect(mine).toHaveAttribute('style', before ?? '')
+  await expect(mine).toContainText('Plan')
+  await expect(mine).not.toContainText('Ben was here')
 })

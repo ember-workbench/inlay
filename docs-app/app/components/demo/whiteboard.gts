@@ -60,7 +60,15 @@ function inkOn(color: string): string {
 }
 
 interface PaneSignature {
-  Args: { handle: DocHandle; label: string }
+  Args: {
+    handle: DocHandle
+    label: string
+    /**
+     * True: the nodes and the connectors show, and a person cannot select, move, add, edit or
+     * delete them. The board has no tools, and the cursor of the person does not show to others.
+     */
+    readOnly?: boolean
+  }
 }
 
 export class WhiteboardPane extends Component<PaneSignature> {
@@ -148,7 +156,12 @@ export class WhiteboardPane extends Component<PaneSignature> {
 
   /** True for a tool that takes the pointer from the flow: a click adds, a drag draws or pans. */
   get covers(): boolean {
-    return !['select', 'connector'].includes(this.tool)
+    return !this.args.readOnly && !['select', 'connector'].includes(this.tool)
+  }
+
+  /** False on a read-only board: the flow does not select, drag or connect a node. */
+  get editable(): boolean {
+    return this.args.readOnly !== true
   }
 
   pane = modifier((element: HTMLElement) => {
@@ -160,14 +173,15 @@ export class WhiteboardPane extends Component<PaneSignature> {
     this.flow = flow
   }
 
+  /** A read-only board keeps the changes of the flow here (the sizes of the nodes, for example). */
   onNodesChange = (changes: NodeChange[]) => {
     this.nodes = applyNodeChanges(this.nodes, changes)
-    this.sync.onNodesChange(changes)
+    if (!this.args.readOnly) this.sync.onNodesChange(changes)
   }
 
   onEdgesChange = (changes: EdgeChange[]) => {
     this.edges = applyEdgeChanges(this.edges, changes)
-    this.sync.onEdgesChange(changes)
+    if (!this.args.readOnly) this.sync.onEdgesChange(changes)
   }
 
   onConnect = (connection: {
@@ -189,6 +203,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
 
   /** A button of the row of a node: `color:<hex>`, `shape:<name>` or `delete`. */
   onAction = (action: string, id: string | null) => {
+    if (this.args.readOnly) return
     const [name, value] = action.split(':')
     if (name === 'delete') this.flow?.deleteSelection()
     else if (id && value && (name === 'color' || name === 'shape'))
@@ -205,6 +220,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
   }
 
   #edit(id: string | undefined, editing: boolean): void {
+    if (this.args.readOnly) return
     this.nodes = this.nodes.map(node =>
       node.id === id && WITH_TEXT.includes(node.type ?? '') ? { ...node, editing } : node,
     )
@@ -235,6 +251,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
   startEdit = (event: MouseEvent) => this.#edit(idOf(event), true)
 
   type = (event: Event) => {
+    if (this.args.readOnly) return
     const id = idOf(event)
     if (id && event.target instanceof HTMLTextAreaElement)
       this.#write(id, { text: event.target.value })
@@ -253,6 +270,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
   // The cursor. One write in each frame, with the nodes of a drag in progress.
 
   track = (event: PointerEvent) => {
+    if (this.args.readOnly) return
     this.#pointer = event
     this.#frame ||= requestAnimationFrame(() => {
       this.#frame = 0
@@ -341,6 +359,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
       class='wbd'
       data-test-whiteboard={{@label}}
       data-tool={{this.tool}}
+      data-read-only={{if @readOnly 'true'}}
       style={{this.markerStyle}}
       {{this.pane}}
       {{on 'pointermove' this.track}}
@@ -375,6 +394,9 @@ export class WhiteboardPane extends Component<PaneSignature> {
         @onNodesChange={{this.onNodesChange}}
         @onEdgesChange={{this.onEdgesChange}}
         @onConnect={{this.onConnect}}
+        @nodesDraggable={{this.editable}}
+        @nodesConnectable={{this.editable}}
+        @elementsSelectable={{this.editable}}
         @onViewportChange={{this.onViewportChange}}
         @onAction={{this.onAction}}
         as |flow|
@@ -405,25 +427,27 @@ export class WhiteboardPane extends Component<PaneSignature> {
         </span>
       {{/each}}
 
-      <div class='wbd-tools' role='toolbar' aria-label='Whiteboard tools'>
-        {{#each TOOLS as |tool|}}
-          <button
-            type='button'
-            aria-label={{tool.label}}
-            title={{tool.label}}
-            aria-pressed={{if (is this.tool tool.id) 'true' 'false'}}
-            {{on 'click' (fn this.pick tool.id)}}
-          ><svg aria-hidden='true' width='22' height='22' viewBox='0 0 24 24'><path
-                d={{tool.icon}}
-              /></svg></button>
-        {{/each}}
-      </div>
+      {{#unless @readOnly}}
+        <div class='wbd-tools' role='toolbar' aria-label='Whiteboard tools'>
+          {{#each TOOLS as |tool|}}
+            <button
+              type='button'
+              aria-label={{tool.label}}
+              title={{tool.label}}
+              aria-pressed={{if (is this.tool tool.id) 'true' 'false'}}
+              {{on 'click' (fn this.pick tool.id)}}
+            ><svg aria-hidden='true' width='22' height='22' viewBox='0 0 24 24'><path
+                  d={{tool.icon}}
+                /></svg></button>
+          {{/each}}
+        </div>
 
-      <div class='wbd-zoom' role='group' aria-label='Zoom'>
-        <button type='button' aria-label='Zoom out' {{on 'click' this.zoomOut}}>−</button>
-        <span>{{this.percent}}%</span>
-        <button type='button' aria-label='Zoom in' {{on 'click' this.zoomIn}}>+</button>
-      </div>
+        <div class='wbd-zoom' role='group' aria-label='Zoom'>
+          <button type='button' aria-label='Zoom out' {{on 'click' this.zoomOut}}>−</button>
+          <span>{{this.percent}}%</span>
+          <button type='button' aria-label='Zoom in' {{on 'click' this.zoomIn}}>+</button>
+        </div>
+      {{/unless}}
     </div>
   </template>
 }

@@ -51,6 +51,21 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     await tree.lines.should.deep.equal(['Plan', '  Spec', '    Build'])
   })
 
+  test('with @readOnly, the keys do not move an item, and the arrows still move the focus', async function () {
+    const items = outline('Plan', 'Spec', 'Build')
+    await render(
+      <template><Outline @records={{items}} @label="Release" @readOnly={{true}} /></template>,
+    )
+    const tree = new OutlineHarness(ember())
+    await tree.readOnly.should.be.true()
+    await tree.press('Spec', 'Tab')
+    await tree.press('Build', 'Alt+ArrowUp')
+    await tree.press('Spec', 'Alt+ArrowDown')
+    await tree.lines.should.deep.equal(['Plan', 'Spec', 'Build'])
+    await tree.press('Spec', 'ArrowDown')
+    await tree.selected.should.equal('Build')
+  })
+
   test('Shift+Tab moves the item after its parent', async function () {
     const items = outline('Plan', 'Build')
     items.put({ id: 'Spec', title: 'Spec' }, { parent: 'Plan' })

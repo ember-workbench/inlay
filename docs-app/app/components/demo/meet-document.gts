@@ -149,9 +149,9 @@ const is = (kind: string, id: Kind) => kind === id
 export const MeetDocument = <template>
   <div class='meet-document' data-test-meet-document data-kind={{@kind}}>
     {{#if (is @kind 'text')}}
-      <DocsPane @handle={{@handle}} @name={{@name}} />
+      <DocsPane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{else if (is @kind 'board')}}
-      <BoardAppPane @handle={{@handle}} @name={{@name}} />
+      <BoardAppPane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{else if (is @kind 'slides')}}
       <SlidesPane
         @handle={{@handle}}
@@ -160,19 +160,23 @@ export const MeetDocument = <template>
         @pointer={{@presenting}}
       />
     {{else if (is @kind 'sheet')}}
-      <SheetPane @handle={{@handle}} @label='Sheet of {{@name}}' />
+      <SheetPane @handle={{@handle}} @label='Sheet of {{@name}}' @readOnly={{@readOnly}} />
     {{else if (is @kind 'outline')}}
-      <OutlinePane @handle={{@handle}} @name={{@name}} />
+      <OutlinePane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{else if (is @kind 'whiteboard')}}
-      <WhiteboardPane @handle={{@handle}} @label='Whiteboard of {{@name}}' />
+      <WhiteboardPane
+        @handle={{@handle}}
+        @label='Whiteboard of {{@name}}'
+        @readOnly={{@readOnly}}
+      />
     {{else if (is @kind 'code')}}
-      <CodePane @handle={{@handle}} @name={{@name}} />
+      <CodePane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{else if (is @kind 'map')}}
-      <MapPane @handle={{@handle}} @label='Map of {{@name}}' />
+      <MapPane @handle={{@handle}} @label='Map of {{@name}}' @readOnly={{@readOnly}} />
     {{else if (is @kind 'poll')}}
-      <PollPane @handle={{@handle}} @name={{@name}} aria-label='Poll' />
+      <PollPane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} aria-label='Poll' />
     {{else if (is @kind 'form')}}
-      <FormPane @handle={{@handle}} @name={{@name}} />
+      <FormPane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{/if}}
   </div>
 </template> satisfies TOC<{
@@ -182,5 +186,10 @@ export const MeetDocument = <template>
     name: string
     /** True while this person presents the document: the others see the pointer on a slide. */
     presenting?: boolean
+    /**
+     * True on the stage of the audience: each kind shows its content, and a person cannot change
+     * it. A screen reader reads the content. Slides has its own stage form (`SlidesStage`).
+     */
+    readOnly?: boolean
   }
 }>

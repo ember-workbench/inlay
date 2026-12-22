@@ -36,6 +36,11 @@ export class PollHarness extends InlayHarness {
     return this.elementBy(role('radio')).first().isEnabled()
   }
 
+  /** True when the poll has the button that closes it or opens it again. */
+  async canToggle(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-poll-toggle')).count()) > 0
+  }
+
   /** Closes the poll, or opens it again. */
   async toggle(): Promise<void> {
     await this.elementBy(testId('inlay-poll-toggle')).click()

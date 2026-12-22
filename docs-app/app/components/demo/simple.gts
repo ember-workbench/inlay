@@ -7,6 +7,7 @@ import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { get, set } from '@ember/object'
 import { Button } from '@ember-joinery/ember'
+import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { Form } from '@ember-formwright/ember'
 import '@ember-formwright/ember/theme.css'
@@ -99,7 +100,12 @@ const CODE_ENGINES = ['yjs'] as const
 
 /** One pane of a kind, on the document of `handle`. The meet page shows them too. */
 interface Pane {
-  Args: { handle: DocHandle; name: string }
+  Args: {
+    handle: DocHandle
+    name: string
+    /** True: the content shows, and a person cannot change it. The stage of the meet page. */
+    readOnly?: boolean
+  }
   Element: HTMLElement
 }
 
@@ -108,25 +114,39 @@ export const OutlinePane = <template>
     @records={{outlineOf @handle}}
     @label='Outline of {{@name}}'
     @awareness={{awarenessOf @handle}}
+    @readOnly={{@readOnly}}
   />
 </template> satisfies TOC<Pane>
 
 /** Give it a name: `aria-label`, or `aria-labelledby`. */
 export const PollPane = <template>
-  <Poll @poll={{pollOf @handle}} @user={{userOf @name}} ...attributes />
+  <Poll @poll={{pollOf @handle}} @user={{userOf @name}} @readOnly={{@readOnly}} ...attributes />
 </template> satisfies TOC<Pane>
 
 export const FormPane = <template>
   {{#let (formOf @handle) as |form|}}
-    <Form @model={{form.answers}} @adapter={{form.adapter}} aria-label='Form of {{@name}}' as |f|>
+    <Form
+      @model={{form.answers}}
+      @adapter={{form.adapter}}
+      @readonly={{@readOnly}}
+      aria-label='Form of {{@name}}'
+      as |f|
+    >
       <f.Field @for='title' @label='Title' />
       <f.Field @for='place' @label='Place' />
     </Form>
   {{/let}}
 </template> satisfies TOC<Pane>
 
+/** The extensions of a read-only editor: a person can read the code, and cannot change it. */
+const READ_ONLY = [EditorState.readOnly.of(true), EditorView.editable.of(false)]
+
+/** The editor of the code on `handle`, read-only when `readOnly` is true. */
+const codeOf = (handle: DocHandle, readOnly: boolean | undefined) =>
+  mountCode(handle, readOnly ? { extensions: READ_ONLY } : {})
+
 export const CodePane = <template>
-  <Code @label='{{@name}}: main.js' @mount={{mountCode @handle}} />
+  <Code @label='{{@name}}: main.js' @mount={{codeOf @handle @readOnly}} />
 </template> satisfies TOC<Pane>
 
 export const OutlineDemo = <template>

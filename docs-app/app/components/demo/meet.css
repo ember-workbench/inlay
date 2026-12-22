@@ -2064,7 +2064,11 @@ body:has(.meet-page) {
   flex: 1;
 }
 
-.meet-page .meet-stage-view [data-jn-window-frame] > :not([data-jn-window-frame-body]),
+/* The frame of the window does not show. The features of a map are its content, so they show. */
+.meet-page
+  .meet-stage-view
+  [data-jn-window-frame]
+  > :not([data-jn-window-frame-body], [data-app='Map'] > [data-jn-window-frame-sidebar]),
 .meet-page .meet-stage-view :is([role='toolbar'], .demo-pane-tools, .demo-slides-tools) {
   display: none;
 }

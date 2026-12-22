@@ -368,3 +368,8 @@
     height: 36px;
   }
 }
+
+/* A read-only board: a person cannot collapse a section. */
+.wbd[data-read-only='true'] .spline-group-toggle {
+  display: none;
+}

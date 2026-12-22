@@ -143,15 +143,16 @@ class Presented extends Component<{ Args: { handle: DocHandle; name: string } }>
           {{/if}}
         </p>
         {{#if this.presented.board}}
-          {{! `inert`: a person who does not present cannot move a card. }}
-          <div inert={{this.presented.viewOnly}} data-test-demo-meeting-stage>
+          {{! Read-only for a person who does not present: the board has no @onMove, so a card
+              does not move. A screen reader reads the board. }}
+          <div data-test-demo-meeting-stage>
             <LatticeBoard
               @items={{this.items}}
               @label='The plan of {{@name}}'
               @lanes={{PLAN_LANES}}
               @laneOf={{planLane}}
               @laneLabel={{planLabel}}
-              @onMove={{this.cards.move}}
+              @onMove={{unless this.presented.viewOnly this.cards.move}}
               @cardLabel={{planTitle}}
               as |card|
             >

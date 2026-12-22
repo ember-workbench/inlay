@@ -27,12 +27,21 @@ function readComment(value: unknown): Comment | null {
   return { id, name, text, at: typeof at === 'number' ? at : 0 }
 }
 
-export default class Comments extends Component<{ Args: { handle: DocHandle; name: string } }> {
+interface CommentsSignature {
+  Args: {
+    handle: DocHandle
+    name: string
+    /** True: the list shows the comments, with no Resolve button and no field for a new one. */
+    readOnly?: boolean
+  }
+}
+
+export default class Comments extends Component<CommentsSignature> {
   /** Changes at each change of the comments, so the list reads them again. */
   @tracked private changes = 0
   @tracked draft = ''
 
-  constructor(owner: Owner, args: { handle: DocHandle; name: string }) {
+  constructor(owner: Owner, args: CommentsSignature['Args']) {
     super(owner, args)
     registerDestructor(
       this,
@@ -69,24 +78,28 @@ export default class Comments extends Component<{ Args: { handle: DocHandle; nam
           <article class='demo-comment'>
             <strong>{{comment.name}}</strong>
             <p>{{comment.text}}</p>
-            <Button @variant='outline' @size='sm' {{on 'click' (fn this.resolve comment.id)}}>
-              Resolve
-            </Button>
+            {{#unless @readOnly}}
+              <Button @variant='outline' @size='sm' {{on 'click' (fn this.resolve comment.id)}}>
+                Resolve
+              </Button>
+            {{/unless}}
           </article>
         {{else}}
           <p class='demo-comments-empty'>No comments</p>
         {{/each}}
       </div>
-      <form class='demo-comments-form' {{on 'submit' this.add}}>
-        <Label for='demo-comment-{{@name}}'>New comment</Label>
-        <Input
-          id='demo-comment-{{@name}}'
-          autocomplete='off'
-          @value={{this.draft}}
-          @onValueChange={{this.setDraft}}
-        />
-        <Button type='submit' @size='sm'>Add comment</Button>
-      </form>
+      {{#unless @readOnly}}
+        <form class='demo-comments-form' {{on 'submit' this.add}}>
+          <Label for='demo-comment-{{@name}}'>New comment</Label>
+          <Input
+            id='demo-comment-{{@name}}'
+            autocomplete='off'
+            @value={{this.draft}}
+            @onValueChange={{this.setDraft}}
+          />
+          <Button type='submit' @size='sm'>Add comment</Button>
+        </form>
+      {{/unless}}
     </aside>
   </template>
 }

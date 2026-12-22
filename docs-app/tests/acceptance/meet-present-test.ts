@@ -7,7 +7,8 @@ import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
 import { settled, visit } from '@ember/test-helpers'
 import Service from '@ember/service'
-import { role, testId } from '@harnessed-ts/core'
+import { role, testId, text } from '@harnessed-ts/core'
+import type { Selector } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import {
   InlayHarness,
@@ -20,6 +21,7 @@ import {
   MeetTakeOverHarness,
 } from '@inlay-ts/test-support'
 import { openDoc } from '@inlay-ts/core'
+import { board } from '@inlay-ts/lattice'
 import type { Meeting } from '@inlay-ts/core'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
 import type { DocHandle } from '@dovetail-ts/crdt'
@@ -107,6 +109,76 @@ async function eventually<T>(read: () => Promise<T> | T, wanted: T, what: string
   if (JSON.stringify(value) !== JSON.stringify(wanted))
     throw new Error(`${what}: ${JSON.stringify(value)}, not ${JSON.stringify(wanted)}`)
 }
+
+/** A kind on the stage (decision 12): a part of its content that a screen reader reads. */
+interface StageKind {
+  /** The name of the start control: `New <name>`. */
+  name: string
+  /** The title of the tab of the document. */
+  title: string
+  /** A part of the content, by role or by text, and the text that a screen reader reads there. */
+  part: Selector
+  reads: string
+  /** Writes more content before the presentation. */
+  fill?: (handle: DocHandle) => void
+}
+
+const STAGE_KINDS: readonly StageKind[] = [
+  {
+    name: 'doc',
+    title: 'Doc',
+    part: role('heading', { name: 'Plan for the quarter' }),
+    reads: 'Plan for the quarter',
+  },
+  {
+    name: 'board',
+    title: 'Board',
+    part: text('Ship the demos'),
+    reads: 'Ship the demos',
+    fill: handle =>
+      board(openDoc(handle, 'board'), { lane: 'status' }).add({
+        id: 'c1',
+        title: 'Ship the demos',
+        status: 'todo',
+      }),
+  },
+  {
+    name: 'slides',
+    title: 'Slides',
+    part: text('Two people edit this deck at the same time.'),
+    reads: 'Two people edit this deck at the same time.',
+  },
+  { name: 'sheet', title: 'Sheet', part: role('gridcell', { name: 'Laptops' }), reads: 'Laptops' },
+  {
+    name: 'outline',
+    title: 'Outline',
+    part: role('treeitem', { name: 'Plan the release' }),
+    reads: 'Plan the release',
+  },
+  {
+    name: 'whiteboard',
+    title: 'Whiteboard',
+    part: text('Read the bank feed each morning'),
+    reads: 'Read the bank feed each morning',
+  },
+  {
+    name: 'code',
+    title: 'Code',
+    part: text('function add(a, b) {'),
+    reads: 'function add(a, b) {',
+  },
+  { name: 'map', title: 'Map', part: text('Lunch'), reads: 'Lunch' },
+  {
+    name: 'poll',
+    title: 'Poll',
+    part: text('Which day for lunch?'),
+    reads: 'Which day for lunch?',
+  },
+  { name: 'form', title: 'Form', part: role('textbox', { name: 'Title' }), reads: 'Team lunch' },
+]
+
+/** The bytes of `bytes`, as text that a test can compare. */
+const bytesOf = (bytes: Uint8Array) => Array.from(bytes).join(',')
 
 module('Acceptance | the meet page | present a document on the stage', function (hooks) {
   setupApplicationTest(hooks)
@@ -508,8 +580,31 @@ module('Acceptance | the meet page | present a document on the stage', function 
       await eventually(() => stage().kind(), kind, `The stage of ${title}`)
       await stage().title.should.equal(`Ana Lima presents ${title}`)
       await stage().mark.should.equal('View only')
-      await stage().controls.should.equal(0)
+      await eventually(() => stage().controls(), 0, `The controls of ${title} on the stage`)
     }
     await a11yAudit()
   })
+
+  // Decision 12: a screen reader reads the content of each kind on the stage, and the keyboard
+  // and the pointer of the audience do not change the shared document.
+  for (const kind of STAGE_KINDS) {
+    test(`decision 12: a screen reader reads ${kind.title} on the stage, and the audience cannot change it`, async function () {
+      await joinAs('Ben Okafor')
+      await button(`New ${kind.name}`).self.click()
+      await tab(kind.title).self.waitFor('visible', { timeout: TIMEOUT })
+      const handle = docs.handles.get(documentOf(kind.title).doc)
+      if (!handle) throw new Error(`The page did not open ${kind.title}.`)
+      kind.fill?.(handle)
+      await anaPresents(kind.title)
+      await eventually(() => stage().state(), 'shown', 'The stage')
+      await eventually(() => stage().reads(kind.part), [kind.reads], `The content of ${kind.title}`)
+      // The stray write of a person in the audience goes to each person: the document is the same.
+      const before = bytesOf(handle.encodeStateVector())
+      await stage().tryToChange()
+      await settled()
+      await stage().state.should.equal('shown')
+      if (bytesOf(handle.encodeStateVector()) !== before)
+        throw new Error(`The audience changed ${kind.title} on the stage.`)
+    })
+  }
 })

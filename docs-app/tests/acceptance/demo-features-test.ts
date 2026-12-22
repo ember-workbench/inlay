@@ -64,10 +64,15 @@ module('Acceptance | features of the demo apps', function (hooks) {
     const lane = BoardLaneHarness.at(ember(), role('listbox', { name: 'In progress' }), ANA)
     await lane.waitForCard('Plan the January release', TIMEOUT)
     await lane.cards.should.deep.equal(['Plan the January release', 'Review the budget'])
-    // Only the presenter can change the presented document.
+    // Only the presenter can change the presented document. The board of Ana is read-only and
+    // not inert, so a screen reader reads it: a keyboard move of Ana does not move a card.
     await partOf(ANA, 'demo-meeting-presented').text.should.contain('View only')
-    if ((await partOf(ANA, 'demo-meeting-stage').self.attribute('inert')) === null)
-      throw new Error('Ana, who does not present, can change the presented document.')
+    if ((await partOf(ANA, 'demo-meeting-stage').self.attribute('inert')) !== null)
+      throw new Error('A screen reader does not read the presented document of Ana.')
+    for (const key of [' ', 'ArrowDown', ' ']) await lane.press('Plan the January release', key)
+    const benLane = BoardLaneHarness.at(ember(), role('listbox', { name: 'In progress' }), BEN)
+    await benLane.waitForCard('Plan the January release', TIMEOUT)
+    await benLane.cards.should.deep.equal(['Plan the January release', 'Review the budget'])
     if ((await partOf(BEN, 'demo-meeting-stage').self.attribute('inert')) !== null)
       throw new Error('Ben, the presenter, cannot change the presented document.')
     await partOf(BEN, 'demo-meeting-stop').self.click()
