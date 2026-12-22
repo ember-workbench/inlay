@@ -40,7 +40,7 @@
           }
         </style>
       </helmet>
-      <div class="meet-page" style="position: relative">
+      <div class="meet-page" style="position: relative; transform: translateZ(0px)">
         <div
           data-jn-app-shell=""
           data-layout="default"
@@ -448,7 +448,7 @@
                         aria-hidden="true"
                         style="
                           position: absolute;
-                          inset: 0;
+                          inset: 0px;
                           margin: auto;
                           width: 84px;
                           height: 84px;
@@ -457,8 +457,8 @@
                           border-radius: 50%;
                           font-size: 28px;
                           font-weight: 700;
-                          background: var(--inlay-meeting-accent, var(--muted-foreground));
-                          color: var(--inlay-meeting-accent-foreground, var(--background));
+                          background: rgb(107, 74, 26);
+                          color: rgb(255, 255, 255);
                         "
                         >CM</span
                       >
@@ -504,7 +504,7 @@
                         aria-hidden="true"
                         style="
                           position: absolute;
-                          inset: 0;
+                          inset: 0px;
                           margin: auto;
                           width: 84px;
                           height: 84px;
@@ -513,8 +513,8 @@
                           border-radius: 50%;
                           font-size: 28px;
                           font-weight: 700;
-                          background: var(--inlay-meeting-accent, var(--muted-foreground));
-                          color: var(--inlay-meeting-accent-foreground, var(--background));
+                          background: rgb(63, 90, 74);
+                          color: rgb(255, 255, 255);
                         "
                         >AL</span
                       >
@@ -594,7 +594,7 @@
                       </button>
 
                       <button
-                        class="jn-button group/button jn-button-variant-outline jn-button-size-default jn-material"
+                        class="jn-button group/button jn-button-variant-outline jn-button-size-default jn-material meet-off"
                         data-slot="button"
                         data-variant="outline"
                         data-size="default"
@@ -602,7 +602,7 @@
                         data-material="glass"
                         data-jn-rail-button=""
                         aria-label="Turn off camera"
-                        aria-pressed="false"
+                        aria-pressed="true"
                         data-test-inlay-meeting-camera-off=""
                         type="button"
                       >
@@ -624,6 +624,7 @@
                             d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5"
                           ></path>
                           <rect x="2" y="6" width="14" height="12" rx="2"></rect>
+                          <path d="M2 2l20 20"></path>
                         </svg>
                         <span data-jn-rail-label="">Camera</span>
                       </button>
@@ -1278,60 +1279,47 @@
 
           <div data-jn-shell-overlay=""></div>
         </div>
+        <div class="jn-alert-dialog-overlay" data-slot="alert-dialog-overlay"></div>
         <div
-          style="
-            position: absolute;
-            inset: 0;
-            z-index: 20;
-            display: grid;
-            place-items: center;
-            background: rgba(15, 23, 28, 0.5);
-          "
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="take-title"
+          aria-describedby="take-text"
+          class="jn-alert-dialog-content group/alert-dialog-content meet-take-over"
+          style="width: 27rem; max-width: calc(100vw - 2rem)"
+          data-slot="alert-dialog-content"
+          data-size="default"
         >
-          <div
-            role="alertdialog"
-            aria-labelledby="take-title"
-            style="
-              width: 27rem;
-              box-sizing: border-box;
-              display: grid;
-              gap: 0.75rem;
-              padding: 1.5rem;
-              border-radius: 14px;
-              background: var(--background);
-              color: var(--foreground);
-              border: 1px solid var(--border);
-              box-shadow: 0 24px 60px rgba(15, 23, 28, 0.35);
-            "
-          >
-            <h2 id="take-title" style="margin: 0; font-size: 1.125rem; font-weight: 700">
+          <div class="jn-alert-dialog-header" data-slot="alert-dialog-header">
+            <h2 id="take-title" class="jn-alert-dialog-title" data-slot="alert-dialog-title">
               Ana Lima presents now
             </h2>
-            <p style="margin: 0; color: var(--muted-foreground); line-height: 1.5">
+            <p
+              id="take-text"
+              class="jn-alert-dialog-description"
+              data-slot="alert-dialog-description"
+            >
               If you present Board, the presentation of Ana stops. Each person then sees Board.
             </p>
-            <div
-              data-actions=""
-              style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.5rem"
+          </div>
+          <div class="jn-alert-dialog-footer" data-slot="alert-dialog-footer">
+            <button
+              class="jn-button group/button jn-button-variant-outline jn-button-size-sm"
+              data-slot="button"
+              data-variant="outline"
+              data-size="sm"
+              data-test-jn="button"
             >
-              <button
-                class="jn-button group/button jn-button-variant-outline jn-button-size-sm"
-                data-slot="button"
-                data-variant="outline"
-                data-size="sm"
-                data-test-jn="button"
-              >
-                Cancel</button
-              ><button
-                class="jn-button group/button jn-button-variant-default jn-button-size-sm"
-                data-slot="button"
-                data-variant="default"
-                data-size="sm"
-                data-test-jn="button"
-              >
-                Present Board
-              </button>
-            </div>
+              Cancel</button
+            ><button
+              class="jn-button group/button jn-button-variant-default jn-button-size-sm"
+              data-slot="button"
+              data-variant="default"
+              data-size="sm"
+              data-test-jn="button"
+            >
+              Present Board
+            </button>
           </div>
         </div>
       </div>
