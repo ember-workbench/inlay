@@ -33,17 +33,21 @@ sample of the design. The script needs the stories page and the guide, for examp
 node docs/design/board/compare.mjs http://localhost:4310/jig/ http://localhost:5199
 ```
 
-| Picture                             | What it shows                                           |
-| ----------------------------------- | ------------------------------------------------------- |
-| `<size>-<scheme>.design.png`        | The lanes of the design. `desktop` is 1280 px wide (the |
-|                                     | artboard), `phone` is 390 px wide.                      |
-| `<size>-<scheme>.built.png`         | The board of the story, at the same size.               |
-| `<size>-<scheme>.diff.png`          | The pixels that are different, in red.                  |
-| `desktop-<scheme>-drag.design.png`  | The design with a drag in progress.                     |
-| `desktop-<scheme>-drag.built.png`   | The story with the same drag, by a real pointer.        |
-| `app-<size>-<scheme>.built.png`     | The Board app of the guide (`/demos/board`).            |
-| `hero-<size>-<scheme>.built.png`    | The live demo of the landing page (`/#hero`).           |
-| `meeting-<size>-<scheme>.built.png` | The board that a person presents in a meeting.          |
+| Picture                             | What it shows                                              |
+| ----------------------------------- | ---------------------------------------------------------- |
+| `<size>-<scheme>.design.png`        | The lanes of the design. `desktop` is 1280 px wide (the    |
+|                                     | artboard), `phone` is 390 px wide.                         |
+| `<size>-<scheme>.built.png`         | The board of the story, at the same size.                  |
+| `<size>-<scheme>.diff.png`          | The pixels that are different, in red.                     |
+| `desktop-<scheme>-drag.design.png`  | The design with a drag in progress.                        |
+| `desktop-<scheme>-drag.built.png`   | The story with the same drag, by a real pointer.           |
+| `app-<size>-<scheme>.built.png`     | The Board app of the guide (`/demos/board`).               |
+| `hero-<size>-<scheme>.built.png`    | The live demo of the landing page (`/#hero`).              |
+| `meeting-<size>-<scheme>.built.png` | The board that a person presents in a meeting.             |
+| `lifted-<board>.before.png`         | A card lifted straight down, before the fix of 2026-12-22: |
+|                                     | the card tilts and its shadow stops at the board.          |
+| `lifted-<board>.after.png`          | The same drag after the fix. `story` is the story, `app`   |
+|                                     | is the Board app. `e2e/tests/board.spec.ts` takes them.    |
 
 Playwright is not a dependency of the repo. The script uses the Playwright of the machine. The
 design loads Inter from a font service, and the script does not use the network. So the script
