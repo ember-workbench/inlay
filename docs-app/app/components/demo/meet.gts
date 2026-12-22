@@ -283,14 +283,6 @@ const between = (from: number, to: number) => from + Math.random() * (to - from)
 /** The colors of the cursors of the people in a document. */
 const CURSOR_COLORS = ['#34d399', '#fbbf24', '#fb7185', '#38bdf8']
 
-/**
- * The color of the person `user` in each connection of the room: the call and each document. A
- * person has one color, so the people of a document show the person one time (decision 14 of
- * docs/design/meet-present).
- */
-const colorOf = (user: string): string =>
-  CURSOR_COLORS[user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399'
-
 /** The document that the workspace shows. */
 interface Shown {
   document: MeetingDocument
@@ -1272,7 +1264,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #joinCall(): void {
     const choice = this.#choice
     if (!this.#room || !choice) return
-    const user = { id: this.user, name: choice.name, color: colorOf(this.user) }
+    const user = { id: this.user, name: choice.name, color: '#047857' }
     const current = paneCall(
       { relay: relayUrl(this.location.search), room: roomName(this.#room) },
       user,
@@ -1521,7 +1513,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       doc.handle.awareness.setLocalStateField('user', {
         id: this.user,
         name: this.#choice?.name ?? '',
-        color: colorOf(this.user),
+        color: CURSOR_COLORS[this.user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399',
       })
       // The relay puts the id of the connection in the place of the id of the user. So the id
       // that the person has in the meeting goes in a field of its own: the stage finds the

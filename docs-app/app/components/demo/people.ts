@@ -24,7 +24,8 @@ export function localUser(awareness: PresenceAwareness): PeerUser | null {
  * On the relay the id of a user is the id of the connection, and a person has one connection for
  * each open document of a meeting, and one for the call. Each connection of the meet page writes
  * the id of the person in the meeting (`person`), so that id is the person. A connection with no
- * `person` is the person of its name and its colour.
+ * `person` is the person of its name and its colour. The call connection (with a `call` field)
+ * has a colour of its own, so a person shows with the colour of a document connection.
  */
 export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
   const keys = (user: PeerUser, state: Record<string, unknown> | undefined) => {
@@ -34,15 +35,26 @@ export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
   const states = awareness.getStates()
   const self = localUser(awareness)
   const people = self ? [self] : []
-  const seen = new Set(self ? keys(self, states.get(awareness.clientId)) : [])
+  /** The place of each key in `people`, and true for a place that has the user of a call. */
+  const places = new Map<string, number>()
+  const fromCall: boolean[] = self ? [false] : []
+  if (self) for (const key of keys(self, states.get(awareness.clientId))) places.set(key, 0)
   for (const [clientId, state] of states) {
     if (clientId === awareness.clientId) continue
     const user = readUser(state['user'])
     if (!user) continue
     const found = keys(user, state)
-    if (found.some(key => seen.has(key))) continue
-    for (const key of found) seen.add(key)
-    people.push(user)
+    const call = 'call' in state
+    const place = found.map(key => places.get(key)).find(index => index !== undefined)
+    if (place === undefined) {
+      for (const key of found) places.set(key, people.length)
+      fromCall.push(call)
+      people.push(user)
+    } else if (fromCall[place] && !call) {
+      for (const key of found) places.set(key, place)
+      fromCall[place] = false
+      people[place] = user
+    }
   }
   return people
 }

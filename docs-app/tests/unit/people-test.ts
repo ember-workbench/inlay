@@ -45,14 +45,16 @@ module('Unit | demo | peopleOf', function () {
   })
 
   // Decision 14 of docs/design/meet-present: on the meet page, the call of a person is a
-  // connection of the room too, with a different colour. Each connection of the person writes
-  // the id of the person in the meeting (`person`), so that id is the person.
+  // connection of the room too, with a different colour and a `call` field. Each connection of
+  // the person writes the id of the person in the meeting (`person`), so that id is the person.
+  // The colour is the colour of the documents of the person.
   test('a person with a document connection and a call connection shows one time', function (assert) {
+    const call = { peer: 'p' }
     const states = new Map<number, unknown>([
       [1, { user: ana('c1'), person: 'ana' }],
-      [2, { user: { id: 'c2', name: 'Ana', color: '#047857' }, person: 'ana' }],
-      [3, { user: { id: 'c3', name: 'Chidi', color: '#047857' }, person: 'chidi' }],
-      [4, { user: { id: 'c4', name: 'Ben', color: '#047857' }, person: 'ben' }],
+      [2, { user: { id: 'c2', name: 'Ana', color: '#047857' }, person: 'ana', call }],
+      [3, { user: { id: 'c3', name: 'Chidi', color: '#047857' }, person: 'chidi', call }],
+      [4, { user: { id: 'c4', name: 'Ben', color: '#047857' }, person: 'ben', call }],
       [5, { user: { id: 'c5', name: 'Chidi', color: '#38bdf8' }, person: 'chidi' }],
       [6, { user: ben('c6'), person: 'ben' }],
     ])
@@ -61,8 +63,12 @@ module('Unit | demo | peopleOf', function () {
       getStates: () => states,
     } as unknown as PresenceAwareness)
     assert.deepEqual(
-      people.map(person => person.name),
-      ['Ana', 'Chidi', 'Ben'],
+      people.map(({ name, color }) => [name, color]),
+      [
+        ['Ana', '#1d4ed8'],
+        ['Chidi', '#38bdf8'],
+        ['Ben', '#b91c1c'],
+      ],
     )
   })
 
