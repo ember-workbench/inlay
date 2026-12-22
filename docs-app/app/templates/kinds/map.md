@@ -24,6 +24,8 @@ sync.features() // the point, without `selected`
 ```
 
 - `onChange` goes to `@onChange` of `<Draw>`. It writes only the features that changed.
+  Give the same array back to `<Draw>` as `@features`: with an older array, `<Draw>` brings back a
+  feature that the user deleted.
 - It does not write a feature that the user still draws (`properties.currentlyDrawing`), or the
   helper points of terra-draw.
 - It removes a feature only when the user deletes it.
@@ -43,9 +45,9 @@ uses the follow statechart of the slides:
 
 ```ts
 class SharedMap extends Component<{ Args: { features: Records; awareness: PresenceAwareness } }> {
-  /** For Draw: a new array only after a remote change, so an edit of the user goes on. */
-  @tracked features: StoredFeature[]
-  /** For the card: it also has the changes of the user. */
+  /** For Draw: the array that Draw gave last, or the features after a remote change. */
+  @tracked features: DrawFeature[]
+  /** For the card: the features of the document. */
   @tracked listed: StoredFeature[]
   @tracked mode = 'polygon'
   readonly sync: DrawSync
@@ -62,8 +64,10 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
 
   choose = (mode: string) => (this.mode = mode)
 
-  change = (features: MapFeature[]) => {
+  change = (features: DrawFeature[]) => {
     this.sync.onChange(features)
+    // With an older array, Draw brings back what the user deleted.
+    this.features = features
     this.listed = this.sync.features()
   }
 

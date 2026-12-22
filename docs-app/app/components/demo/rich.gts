@@ -8,6 +8,7 @@ import type Owner from '@ember/owner'
 import { Button, Checkbox, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import { MeridianMap } from '@meridian-ts/ember'
 import { Draw } from '@meridian-ts/draw'
+import type { DrawFeature } from '@meridian-ts/draw'
 import type { StyleSpecification } from 'maplibre-gl'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
@@ -16,7 +17,7 @@ import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { drawSync } from '@inlay-ts/meridian'
-import type { DrawSync, MapFeature, StoredFeature } from '@inlay-ts/meridian'
+import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard } from './board-data.ts'
@@ -455,9 +456,9 @@ export function seedMap(handle: DocHandle): void {
 }
 
 export class MapPane extends Component<PaneSignature> {
-  /** For Draw: a new array only after a remote change, so an edit of the user goes on. */
-  @tracked features: StoredFeature[]
-  /** For the card: it also has the changes of the user. */
+  /** For Draw: the array that Draw gave last, or the features after a remote change. */
+  @tracked features: DrawFeature[]
+  /** For the card: the features of the document. */
   @tracked listed: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync
@@ -484,8 +485,10 @@ export class MapPane extends Component<PaneSignature> {
 
   choose = (mode: string) => (this.mode = mode)
 
-  change = (features: MapFeature[]) => {
+  change = (features: DrawFeature[]) => {
     this.sync.onChange(features)
+    // With an older array, Draw brings back what the user deleted.
+    this.features = features
     this.listed = this.sync.features()
   }
 

@@ -8,13 +8,14 @@ import type Owner from '@ember/owner'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { MeridianMap } from '@meridian-ts/ember'
 import { Draw } from '@meridian-ts/draw'
+import type { DrawFeature } from '@meridian-ts/draw'
 import type { StyleSpecification } from 'maplibre-gl'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { PresenceAwareness, Records } from '@inlay-ts/core'
 import { pipe, pipeAwareness, sync } from '@inlay-ts/conformance'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { drawSync } from '@inlay-ts/meridian'
-import type { DrawSync, MapFeature, StoredFeature } from '@inlay-ts/meridian'
+import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import Surface from '../ember/surface.gts'
 
 /**
@@ -85,9 +86,9 @@ interface MapPaneSignature {
 
 /** One map of a person: the map with Draw, the pointers, the tools and follow. */
 class MapPane extends Component<MapPaneSignature> {
-  /** For Draw: a new array only after a remote change, so an edit of the user goes on. */
-  @tracked features: StoredFeature[]
-  /** For the card: it also has the changes of the user. */
+  /** For Draw: the array that Draw gave last, or the features after a remote change. */
+  @tracked features: DrawFeature[]
+  /** For the card: the features of the document. */
   @tracked listed: StoredFeature[]
   @tracked mode = 'select'
   readonly sync: DrawSync
@@ -107,8 +108,10 @@ class MapPane extends Component<MapPaneSignature> {
 
   choose = (mode: string) => (this.mode = mode)
 
-  change = (features: MapFeature[]) => {
+  change = (features: DrawFeature[]) => {
     this.sync.onChange(features)
+    // With an older array, Draw brings back what the user deleted.
+    this.features = features
     this.listed = this.sync.features()
   }
 
