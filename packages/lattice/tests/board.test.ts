@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MemoryMap } from '@inlay-ts/core'
+import { fieldKey, MemoryMap } from '@inlay-ts/core'
 import { board, compareBoardRanks } from '../src/index.ts'
 
 /** A board map with the cards `ids` in the lane `todo`, in that order. */
@@ -97,5 +97,63 @@ describe('board with ranks from a peer', () => {
     expect(order(cards)).toEqual(['n', 'a'])
     await expect(cards.move({ id: 'a' }, 'todo', 0, 'todo')).resolves.toBeUndefined()
     expect(() => cards.add({ id: 'c', status: 'todo' })).not.toThrow()
+  })
+})
+
+describe('board field writes', () => {
+  it('setField writes one field of a card, and items shows it', () => {
+    const { map, cards } = lane('a')
+    cards.setField('a', 'title', 'A2')
+    expect(cards.items()[0]).toMatchObject({ id: 'a', status: 'todo', title: 'A2' })
+    expect(map.get('a')).not.toHaveProperty('title')
+    cards.setField('a', 'title', undefined)
+    expect(cards.items()[0]).not.toHaveProperty('title')
+  })
+
+  it('keeps a title write and a parallel move of the card', async () => {
+    // The peer that moves read the card before the title write.
+    const { map, cards } = lane('a', 'b')
+    const old = map.get('a')!
+    cards.setField('a', 'title', 'A2')
+    map.set('a', { ...(old as object), status: 'doing' })
+    expect(cards.items().find(card => card.id === 'a')).toMatchObject({
+      title: 'A2',
+      status: 'doing',
+    })
+    await cards.move({ id: 'a' }, 'done', 0, 'doing')
+    expect(cards.items().find(card => card.id === 'a')).toMatchObject({
+      title: 'A2',
+      status: 'done',
+    })
+  })
+
+  it('move writes the lane in its field key when the lane has a field write', async () => {
+    const { cards } = lane('a', 'b')
+    cards.setField('a', 'status', 'doing')
+    await cards.move({ id: 'a' }, 'done', 0, 'doing')
+    expect(order(cards, 'done')).toEqual(['a'])
+  })
+
+  it('setField does not write the id or the rank, or a card that is not there', () => {
+    const { cards } = lane('a')
+    expect(() => cards.setField('a', 'id', 'x')).toThrow(/cannot write/)
+    expect(() => cards.setField('a', 'rank', 'x')).toThrow(/cannot write/)
+    expect(() => cards.setField('x', 'title', 'x')).toThrow(/no card/)
+  })
+
+  it('add deletes the field writes of a card that a peer removed', () => {
+    const map = new MemoryMap()
+    map.set(fieldKey('a', 'title'), { value: 'Old' })
+    const cards = board(map, { lane: 'status' })
+    cards.add({ id: 'a', title: 'New', status: 'todo' })
+    expect(cards.items()[0]).toMatchObject({ title: 'New' })
+  })
+
+  it('onChange gives the id of the card for a field write', () => {
+    const { cards } = lane('a')
+    const seen: string[][] = []
+    cards.onChange(ids => seen.push(ids))
+    cards.setField('a', 'title', 'A2')
+    expect(seen).toEqual([['a']])
   })
 })

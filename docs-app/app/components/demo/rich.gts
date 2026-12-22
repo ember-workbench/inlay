@@ -197,13 +197,14 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
 
   addCard = () => this.addTo('todo')
 
-  /** Writes one field of the selected card. An empty value removes the field. */
+  /**
+   * Writes one field of the selected card, and only that field, so a parallel move of the card or
+   * a parallel change of a different field stays. An empty value removes the field.
+   */
   private setField(field: string, value: string | string[]) {
     const card = this.card
     if (!card) return
-    const next: Card = { ...card, [field]: value }
-    if (value.length === 0) delete next[field]
-    this.map.set(card.id, next)
+    this.cards.setField(card.id, field, value.length === 0 ? undefined : value)
   }
 
   setAssignee = (name: string) => this.setField('assignee', name)
@@ -265,7 +266,7 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
 
   rename = (event: Event) => {
     const card = this.card
-    if (card) this.map.set(card.id, { ...card, title: (event.target as HTMLInputElement).value })
+    if (card) this.cards.setField(card.id, 'title', (event.target as HTMLInputElement).value)
   }
 
   setLane = (lane: string) => {

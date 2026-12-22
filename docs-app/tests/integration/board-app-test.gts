@@ -2,11 +2,13 @@
 // (`BoardDemo`), with a seed of the test. The demo page has no control that writes a tag out of
 // the palette, so these cases cannot start from the page.
 import { module, test } from 'qunit'
-import { render } from '@ember/test-helpers'
+import { render, settled } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { sync } from '@inlay-ts/conformance'
 import { openDoc } from '@inlay-ts/core'
 import { board } from '@inlay-ts/lattice'
 import { AppWindowHarness, BoardHarness, InlayHarness } from '@inlay-ts/test-support'
@@ -39,7 +41,9 @@ const seed = (handle: DocHandle) => {
 }
 
 const ANA = [role('group', { name: 'Pane of Ana' })]
+const BEN = [role('group', { name: 'Pane of Ben' })]
 const windowOfAna = () => AppWindowHarness.at(ember(), testId('demo-app-window'), ANA)
+const windowOfBen = () => AppWindowHarness.at(ember(), testId('demo-app-window'), BEN)
 const boardOf = (name: string) => BoardHarness.at(ember(), role('region', { name }))
 
 module('Integration | the Board app', function (hooks) {
@@ -72,5 +76,77 @@ module('Integration | the Board app', function (hooks) {
     await windowOfAna().toggle('Docs')
     await (await ana.card('Move the old cards')).tags.should.deep.equal(['Site', 'Legacy'])
     await (await ben.card('Move the old cards')).tags.should.deep.equal(['Site', 'Legacy'])
+  })
+
+  /**
+   * Two panes of one document with no link: each person writes offline, and `sync` merges the two
+   * documents after the step. This is the same as two people who write at the same time.
+   */
+  async function renderOffline(): Promise<() => Promise<void>> {
+    const engine = yjsEngine()
+    const anaDoc = engine.create()
+    seedBoard(anaDoc)
+    const benDoc = engine.load(anaDoc.snapshot())
+    await render(
+      <template>
+        <div role='group' aria-label='Pane of Ana'>
+          <BoardAppPane @handle={{anaDoc}} @name='Ana' />
+        </div>
+        <div role='group' aria-label='Pane of Ben'>
+          <BoardAppPane @handle={{benDoc}} @name='Ben' />
+        </div>
+      </template>,
+    )
+    return async () => {
+      sync(anaDoc, benDoc)
+      await settled()
+    }
+  }
+
+  test('a move and a change of the title at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().choose('Lane', 'doing')
+    await windowOfBen().fill('Card title', 'Ship all the demos')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      await boardOf(name).lane('Doing').waitForCard('Ship all the demos')
+      await boardOf(name).lane('To do').cards.should.not.contain('Ship the demos')
+    }
+  })
+
+  test('a move and a change of a tag at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().choose('Lane', 'done')
+    await windowOfBen().toggle('Docs')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const done = boardOf(name).lane('Done')
+      await done.waitForCard('Ship the demos')
+      await (await done.card('Ship the demos')).tags.should.deep.equal(['Docs', 'Site', 'Q/A'])
+    }
+  })
+
+  test('a move and a change of the due date at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().choose('Lane', 'doing')
+    await windowOfBen().fill('Due date', '2027-02-01')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const doing = boardOf(name).lane('Doing')
+      await doing.waitForCard('Ship the demos')
+      await (await doing.card('Ship the demos')).due.should.equal('Feb 1')
+    }
   })
 })
