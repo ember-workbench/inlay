@@ -33,9 +33,9 @@ const browser = await chromium.launch({
 
 /**
  * A person in a browser of their own. `first` is the first character of each random id of the
- * page: the call puts the tiles in the order of the ids, and the colour of a person comes from
- * the id, so the pictures are the same in each run. A person with `devices` false has no camera
- * and no microphone: the tile shows the initials.
+ * page: the call puts the tiles in the order of the ids, and each other person gets a colour of
+ * `AVATAR_COLOURS` in the order of the tiles, so the pictures are the same in each run. A person
+ * with `devices` false has no camera and no microphone: the tile shows the initials.
  */
 async function person({ first, devices = false, viewport = DESKTOP, scale = 1 }) {
   const context = await browser.newContext({
@@ -158,7 +158,7 @@ async function close(...pages) {
 }
 
 // The order of the tiles in the design: Ana, Chidi, Ben on the page of Ana; Ben, Chidi, Ana on
-// the page of Ben; and Ben, Ana, Chidi on the phone. The colours: Ana yellow, Ben green, Chidi blue.
+// the page of Ben; and Ben, Ana, Chidi on the phone. The colours follow the order of the tiles.
 const DESK_ORDER = { chidi: '3', ben: '4', ana: '5' }
 const PHONE_ORDER = { ana: '1', chidi: '3', ben: '4' }
 
