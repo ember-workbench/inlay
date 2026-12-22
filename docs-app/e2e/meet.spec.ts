@@ -17,9 +17,10 @@ const mode = (page: Page, name: string) => page.getByRole('tab', { name, exact: 
 async function startRoom(page: Page, query = ''): Promise<string> {
   await page.goto(`/meet?relay=${RELAY}${query}`)
   await page.getByRole('button', { name: 'Start a room' }).click()
-  // The join screen shows the id of the meeting only. The link of the page is the link to send.
-  await expect(page.getByLabel('Meeting ID')).toHaveValue(/^[a-z0-9-]{36}$/)
+  // The join screen shows the short link of the room. The link of the page is the link to send.
+  await expect(page.getByLabel('Meeting link')).toHaveValue(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
   await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
+  await expect(page).toHaveURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}\?/)
   return page.url()
 }
 
@@ -60,7 +61,7 @@ test('a person starts a room, checks the camera and joins the call', async ({ pa
   for (const name of [
     'Mute microphone',
     'Turn off camera',
-    'Share screen',
+    'Present',
     'Raise hand',
     'React',
     'Chat',
@@ -409,7 +410,7 @@ test.describe('one interface in each mode', () => {
       seen.push({ names, sizes, looks })
       await shot(page, `controls-${name.toLowerCase()}`)
     }
-    expect(seen[0]!.names).toEqual(['Mute', 'Camera', 'Share', 'Hand', 'React', 'Chat', 'Leave'])
+    expect(seen[0]!.names).toEqual(['Mute', 'Camera', 'Present', 'Hand', 'React', 'Chat', 'Leave'])
 
     // A microphone or a camera that is off is red, as Leave is, in each mode.
     const colour = (locator: Locator) =>
@@ -1088,5 +1089,50 @@ test.describe('the transcript', () => {
       await expect(onSwitch(page)).toHaveText('Stop')
       await shot(page, 'transcript-phone')
     })
+  })
+})
+
+// The page writes the short link of its room into the address bar. The router does not know
+// that path. So each later hash event made the router open the route of the short link, with a
+// new page at the join screen (docs/design/meet-present, "The bug").
+test.describe('at a short link that the page wrote', () => {
+  test('the Workspace tab keeps the host in the call', async ({ page, browser }) => {
+    const link = await startRoom(page)
+    await join(page, 'Ana')
+    const ben = await person(browser, link, 'Ben')
+    await expect(tiles(page)).toHaveCount(2)
+    await mode(page, 'Workspace').click()
+    await expect(page).toHaveURL(/#mode=workspace$/)
+    await expect(layout(page)).toHaveAttribute('data-state', 'workspace')
+    await expect(call(page)).toHaveAttribute('data-state', 'connected')
+    await expect(tiles(page)).toHaveCount(2)
+    await expect(tiles(ben)).toHaveCount(2)
+  })
+
+  test('a hash event keeps the page and its call: a person changes the mode in the address', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await join(page, 'Ana')
+    // The same event as a click on a link with a hash, or Back after a change of the hash.
+    await page.evaluate(() => (window.location.hash = '#mode=stage'))
+    await expect(layout(page)).toHaveAttribute('data-state', 'stage')
+    await expect(call(page)).toHaveAttribute('data-state', 'connected')
+    await expect(page.locator('[data-test-inlay-meeting-prejoin]')).toHaveCount(0)
+  })
+
+  test('Start a new room opens a new room, not the room of the old short link', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    const first = await page.getByLabel('Meeting link').inputValue()
+    await join(page, 'Ana')
+    await control(page, 'Leave').click()
+    await page.getByRole('button', { name: 'Start a new room' }).click()
+    const field = page.getByLabel('Meeting link')
+    await expect(field).toHaveValue(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
+    await expect(field).not.toHaveValue(first)
+    await join(page, 'Ana')
+    await expect(tiles(page)).toHaveCount(1)
   })
 })

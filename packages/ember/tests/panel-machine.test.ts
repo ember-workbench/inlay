@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Draft, Follow, PanelMachine, Tab } from '../src/panel-machine.ts'
+import { Draft, PanelMachine, Tab } from '../src/panel-machine.ts'
 
 describe('PanelMachine', () => {
   it('starts on the chat tab', () => {
@@ -33,14 +33,8 @@ describe('PanelMachine', () => {
     expect(m.matches(Draft.Ok)).toBe(true)
   })
 
-  it('follows the presenter, and opens the presented document', () => {
+  it('has no follow region: the host page shows a presentation', () => {
     const m = new PanelMachine()
-    const opened: string[] = []
-    m.on(m.openPresented, () => opened.push('open'))
-    m.follow()
-    expect(m.matches(Follow.On)).toBe(true)
-    expect(opened).toEqual(['open'])
-    m.unfollow()
-    expect(m.matches(Follow.Off)).toBe(true)
+    expect(Object.keys(m.state).sort()).toEqual(['draft', 'tab'])
   })
 })

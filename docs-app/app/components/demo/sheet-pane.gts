@@ -53,7 +53,44 @@ export function budgetOps(): SheetWireOp[] {
 }
 
 interface SheetPaneSignature {
-  Args: { handle: SheetHandle; label: string }
+  Args: {
+    handle: SheetHandle
+    label: string
+    /** True: the cells show, and a person cannot edit them. The sheet has no edit controller. */
+    readOnly?: boolean
+  }
+}
+
+/**
+ * The link of a read-only sheet: the changes of the other people come in, and no change of this
+ * person goes out. The sheet has no edit controller, but its tabs can add or rename a sheet: here
+ * that change does nothing.
+ */
+function readOnlyCollab(collab: InlaySheetCollab): InlaySheetCollab {
+  return {
+    get peers() {
+      return collab.peers
+    },
+    get onPresence() {
+      return collab.onPresence
+    },
+    set onPresence(listener) {
+      collab.onPresence = listener
+    },
+    get onRemote() {
+      return collab.onRemote
+    },
+    set onRemote(listener) {
+      collab.onRemote = listener
+    },
+    apply: () => Promise.resolve(),
+    undo: () => Promise.resolve([]),
+    redo: () => Promise.resolve([]),
+    setPresence: state => collab.setPresence(state),
+    setEditing: () => {},
+    settled: () => collab.settled(),
+    destroy: () => collab.destroy(),
+  }
 }
 
 /**
@@ -79,7 +116,9 @@ export class SheetPane extends Component<SheetPaneSignature> {
     void Promise.resolve()
       .then(() => this.book.load(readSheet(args.handle)))
       .then(() => {
-        if (!this.isDestroying) this.collab = sheetCollab(args.handle, this.book)
+        if (this.isDestroying) return
+        const collab = sheetCollab(args.handle, this.book)
+        this.collab = args.readOnly ? readOnlyCollab(collab) : collab
       })
       .catch((error: unknown) => {
         if (!this.isDestroying) this.error = error instanceof Error ? error.message : String(error)
@@ -87,7 +126,7 @@ export class SheetPane extends Component<SheetPaneSignature> {
   }
 
   <template>
-    <div class='inlay-sheet-pane' data-test-inlay-sheet-pane>
+    <div class='inlay-sheet-pane' data-read-only={{if @readOnly 'true'}} data-test-inlay-sheet-pane>
       {{#if this.error}}
         <Alert @variant='destructive' data-test-inlay-sheet-error as |a|>
           <a.Title>This sheet cannot open</a.Title>
@@ -97,7 +136,7 @@ export class SheetPane extends Component<SheetPaneSignature> {
         <LatticeSheet
           @workbook={{this.book}}
           @label={{@label}}
-          @editing={{this.editing}}
+          @editing={{unless @readOnly this.editing}}
           @collab={{this.collab}}
         />
       {{/if}}

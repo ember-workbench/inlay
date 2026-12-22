@@ -275,6 +275,21 @@ export class MeetingCallHarness extends InlayHarness {
     return names
   }
 
+  /** The name of each tile with the "Presenting" mark, in the order of the tiles. */
+  async presenting(): Promise<string[]> {
+    const tiles = await this.elementBy(testId('inlay-meeting-tile')).map(async tile =>
+      (await tile.attribute('data-presenting')) === 'true'
+        ? oneLine((await tile.attribute('aria-label')) ?? '')
+        : null,
+    )
+    return tiles.filter(name => name !== null)
+  }
+
+  /** The text of the mark of the presenter, or null when no tile has it. */
+  async presentingMark(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-tile-presenting')))
+  }
+
   /** The largest count of columns of the tiles: it grows with the count of people. */
   async columns(): Promise<number> {
     return Number(await this.elementBy(testId('inlay-meeting-tiles')).attribute('data-columns'))
@@ -781,24 +796,28 @@ export class MeetingPanelHarness extends InlayHarness {
     await this.elementBy(role('button', { name: `Present ${title}` })).click()
   }
 
-  /** Stops the presentation of the user. */
-  async stopPresenting(): Promise<void> {
-    await this.elementBy(testId('inlay-meeting-stop-presenting')).click()
+  /** The titles of the documents that a person presents now: zero or one. */
+  async presenting(): Promise<string[]> {
+    const rows = this.elementBy(testId('inlay-meeting-document'))
+    const marks = await rows.map(row => row.attribute('data-presenting'))
+    const titles = await this.documents()
+    return titles.filter((_, index) => marks[index] === 'true')
   }
 
-  /** The text about the presenter, or null when nobody presents. */
-  async presenter(): Promise<string | null> {
-    return textOrNull(this.elementBy(testId('inlay-meeting-presenter-text')))
+  /** False when the open button of the document `title` is disabled. */
+  async canOpen(title: string): Promise<boolean> {
+    return this.elementBy(role('button', { name: `Open ${title}` })).isEnabled()
   }
 
-  /** True when the user follows the presenter. */
-  async following(): Promise<boolean> {
-    return pressed(this.elementBy(testId('inlay-meeting-follow')))
+  /** False when the present button of the document `title` is disabled. */
+  async canPresent(title: string): Promise<boolean> {
+    return this.elementBy(role('button', { name: `Present ${title}` })).isEnabled()
   }
 
-  /** Starts or stops to follow the presenter. */
-  async toggleFollow(): Promise<void> {
-    await this.elementBy(testId('inlay-meeting-follow')).click()
+  /** True when the panel has a control with "Follow" in its name. The panel has none. */
+  async hasFollow(): Promise<boolean> {
+    const names = await this.elementBy(role('button')).texts()
+    return names.some(name => /follow/iu.test(name))
   }
 
   /** For example `4 items · 45 min`, or null when no item has minutes. */

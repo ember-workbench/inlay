@@ -99,6 +99,14 @@ class Shown {
   @tracked map = true
 }
 
+/** The awareness of a document that the host can close, as the stage of the meet page does. */
+class Opened {
+  @tracked awareness: MemoryAwareness | undefined
+  constructor(awareness: MemoryAwareness) {
+    this.awareness = awareness
+  }
+}
+
 module('Ember | <Inlay::MapFollow>', function (hooks) {
   setupRenderingTest(hooks)
 
@@ -344,6 +352,26 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await chiMap.state.should.equal('idle')
     await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
   })
+  test('removes the camera of the user when the host removes the awareness and the map together', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
+    mirror(ana, chi, 'ana')
+    const opened = new Opened(ana)
+    await render(
+      <template>
+        {{#if opened.awareness}}
+          <MapFollow @awareness={{opened.awareness}} @camera={{paris}} data-test-ana />
+        {{/if}}
+        <MapFollow @awareness={{chi}} @camera={{oslo}} data-test-chi />
+      </template>,
+    )
+    const chiMap = MapHarness.at(ember(), testId('chi'))
+    await waitUntil(() => views(chi).length > 0)
+    await chiMap.people.should.deep.equal(['Ana'])
+    opened.awareness = undefined
+    await settled()
+    await chiMap.people.should.deep.equal([])
+  })
 })
 
 module('Ember | <Inlay::MapTools>', function (hooks) {
@@ -408,6 +436,30 @@ module('Ember | <Inlay::MapTools>', function (hooks) {
     setSelection(ana, null)
     ana.leave('c2')
     await settled()
+    await tools.features.should.deep.equal([
+      { name: 'Venue area', detail: 'Area' },
+      { name: 'Walk from the station', detail: 'Line' },
+      { name: 'Point', detail: 'Point' },
+    ])
+  })
+
+  test('with @readOnly the card shows each feature, and the tools do not show', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const state = new Mode()
+    await render(
+      <template>
+        <MapTools
+          @awareness={{ana}}
+          @features={{features}}
+          @mode={{state.mode}}
+          @onMode={{state.set}}
+          @readOnly={{true}}
+        />
+      </template>,
+    )
+    const tools = new MapToolsHarness(ember())
+    await tools.tools.should.deep.equal([])
+    await tools.total.should.equal('3')
     await tools.features.should.deep.equal([
       { name: 'Venue area', detail: 'Area' },
       { name: 'Walk from the station', detail: 'Line' },

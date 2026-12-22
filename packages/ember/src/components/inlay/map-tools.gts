@@ -23,6 +23,8 @@ export interface MapToolsSignature {
     /** The draw mode of Meridian Draw: `select`, `point`, `linestring` or `polygon`. */
     mode: string
     onMode: (mode: string) => void
+    /** True: the card shows the features, and the draw tools do not show. */
+    readOnly?: boolean
   }
   Element: HTMLElement
 }
@@ -97,17 +99,19 @@ export default class MapTools extends Component<MapToolsSignature> {
 
   <template>
     <div class='inlay-map-tools' data-test-inlay-map-tools data-state={{@mode}} ...attributes>
-      <div role='toolbar' aria-label='Draw mode' class='inlay-map-toolbar'>
-        {{#each TOOLS as |tool|}}
-          <Button
-            class='inlay-map-tool'
-            @variant={{if (this.isMode tool.mode) 'default' 'ghost'}}
-            aria-pressed={{if (this.isMode tool.mode) 'true' 'false'}}
-            data-test-inlay-map-tool
-            {{on 'click' (fn @onMode tool.mode)}}
-          ><Icon @icon={{tool.icon}} @size={{20}} />{{tool.label}}</Button>
-        {{/each}}
-      </div>
+      {{#unless @readOnly}}
+        <div role='toolbar' aria-label='Draw mode' class='inlay-map-toolbar'>
+          {{#each TOOLS as |tool|}}
+            <Button
+              class='inlay-map-tool'
+              @variant={{if (this.isMode tool.mode) 'default' 'ghost'}}
+              aria-pressed={{if (this.isMode tool.mode) 'true' 'false'}}
+              data-test-inlay-map-tool
+              {{on 'click' (fn @onMode tool.mode)}}
+            ><Icon @icon={{tool.icon}} @size={{20}} />{{tool.label}}</Button>
+          {{/each}}
+        </div>
+      {{/unless}}
       <div class='inlay-map-card' data-open={{if this.open 'true' 'false'}}>
         <h2 class='inlay-map-card-head'>
           <span>Features</span>

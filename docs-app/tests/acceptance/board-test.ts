@@ -185,11 +185,10 @@ module('Acceptance | boards', function (hooks) {
     const card = await board.lane('In progress').card('Plan the January release')
     await card.tags.should.deep.equal(['Relay'])
     await card.assignee.should.equal('Mara Kim')
-    await board.drag('Book the venue', 'Done', 0)
+    // Only Ben, the presenter, can move a card (docs/design/meet-present, decision 2).
+    await boardOf('The plan of Ben').drag('Book the venue', 'Done', 0)
     await settled()
-    await boardOf('The plan of Ben')
-      .lane('Done')
-      .cards.should.deep.equal(['Book the venue', 'Choose the date'])
+    await board.lane('Done').cards.should.deep.equal(['Book the venue', 'Choose the date'])
   })
 })
 

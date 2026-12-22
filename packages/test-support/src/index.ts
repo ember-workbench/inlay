@@ -25,3 +25,9 @@ export { FormatToolbarHarness, RichTextHarness } from './rich-text'
 export { SheetHarness } from './sheet'
 export { BookingPageHarness } from './booking-page'
 export type { BookingField, BookingLook } from './booking-page'
+export {
+  MeetPresentMenuHarness,
+  MeetPresenterBarHarness,
+  MeetStageHarness,
+  MeetTakeOverHarness,
+} from './meet-present'

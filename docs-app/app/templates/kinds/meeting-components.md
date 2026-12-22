@@ -178,20 +178,60 @@ await render(
 )
 ```
 
-When a person presents, the panel shows the presenter above the tabs, and the live region says
-it. The others can follow the presenter. The panel then calls `@onOpenDocument` with each
-document that the presenter shows:
+When a person presents, the live region of the panel says it, and the Documents tab marks the
+presented document. The present button of that document is disabled:
 
 ```ts
 const panel = new MeetingPanelHarness(ember())
 meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: Date.now() })
 await settled()
-await panel.presenter.should.equal('Ben Okafor presents The plan.')
-await panel.toggleFollow()
-await panel.following.should.be.true()
+await panel.announcement.should.equal('Ben Okafor presents The plan.')
+await panel.open('Documents')
+await panel.presenting.should.deep.equal(['The plan'])
 ```
 
-The presenter sees "Stop presenting" in place of the follow switch.
+The panel has no presenter block and no follow control. The host app shows the presented
+document to the other people, and it has the control that stops a presentation.
+
+Without `@onPresent`, the present button writes the presentation of the user. With
+`@onPresent`, the host app decides: it can ask a question first, and it writes the
+presentation. `@openDisabled` disables each open button. A host app with a stage sets it while
+a different person presents, as the meet page does:
+
+```ts
+const present = (document: MeetingDocument) => opened.add(`present ${document.title}`)
+await render(
+  <template>
+    <p data-test-opened>{{opened.docs}}</p>
+    <MeetingPanel
+      @meeting={{meeting}}
+      @user='ana'
+      @name='Ana Lima'
+      @tab='documents'
+      @onOpenDocument={{openDocument}}
+      @openDisabled={{onStage}}
+      @onPresent={{present}}
+    />
+  </template>,
+)
+```
+
+A host app that says the presenter in its own live region gives an empty `presenting` text.
+
+The call view marks the tile of the presenter. `@presenter` is the tile: `local` for the user,
+else the id of the peer. The tile gets a frame and the mark "Presenting" (the text
+`presentingMark`):
+
+```ts
+await render(
+  <template>
+    <MeetingCall @call={{call}} @name='Ana Lima' @nameOf={{nameOf}} @presenter='ben' />
+  </template>,
+)
+const view = new MeetingCallHarness(ember())
+await view.presenting.should.deep.equal(['Ben Okafor'])
+await view.presentingMark.should.equal('Presenting')
+```
 
 ## The transcript
 
@@ -453,8 +493,9 @@ await panel.hands.should.deep.equal(['Ana Lima'])
   document. The server enforces them in work item WI-B3, which is not built.
 - **No LiveKit.** A meeting of more than 4 people shows the full message. LiveKit, self-hosted,
   is planned for larger meetings (WI-B5).
-- The panel lists the documents and follows the presenter (WI-B4). The app shows each document
-  beside the call. The components do not show the document in the call view.
+- The panel lists the documents and marks the presented one (WI-B4). The app shows each
+  document beside the call, and the presented document to each person. The components do not
+  show the document in the call view.
 - **The transcript has limits.** The server does not check who writes a line or who turns the
   transcript on (WI-B3). There are no live captions on the video: a text that can change is not
   in the document. The server of `transcribe/` checks only the origin of the page.

@@ -26,7 +26,12 @@ import { PLUS } from './icons.ts'
 import DemoRoom from './room.gts'
 
 interface PaneSignature {
-  Args: { handle: DocHandle; label: string }
+  Args: {
+    handle: DocHandle
+    label: string
+    /** True: the content shows, and a person cannot change it. The pane has no tools. */
+    readOnly?: boolean
+  }
 }
 
 const statusOf = (card: Card) => String(card['status'])
@@ -118,7 +123,16 @@ class BoardPane extends Component<PaneSignature> {
  * panel that edits the card that has the focus. Each person sees the cards that the other people
  * select, with the colour and the initial of the person.
  */
-export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
+interface BoardAppPaneSignature {
+  Args: {
+    handle: DocHandle
+    name: string
+    /** True: the lanes and the cards show, and a person cannot move, add or edit a card. */
+    readOnly?: boolean
+  }
+}
+
+export class BoardAppPane extends Component<BoardAppPaneSignature> {
   readonly map: RecordMap
   readonly cards: Board
   @tracked items: Card[]
@@ -128,7 +142,7 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
   /** Changes at each change of the awareness, so the rings read it again. */
   @tracked private presence = 0
 
-  constructor(owner: Owner, args: { handle: DocHandle; name: string }) {
+  constructor(owner: Owner, args: BoardAppPaneSignature['Args']) {
     super(owner, args)
     this.map = openDoc(args.handle, 'board')
     this.cards = board(this.map, { lane: 'status' })
@@ -278,19 +292,21 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
   <template>
     <AppWindow @app='Board' @handle={{@handle}} @status={{this.status}}>
       <:toolbar>
-        <Button @variant='ghost' @size='sm' {{on 'click' this.addCard}}>
-          <Icon @icon={{PLUS}} @size={{16}} />
-          New card
-        </Button>
-        <Input
-          class='demo-board-find'
-          aria-label='Find a card'
-          placeholder='Find a card'
-          autocomplete='off'
-          @value={{this.query}}
-          @onValueChange={{this.setQuery}}
-        />
-        <span class='demo-board-found' data-test-demo-board-found>{{this.found}}</span>
+        {{#unless @readOnly}}
+          <Button @variant='ghost' @size='sm' {{on 'click' this.addCard}}>
+            <Icon @icon={{PLUS}} @size={{16}} />
+            New card
+          </Button>
+          <Input
+            class='demo-board-find'
+            aria-label='Find a card'
+            placeholder='Find a card'
+            autocomplete='off'
+            @value={{this.query}}
+            @onValueChange={{this.setQuery}}
+          />
+          <span class='demo-board-found' data-test-demo-board-found>{{this.found}}</span>
+        {{/unless}}
       </:toolbar>
       <:default>
         <div class='demo-board'>
@@ -300,80 +316,83 @@ export class BoardAppPane extends Component<{ Args: { handle: DocHandle; name: s
               @items={{this.items}}
               @label='Lanes of {{@name}}'
               @lanes={{LANES}}
-              @onAdd={{this.addTo}}
+              @readOnly={{@readOnly}}
+              @onAdd={{unless @readOnly this.addTo}}
               @ringOf={{this.ringOf}}
               @ringLabelOf={{this.namesOf}}
               @dimOf={{this.dimOf}}
             />
           </div>
-          <div class='demo-board-inspector' role='group' aria-label='Selected card of {{@name}}'>
-            {{#if this.card}}
-              <div class='demo-board-field'>
-                <Label for='demo-card-title-{{@name}}'>Card title</Label>
-                <Input
-                  id='demo-card-title-{{@name}}'
-                  @value={{titleOf this.card}}
-                  {{on 'input' this.rename}}
-                />
-              </div>
-              <div class='demo-board-field'>
-                <Label for='demo-card-lane-{{@name}}'>Lane</Label>
-                <NativeSelect
-                  id='demo-card-lane-{{@name}}'
-                  @size='sm'
-                  @value={{statusOf this.card}}
-                  @onValueChange={{this.setLane}}
-                  as |s|
-                >
-                  {{#each LANES as |lane|}}
-                    <s.Option @value={{lane.key}}>{{lane.label}}</s.Option>
+          {{#unless @readOnly}}
+            <div class='demo-board-inspector' role='group' aria-label='Selected card of {{@name}}'>
+              {{#if this.card}}
+                <div class='demo-board-field'>
+                  <Label for='demo-card-title-{{@name}}'>Card title</Label>
+                  <Input
+                    id='demo-card-title-{{@name}}'
+                    @value={{titleOf this.card}}
+                    {{on 'input' this.rename}}
+                  />
+                </div>
+                <div class='demo-board-field'>
+                  <Label for='demo-card-lane-{{@name}}'>Lane</Label>
+                  <NativeSelect
+                    id='demo-card-lane-{{@name}}'
+                    @size='sm'
+                    @value={{statusOf this.card}}
+                    @onValueChange={{this.setLane}}
+                    as |s|
+                  >
+                    {{#each LANES as |lane|}}
+                      <s.Option @value={{lane.key}}>{{lane.label}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+                <div class='demo-board-field'>
+                  <Label for='demo-card-assignee-{{@name}}'>Assignee</Label>
+                  <NativeSelect
+                    id='demo-card-assignee-{{@name}}'
+                    @size='sm'
+                    @value={{assigneeOf this.card}}
+                    @onValueChange={{this.setAssignee}}
+                    as |s|
+                  >
+                    <s.Option @value=''>Nobody</s.Option>
+                    {{#each BOARD_PEOPLE as |person|}}
+                      <s.Option @value={{person}}>{{person}}</s.Option>
+                    {{/each}}
+                  </NativeSelect>
+                </div>
+                <div class='demo-board-field'>
+                  <Label for='demo-card-due-{{@name}}'>Due date</Label>
+                  <Input
+                    id='demo-card-due-{{@name}}'
+                    type='date'
+                    @value={{this.due}}
+                    @onValueChange={{this.draftDue}}
+                    {{on 'change' this.setDue}}
+                    {{on 'keydown' this.dueKey}}
+                    {{on 'blur' this.leaveDue}}
+                  />
+                </div>
+                <div class='demo-board-tags' role='group' aria-label='Tags of the card'>
+                  {{#each BOARD_TAGS as |tag|}}
+                    <span class='demo-board-tag'>
+                      <Checkbox
+                        id='demo-card-tag-{{tag}}-{{@name}}'
+                        @checked={{hasTag this.card tag}}
+                        @onCheckedChange={{fn this.toggleTag tag}}
+                      />
+                      <Label for='demo-card-tag-{{tag}}-{{@name}}'>{{tag}}</Label>
+                    </span>
                   {{/each}}
-                </NativeSelect>
-              </div>
-              <div class='demo-board-field'>
-                <Label for='demo-card-assignee-{{@name}}'>Assignee</Label>
-                <NativeSelect
-                  id='demo-card-assignee-{{@name}}'
-                  @size='sm'
-                  @value={{assigneeOf this.card}}
-                  @onValueChange={{this.setAssignee}}
-                  as |s|
-                >
-                  <s.Option @value=''>Nobody</s.Option>
-                  {{#each BOARD_PEOPLE as |person|}}
-                    <s.Option @value={{person}}>{{person}}</s.Option>
-                  {{/each}}
-                </NativeSelect>
-              </div>
-              <div class='demo-board-field'>
-                <Label for='demo-card-due-{{@name}}'>Due date</Label>
-                <Input
-                  id='demo-card-due-{{@name}}'
-                  type='date'
-                  @value={{this.due}}
-                  @onValueChange={{this.draftDue}}
-                  {{on 'change' this.setDue}}
-                  {{on 'keydown' this.dueKey}}
-                  {{on 'blur' this.leaveDue}}
-                />
-              </div>
-              <div class='demo-board-tags' role='group' aria-label='Tags of the card'>
-                {{#each BOARD_TAGS as |tag|}}
-                  <span class='demo-board-tag'>
-                    <Checkbox
-                      id='demo-card-tag-{{tag}}-{{@name}}'
-                      @checked={{hasTag this.card tag}}
-                      @onCheckedChange={{fn this.toggleTag tag}}
-                    />
-                    <Label for='demo-card-tag-{{tag}}-{{@name}}'>{{tag}}</Label>
-                  </span>
-                {{/each}}
-              </div>
-            {{else}}
-              <p class='demo-board-hint'>Click a card to edit its title, its lane, its assignee, its
-                due date and its tags.</p>
-            {{/if}}
-          </div>
+                </div>
+              {{else}}
+                <p class='demo-board-hint'>Click a card to edit its title, its lane, its assignee,
+                  its due date and its tags.</p>
+              {{/if}}
+            </div>
+          {{/unless}}
         </div>
       </:default>
     </AppWindow>
@@ -506,11 +525,12 @@ export class MapPane extends Component<PaneSignature> {
             @onLoad={{follow.onLoad}}
             as |map|
           >
+            {{! Read-only: the static mode draws nothing, and no change goes to the document. }}
             <Draw
               @map={{map}}
-              @mode={{this.mode}}
+              @mode={{if @readOnly 'static' this.mode}}
               @features={{this.features}}
-              @onChange={{this.change}}
+              @onChange={{unless @readOnly this.change}}
               @onSelect={{follow.onSelect}}
               @onDeselect={{follow.onDeselect}}
             />
@@ -521,6 +541,7 @@ export class MapPane extends Component<PaneSignature> {
             @features={{this.listed}}
             @mode={{this.mode}}
             @onMode={{this.choose}}
+            @readOnly={{@readOnly}}
           />
         </MapFollow>
       </div>

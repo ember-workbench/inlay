@@ -1916,3 +1916,347 @@ body:has(.meet-page) {
 .meet-page .meet-layout .meet-call[data-stage='full'] .meet-controls .meet-leave {
   margin: 0;
 }
+/*
+ * Present a document on the stage (docs/design/meet-present). The stage is dark in each scheme,
+ * as a shared screen is: these are its colours.
+ */
+.meet-page {
+  --meet-stage: #0f171c;
+  --meet-stage-foreground: #e5eef1;
+  --meet-stage-muted: #a9b8be;
+  --meet-stage-border: #3a4c55;
+  --meet-presenter: #b45309;
+  --meet-presenter-foreground: #fff;
+}
+
+/* The menu "Present to the meeting": the documents of the meeting, then the screen. */
+.meet-page .meet-present-menu,
+.meet-present-menu {
+  width: min(22.5rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  padding: 1rem;
+  background: var(--background);
+  box-shadow: 0 14px 36px rgb(23 32 38 / 0.2);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.meet-present {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.meet-present-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.meet-present-lead {
+  margin: 0 0 0.5rem;
+  color: var(--muted-foreground);
+  line-height: 1.45;
+}
+
+.meet-present-group {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.meet-present-rows {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The menu is in the bar of the controls, so each rule here is stronger than a rule of a control. */
+.meet-page .meet-present .meet-present-row.jn-button,
+.meet-present .meet-present-row.jn-button {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  height: auto;
+  min-height: 3rem;
+  padding: 0.375rem 0.625rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+  text-align: start;
+  white-space: normal;
+}
+
+.meet-page .meet-present .meet-present-row.jn-button:hover,
+.meet-page .meet-present .meet-present-row.jn-button[data-open='true'],
+.meet-present .meet-present-row.jn-button:hover,
+.meet-present .meet-present-row.jn-button[data-open='true'] {
+  background: var(--meet-raised);
+}
+
+.meet-page .meet-present .meet-present-row.jn-button svg,
+.meet-present .meet-present-row.jn-button svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+
+.meet-present-text {
+  display: grid;
+}
+
+.meet-present-note {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.meet-present-line {
+  margin: 0.375rem 0;
+}
+
+/* The mark of the presented document, in its tab. */
+.meet-page .meet-live {
+  margin-inline-start: 0.25rem;
+  padding: 0.0625rem 0.4375rem;
+  height: auto;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: inherit;
+}
+
+/* The bar of the presenter, below the document tabs. */
+.meet-presenter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  background: color-mix(in srgb, var(--primary) 9%, var(--background));
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  font-size: 0.875rem;
+}
+
+.meet-presenter-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The stage of the audience, in the place of the workspace. */
+.meet-page .meet-layout > .meet-doc[data-stage='true'] {
+  gap: 0;
+  background: var(--meet-stage);
+}
+
+.meet-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.meet-stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  color: var(--meet-stage-foreground);
+  font-size: 0.9375rem;
+}
+
+.meet-page .meet-stage-face {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 2px solid var(--background);
+  border-radius: 50%;
+  background: var(--meet-presenter);
+  color: var(--meet-presenter-foreground);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.meet-page .meet-stage-face > * {
+  background: none;
+  color: inherit;
+}
+
+.meet-stage-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.meet-stage-note {
+  color: var(--meet-stage-muted);
+}
+
+.meet-page .meet-stage-mark {
+  height: auto;
+  padding: 0.1875rem 0.625rem;
+  border: 1px solid var(--meet-stage-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--meet-stage-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: inherit;
+  white-space: nowrap;
+}
+
+.meet-stage-message {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 3rem 1.25rem;
+  color: var(--meet-stage-foreground);
+  text-align: center;
+}
+
+.meet-stage-message p {
+  margin: 0;
+}
+
+.meet-page .meet-layout .meet-stage-document {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* The deck on the stage: the slide of the presenter, with no window and no list. */
+.meet-page .demo-room .meet-stage-deck {
+  --demo-app: oklch(0.65 0.16 60);
+
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  min-height: 0;
+  padding: 0 1.25rem 1.25rem;
+  background: none;
+}
+
+.meet-page .demo-room .meet-stage-deck > div {
+  grid-column: 1;
+}
+
+.meet-page .meet-stage-slide {
+  position: relative;
+  max-width: none;
+}
+
+.meet-stage-pointer {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.meet-stage-pointer svg {
+  fill: var(--meet-presenter);
+  stroke: var(--meet-presenter-foreground);
+  stroke-width: 1.5;
+}
+
+.meet-stage-pointer span {
+  margin-top: 14px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--meet-presenter);
+  color: var(--meet-presenter-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* A kind that is not slides: its content on a page of the stage, with no tools. */
+.meet-stage-view {
+  display: flex;
+  flex-direction: column;
+  margin: 0 1.25rem 1.25rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.meet-stage-view > .meet-document {
+  flex: 1;
+}
+
+/* The frame of the window does not show. The features of a map are its content, so they show. */
+.meet-page
+  .meet-stage-view
+  [data-jn-window-frame]
+  > :not([data-jn-window-frame-body], [data-app='Map'] > [data-jn-window-frame-sidebar]),
+.meet-page .meet-stage-view :is([role='toolbar'], .demo-pane-tools, .demo-slides-tools) {
+  display: none;
+}
+
+/* The take-over question. */
+.meet-page .meet-take-over,
+.meet-take-over {
+  width: 27rem;
+  max-width: calc(100vw - 2rem);
+}
+
+@media (max-width: 860px) {
+  .meet-page .meet-layout[data-state='workspace'] > .meet-doc[data-stage='true'] {
+    padding: 0;
+    overflow: hidden;
+    border-block-start: 0;
+  }
+
+  .meet-stage-bar {
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  .meet-page .meet-stage-face {
+    border-color: var(--meet-stage);
+  }
+
+  /* The place is on its own line, and "controls the view" does not show. */
+  .meet-stage-note {
+    display: block;
+  }
+
+  .meet-stage-wide {
+    display: none;
+  }
+
+  /* The slide on a narrow stage: less space around it. The rule below its title shows. */
+  .meet-page .demo-room .meet-stage-deck {
+    padding: 0 1rem 1rem;
+  }
+
+  /* The tiles of the strip are small, so the mark of the presenter is small. */
+  .meet-layout[data-state='workspace'] .meet-call {
+    --inlay-meeting-mark-inset: 0.25rem;
+    --inlay-meeting-mark-padding: 0.0625rem 0.375rem;
+    --inlay-meeting-mark-size: 0.6875rem;
+  }
+
+  .meet-stage-view {
+    margin: 0 1rem 1rem;
+  }
+
+  /* The stage shows also while the panel is closed and while it is open: the call is above. */
+  .meet-presenter-bar {
+    flex-wrap: wrap;
+  }
+}

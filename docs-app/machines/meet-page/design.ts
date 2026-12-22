@@ -1,22 +1,17 @@
 // Meet page: the words and the wiring that the model does not carry.
 import { defineDesign } from '@switchyard-ts/cli/design'
 import { DEFAULT_LIVERY } from '@inlay-ts/core'
-import { MeetMachine, Menu, Mode, Page, Panel, Screen } from './machine'
-
-/** The steps that bring a person with a link into the call, with the meeting, a camera and a microphone. */
-const INTO_THE_CALL = [
-  { say: 'A person opens the link of a room.', send: 'openLink' },
-  { say: 'The page has the room of the link.', send: 'roomChanged' },
-  { say: 'The relay gives the meeting of the room.', send: 'meetingOpened' },
-  { say: 'The browser gives the microphone.', send: 'microphoneReady' },
-  { say: 'The browser gives the camera.', send: 'cameraReady' },
-  { say: 'Click Join now.', send: 'join', args: ['Dara Park'] },
-  {
-    say: 'The call connects. The page is in the grid mode.',
-    send: 'callConnected',
-    expect: { page: 'connected', mode: 'grid' },
-  },
-]
+import {
+  MeetMachine,
+  Menu,
+  Mode,
+  Page,
+  Panel,
+  Presentation,
+  Screen,
+  StageDocument,
+} from './machine'
+import { TOURS } from './tours'
 
 export default defineDesign<MeetMachine>({
   title: 'Meet page',
@@ -56,6 +51,12 @@ export default defineDesign<MeetMachine>({
         'A Setup state has the meeting setup page. setUp and closeSetup go to it and back. openSetupRoom makes the room and keeps the setup until the relay gives the meeting.',
     },
     {
+      date: '2026-12-22',
+      author: 'Inlay',
+      change:
+        'Present a document on the stage. A Presentation region (none, mine, mineAway, theirs, takeOverAsked) replaces Presenter, and follow goes. A StageDocument region has the open, the failure and Retry of the presented document. The Menu region has the Present menu. The machine keeps the mode, the document and the panel that the page puts back.',
+    },
+    {
       date: '2026-12-21',
       author: 'Inlay',
       change:
@@ -63,7 +64,13 @@ export default defineDesign<MeetMachine>({
     },
   ],
   machine: MeetMachine,
-  links: [{ label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' }],
+  links: [
+    { label: 'The designs', href: 'https://claude.ai/artifact/1ooj5eHUQfKMoo8g2z21ax' },
+    {
+      label: 'Present a document (the stage)',
+      href: 'https://claude.ai/artifact/HrLVLFQEJbWhVT56NLY97d',
+    },
+  ],
   inputs: {},
   create: () => new MeetMachine(),
   events: {
@@ -110,8 +117,8 @@ export default defineDesign<MeetMachine>({
       unmuteMicrophone: { say: 'A click on Unmute microphone' },
       stopCamera: { say: 'A click on Turn off camera' },
       startCamera: { say: 'A click on Turn on camera' },
-      shareScreen: { say: 'A click on Share screen' },
-      stopShare: { say: 'A click on Stop the share' },
+      shareScreen: { say: 'A click on "Your screen or a window", in the Present menu' },
+      stopShare: { say: 'A click on the screen row of the Present menu, while the screen shows' },
       leave: { say: 'A click on Leave' },
     },
     'The modes and the panel': {
@@ -143,11 +150,28 @@ export default defineDesign<MeetMachine>({
     },
     'The workspace': {
       newDocument: { say: 'A click on a kind of document, in the start menu', args: ['board'] },
-      openDocument: { say: 'A click on Open, in the Documents tab', args: ['Roadmap'] },
-      follow: { say: 'A click on Follow, in the notice of the presenter' },
-      unfollow: { say: 'A click on Stop follow' },
+      openDocument: {
+        say: 'A click on a document tab, or on Open in the Documents tab',
+        args: [{ id: 'd-board', title: 'Board' }],
+      },
       acceptMuteRequest: { say: 'A click on Mute now, in the request of the host' },
       dismissMuteRequest: { say: 'A click on Dismiss, in the request of the host' },
+    },
+    'The presentation': {
+      togglePresent: { say: 'A click on Present, in the call controls' },
+      present: {
+        say: 'A click on a document, in the Present menu or in the Documents tab',
+        args: [{ id: 'd-slides', title: 'Slides' }],
+      },
+      presentThis: { say: 'A click on "Present this document", in the bar of the presenter' },
+      stopPresenting: { say: 'A click on "Stop presenting"' },
+      askTakeOver: {
+        say: 'A choice in the Present menu, on the stage of a different presenter',
+        args: [{ id: 'd-board', title: 'Board' }],
+      },
+      confirmTakeOver: { say: 'A click on "Present <title>", in the take-over question' },
+      cancelTakeOver: { say: 'A click on Cancel, in the take-over question' },
+      retryStageDocument: { say: 'A click on Retry, on the stage' },
     },
     'The browser': {
       microphoneReady: { say: 'The browser gave the microphone' },
@@ -174,10 +198,19 @@ export default defineDesign<MeetMachine>({
       meetingOpened: { say: 'The relay gave the meeting of the room' },
       meetingFailed: { say: 'The relay did not give the meeting' },
       retryMeeting: { say: 'A click on Retry, in the notice of the relay' },
-      documentOpened: { say: 'The relay gave the document' },
+      documentOpened: {
+        say: 'The relay gave the document',
+        args: [{ id: 'd-board', title: 'Board' }],
+      },
       documentFailed: { say: 'The relay did not give the document' },
-      presentationStarted: { say: 'A host presents a document', args: ['Ana Ruiz', 'Roadmap'] },
-      presentationEnded: { say: 'The host stopped the presentation' },
+      presentationStarted: {
+        say: 'A different person presents a document, or changes the presented document',
+        args: ['Ana Lima', { id: 'd-slides', title: 'Slides' }],
+      },
+      presentationEnded: { say: 'The meeting has no presentation: the presenter stopped' },
+      presenterLeft: { say: 'The presenter is no longer among the people of the call' },
+      stageDocumentOpened: { say: 'The relay gave the presented document' },
+      stageDocumentFailed: { say: 'The relay did not give the presented document' },
       muteRequested: { say: 'A host asked this person to mute' },
     },
   },
@@ -213,9 +246,14 @@ export default defineDesign<MeetMachine>({
     writeLink: 'The page writes the link into the clipboard. It sends linkCopied or copyFailed.',
     createCode:
       'The page sends the card of the meeting to the relay. It sends shareLinkMade or shareLinkFailed.',
-    openPresented: 'The page opens the document that the host presents, in the workspace.',
-    showPresented:
-      'The entry of the following state: it emits openPresented one time, also when the mode changes in the same event.',
+    writePresentation:
+      'The page writes the presentation of this person into the meeting: the person, the name and the document.',
+    clearPresentation:
+      'The page stops the presentation in the meeting: that of this person, or that of a presenter who is not in the call.',
+    openStageDocument:
+      'The page opens the presented document through the relay, for the stage. It sends stageDocumentOpened or stageDocumentFailed.',
+    restoreView:
+      'The stage ended: the page closes the stage document, and the workspace has the document of before. The machine puts back the mode and the panel.',
     resolveMuteRequest: 'The page marks the request of the host as done in the meeting.',
   },
   watch: {
@@ -253,492 +291,24 @@ export default defineDesign<MeetMachine>({
           ? 'The kinds of document, at the New document control'
           : m.matches(Menu.More)
             ? 'The options of the call, at the More control'
-            : 'No menu',
+            : m.matches(Menu.Present)
+              ? 'Present to the meeting, at the Present control'
+              : 'No menu',
     Presenter: m =>
-      m.presenterName ? `${m.presenterName} presents ${m.presentedTitle}` : 'Nobody presents',
+      m.matches(Presentation.None)
+        ? 'Nobody presents'
+        : m.matches(Presentation.Mine) || m.matches(Presentation.MineAway)
+          ? m.presentedTitle
+          : `${m.presenterName ?? ''} presents ${m.presentedTitle}`,
+    Stage: m =>
+      m.matches(StageDocument.Idle)
+        ? 'No stage'
+        : m.matches(StageDocument.Opening)
+          ? 'The document opens.'
+          : m.matches(StageDocument.Failed)
+            ? 'The relay did not give the document.'
+            : 'The presented document, read-only',
   },
   keys: { Escape: 'pressEscape' },
-  tours: [
-    {
-      name: 'Start a room, join, leave and join again',
-      steps: [
-        { say: 'The page has no room.', expect: { page: 'home', meeting: 'closed' } },
-        {
-          say: 'Click Start a room. The page makes a room and asks for the camera.',
-          send: 'startRoom',
-          expect: { page: 'check', microphone: 'asking', camera: 'asking' },
-          emits: ['makeRoom', 'askDevices'],
-        },
-        {
-          say: 'The link has the new room. The page opens its meeting on the relay.',
-          send: 'roomChanged',
-          expect: { meeting: 'opening' },
-          emits: ['openMeeting'],
-        },
-        {
-          say: 'The relay gives the meeting.',
-          send: 'meetingOpened',
-          expect: { meeting: 'ready' },
-        },
-        {
-          say: 'The browser gives the microphone.',
-          send: 'microphoneReady',
-          expect: { microphone: 'on' },
-        },
-        { say: 'The browser gives the camera.', send: 'cameraReady', expect: { camera: 'on' } },
-        {
-          say: 'The person turns the camera off on the join screen.',
-          send: 'stopCamera',
-          expect: { camera: 'off', page: 'check' },
-          emits: ['setCamera'],
-        },
-        {
-          say: 'Click Join now. The page joins the call.',
-          send: 'join',
-          args: ['Dara Park'],
-          expect: { page: 'joining' },
-          emits: ['joinCall'],
-        },
-        {
-          say: 'The call connects. The camera is still off.',
-          send: 'callConnected',
-          expect: { page: 'connected', camera: 'off', microphone: 'on' },
-        },
-        {
-          say: 'Click Leave. The page shows that the person left, and the camera stops.',
-          send: 'leave',
-          expect: { page: 'left', microphone: 'idle', camera: 'idle' },
-          emits: ['leaveCall'],
-        },
-        {
-          say: 'Click Join again. The join screen asks for the camera again.',
-          send: 'joinAgain',
-          expect: { page: 'check', microphone: 'asking', camera: 'asking' },
-          emits: ['askDevices'],
-        },
-        { say: 'The browser gives the camera.', send: 'cameraReady', expect: { camera: 'on' } },
-        { say: 'Click Join now.', send: 'join', args: ['Dara Park'], expect: { page: 'joining' } },
-        { say: 'The call connects.', send: 'callConnected', expect: { page: 'connected' } },
-      ],
-    },
-    {
-      name: 'Set up a meeting, then open its room',
-      steps: [
-        {
-          say: 'Click Set up a meeting. The setup page shows, with no camera.',
-          send: 'setUp',
-          expect: { page: 'setup', camera: 'idle', meeting: 'closed' },
-        },
-        { say: 'Click Back.', send: 'closeSetup', expect: { page: 'home' } },
-        { say: 'Click Set up a meeting again.', send: 'setUp', expect: { page: 'setup' } },
-        {
-          say: 'Fill the form, then click Open the room. The page makes the room and asks for the camera.',
-          send: 'openSetupRoom',
-          args: [
-            {
-              title: 'Board review',
-              tenant: 'meetings',
-              time: undefined,
-              agenda: [],
-              documents: [],
-              livery: DEFAULT_LIVERY,
-            },
-          ],
-          expect: { page: 'check', camera: 'asking' },
-          emits: ['makeRoom', 'askDevices'],
-        },
-        {
-          say: 'The link has the new room. The page opens its meeting, and writes the setup into it.',
-          send: 'roomChanged',
-          expect: { meeting: 'opening' },
-          emits: ['openMeeting'],
-        },
-        {
-          say: 'The relay gives the meeting. The join screen shows its name and time.',
-          send: 'meetingOpened',
-          expect: { meeting: 'ready', page: 'check' },
-        },
-      ],
-    },
-    {
-      name: 'A change of mode keeps the call',
-      steps: [
-        ...INTO_THE_CALL,
-        {
-          say: 'The person mutes the microphone.',
-          send: 'muteMicrophone',
-          expect: { microphone: 'muted' },
-          emits: ['setMicrophone'],
-        },
-        {
-          say: 'Click Chat. In the grid mode, the panel is a drawer.',
-          send: 'openPanel',
-          args: ['chat'],
-          expect: { panel: 'open', mode: 'grid' },
-        },
-        {
-          say: 'Click the Stage mode. The call, the microphone and the panel stay as they are.',
-          send: 'showStage',
-          expect: { mode: 'stage', page: 'connected', microphone: 'muted', panel: 'open' },
-          emits: ['saveMode'],
-        },
-        {
-          say: 'Click the Workspace mode.',
-          send: 'showWorkspace',
-          expect: { mode: 'workspace', page: 'connected', document: 'none' },
-          emits: ['saveMode'],
-        },
-        {
-          say: 'Click Board in the start menu. The page makes the board in the meeting.',
-          send: 'newDocument',
-          args: ['board'],
-          expect: { document: 'opening' },
-          emits: ['createDocument'],
-        },
-        { say: 'The relay gives the board.', send: 'documentOpened', expect: { document: 'open' } },
-        {
-          say: 'Click the Grid mode. The board stays open for the next time.',
-          send: 'showGrid',
-          expect: { mode: 'grid', document: 'open', panel: 'open', page: 'connected' },
-        },
-        {
-          say: 'Press Esc. Only the drawer closes.',
-          send: 'pressEscape',
-          expect: { panel: 'closed', page: 'connected', mode: 'grid' },
-        },
-        {
-          say: 'Press Esc again. Esc never leaves the call.',
-          send: 'pressEscape',
-          expect: { page: 'connected', mode: 'grid' },
-        },
-      ],
-    },
-    {
-      name: 'A screen share makes the spotlight',
-      steps: [
-        ...INTO_THE_CALL,
-        { say: 'Ana joins the call.', send: 'personJoined', expect: { page: 'connected' } },
-        {
-          say: 'Ana shares a screen. The grid mode stays, and the screen is large.',
-          send: 'shareStarted',
-          expect: { screen: 'theirs', mode: 'grid' },
-        },
-        {
-          say: 'Ana stops the share. The grid comes back.',
-          send: 'shareEnded',
-          expect: { screen: 'none' },
-        },
-        {
-          say: 'Click Share screen. The browser asks which screen.',
-          send: 'shareScreen',
-          expect: { screen: 'asking' },
-          emits: ['askScreen'],
-        },
-        {
-          say: 'The person closes the question of the browser. The page says that the share did not start.',
-          send: 'screenRefused',
-          expect: { screen: 'refused' },
-        },
-        { say: 'Click Share screen again.', send: 'shareScreen', expect: { screen: 'asking' } },
-        {
-          say: 'The person chooses a screen. It is the large tile.',
-          send: 'screenGranted',
-          expect: { screen: 'mine', mode: 'grid' },
-        },
-        {
-          say: 'Click Stop the share.',
-          send: 'stopShare',
-          expect: { screen: 'none' },
-          emits: ['stopScreen'],
-        },
-        { say: 'The person shares again.', send: 'shareScreen' },
-        { say: 'The person chooses a screen.', send: 'screenGranted', expect: { screen: 'mine' } },
-        {
-          say: 'Click Leave. The share ends with the call.',
-          send: 'leave',
-          expect: { page: 'left', screen: 'none' },
-          emits: ['leaveCall'],
-        },
-      ],
-    },
-    {
-      name: 'The relay gives no meeting, and the connection drops',
-      steps: [
-        { say: 'A person opens the link of a room.', send: 'openLink', expect: { page: 'check' } },
-        {
-          say: 'The page has the room of the link.',
-          send: 'roomChanged',
-          expect: { meeting: 'opening' },
-        },
-        {
-          say: 'The relay does not give the meeting. The call can still connect.',
-          send: 'meetingFailed',
-          expect: { meeting: 'unavailable' },
-        },
-        { say: 'The workspace mode is locked.', send: 'showWorkspace', expect: { mode: 'grid' } },
-        {
-          say: 'The panel is locked.',
-          send: 'openPanel',
-          args: ['chat'],
-          expect: { panel: 'closed' },
-        },
-        { say: 'Click Join now.', send: 'join', args: ['Dara Park'], expect: { page: 'joining' } },
-        {
-          say: 'The call connects with no meeting.',
-          send: 'callConnected',
-          expect: { page: 'connected' },
-        },
-        {
-          say: 'The connection drops. The page says that it reconnects.',
-          send: 'connectionDropped',
-          expect: { page: 'reconnecting' },
-        },
-        { say: 'The call connects again.', send: 'callConnected', expect: { page: 'connected' } },
-        {
-          say: 'Click Retry in the notice of the relay.',
-          send: 'retryMeeting',
-          expect: { meeting: 'opening', page: 'connected' },
-          emits: ['openMeeting'],
-        },
-        {
-          say: 'The relay gives the meeting.',
-          send: 'meetingOpened',
-          expect: { meeting: 'ready' },
-        },
-        {
-          say: 'The workspace mode is open now.',
-          send: 'showWorkspace',
-          expect: { mode: 'workspace', page: 'connected' },
-        },
-      ],
-    },
-    {
-      name: 'The picture quality',
-      steps: [
-        { say: 'Start a room.', send: 'startRoom', expect: { page: 'check' } },
-        {
-          say: 'Choose 1080p on the join screen. The page asks the camera for that size.',
-          send: 'chooseQuality',
-          args: ['1080'],
-          emits: ['applyQuality'],
-        },
-        { say: 'Join the call.', send: 'join', args: ['Ada'], expect: { page: 'joining' } },
-        { say: 'The call connects.', send: 'callConnected', expect: { page: 'connected' } },
-        {
-          say: 'Choose 360p in the call. The camera changes with no new join.',
-          send: 'chooseQuality',
-          args: ['360'],
-          expect: { page: 'connected' },
-          emits: ['applyQuality'],
-        },
-      ],
-    },
-    {
-      name: 'The light and the dark mode',
-      steps: [
-        {
-          say: 'The system has the light scheme. The page follows it.',
-          send: 'schemeIsLight',
-          expect: { scheme: 'light' },
-        },
-        {
-          say: 'Click the mode control. The page is dark, and the page saves the choice.',
-          send: 'showDark',
-          expect: { scheme: 'dark' },
-          emits: ['saveScheme'],
-        },
-        {
-          say: 'Click it again. The page is light, and the page saves the choice.',
-          send: 'showLight',
-          expect: { scheme: 'light' },
-          emits: ['saveScheme'],
-        },
-        {
-          say: 'A different tab saved the dark mode. The page follows it and saves nothing.',
-          send: 'schemeIsDark',
-          expect: { scheme: 'dark' },
-        },
-      ],
-    },
-    {
-      name: 'The Chat control, the menus and the hand',
-      steps: [
-        ...INTO_THE_CALL,
-        {
-          say: 'Click Chat. The panel opens beside the call.',
-          send: 'toggleChat',
-          expect: { panel: 'open', mode: 'grid' },
-        },
-        {
-          say: 'Click Chat again. The panel closes.',
-          send: 'toggleChat',
-          expect: { panel: 'closed' },
-        },
-        {
-          say: 'Click the Stage mode. In a wide window the panel opens beside the call.',
-          send: 'showStage',
-          expect: { mode: 'stage', panel: 'open' },
-          emits: ['saveMode'],
-        },
-        {
-          say: 'Click Chat. The panel closes, and the stage has all the room.',
-          send: 'toggleChat',
-          expect: { panel: 'closed', mode: 'stage' },
-        },
-        {
-          say: 'Click React. The menu of the reactions opens.',
-          send: 'toggleReactions',
-          expect: { menu: 'reactions' },
-        },
-        {
-          say: 'Click a reaction. The meeting gets it, and the menu stays for the next one.',
-          send: 'react',
-          args: ['clap'],
-          expect: { menu: 'reactions' },
-          emits: ['sendReaction'],
-        },
-        {
-          say: 'Click it again. The meeting gets one more.',
-          send: 'react',
-          args: ['clap'],
-          expect: { menu: 'reactions' },
-          emits: ['sendReaction'],
-        },
-        {
-          say: 'Click out of the menu. The menu closes, and nothing else changes.',
-          send: 'closeMenu',
-          expect: { menu: 'closed', panel: 'closed' },
-        },
-        {
-          say: 'Click More. The options of the call show.',
-          send: 'toggleMore',
-          expect: { menu: 'more' },
-        },
-        {
-          say: 'Click More again. The menu closes.',
-          send: 'toggleMore',
-          expect: { menu: 'closed' },
-        },
-        { say: 'Click Chat. The panel opens.', send: 'toggleChat', expect: { panel: 'open' } },
-        {
-          say: 'Click the Workspace mode, then New document. The start menu opens.',
-          send: 'showWorkspace',
-          expect: { mode: 'workspace', panel: 'open' },
-        },
-        { say: 'Click New document.', send: 'toggleStart', expect: { menu: 'start' } },
-        {
-          say: 'Press Esc. Only the menu closes: it is the top layer.',
-          send: 'pressEscape',
-          expect: { menu: 'closed', panel: 'open' },
-        },
-        { say: 'Click New document again.', send: 'toggleStart', expect: { menu: 'start' } },
-        {
-          say: 'Click React. One menu is open at a time.',
-          send: 'toggleReactions',
-          expect: { menu: 'reactions' },
-        },
-        { say: 'Click New document.', send: 'toggleStart', expect: { menu: 'start' } },
-        {
-          say: 'Click Document. The page makes the document, and the menu closes.',
-          send: 'newDocument',
-          args: ['text'],
-          expect: { document: 'opening', menu: 'closed' },
-          emits: ['createDocument'],
-        },
-        {
-          say: 'Click Hand. The meeting gets the raised hand.',
-          send: 'toggleHand',
-          expect: { page: 'connected' },
-          emits: ['flipHand'],
-        },
-        {
-          say: 'The window becomes narrow, and the person closes the panel.',
-          send: 'windowResized',
-          args: [true],
-          expect: { panel: 'open' },
-        },
-        { say: 'Click Chat.', send: 'toggleChat', expect: { panel: 'closed' } },
-        {
-          say: 'Click the Stage mode. In a narrow window the panel stays closed.',
-          send: 'showStage',
-          expect: { mode: 'stage', panel: 'closed' },
-        },
-        {
-          say: 'Click React, then Leave. A menu does not stay open out of the call.',
-          send: 'toggleReactions',
-          expect: { menu: 'reactions' },
-        },
-        { say: 'Click Leave.', send: 'leave', expect: { page: 'left', menu: 'closed' } },
-      ],
-    },
-    {
-      name: 'A full meeting',
-      steps: [
-        { say: 'A fifth person opens the link.', send: 'openLink', expect: { page: 'check' } },
-        { say: 'Click Join now.', send: 'join', args: ['Eve Tan'], expect: { page: 'joining' } },
-        {
-          say: 'The call says that the meeting is full. The page leaves the call.',
-          send: 'callFull',
-          expect: { page: 'full', camera: 'idle' },
-          emits: ['leaveCall'],
-        },
-        {
-          say: 'Click Try again. The join screen comes back.',
-          send: 'tryAgain',
-          expect: { page: 'check' },
-          emits: ['askDevices'],
-        },
-      ],
-    },
-    {
-      name: 'A host presents, and a host asks to mute',
-      steps: [
-        ...INTO_THE_CALL,
-        {
-          say: 'Ana presents the Roadmap. The page shows a notice with Follow.',
-          send: 'presentationStarted',
-          args: ['Ana Ruiz', 'Roadmap'],
-          expect: { presenter: 'offered', mode: 'grid' },
-        },
-        {
-          say: 'Press Esc. The notice closes.',
-          send: 'pressEscape',
-          expect: { presenter: 'none' },
-        },
-        {
-          say: 'Ana presents again.',
-          send: 'presentationStarted',
-          args: ['Ana Ruiz', 'Roadmap'],
-          expect: { presenter: 'offered' },
-        },
-        {
-          say: 'Click Follow. The page goes to the workspace and opens the document.',
-          send: 'follow',
-          expect: { presenter: 'following', mode: 'workspace' },
-          emits: ['openPresented'],
-        },
-        {
-          say: 'Click the Grid mode. Follow stops, and the notice shows again.',
-          send: 'showGrid',
-          expect: { mode: 'grid', presenter: 'offered' },
-        },
-        {
-          say: 'Ana stops the presentation.',
-          send: 'presentationEnded',
-          expect: { presenter: 'none' },
-        },
-        {
-          say: 'A host asks this person to mute.',
-          send: 'muteRequested',
-          expect: { muteRequest: 'asked', microphone: 'on' },
-        },
-        {
-          say: 'Click Mute now.',
-          send: 'acceptMuteRequest',
-          expect: { muteRequest: 'none', microphone: 'muted' },
-          emits: ['resolveMuteRequest', 'setMicrophone'],
-        },
-      ],
-    },
-  ],
+  tours: TOURS,
 })

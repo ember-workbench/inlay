@@ -22,19 +22,39 @@ export function localUser(awareness: PresenceAwareness): PeerUser | null {
  * in the order of the awareness.
  *
  * On the relay the id of a user is the id of the connection, and a person has one connection for
- * each open document of a meeting. So the name with the colour is the person, not the id.
+ * each open document of a meeting, and one for the call. Each connection of the meet page writes
+ * the id of the person in the meeting (`person`), so that id is the person. A connection with no
+ * `person` is the person of its name and its colour. The call connection (with a `call` field)
+ * has a colour of its own, so a person shows with the colour of a document connection.
  */
 export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
+  const keys = (user: PeerUser, state: Record<string, unknown> | undefined) => {
+    const person = state?.['person']
+    return [user.id, `${user.name}\n${user.color}`, ...(typeof person === 'string' ? [person] : [])]
+  }
+  const states = awareness.getStates()
   const self = localUser(awareness)
   const people = self ? [self] : []
-  const key = (person: PeerUser) => `${person.name}\n${person.color}`
-  const seen = new Set(people.flatMap(person => [person.id, key(person)]))
-  for (const [clientId, state] of awareness.getStates()) {
+  /** The place of each key in `people`, and true for a place that has the user of a call. */
+  const places = new Map<string, number>()
+  const fromCall: boolean[] = self ? [false] : []
+  if (self) for (const key of keys(self, states.get(awareness.clientId))) places.set(key, 0)
+  for (const [clientId, state] of states) {
     if (clientId === awareness.clientId) continue
     const user = readUser(state['user'])
-    if (!user || seen.has(user.id) || seen.has(key(user))) continue
-    seen.add(user.id).add(key(user))
-    people.push(user)
+    if (!user) continue
+    const found = keys(user, state)
+    const call = 'call' in state
+    const place = found.map(key => places.get(key)).find(index => index !== undefined)
+    if (place === undefined) {
+      for (const key of found) places.set(key, people.length)
+      fromCall.push(call)
+      people.push(user)
+    } else if (fromCall[place] && !call) {
+      for (const key of found) places.set(key, place)
+      fromCall[place] = false
+      people[place] = user
+    }
   }
   return people
 }

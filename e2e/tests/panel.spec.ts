@@ -1,5 +1,5 @@
 // The meeting panel (WI-B4), on its stories with a meeting in memory: the tabs, the chat draft
-// and follow. The statechart of the panel is `PanelMachine`.
+// and the presented document. The statechart of the panel is `PanelMachine`.
 import { expect, test as it } from '@playwright/test'
 import { story, test } from './setup-page'
 
@@ -24,16 +24,23 @@ it('the person moves between the tabs, and the chat says when a message cannot g
   await expect(test(panel, 'inlay-meeting-chat-text').last()).toHaveText('See you at ten.')
 })
 
-it('Follow opens the document that the host presents', async ({ page }) => {
+it('the panel marks the presented document, has no Follow control, and a stage disables Open', async ({
+  page,
+}) => {
   await page.goto(story('Inlay/Meeting/Panel/Present'))
   const panel = test(page, 'inlay-meeting-panel')
+  await expect(panel).toHaveAttribute('data-state', 'documents')
+  await expect(panel.getByRole('button', { name: /follow/iu })).toHaveCount(0)
+  const rows = test(panel, 'inlay-meeting-document')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toHaveAttribute('data-presenting', 'true')
+  await expect(rows.last()).toHaveAttribute('data-presenting', 'false')
+  // Ben presents the sprint board: its present button is disabled. The story is a stage.
+  await expect(panel.getByRole('button', { name: 'Present Sprint board' })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: 'Present Lunch' })).toBeEnabled()
+  await expect(panel.getByRole('button', { name: 'Open Sprint board' })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: 'Open Lunch' })).toBeDisabled()
   await expect(test(page, 'opened')).toHaveText('')
-  const follow = panel.getByRole('button', { name: 'Follow the presenter' })
-  await follow.click()
-  await expect(follow).toHaveAttribute('aria-pressed', 'true')
-  await expect(test(page, 'opened')).toHaveText('Sprint board')
-  await follow.click()
-  await expect(follow).toHaveAttribute('aria-pressed', 'false')
 })
 
 it('a web address in the chat is a link, and its preview card opens the same address', async ({

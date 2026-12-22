@@ -411,7 +411,7 @@ module('Guide | meeting', function (hooks) {
     // #endregion
   })
 
-  test('the panel opens the documents of the meeting and follows the presenter', async function () {
+  test('the panel opens the documents of the meeting and marks the presented one', async function () {
     const meeting = memoryMeeting()
     meeting.openDocument({ id: 'd1', doc: 'plan-2027', kind: 'board', title: 'The plan' })
     const opened = new Opened()
@@ -429,17 +429,64 @@ module('Guide | meeting', function (hooks) {
       </template>,
     )
     // #endregion
-    // #region follow-harness
+    // #region present-harness
     const panel = new MeetingPanelHarness(ember())
     meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: Date.now() })
     await settled()
-    await panel.presenter.should.equal('Ben Okafor presents The plan.')
-    await panel.toggleFollow()
-    await panel.following.should.be.true()
-    // #endregion
+    await panel.announcement.should.equal('Ben Okafor presents The plan.')
     await panel.open('Documents')
+    await panel.presenting.should.deep.equal(['The plan'])
+    // #endregion
     await panel.documents.should.deep.equal(['The plan'])
+    await panel.openDocument('The plan')
     await shown('opened').should.equal('plan-2027')
+  })
+
+  test('a host app with a stage decides each presentation, and disables Open', async function () {
+    const meeting = memoryMeeting()
+    meeting.openDocument({ id: 'd1', doc: 'plan-2027', kind: 'board', title: 'The plan' })
+    const opened = new Opened()
+    const openDocument = (document: MeetingDocument) => opened.add(document.doc)
+    const onStage = true
+    // #region stage-host
+    const present = (document: MeetingDocument) => opened.add(`present ${document.title}`)
+    await render(
+      <template>
+        <p data-test-opened>{{opened.docs}}</p>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user='ana'
+          @name='Ana Lima'
+          @tab='documents'
+          @onOpenDocument={{openDocument}}
+          @openDisabled={{onStage}}
+          @onPresent={{present}}
+        />
+      </template>,
+    )
+    // #endregion
+    const panel = new MeetingPanelHarness(ember())
+    await panel.canOpen('The plan').should.be.false()
+    await panel.present('The plan')
+    await shown('opened').should.equal('present The plan')
+    await panel.presenting.should.deep.equal([])
+  })
+
+  test('the call view marks the tile of the presenter', async function () {
+    const call = new MemoryCall()
+    call.join()
+    call.peers = [{ peer: 'ben', session: 's-ben', state: 'connected' }]
+    const nameOf = (peer: string) => NAMES[peer] ?? peer
+    // #region presenter-tile
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name='Ana Lima' @nameOf={{nameOf}} @presenter='ben' />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.presenting.should.deep.equal(['Ben Okafor'])
+    await view.presentingMark.should.equal('Presenting')
+    // #endregion
   })
 
   test('the livery of a host: texts and CSS custom properties', async function () {

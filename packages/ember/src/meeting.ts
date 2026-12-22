@@ -147,12 +147,13 @@ export interface MeetingTexts {
   open: string
   /** The visible text of each present button. Its name is `presentDocument`. */
   present: string
-  stopPresenting: string
-  /** `{name}`: the presenter. `{title}`: the document. Also said in the live region. */
+  /**
+   * `{name}`: the presenter. `{title}`: the document. The panel says it in the live region. With
+   * an empty text the panel says nothing: the host app says it.
+   */
   presenting: string
-  /** `{title}`: the document that the user presents. */
-  youPresent: string
-  follow: string
+  /** The mark on the tile of the person who presents (`<MeetingCall @presenter>`). */
+  presentingMark: string
   // The time of the meeting (the setup page, 2026-12-17).
   /** `{minutes}`: the whole minutes left while the meeting runs. */
   minutesLeft: string
@@ -309,10 +310,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   presentDocument: 'Present {title}',
   open: 'Open',
   present: 'Present',
-  stopPresenting: 'Stop presenting',
   presenting: '{name} presents {title}.',
-  youPresent: 'You present {title}.',
-  follow: 'Follow the presenter',
+  presentingMark: 'Presenting',
   minutesLeft: '{minutes} min left',
   agendaSummary: '{count} items · {minutes} min',
   itemMinutes: '{minutes} min',

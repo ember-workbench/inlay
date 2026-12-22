@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/core",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Records with a string rank, the tree read rule and the document kinds of Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

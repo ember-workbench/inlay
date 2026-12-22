@@ -63,4 +63,16 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     await view.state.should.equal('open')
     await view.canVote.should.be.true()
   })
+
+  test('with @readOnly, the poll shows the votes, and a person cannot vote, close or open it', async function () {
+    const poll = lunch()
+    poll.vote('ben', 'tue', 'remote')
+    await render(<template><PollView @poll={{poll}} @user="ana" @readOnly={{true}} /></template>)
+    const view = new PollHarness(ember())
+    await view.question.should.equal('Which day for lunch?')
+    await view.tally.should.deep.equal(['Tuesday: 1 vote', 'Thursday: 0 votes'])
+    await view.canVote.should.be.false()
+    await view.canToggle.should.be.false()
+    await view.vote.should.be.null()
+  })
 })

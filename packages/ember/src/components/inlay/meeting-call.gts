@@ -8,7 +8,7 @@ import type { IconNode } from '@ember-joinery/ember/components/icon'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
-import { Alert, Button, DropdownMenu, Icon, Toggle } from '@ember-joinery/ember'
+import { Alert, Badge, Button, DropdownMenu, Icon, Toggle } from '@ember-joinery/ember'
 import { createTranscriber, transcriberAudio, TRANSCRIPT_LIMIT } from '@inlay-ts/core'
 import type {
   AudioPlace,
@@ -135,6 +135,11 @@ export interface MeetingCallSignature {
      * camera, the menus have the background choices. `@store` keeps the choice.
      */
     videoEffect?: VideoEffect | undefined
+    /**
+     * The tile of the person who presents a document: `local` for the user, else the peer id.
+     * The tile has a frame in the primary colour and the mark "Presenting" (`presentingMark`).
+     */
+    presenter?: string | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
@@ -268,6 +273,8 @@ interface TileMenu {
 /** One tile, as the view shows it. */
 interface TileView {
   marks: readonly MeetingCallMark[]
+  /** True for the tile of the person who presents a document. */
+  presenting: boolean
   id: string
   label: string
   /** What the tile shows: `screen`, `video` or `initials`. */
@@ -569,6 +576,25 @@ const TileMarks = <template>
   {{/if}}
 </template> satisfies TOC<{ Args: { marks: readonly MeetingCallMark[] } }>
 
+/** The frame of the tile of the person who presents. */
+const PRESENTING_FRAME = '; outline: 2px solid var(--primary); outline-offset: -2px'
+const PRESENTING_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}${PRESENTING_FRAME}`)
+const PRESENTING_FILL_TILE_STYLE = htmlSafe(`${FILL_TILE_STYLE.toString()}${PRESENTING_FRAME}`)
+// A host with small tiles sets `--inlay-meeting-mark-inset`, `-padding` and `-size`.
+const PRESENTING_MARK_STYLE = htmlSafe(
+  'position: absolute; inset-inline-start: var(--inlay-meeting-mark-inset, 0.5rem); ' +
+    'top: var(--inlay-meeting-mark-inset, 0.5rem); height: auto; border: 0; ' +
+    'padding: var(--inlay-meeting-mark-padding, 0.125rem 0.5rem); border-radius: 999px; ' +
+    'font-size: var(--inlay-meeting-mark-size, 0.75rem); font-weight: 700; line-height: inherit',
+)
+
+/** The mark of the tile of the person who presents a document. */
+const TilePresenting = <template>
+  {{#if @presenting}}
+    <Badge data-test-inlay-meeting-tile-presenting style={{PRESENTING_MARK_STYLE}}>{{@text}}</Badge>
+  {{/if}}
+</template> satisfies TOC<{ Args: { presenting: boolean; text: string } }>
+
 /**
  * The device menu of a call control: `<MeetingDeviceMenu @menu={{controls.microphoneMenu}} />`.
  * A host app with its own controls puts it at the side of its microphone or camera control.
@@ -650,6 +676,7 @@ const Tile = <template>
     data-link={{@tile.link}}
     data-quality={{@tile.quality}}
     data-pinned={{if @tile.pinned 'true'}}
+    data-presenting={{if @tile.presenting 'true'}}
     data-inlay-meeting-tile
     aria-label={{@tile.label}}
     style={{frame @style @tile.speaking}}
@@ -724,6 +751,7 @@ const Tile = <template>
       </span>
     {{/if}}
     <TileMarks @marks={{@tile.marks}} />
+    <TilePresenting @presenting={{@tile.presenting}} @text={{@texts.presentingMark}} />
     <DropdownMenu @placement='bottom-end' as |m|>
       <button
         type='button'
@@ -1266,6 +1294,11 @@ export default class MeetingCall
     return this.fill && !this.speakerView ? FILL_TILE_STYLE : TILE_STYLE
   }
 
+  /** The style of the tile of the person who presents: the tile with a frame. */
+  get presentingTileStyle() {
+    return this.args.fill && !this.speakerView ? PRESENTING_FILL_TILE_STYLE : PRESENTING_TILE_STYLE
+  }
+
   /** The colour of the initials of `tile`: the accent for the user, else a colour of the person. */
   #avatar(tile: CallTile, tiles: readonly CallTile[]): SafeString {
     if (tile.local) return INITIALS_STYLE
@@ -1626,6 +1659,7 @@ export default class MeetingCall
     const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
     const shared = {
       pinned: this.pinned === tile.id,
+      presenting: this.args.presenter === tile.id,
       marks: this.args.marksOf?.(tile.id) ?? [],
       id: tile.id,
       initials: initials(tile.name),
@@ -1986,7 +2020,7 @@ export default class MeetingCall
         {{#if this.speaker}}
           <Tile
             @tile={{this.speaker}}
-            @style={{TILE_STYLE}}
+            @style={{if this.speaker.presenting PRESENTING_TILE_STYLE TILE_STYLE}}
             @texts={{this.texts}}
             data-test-inlay-meeting-speaker
           />
@@ -1994,7 +2028,11 @@ export default class MeetingCall
 
         <div data-test-inlay-meeting-tiles data-columns={{this.columns}} style={{this.layoutStyle}}>
           {{#each this.others key='id' as |tile|}}
-            <Tile @tile={{tile}} @style={{this.tileStyle}} @texts={{this.texts}} />
+            <Tile
+              @tile={{tile}}
+              @style={{if tile.presenting this.presentingTileStyle this.tileStyle}}
+              @texts={{this.texts}}
+            />
           {{/each}}
           {{this.ageCaption this.caption}}
           {{#if this.caption}}

@@ -134,6 +134,15 @@ export class BoardLaneHarness extends InlayHarness {
   }
 
   /**
+   * Presses `key` on the card with `title`. Space picks up the card, an arrow moves it, and
+   * Space or Enter puts it down: a move with the keyboard. The title of the card is exactly
+   * `title`.
+   */
+  async press(title: string, key: string): Promise<void> {
+    await this.elementBy(await this.#option(title)).press(key)
+  }
+
+  /**
    * Waits until the card with `title` shows. The lane renders its cards after it measures its
    * height, and the Ember test waiters do not wait for that measure.
    */

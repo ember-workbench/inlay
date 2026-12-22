@@ -1,5 +1,5 @@
-// The meeting panel of `<MeetingPanel>` as one Switchyard statechart: the tab, the problem of the
-// chat draft, and follow. The component does the work of each emit. Each state value and each
+// The meeting panel of `<MeetingPanel>` as one Switchyard statechart: the tab and the problem of
+// the chat draft. Each state value and each
 // event method has a JSDoc line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
 
@@ -42,20 +42,10 @@ export class Draft extends State {
   static Problem = Draft.of('problem')
 }
 
-/** Follow the presenter. */
-export class Follow extends State {
-  declare private readonly brand: never
-  /** The person does not follow. */
-  static Off = Follow.of('off')
-  /** The workspace opens each document that a host presents. */
-  static On = Follow.of('on')
-}
-
-/** The meeting panel. It emits `openPresented`. */
-export class PanelMachine extends Machine<{ tab: Tab; draft: Draft; following: Follow }> {
+/** The meeting panel. */
+export class PanelMachine extends Machine<{ tab: Tab; draft: Draft }> {
   @region(Tab) declare tab: Tab
   @region(Draft) declare draft: Draft
-  @region(Follow) declare following: Follow
 
   /** The name of the tab that shows. */
   get tabName(): PanelTab {
@@ -107,18 +97,4 @@ export class PanelMachine extends Machine<{ tab: Tab; draft: Draft; following: F
   /** The person changed the draft, so the problem goes. */
   @transition({ from: Draft.Problem, to: Draft.Ok })
   draftChanged() {}
-
-  /** The person follows the presenter: the workspace opens the presented document. */
-  @transition({ from: Follow.Off, to: Follow.On })
-  follow() {
-    this.emit(this.openPresented)
-  }
-
-  /** The person stops to follow. */
-  @transition({ from: Follow.On, to: Follow.Off })
-  unfollow() {}
-
-  // ------------------------------------------------------------------ emitted events
-
-  openPresented() {}
 }

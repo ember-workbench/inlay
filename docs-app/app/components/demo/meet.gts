@@ -23,6 +23,7 @@ import { service } from '@ember/service'
 import {
   Alert,
   AppShell,
+  Badge,
   Button,
   ButtonGroup,
   DropdownMenu,
@@ -100,8 +101,9 @@ import {
   MuteRequest,
   Page,
   Panel,
-  Presenter,
+  Presentation,
   Screen,
+  StageDocument,
   ShareLink,
   ShareSheet as Sheet,
 } from '../../../machines/meet-page/machine.ts'
@@ -109,6 +111,8 @@ import { ShareSheet } from './meet-share-sheet.gts'
 import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
 import { PLUS } from './icons.ts'
+import { PresentMenu, PresenterBar, Stage, TakeOver } from './meet-present.gts'
+import type { PresentRow, Staged } from './meet-present.gts'
 import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
 import { meetAgentUrl, MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
@@ -273,7 +277,15 @@ const PANEL_TEXTS = {
   ownMessageName: 'You',
   documents: 'Docs',
   noTranscript: 'No transcript yet.',
+  // The page says who presents in its own live region, also while the panel is closed.
+  presenting: '',
 }
+
+/**
+ * How long the presenter can be out of the people of the call before the page clears the
+ * presentation. A person who joins gets the people of the call some time after the meeting.
+ */
+const PRESENTER_GRACE_MS = 3000
 
 const TEXTS = meetingTexts(undefined)
 /** The reactions of the menu of the React control. */
@@ -357,6 +369,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   @tracked room: string | null = null
   @tracked meeting: Meeting | undefined
   @tracked shown: Shown | null = null
+  /** The presented document of the stage, when the relay gave it. */
+  @tracked staged: Staged | null = null
   @tracked current: PaneCall | null = null
   /** Changes when a plain field of the machine changes (`people`, `presenterName`). */
   @tracked private changes = 0
@@ -378,11 +392,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #choice: PrejoinChoice | undefined
   #screen: MediaStreamTrack | undefined
   #shell: ShellCapture | undefined
-  /** The document to open, from the panel or from the presenter. */
-  #wanted: MeetingDocument | undefined
   /** The request of a host that the page shows, and the presentation that it told the machine. */
   #request: string | undefined
-  #presented: string | undefined
+  #presented = ''
+  /** The timer of the page while the presenter is not among the people of the call. */
+  #presenterTimer: ReturnType<typeof setTimeout> | undefined
   #stopMeeting: (() => void) | undefined
   #stopCall: (() => void) | undefined
 
@@ -392,8 +406,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     // reads its state in the guards and then changes it, and Ember permits that only out of a
     // render.
     void Promise.resolve().then(() => this.#start())
+    // The service is ready before the page closes: an owner that closes gives no service.
+    const links = this.links
     registerDestructor(this, () => {
       window.removeEventListener('keydown', this.keydown, true)
+      clearTimeout(this.#presenterTimer)
+      // The short link that this page wrote is a link as each other again.
+      links.forget()
       this.dictation?.stop()
       this.#leaveCall()
       this.#close()
@@ -456,8 +475,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.matches(Page.Check)
   }
 
+  /** The header reads this before the machine runs, and a read must not start the machine. */
   get atSetup(): boolean {
-    return this.m.matches(Page.Setup)
+    return this.ready && this.m.matches(Page.Setup)
   }
 
   /** "Open the room" of the setup page: the page makes the room and writes the setup into it. */
@@ -684,14 +704,120 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.people
   }
 
-  get presenterName(): string | null {
+  get presenterName(): string {
     void this.changes
-    return this.m.presenterName
+    return this.m.presenterName ?? ''
   }
 
   get presentedTitle(): string {
     void this.changes
     return this.m.presentedTitle
+  }
+
+  /** The text of the live region: who presents, and who stopped. */
+  get announcement(): string {
+    void this.changes
+    return this.m.announcement
+  }
+
+  /** The id of the presenter in the meeting, or an empty text. */
+  get presenterUser(): string {
+    void this.meetingChanges
+    return this.meeting?.presentation()?.user ?? ''
+  }
+
+  /** The tile of the presenter in the call: `local` for this person, else the id of the peer. */
+  get presenterTile(): string | undefined {
+    void this.changes
+    const user = this.presenterUser
+    if (user === '') return undefined
+    if (user === this.user) return 'local'
+    return this.current?.call.peers.find(({ peer }) => this.current?.userOf(peer) === user)?.peer
+  }
+
+  /** This person presents a document. */
+  get presents(): boolean {
+    return this.m.presents
+  }
+
+  /** The title of the open tab, when the presenter looks at a different document. */
+  get lookingAt(): string | undefined {
+    return this.m.matches(Presentation.MineAway) ? this.shown?.document.title : undefined
+  }
+
+  /** The names of the other people in the call, for the bar of the presenter. */
+  get audience(): string[] {
+    void this.changes
+    const current = this.current
+    return current ? current.call.peers.map(({ peer }) => current.nameOf(peer)).sort() : []
+  }
+
+  /** A different person presents: the stage is in the place of the workspace. */
+  get onStage(): boolean {
+    return this.m.onStage
+  }
+
+  /** `opening`, `shown` or `failed`. */
+  get stageState(): string {
+    if (this.m.matches(StageDocument.Shown) && this.staged) return 'shown'
+    return this.m.matches(StageDocument.Failed) ? 'failed' : 'opening'
+  }
+
+  /** The stage document, while the machine shows it. */
+  get stagedShown(): Staged | null {
+    return this.m.matches(StageDocument.Shown) ? this.staged : null
+  }
+
+  get takeOverAsked(): boolean {
+    return this.m.matches(Presentation.TakeOverAsked)
+  }
+
+  /** What the take-over question is about: the title of a document, or `your screen`. */
+  get takeOverTarget(): string {
+    void this.changes
+    const target = this.m.takeOver
+    return target === 'screen' ? 'your screen' : (target?.title ?? '')
+  }
+
+  get presentOpen(): boolean {
+    return this.m.matches(Menu.Present)
+  }
+
+  /** The Present control is pressed while this person presents a document or shares the screen. */
+  get presentPressed(): boolean {
+    return this.presents || this.sharing
+  }
+
+  /** The rows of the Present menu: the open document first, then the others in their order. */
+  get presentRows(): PresentRow[] {
+    void this.changes
+    const presented = this.presents ? this.m.presentedDocument : null
+    const rows = this.documents.map(document => {
+      const open = document.id === this.shownId && !this.onStage
+      const mine = document.id === presented
+      return {
+        document,
+        open,
+        presented: mine,
+        note: mine ? 'Stop presenting' : open ? 'Open now' : 'Not open',
+      }
+    })
+    return [...rows.filter(row => row.open), ...rows.filter(row => !row.open)]
+  }
+
+  /** A row of the Present menu, or Present in the Documents tab of the panel. */
+  present = (document: MeetingDocument) => this.m.choose({ id: document.id, title: document.title })
+
+  presentScreen = () => this.m.choose('screen')
+
+  /** The question closed with Cancel or Esc. Esc is possibly done: the page gets the key first. */
+  cancelTakeOver = () => {
+    if (this.m.can.cancelTakeOver) this.m.cancelTakeOver()
+  }
+
+  isPresented = (id: string): boolean => {
+    void this.changes
+    return this.presents && this.m.presentedDocument === id
   }
 
   /** A short form of the room id, for the header. */
@@ -912,14 +1038,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.matches(Screen.Refused)
   }
 
-  get followOffered(): boolean {
-    return this.m.matches(Presenter.Offered)
-  }
-
-  get following(): boolean {
-    return this.m.matches(Presenter.Following)
-  }
-
   get muteAsked(): boolean {
     return this.m.matches(MuteRequest.Asked)
   }
@@ -1001,21 +1119,25 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     else this.m.stopCamera()
   }
 
-  toggleShare = () => (this.sharing ? this.m.stopShare() : this.m.shareScreen())
-
   react = (reaction: ReactionId) => this.m.react(reaction)
 
   /**
    * A menu of the page tells the machine that its control, a press out of it or Esc changed it.
    * Each menu uses this, so each one opens and closes the same way.
    */
-  setMenu = (menu: 'reactions' | 'start' | 'more', open: boolean) => {
-    const shown = { reactions: this.reactionsOpen, start: this.startOpen, more: this.moreOpen }
+  setMenu = (menu: 'reactions' | 'start' | 'more' | 'present', open: boolean) => {
+    const shown = {
+      reactions: this.reactionsOpen,
+      start: this.startOpen,
+      more: this.moreOpen,
+      present: this.presentOpen,
+    }
     if (open === shown[menu]) return
     if (!open) return this.m.closeMenu()
     if (menu === 'reactions') return this.m.toggleReactions()
     if (menu === 'start') return this.m.toggleStart()
-    this.m.toggleMore()
+    if (menu === 'more') return this.m.toggleMore()
+    this.m.togglePresent()
   }
 
   /** The reactions that go up the screen now, each with the name of its person. */
@@ -1068,11 +1190,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (event.key === 'Escape') this.m.pressEscape()
   }
 
-  /** The panel opens a document of the meeting, also while the person follows a presenter. */
-  openDocument = (document: MeetingDocument) => {
-    this.#wanted = document
-    this.m.openDocument(document.title)
-  }
+  /** A tab or the panel opens a document of the meeting. On the stage the machine does nothing. */
+  openDocument = (document: MeetingDocument) =>
+    this.m.openDocument({ id: document.id, title: document.title })
 
   // ------------------------------------------------------------------ the work of each emit
 
@@ -1107,10 +1227,23 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.on(m.applyQuality, ({ quality }) => this.#applyQuality(quality)),
       m.on(m.saveScheme, ({ scheme }) => saveScheme(scheme === 'light' ? 'light' : 'dark')),
       m.on(m.createDocument, ({ kind }) => void this.#createDocument(String(kind))),
-      m.on(m.loadDocument, () => void this.#loadDocument()),
+      m.on(m.loadDocument, ({ document }) => void this.#loadDocument(String(document))),
       m.on(m.writeLink, () => void this.#writeLink()),
       m.on(m.createCode, () => void this.#createCode()),
-      m.on(m.openPresented, () => this.#openPresented()),
+      m.on(m.writePresentation, ({ document }) =>
+        this.meeting?.present({
+          user: this.user,
+          name: this.m.name,
+          document: String(document),
+          at: Date.now(),
+        }),
+      ),
+      m.on(m.clearPresentation, ({ mine }) => {
+        const user = mine === true ? this.user : this.meeting?.presentation()?.user
+        if (user) this.meeting?.stopPresenting(user)
+      }),
+      m.on(m.openStageDocument, ({ document }) => void this.#openStage(String(document))),
+      m.on(m.restoreView, ({ document }) => this.#restoreView(document)),
       m.on(m.resolveMuteRequest, () => {
         if (this.#request) this.meeting?.resolveRequest(this.#request)
         this.#request = undefined
@@ -1216,6 +1349,39 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const shared = call.remoteTracks.some(({ kind }) => kind === 'screen')
     if (shared && !m.matches(Screen.Theirs) && !m.matches(Screen.Mine)) m.shareStarted()
     if (!shared && m.matches(Screen.Theirs)) m.shareEnded()
+    this.#watchPresenter()
+  }
+
+  /** True when a different person presents and is not among the people of the call. */
+  #presenterMissing(): boolean {
+    const presentation = this.meeting?.presentation()
+    const current = this.current
+    return (
+      presentation !== null &&
+      presentation !== undefined &&
+      presentation.user !== this.user &&
+      current !== null &&
+      this.m.onStage &&
+      this.m.matches(Page.Connected) &&
+      !current.users().includes(presentation.user)
+    )
+  }
+
+  /**
+   * Tells the machine when the presenter is no longer in the call (the browser closed). The
+   * page waits a short time first: the people of the call come after the meeting, and a
+   * connection can drop for a moment.
+   */
+  #watchPresenter(): void {
+    if (!this.#presenterMissing()) {
+      clearTimeout(this.#presenterTimer)
+      this.#presenterTimer = undefined
+      return
+    }
+    this.#presenterTimer ??= setTimeout(() => {
+      this.#presenterTimer = undefined
+      if (!isDestroying(this) && this.#presenterMissing()) this.m.presenterLeft()
+    }, PRESENTER_GRACE_MS)
   }
 
   /** Leaves the call and stops each track of this person. */
@@ -1322,24 +1488,39 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const { id, handle } = made
     meeting.openDocument({ id, doc: id, kind, title })
     this.shown = { document: { id, rank: '', doc: id, kind, title }, handle }
-    this.m.documentOpened()
+    this.m.documentOpened({ id, title })
   }
 
-  async #loadDocument(): Promise<void> {
-    const document = this.#wanted
+  /** Opens the document `id` of the meeting in the workspace. */
+  async #loadDocument(id: string): Promise<void> {
+    const document = this.meeting?.documents().find(found => found.id === id)
     const doc = document ? await this.#open(document.doc) : null
     if (isDestroying(this)) return
     if (!document || !doc) return this.m.documentFailed()
+    // A newer request of the person wins.
+    if (this.m.wantedDocument && this.m.wantedDocument.id !== id) return
     this.shown = { document, handle: doc.handle }
-    this.m.documentOpened()
+    this.m.documentOpened({ id: document.id, title: document.title })
   }
 
-  /** Opens the document that the host presents. */
-  #openPresented(): void {
-    const meeting = this.meeting
-    const presentation = meeting?.presentation()
-    const document = meeting?.documents().find(({ id }) => id === presentation?.document)
-    if (document) this.openDocument(document)
+  /** Opens the presented document `id` for the stage, through the relay. */
+  async #openStage(id: string): Promise<void> {
+    this.staged = null
+    const document = this.meeting?.documents().find(found => found.id === id)
+    const doc = document ? await this.#open(document.doc) : null
+    if (isDestroying(this)) return
+    // The presenter changed the document, or the stage ended, while the relay answered.
+    if (this.m.presentedDocument !== id || !this.m.matches(StageDocument.Opening)) return
+    if (!document || !doc) return this.m.stageDocumentFailed()
+    this.staged = { document, handle: doc.handle }
+    this.m.stageDocumentOpened()
+  }
+
+  /** The stage ended: the stage document goes, and the workspace has its document of before. */
+  #restoreView(id: unknown): void {
+    this.staged = null
+    const document = this.documents.find(found => found.id === id)
+    if (document && document.id !== this.shownId) this.openDocument(document)
   }
 
   /** Tells the machine a request of a host to this person, and a presentation of an other person. */
@@ -1353,13 +1534,19 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.muteRequested()
     }
     const presentation = meeting.presentation()
-    const theirs = presentation && presentation.user !== this.user ? presentation : null
-    const key = theirs ? `${theirs.user}:${theirs.document}` : undefined
-    if (key === this.#presented) return
-    this.#presented = key
-    if (!theirs) return m.presentationEnded()
-    const title = meeting.documents().find(({ id }) => id === theirs.document)?.title ?? ''
-    m.presentationStarted(theirs.name, title)
+    const key = presentation ? `${presentation.user}:${presentation.document}` : ''
+    if (key !== this.#presented) {
+      this.#presented = key
+      if (!presentation) {
+        // The presenter stopped, or closed the document. An own stop is done in the machine.
+        if (m.can.presentationEnded) m.presentationEnded()
+      } else if (presentation.user !== this.user) {
+        const title =
+          meeting.documents().find(({ id }) => id === presentation.document)?.title ?? ''
+        m.presentationStarted(presentation.name, { id: presentation.document, title })
+      }
+    }
+    this.#watchPresenter()
   }
 
   /** The document `name` of the room: the open one, or a new connection. */
@@ -1380,6 +1567,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
         name: this.#choice?.name ?? '',
         color: CURSOR_COLORS[this.user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399',
       })
+      // The relay puts the id of the connection in the place of the id of the user. So the id
+      // that the person has in the meeting goes in a field of its own: the stage finds the
+      // presenter in the document with it.
+      doc.handle.awareness.setLocalStateField('person', this.user)
     }
     return doc
   }
@@ -1422,6 +1613,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.meeting = meeting
     this.#stopMeeting = meeting.onChange(() => this.#meetingChanged(meeting))
     this.m.meetingOpened()
+    // A person who opens the room during a presentation is on the stage.
+    this.#meetingChanged(meeting)
     // The room is open: the page asks for its short link, once.
     if (this.m.matches(ShareLink.None) || this.m.matches(ShareLink.Failed)) this.m.makeShareLink()
   }
@@ -1435,6 +1628,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.#docs.clear()
     this.meeting = undefined
     this.shown = null
+    this.staged = null
+    this.#presented = ''
+    if (this.m.can.presentationEnded) this.m.presentationEnded()
   }
 
   <template>
@@ -1472,7 +1668,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                   as |tabs|
                 >
                   {{#each MODES as |mode|}}
-                    <tabs.Tab @value={{mode.id}} @icon={{mode.icon}} @label={{mode.label}} />
+                    <tabs.Tab
+                      @value={{mode.id}}
+                      @icon={{mode.icon}}
+                      @label={{mode.label}}
+                      @locked={{this.onStage}}
+                    />
                   {{/each}}
                 </RailTabs>
               </div>
@@ -1492,7 +1693,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
               {{/if}}
               <Button class='meet-copy' data-test-meet-share {{on 'click' this.openShareSheet}}>
                 <Icon @icon={{ICONS.share}} @size={{18}} />
-                <span class='meet-copy-label'>Share</span>
+                <span class='meet-copy-label'>Invite</span>
               </Button>
             {{/if}}
             <Button
@@ -1534,26 +1735,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                 <Label for='meet-link-by-hand'>The browser refused the clipboard. Copy the link here</Label>
                 <Input id='meet-link-by-hand' readonly @value={{this.link}} />
               </div>
-            {{/if}}
-            {{#if this.followOffered}}
-              <Alert role='status' data-test-meet-presenter as |a|>
-                <a.Description>
-                  {{this.presenterName}}
-                  presents
-                  {{this.presentedTitle}}.
-                  <Button @size='sm' {{on 'click' (send this.m 'follow')}}>Follow</Button>
-                </a.Description>
-              </Alert>
-            {{/if}}
-            {{#if this.following}}
-              <Alert role='status' data-test-meet-presenter as |a|>
-                <a.Description>
-                  You follow
-                  {{this.presenterName}}.
-                  <Button @size='sm' @variant='outline' {{on 'click' (send this.m 'unfollow')}}>Stop
-                    follow</Button>
-                </a.Description>
-              </Alert>
             {{/if}}
             {{#if this.muteAsked}}
               <Alert role='alert' data-test-meet-mute-request as |a|>
@@ -1810,6 +1991,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @nameOf={{current.nameOf}}
                       @layout={{this.callLayout}}
                       @marksOf={{this.marksOf}}
+                      @presenter={{this.presenterTile}}
                       @meeting={{this.meeting}}
                       @user={{this.user}}
                       @transcription={{TRANSCRIPTION}}
@@ -1866,16 +2048,37 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               {{/if}}
                             </span>
                           {{/if}}
-                          {{#if this.canShare}}
+                          <Popover
+                            @open={{this.presentOpen}}
+                            @onOpenChange={{fn this.setMenu 'present'}}
+                            as |p|
+                          >
                             <RailButton
                               @icon={{ICONS.share}}
-                              @label='Share'
-                              aria-label='Share screen'
-                              aria-pressed={{if this.sharing 'true' 'false'}}
-                              data-test-inlay-meeting-share
-                              {{on 'click' this.toggleShare}}
+                              @label='Present'
+                              aria-label='Present'
+                              aria-pressed={{if this.presentPressed 'true' 'false'}}
+                              data-test-meet-present
+                              {{p.trigger}}
                             />
-                          {{/if}}
+                            <p.Content
+                              class='meet-menu meet-present-menu'
+                              aria-labelledby='meet-present-title'
+                              @side={{this.reactionsSide}}
+                              @align='start'
+                              @sideOffset={{11}}
+                              @alignOffset={{-12}}
+                            >
+                              <PresentMenu
+                                @rows={{this.presentRows}}
+                                @canShare={{this.canShare}}
+                                @sharing={{this.sharing}}
+                                @screenIcon={{ICONS.share}}
+                                @onDocument={{this.present}}
+                                @onScreen={{this.presentScreen}}
+                              />
+                            </p.Content>
+                          </Popover>
                           {{#if this.meeting}}
                             <RailButton
                               @icon={{ICONS.hand}}
@@ -2000,72 +2203,102 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       {{/each}}
                     </div>
                   {{/if}}
-                  <div class='meet-doc'>
+                  <div class='meet-doc' data-stage={{if this.onStage 'true'}}>
                     <h2 class='meet-sr'>Workspace</h2>
-                    {{#if this.documentFailed}}
-                      <Alert role='alert' as |a|>
-                        <a.Description>The relay did not give the document. A room has up to 16
-                          documents.</a.Description>
-                      </Alert>
-                    {{/if}}
-                    {{#if this.documents.length}}
-                      <div class='meet-doc-bar'>
-                        <Tabs
-                          class='meet-doc-tabs'
-                          {{showOpenTab this.shownId}}
-                          @value={{this.shownId}}
-                          @onValueChange={{this.chooseDocument}}
-                          as |t|
-                        >
-                          <t.List @variant='line' aria-label='Documents of the meeting'>
-                            {{#each this.documents key='id' as |document|}}
-                              <t.Trigger @value={{document.id}}>
-                                <Icon @icon={{kindIcon document.kind}} @size={{16}} />
-                                {{document.title}}
-                              </t.Trigger>
-                            {{/each}}
-                          </t.List>
-                        </Tabs>
-                        <Popover
-                          @open={{this.startOpen}}
-                          @onOpenChange={{fn this.setMenu 'start'}}
-                          as |p|
-                        >
-                          <Button
-                            class='meet-doc-new'
-                            @variant='outline'
-                            @size='icon'
-                            aria-label='New document'
-                            title='New document'
-                            {{p.trigger}}
-                          ><Icon @icon={{PLUS}} @size={{20}} /></Button>
-                          <p.Content
-                            class='meet-menu meet-start-menu'
-                            @align='end'
-                            @sideOffset={{12}}
-                          >
-                            <MeetStart @onStart={{this.startDocument}} />
-                            <p.Arrow class='meet-menu-arrow' />
-                          </p.Content>
-                        </Popover>
-                      </div>
-                    {{/if}}
-                    {{#each this.shownList key='document.id' as |shown|}}
-                      <h3 class='meet-sr'>{{shown.document.title}}</h3>
-                      <MeetDocument
-                        @kind={{shown.document.kind}}
-                        @handle={{shown.handle}}
+                    <p
+                      class='meet-sr'
+                      role='status'
+                      data-test-meet-announce
+                    >{{this.announcement}}</p>
+                    {{#if this.onStage}}
+                      <Stage
+                        @presenter={{this.presenterName}}
+                        @presenterUser={{this.presenterUser}}
+                        @title={{this.presentedTitle}}
+                        @state={{this.stageState}}
+                        @staged={{this.stagedShown}}
                         @name={{this.name}}
+                        @onRetry={{send this.m 'retryStageDocument'}}
                       />
                     {{else}}
-                      {{#unless this.documents.length}}
-                        <div class='meet-doc-empty'>
-                          <h3>Start a document</h3>
-                          <p>Each person in the meeting sees it and can change it.</p>
-                          <MeetStart @onStart={{this.startDocument}} />
+                      {{#if this.documentFailed}}
+                        <Alert role='alert' as |a|>
+                          <a.Description>The relay did not give the document. A room has up to 16
+                            documents.</a.Description>
+                        </Alert>
+                      {{/if}}
+                      {{#if this.documents.length}}
+                        <div class='meet-doc-bar'>
+                          <Tabs
+                            class='meet-doc-tabs'
+                            {{showOpenTab this.shownId}}
+                            @value={{this.shownId}}
+                            @onValueChange={{this.chooseDocument}}
+                            as |t|
+                          >
+                            <t.List @variant='line' aria-label='Documents of the meeting'>
+                              {{#each this.documents key='id' as |document|}}
+                                <t.Trigger @value={{document.id}}>
+                                  <Icon @icon={{kindIcon document.kind}} @size={{16}} />
+                                  {{document.title}}
+                                  {{#if (this.isPresented document.id)}}
+                                    <Badge class='meet-live' data-test-meet-live>LIVE</Badge>
+                                  {{/if}}
+                                </t.Trigger>
+                              {{/each}}
+                            </t.List>
+                          </Tabs>
+                          <Popover
+                            @open={{this.startOpen}}
+                            @onOpenChange={{fn this.setMenu 'start'}}
+                            as |p|
+                          >
+                            <Button
+                              class='meet-doc-new'
+                              @variant='outline'
+                              @size='icon'
+                              aria-label='New document'
+                              title='New document'
+                              {{p.trigger}}
+                            ><Icon @icon={{PLUS}} @size={{20}} /></Button>
+                            <p.Content
+                              class='meet-menu meet-start-menu'
+                              @align='end'
+                              @sideOffset={{12}}
+                            >
+                              <MeetStart @onStart={{this.startDocument}} />
+                              <p.Arrow class='meet-menu-arrow' />
+                            </p.Content>
+                          </Popover>
                         </div>
-                      {{/unless}}
-                    {{/each}}
+                      {{/if}}
+                      {{#if this.presents}}
+                        <PresenterBar
+                          @title={{this.presentedTitle}}
+                          @audience={{this.audience}}
+                          @away={{this.lookingAt}}
+                          @onPresentThis={{send this.m 'presentThis'}}
+                          @onStop={{send this.m 'stopPresenting'}}
+                        />
+                      {{/if}}
+                      {{#each this.shownList key='document.id' as |shown|}}
+                        <h3 class='meet-sr'>{{shown.document.title}}</h3>
+                        <MeetDocument
+                          @kind={{shown.document.kind}}
+                          @handle={{shown.handle}}
+                          @name={{this.name}}
+                          @presenting={{this.isPresented shown.document.id}}
+                        />
+                      {{else}}
+                        {{#unless this.documents.length}}
+                          <div class='meet-doc-empty'>
+                            <h3>Start a document</h3>
+                            <p>Each person in the meeting sees it and can change it.</p>
+                            <MeetStart @onStart={{this.startDocument}} />
+                          </div>
+                        {{/unless}}
+                      {{/each}}
+                    {{/if}}
                   </div>
                   {{#if this.panelInView}}
                     {{#if this.meeting}}
@@ -2078,6 +2311,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @texts={{PANEL_TEXTS}}
                           @transcriber={{this.transcriber}}
                           @onOpenDocument={{this.openDocument}}
+                          @openDisabled={{this.onStage}}
+                          @onPresent={{this.present}}
                           @unfurl={{CHAT_UNFURL}}
                         >
                           <:tabsEnd>
@@ -2142,6 +2377,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       {{! The sheet reads the machine, and a read starts a machine that does not run. So the
           sheet shows only after the start, as the other parts of the page. }}
       {{#if this.ready}}
+        <TakeOver
+          @open={{this.takeOverAsked}}
+          @presenter={{this.presenterName}}
+          @target={{this.takeOverTarget}}
+          @onConfirm={{send this.m 'confirmTakeOver'}}
+          @onCancel={{this.cancelTakeOver}}
+        />
         <ShareSheet
           @open={{this.sheetOpen}}
           @title={{this.sheetTitle}}
