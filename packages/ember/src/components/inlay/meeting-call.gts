@@ -26,6 +26,8 @@ import {
   callTiles,
   deviceOptions,
   fillText,
+  keepView,
+  readView,
   initials,
   meetingTexts,
   speakerTile,
@@ -40,6 +42,7 @@ import type {
   TranscriberState,
   VideoEffect,
   VideoEffectRun,
+  ViewStore,
 } from '../../meeting.ts'
 import { playTrack } from '../../media.ts'
 import { audioMeter } from '../../audio-meter.ts'
@@ -128,7 +131,7 @@ export interface MeetingCallSignature {
      * Where the view keeps the choices of the user for the next call on this device, for example
      * `localStorage`. The view keeps if the own tile is hidden. Without it, it keeps nothing.
      */
-    store?: Pick<Storage, 'getItem' | 'setItem'> | undefined
+    store?: ViewStore | undefined
     /**
      * The engine of the background blur, for example of `@inlay-ts/effects`. With it and a
      * camera, the menus have the background choices. `@store` keeps the choice.
@@ -259,6 +262,9 @@ interface TileMenu {
   hide: (() => void) | undefined
   /** The background choices. Only the own tile has them. */
   background: BackgroundModel | undefined
+  askMuteText: string
+  /** Asks the person to mute. Only a host has it, on the tile of an other person. */
+  askMute: (() => void) | undefined
 }
 
 /** One tile, as the view shows it. */
@@ -447,7 +453,6 @@ const meterFill = (level: number): SafeString =>
 /** A view that is narrower than this, in pixels, shows one large tile and a strip. */
 const NARROW = 480
 /** The key of the choices of the user in `@store`. */
-const STORE_KEY = 'inlay:meeting:view'
 
 // The menu button of a tile shows when the pointer is on the tile, when the button has the
 // focus and while its menu is open. A device with no pointer shows it always.
@@ -741,6 +746,14 @@ const Tile = <template>
             {{@tile.menu.pinText}}
           </span>
         </m.Item>
+        {{#if @tile.menu.askMute}}
+          <m.Item @onSelect={{@tile.menu.askMute}} data-test-inlay-meeting-menu-item>
+            <span style={{MENU_ITEM_STYLE}}>
+              <Icon @icon={{MICROPHONE_OFF}} @size={{18}} />
+              {{@tile.menu.askMuteText}}
+            </span>
+          </m.Item>
+        {{/if}}
         {{#if @tile.menu.background}}
           <m.Separator />
           <m.Label>{{@tile.menu.background.heading}}</m.Label>
@@ -1206,7 +1219,19 @@ export default class MeetingCall
       hideText: texts.hideSelf,
       hide: tile.local ? () => this.setSelfHidden(true) : undefined,
       background: tile.local && !tile.screen ? this.background : undefined,
+      askMuteText: texts.askToMute,
+      askMute: this.#askMute(tile),
     }
+  }
+
+  /** The request of a host to the person of `tile`, or undefined when the user cannot ask. */
+  #askMute(tile: CallTile): (() => void) | undefined {
+    const { meeting, user } = this.args
+    if (tile.local || tile.screen || !meeting || user === undefined) return undefined
+    if (!meeting.isHost(user)) return undefined
+    const newId = this.args.newId ?? (() => crypto.randomUUID())
+    const at = (this.args.now ?? Date.now)()
+    return () => meeting.request(user, { id: newId(), type: 'mute', target: tile.id, at })
   }
 
   setSelfHidden = (hidden: boolean) => {
@@ -1222,8 +1247,10 @@ export default class MeetingCall
 
   /** Keeps the choices of the user for the next call on this device. */
   #keep() {
-    const kept = { selfHidden: this.m.matches(SelfView.Hidden), effect: this.m.wanted }
-    this.args.store?.setItem(STORE_KEY, JSON.stringify(kept))
+    keepView(this.args.store, {
+      selfHidden: this.m.matches(SelfView.Hidden),
+      effect: this.m.wanted,
+    })
   }
   toggleSelfView = () => this.setSelfHidden(!this.selfHidden)
 
@@ -1435,19 +1462,14 @@ export default class MeetingCall
 
   /** The choice of the last call on this device: the own tile starts hidden. */
   #restore() {
-    try {
-      const kept: unknown = JSON.parse(this.args.store?.getItem(STORE_KEY) ?? 'null')
-      const hidden = typeof kept === 'object' && kept !== null && 'selfHidden' in kept
-      if (hidden && kept.selfHidden === true) this.m.hideSelf()
-      const level = hidden && 'effect' in kept ? kept.effect : undefined
-      if (level !== 'light' && level !== 'strong') return
-      // After the render: the engine starts work, and that is not a part of a render.
-      queueMicrotask(() => {
-        if (!isDestroying(this) && this.background && this.m.can.blur) this.m.blur(level)
-      })
-    } catch {
-      // A store with an other text under the key: the view starts with the own tile.
-    }
+    const kept = readView(this.args.store)
+    if (kept.selfHidden) this.m.hideSelf()
+    const level = kept.effect
+    if (!level) return
+    // After the render: the engine starts work, and that is not a part of a render.
+    queueMicrotask(() => {
+      if (!isDestroying(this) && this.background && this.m.can.blur) this.m.blur(level)
+    })
   }
 
   /** Removes the pin of a tile that is not in the call. */

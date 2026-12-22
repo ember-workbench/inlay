@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Effect } from '../src/call-machine.ts'
 import { Camera, Devices, Join, Microphone, Name, PrejoinMachine } from '../src/prejoin-machine.ts'
 
 /** A machine that records each emit, in order. */
@@ -71,5 +72,27 @@ describe('PrejoinMachine', () => {
     expect(took()).toEqual(['focusName'])
     m.nameGiven()
     expect(m.matches(Name.Given)).toBe(true)
+  })
+})
+
+describe('PrejoinMachine: the blur of the preview', () => {
+  it('asks for a blur, has it, and goes back to the plain camera, also while it loads', () => {
+    const m = new PrejoinMachine()
+    m.start()
+    const asked: string[] = []
+    m.on(m.askEffect, ({ level }) => asked.push(String(level)))
+    m.on(m.stopEffect, () => asked.push('stop'))
+    m.blur('strong')
+    expect(m.matches(Effect.Loading)).toBe(true)
+    m.effectOn()
+    expect(m.matches(Effect.Strong)).toBe(true)
+    m.blur('light')
+    m.clearEffect()
+    expect(m.matches(Effect.Off)).toBe(true)
+    expect(m.wanted).toBeUndefined()
+    m.blur('light')
+    m.effectRefused()
+    expect(m.matches(Effect.Failed)).toBe(true)
+    expect(asked).toEqual(['strong', 'light', 'stop', 'light'])
   })
 })

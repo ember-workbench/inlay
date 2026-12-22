@@ -27,6 +27,31 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-message')))
   }
 
+  /** The background choices of the join screen: `Off` and the levels of the blur. */
+  async backgrounds(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-prejoin-background')).texts()).map(oneLine)
+  }
+
+  /** The background choice that is on, or null. */
+  async background(): Promise<string | null> {
+    for (const choice of await this.elementBy(testId('inlay-meeting-prejoin-background')).all()) {
+      if ((await choice.attribute('data-state')) === 'on') return oneLine(await choice.text())
+    }
+    return null
+  }
+
+  /** Chooses the background `name`. */
+  async chooseBackground(name: string): Promise<void> {
+    const choices = this.elementBy(testId('inlay-meeting-prejoin-background'))
+    const names = (await choices.texts()).map(oneLine)
+    await choices.nth(names.indexOf(name)).click()
+  }
+
+  /** The note of the blur (it starts, or it did not start), or null. */
+  async backgroundNote(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-background-note')))
+  }
+
   /** Clicks the place of the preview, which asks the browser for the camera again. */
   async askAgain(): Promise<void> {
     await this.elementBy(testId('inlay-meeting-ask-again')).click()

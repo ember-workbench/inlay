@@ -184,6 +184,8 @@ export interface MeetingTexts {
   pin: string
   /** The menu item that removes the pin of a tile. */
   unpin: string
+  /** The item of a host in the tile menu of an other person. */
+  askToMute: string
   /** The name of the mark of a pinned tile, in its caption. */
   pinnedMark: string
   /** The control that opens the menu with the options of the call. */
@@ -193,6 +195,9 @@ export interface MeetingTexts {
   backgroundOff: string
   blurLight: string
   blurStrong: string
+  /** The short names of the join screen. */
+  backgroundLight: string
+  backgroundStrong: string
   /** On the own tile while the engine of the blur loads. */
   effectStarting: string
   effectFailed: string
@@ -323,6 +328,7 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   showSelf: 'Show',
   pin: 'Pin for me',
   unpin: 'Remove the pin',
+  askToMute: 'Ask to mute',
   pinnedMark: 'pinned',
   more: 'More',
   captions: 'Captions',
@@ -330,6 +336,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   backgroundOff: 'Off',
   blurLight: 'Light blur',
   blurStrong: 'Strong blur',
+  backgroundLight: 'Light',
+  backgroundStrong: 'Strong',
   effectStarting: 'The blur starts…',
   effectFailed: 'The blur did not start. Your camera continues without it.',
   tryAgain: 'Try again',
@@ -524,4 +532,37 @@ export interface VideoEffectRun {
   track: CallMediaTrack
   /** Stops the work of this run. Its track ends. The track of the camera continues. */
   stop(): void
+}
+
+/** Where a host app keeps the choices of the view: `localStorage`, or a fake in a test. */
+export type ViewStore = Pick<Storage, 'getItem' | 'setItem'>
+
+/** The choices of the view that the join screen and the call keep for the next visit. */
+export interface KeptView {
+  selfHidden: boolean
+  /** The level of the blur, or undefined for the plain camera. */
+  effect: 'light' | 'strong' | undefined
+}
+
+const VIEW_KEY = 'inlay:meeting:view'
+
+/** The choices in `store`. A missing or other text gives the defaults. */
+export function readView(store: ViewStore | undefined): KeptView {
+  let kept: unknown
+  try {
+    kept = JSON.parse(store?.getItem(VIEW_KEY) ?? 'null')
+  } catch {
+    kept = null
+  }
+  const fields = typeof kept === 'object' && kept !== null ? (kept as Record<string, unknown>) : {}
+  const effect = fields['effect']
+  return {
+    selfHidden: fields['selfHidden'] === true,
+    effect: effect === 'light' || effect === 'strong' ? effect : undefined,
+  }
+}
+
+/** Writes `changes` into the choices in `store`, and keeps the other choices. */
+export function keepView(store: ViewStore | undefined, changes: Partial<KeptView>): void {
+  store?.setItem(VIEW_KEY, JSON.stringify({ ...readView(store), ...changes }))
 }

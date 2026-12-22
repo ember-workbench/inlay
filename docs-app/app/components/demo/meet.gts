@@ -8,6 +8,10 @@
 // mode, the panel and the state of each control. This component sends it the clicks and the
 // results of the call, the relay and the browser, and does the work of each emit of the machine.
 import Component from '@glimmer/component'
+import { blurEngine } from '@inlay-ts/effects'
+import blurModel from '@inlay-ts/effects/models/selfie_segmenter_landscape.tflite?url'
+import wasmLoaderPath from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.js?url'
+import wasmBinaryPath from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
@@ -250,6 +254,9 @@ const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 
 /** The call keeps the choices of the person here, for the next meeting on this device. */
 const VIEW_STORE = window.localStorage
+
+/** The background blur: MediaPipe in the browser, with its files from this site (ADR 0013). */
+const BLUR = blurEngine({ wasmLoaderPath, wasmBinaryPath, model: blurModel })
 
 /** The texts of the panel of this page. */
 const PANEL_TEXTS = {
@@ -1692,6 +1699,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                         @name={{this.name}}
                         @onJoin={{fn this.join shell}}
                         @texts={{JOIN_TEXTS}}
+                        @videoEffect={{BLUR}}
+                        @store={{VIEW_STORE}}
                       >
                         <p class='meet-note'>A meeting takes up to 4 people. Each person with the
                           link can join.</p>
@@ -1761,6 +1770,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @transcription={{TRANSCRIPTION}}
                       @onTranscriber={{this.setTranscriber}}
                       @store={{VIEW_STORE}}
+                      @videoEffect={{BLUR}}
                       @devices={{this.devices}}
                       @onDevice={{this.setDevice}}
                     >
@@ -1902,6 +1912,24 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                   ></span>
                                 </button>
                               {{/each}}
+                              {{#if controls.background}}
+                                <menu.Separator />
+                                <menu.Label>{{controls.background.heading}}</menu.Label>
+                                <menu.RadioGroup
+                                  @value={{controls.background.value}}
+                                  @onValueChange={{controls.background.choose}}
+                                  as |group|
+                                >
+                                  {{#each controls.background.options key='id' as |option|}}
+                                    <group.Item
+                                      @value={{option.id}}
+                                      data-test-inlay-meeting-background
+                                    >
+                                      {{option.label}}
+                                    </group.Item>
+                                  {{/each}}
+                                </menu.RadioGroup>
+                              {{/if}}
                             </menu.Content>
                           </DropdownMenu>
                           <RailButton

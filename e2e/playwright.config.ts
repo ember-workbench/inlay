@@ -32,6 +32,9 @@ if (!pictures && !updating && process.env['TEST_WORKER_INDEX'] === undefined)
       'tests do not compare pictures. pnpm test:e2e screenshots --update-snapshots takes them.',
   )
 
+/** The port of the built site. */
+const SITE_PORT = Number(process.env['E2E_SITE_PORT'] ?? 4173)
+
 export default defineConfig({
   testDir: 'tests',
   testIgnore: pictures || updating ? [] : ['screenshots.spec.ts'],
@@ -46,7 +49,7 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     ...browser,
-    baseURL: 'http://127.0.0.1:4173/inlay/',
+    baseURL: `http://127.0.0.1:${SITE_PORT}/inlay/`,
     trace: 'off',
     locale: 'en-US',
   },
@@ -56,8 +59,12 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'node ../scripts/site-links.mjs --serve',
-      url: 'http://127.0.0.1:4173/inlay/',
+      // `E2E_SITE_PORT` lets two worktrees run the tests at the same time.
+      command:
+        SITE_PORT === 4173
+          ? 'node ../scripts/site-links.mjs --serve'
+          : `node --input-type=module -e "const { serve } = await import('../scripts/site-links.mjs'); await serve('../docs/site', { port: ${SITE_PORT} })"`,
+      url: `http://127.0.0.1:${SITE_PORT}/inlay/`,
       reuseExistingServer: true,
     },
     {

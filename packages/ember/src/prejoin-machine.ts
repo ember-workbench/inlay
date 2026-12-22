@@ -2,6 +2,7 @@
 // the name and the join. `<MeetingPrejoin>` does the work of each emit, and sends each result
 // of the browser as an event. Each state value and each event method has a JSDoc line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
+import { Effect } from './call-machine.ts'
 
 /** The camera and the microphone from the browser. */
 export class Devices extends State {
@@ -64,12 +65,17 @@ export class PrejoinMachine extends Machine<{
   camera: Camera
   name: Name
   entry: Join
+  effect: Effect
 }> {
   @region(Devices) declare devices: Devices
   @region(Microphone) declare microphone: Microphone
   @region(Camera) declare camera: Camera
   @region(Name) declare name: Name
   @region(Join) declare entry: Join
+  @region(Effect) declare effect: Effect
+
+  /** The level of the blur that the person asked for last, or undefined for none. */
+  wanted: 'light' | 'strong' | undefined = undefined
 
   /** The browser gave the devices. */
   @transition({ from: [Devices.Asking, Devices.Retrying, Devices.Slow], to: Devices.Ready })
@@ -140,6 +146,43 @@ export class PrejoinMachine extends Machine<{
     this.emit(this.joinCall)
   }
 
+  /** The person asks for the blur `level` on the preview. */
+  @transition({
+    from: [Effect.Off, Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
+    to: Effect.Loading,
+  })
+  blur(level: 'light' | 'strong') {
+    this.wanted = level
+    this.emit(this.askEffect, { level })
+  }
+
+  /** The preview has the blur that the person asked for last. */
+  @transition({
+    from: Effect.Loading,
+    to: Effect.Light,
+    guard: (m: PrejoinMachine) => m.wanted === 'light',
+  })
+  @transition({
+    from: Effect.Loading,
+    to: Effect.Strong,
+    guard: (m: PrejoinMachine) => m.wanted === 'strong',
+  })
+  effectOn() {}
+
+  /** The engine refused the blur. The preview has the plain camera. */
+  @transition({ from: Effect.Loading, to: Effect.Failed })
+  effectRefused() {}
+
+  /** The person goes back to the plain camera, also while a blur loads. */
+  @transition({
+    from: [Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
+    to: Effect.Off,
+  })
+  clearEffect() {
+    this.wanted = undefined
+    this.emit(this.stopEffect)
+  }
+
   // ------------------------------------------------------------------ emitted events
 
   askDevices() {}
@@ -147,4 +190,8 @@ export class PrejoinMachine extends Machine<{
   setCamera() {}
   focusName() {}
   joinCall() {}
+  /** The view asks the engine for the blur of the preview. The event has its `level`. */
+  askEffect() {}
+  /** The view stops the blur of the preview. */
+  stopEffect() {}
 }

@@ -9,7 +9,7 @@ import { SetupPage } from './setup-page'
 export const RELAY = `ws://localhost:${process.env['E2E_RELAY_PORT'] ?? 5186}`
 
 /** The meet page of the guide on the relay in memory. A dev relay must have a local origin. */
-export const MEET = `http://localhost:4173/inlay/guide/meet?relay=${encodeURIComponent(RELAY)}`
+export const MEET = `http://localhost:${process.env['E2E_SITE_PORT'] ?? 4173}/inlay/guide/meet?relay=${encodeURIComponent(RELAY)}`
 
 /** The code that the stub of the relay gives, so the pictures do not change from run to run. */
 export const CODE = 'kqz-mwtr-pfa'

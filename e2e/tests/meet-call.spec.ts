@@ -44,6 +44,12 @@ it('the call of three people has a clear name on each tile, and a person hides t
   // The join screen of the new room: the link of the page is the link of the room.
   await expect(page.getByLabel('Meeting link', { exact: true })).toHaveValue(/\S/)
   const link = page.url()
+  // The join screen has the background choice, as the call has.
+  await expect(page.locator('[data-test-inlay-meeting-prejoin-background]')).toHaveText([
+    'Off',
+    'Light',
+    'Strong',
+  ])
   await join(page, 'Ada')
   const ben = await person(browser, link, 'Ben')
   const cy = await person(browser, link, 'Cy')
@@ -113,6 +119,36 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await page.keyboard.press('Escape')
   // The other people continue to hear and see the person.
   await expect(tiles(ben)).toHaveCount(3)
+
+  // The blur: MediaPipe loads from this site, and the call gets the blurred picture.
+  const ownVideo = page.locator('[data-test-inlay-meeting-tile][aria-label="Ada (you)"] video')
+  const cameraLabel = () =>
+    ownVideo.evaluate(video =>
+      (video as HTMLVideoElement).srcObject instanceof MediaStream
+        ? (((video as HTMLVideoElement).srcObject as MediaStream).getVideoTracks()[0]?.label ?? '')
+        : '',
+    )
+  await expect.poll(cameraLabel).not.toBe('')
+  const camera = await cameraLabel()
+  await page.locator('[data-test-inlay-meeting-more]').click()
+  await page.getByRole('menuitemradio', { name: 'Light blur' }).click()
+  await expect(page.locator('[data-test-inlay-meeting-message]')).toHaveCount(0)
+  // The track of the canvas has an other label: the call no longer sends the plain camera.
+  await expect.poll(cameraLabel, { timeout: 20_000 }).not.toBe(camera)
+  await expect(page.locator('[data-test-inlay-meeting-message]')).toHaveCount(0)
+  const adaOfBen = ben.locator('[data-test-inlay-meeting-tile][aria-label="Ada"] video')
+  await expect
+    .poll(() => adaOfBen.evaluate(video => (video as HTMLVideoElement).videoWidth))
+    .toBeGreaterThan(0)
+  await page.screenshot({ path: it.info().outputPath('call-blur.png') })
+  await ben.screenshot({ path: it.info().outputPath('call-blur-ben.png') })
+  await page.locator('[data-test-inlay-meeting-more]').click()
+  await expect(page.getByRole('menuitemradio', { name: 'Light blur' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  )
+  await page.getByRole('menuitemradio', { name: 'Off' }).click()
+  await expect.poll(cameraLabel).toBe(camera)
 
   // Full screen: the call fills the screen, and its menus continue to work there.
   const more = page.getByRole('button', { name: 'More' })

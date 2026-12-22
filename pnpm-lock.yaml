@@ -219,6 +219,9 @@ importers:
       '@inlay-ts/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@inlay-ts/effects':
+        specifier: workspace:*
+        version: link:../packages/effects
       '@inlay-ts/ember':
         specifier: workspace:*
         version: link:../packages/ember
@@ -243,6 +246,9 @@ importers:
       '@inlay-ts/whisper':
         specifier: workspace:*
         version: link:../packages/whisper
+      '@mediapipe/tasks-vision':
+        specifier: ^1.5.0
+        version: 1.5.0
       '@meridian-ts/draw':
         specifier: ^1.4.0
         version: 1.4.0(@babel/core@7.29.17(supports-color@7.2.0))(@glimmer/component@2.2.1)(@meridian-ts/ember@1.4.0(@babel/core@7.29.17(supports-color@7.2.0))(@glimmer/component@2.2.1)(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))(maplibre-gl@5.24.1))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))(maplibre-gl@5.24.1)(terra-draw-maplibre-gl-adapter@1.5.0(maplibre-gl@5.24.1)(terra-draw@1.40.0))(terra-draw@1.40.0)
@@ -477,6 +483,16 @@ importers:
         version: 8.5.1(postcss@8.5.34)(supports-color@7.2.0)(typescript@6.0.3)(yaml@2.9.1)
 
   packages/core:
+    devDependencies:
+      tsup:
+        specifier: ^8.5.1
+        version: 8.5.1(postcss@8.5.34)(supports-color@7.2.0)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/effects:
+    dependencies:
+      '@mediapipe/tasks-vision':
+        specifier: ^1.5.0
+        version: 1.5.0
     devDependencies:
       tsup:
         specifier: ^8.5.1
@@ -2886,6 +2902,9 @@ packages:
 
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
+
+  '@mediapipe/tasks-vision@1.5.0':
+    resolution: {integrity: sha512-xO/MMBsBGxJAdFMWOh4B95tPC4sP1p7qIYL3M3Is69r/h7/Vc0dfYAj4+MQRXQDG8TwwPzflgldiH/2FGrX6EQ==}
 
   '@meridian-ts/core@1.4.0':
     resolution: {integrity: sha512-tI6jIS1NIqABhPH8MOplXpAzd8lJ/wlj1c8bGnCZz1n+H3y8ybroRJ4gGLVi3mjI+MwZmWBgbcfH3G5lR8Xm1A==}
@@ -11264,6 +11283,8 @@ snapshots:
       pbf: 5.2.1
 
   '@marijn/find-cluster-break@1.0.4': {}
+
+  '@mediapipe/tasks-vision@1.5.0': {}
 
   '@meridian-ts/core@1.4.0': {}
 

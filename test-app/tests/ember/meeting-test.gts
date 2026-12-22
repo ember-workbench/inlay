@@ -151,6 +151,69 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     )
   })
 
+  test('the person chooses a blur before the call: the preview has it, and the next visit too', async function () {
+    const devices = new FakeDevices()
+    const saved = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+    const say = (line: string) => (devices.log = [...devices.log, line])
+    const effect: VideoEffect = {
+      async start(_track, level) {
+        say(`blur ${level}`)
+        if (level === 'light') throw new Error('no model')
+        return { track: fakeVideo(`blur ${level}`), stop: () => void say('blur stop') }
+      },
+    }
+    const out = new Log()
+    const join = (choice: PrejoinChoice) => out.add(choiceLine(choice))
+    const shown = async () => {
+      await render(
+        <template>
+          <MeetingPrejoin
+            @devices={{devices}}
+            @name="Ana Lima"
+            @onJoin={{join}}
+            @videoEffect={{effect}}
+            @store={{store}}
+          />
+          <p data-test-log>{{lines devices.log out.lines}}</p>
+        </template>,
+      )
+      return new MeetingPrejoinHarness(ember())
+    }
+    const check = await shown()
+    await check.state.should.equal('ready')
+    await check.backgrounds.should.deep.equal(['Off', 'Light', 'Strong'])
+    await check.background.should.equal('Off')
+    const plain = await check.previewTrack()
+    await check.chooseBackground('Strong')
+    await until(() => devices.log.includes('blur strong'))
+    await check.background.should.equal('Strong')
+    await check.previewTrack.should.not.equal(plain)
+    await a11yAuditChecked()
+    // The engine refuses: the preview has the plain camera, and the screen says so.
+    await check.chooseBackground('Light')
+    await until(() => devices.log.includes('blur light'))
+    await check.backgroundNote.should.equal(
+      'The blur did not start. Your camera continues without it.',
+    )
+    await check.previewTrack.should.equal(plain)
+    await check.chooseBackground('Strong')
+    await until(() => devices.log.filter(line => line === 'blur strong').length === 2)
+    await check.backgroundNote.should.be.null()
+    // The next visit on this device starts with the choice.
+    const next = await shown()
+    await next.state.should.equal('ready')
+    await until(() => devices.log.filter(line => line === 'blur strong').length === 3)
+    await next.background.should.equal('Strong')
+    // The call gets the plain camera: the call starts its own blur from the store.
+    await next.join()
+    await log().text.should.contain('blur stop')
+    await log().text.should.contain('join Ana Lima, camera on')
+  })
+
   test('asks the camera for the chosen picture quality, and joins with it', async function () {
     const devices = new FakeDevices()
     const check = await show(devices, 'Ana Lima')
@@ -628,6 +691,23 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     } finally {
       browser.remove()
     }
+  })
+
+  test('a host asks an other person to mute from the tile menu', async function () {
+    const call = threePeople()
+    const meeting = memoryMeeting()
+    meeting.onChange(() => {
+      const asked = meeting.requestsFor('ben').map(request => `${request.type} ${request.target}`)
+      if (asked.length > 0) call.log = [...call.log, ...asked]
+    })
+    const { view } = await show(call, { meeting })
+    await view.openTileMenu('Ben Okafor')
+    await view.menuItems.should.deep.equal(['Pin for me', 'Ask to mute'])
+    await view.chooseMenuItem('Ask to mute')
+    await log().text.should.contain('mute ben')
+    // The own tile has no request, and a person who is not a host has none.
+    await view.openTileMenu('Ana Lima (you)')
+    await view.menuItems.should.not.contain('Ask to mute')
   })
 
   test('the user pins a tile: it is the large tile until the user removes the pin', async function () {

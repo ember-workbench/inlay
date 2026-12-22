@@ -71,6 +71,7 @@ export type {
   TranscriberState,
   VideoEffect,
   VideoEffectRun,
+  ViewStore,
 } from './meeting.ts'
 export type {
   CallLike,
