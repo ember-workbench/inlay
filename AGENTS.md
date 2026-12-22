@@ -39,7 +39,8 @@ If a change to a shared file is necessary, stop and tell the maintainer.
 
 A package that needs a new dependency must ask the maintainer, because a new dependency changes
 the lockfile. The maintainer approved these on 2026-12-07: `fast-check`, `@ember-lattice/*`,
-`@codemirror/*` and `y-codemirror.next`.
+`@codemirror/*` and `y-codemirror.next`. The maintainer approved `@fontsource-variable/inter` for
+`@inlay-ts/ember` on 2026-12-22.
 
 ## The packages
 
