@@ -137,7 +137,9 @@ export default class MapFollow extends Component<MapFollowSignature> {
   /** The pointer of each other person, and where it is on the map after the map loads. */
   get pointers() {
     void this.changes
-    return cursors(this.args.awareness).map(({ clientId, user, value }) => {
+    // A peer is not trusted: `project` throws for a latitude past a pole.
+    const places = cursors(this.args.awareness).filter(({ value }) => Math.abs(value.y) <= 90)
+    return places.map(({ clientId, user, value }) => {
       const at = this.map?.project([value.x, value.y])
       const style = at && `--inlay-person: ${user.color}; translate: ${at.x}px ${at.y}px`
       return { clientId, user, lng: value.x, lat: value.y, style: style && htmlSafe(style) }

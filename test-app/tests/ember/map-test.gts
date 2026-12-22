@@ -206,6 +206,11 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
     mirror(ana, chi, 'ana')
     ana.peer('c2', { user: ben, view: rome, cursor: { x: 12.4, y: 41.8 } })
+    // A latitude that is not on the map is not a pointer: `project` of MapLibre throws for it.
+    ana.peer('c4', {
+      user: { id: 'eli', name: 'Eli', color: '#7c3aed' },
+      cursor: { x: 0, y: 1000 },
+    })
     // A cursor that is not a point is not a pointer (the awareness is not trusted).
     ana.peer('c3', { user: { id: 'dee', name: 'Dee', color: '#7c3aed' }, cursor: { x: 'east' } })
     const yielded = new Yielded()
