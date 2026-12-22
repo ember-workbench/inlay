@@ -157,7 +157,9 @@ export default class MapTools extends Component<MapToolsSignature> {
           border-radius: 0.75rem;
           background: var(--popover);
           color: var(--popover-foreground);
-          box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 6px 16px rgb(0 0 0 / 14%);
+          box-shadow:
+            0 1px 2px rgb(0 0 0 / 10%),
+            0 6px 16px rgb(0 0 0 / 14%);
         }
         .inlay-map-toolbar {
           inset-block-start: 0.75rem;
@@ -264,6 +266,11 @@ export default class MapTools extends Component<MapToolsSignature> {
             gap: 0.5rem;
             height: 2.75rem;
             border-radius: 0.75rem;
+          }
+          /* The row of tools is at the bottom: the controls of MapLibre go above it. */
+          .inlay-map .maplibregl-ctrl-bottom-right,
+          .inlay-map .maplibregl-ctrl-bottom-left {
+            bottom: 4.75rem;
           }
           .inlay-map-card[data-open='false'] > ul {
             display: none;

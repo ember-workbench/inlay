@@ -13,7 +13,7 @@ import { Draw } from '@meridian-ts/draw'
 import type { StyleSpecification } from 'maplibre-gl'
 import { createDoc, MemoryAwareness, MemoryMap, openDoc, records } from '@inlay-ts/core'
 import type { PresenceAwareness, Records } from '@inlay-ts/core'
-import { MapFollow } from '@inlay-ts/ember'
+import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { drawSync } from '@inlay-ts/meridian'
 import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import { InlayHarness, MapHarness } from '@inlay-ts/test-support'
@@ -31,6 +31,7 @@ const rome = { lng: 12.5, lat: 41.9, zoom: 10, bearing: 0, pitch: 0 }
 // #region component
 class SharedMap extends Component<{ Args: { features: Records; awareness: PresenceAwareness } }> {
   @tracked features: StoredFeature[]
+  @tracked mode = 'polygon'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: { features: Records; awareness: PresenceAwareness }) {
@@ -43,6 +44,8 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
     )
   }
 
+  choose = (mode: string) => (this.mode = mode)
+
   <template>
     <MapFollow @awareness={{@awareness}} @camera={{camera}} as |follow|>
       <MeridianMap
@@ -50,15 +53,24 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
         @mapStyle={{STYLE}}
         @viewState={{follow.camera}}
         @onMove={{follow.onMove}}
+        @onLoad={{follow.onLoad}}
         as |map|
       >
         <Draw
           @map={{map}}
-          @mode='polygon'
+          @mode={{this.mode}}
           @features={{this.features}}
           @onChange={{this.sync.onChange}}
+          @onSelect={{follow.onSelect}}
+          @onDeselect={{follow.onDeselect}}
         />
       </MeridianMap>
+      <MapTools
+        @awareness={{@awareness}}
+        @features={{this.features}}
+        @mode={{this.mode}}
+        @onMode={{this.choose}}
+      />
     </MapFollow>
   </template>
 }

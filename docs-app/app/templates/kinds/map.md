@@ -43,6 +43,7 @@ uses the follow statechart of the slides:
 ```ts
 class SharedMap extends Component<{ Args: { features: Records; awareness: PresenceAwareness } }> {
   @tracked features: StoredFeature[]
+  @tracked mode = 'polygon'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: { features: Records; awareness: PresenceAwareness }) {
@@ -55,6 +56,8 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
     )
   }
 
+  choose = (mode: string) => (this.mode = mode)
+
   <template>
     <MapFollow @awareness={{@awareness}} @camera={{camera}} as |follow|>
       <MeridianMap
@@ -62,15 +65,24 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
         @mapStyle={{STYLE}}
         @viewState={{follow.camera}}
         @onMove={{follow.onMove}}
+        @onLoad={{follow.onLoad}}
         as |map|
       >
         <Draw
           @map={{map}}
-          @mode='polygon'
+          @mode={{this.mode}}
           @features={{this.features}}
           @onChange={{this.sync.onChange}}
+          @onSelect={{follow.onSelect}}
+          @onDeselect={{follow.onDeselect}}
         />
       </MeridianMap>
+      <MapTools
+        @awareness={{@awareness}}
+        @features={{this.features}}
+        @mode={{this.mode}}
+        @onMode={{this.choose}}
+      />
     </MapFollow>
   </template>
 }
@@ -80,7 +92,26 @@ While the user follows a person, the camera is the camera of that person. A move
 makes to follow has no original event, so it does not stop follow. When the user pans or zooms,
 follow stops, and the component writes the camera of the user again.
 
-`MapHarness` reads the camera and the people to follow:
+Each other person has a chip on the map. A click on a chip follows the person, and a click on the
+pressed chip stops follow. During follow, the map has a frame in the colour of the person and the
+note "You follow Ben". In a map narrower than 760 px, only the pressed chip shows the follow.
+
+## The pointers, the tools and the features card
+
+`<MapFollow>` also yields what the other controls of the map need:
+
+- `onLoad` goes to `@onLoad` of the map. The component then writes the place of the pointer of the
+  user to the awareness field `cursor`, as a longitude and a latitude, and shows the pointer of
+  each other person on the map. The map must be the first element of the block.
+- `onSelect` and `onDeselect` go to `<Draw>`. They write the feature that the user edits to the
+  awareness field `selection`, with the kind `feature`.
+
+`<MapTools>` goes in the block of `<MapFollow>`, after the map. It shows the tools Select, Point,
+Line and Area, and a card with the name and the type of each feature and who edits it. In a map
+narrower than 480 px, the tools are a row at the bottom, and a button opens the card.
+
+`MapHarness` reads the camera and the people to follow, and `MapToolsHarness` reads the tools and
+the card:
 
 ```ts
 const map = new MapHarness(ember())

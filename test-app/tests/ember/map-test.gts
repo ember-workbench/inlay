@@ -39,6 +39,49 @@ function mirror(from: MemoryAwareness, to: MemoryAwareness, id: string) {
   })
 }
 
+const area: StoredFeature = {
+  id: 'f1',
+  type: 'Feature',
+  geometry: {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+      ],
+    ],
+  },
+  properties: { mode: 'polygon', label: 'Venue area' },
+}
+const walk: StoredFeature = {
+  id: 'f2',
+  type: 'Feature',
+  geometry: {
+    type: 'LineString',
+    coordinates: [
+      [0, 0],
+      [1, 1],
+    ],
+  },
+  properties: { mode: 'linestring', label: 'Walk from the station' },
+}
+const lunch: StoredFeature = {
+  id: 'f3',
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates: [0, 0] },
+  properties: { mode: 'point' },
+}
+const features = [area, walk, lunch]
+const none: StoredFeature[] = []
+
+/** Keeps the mode that the tools give, as the owner of a map does. */
+class Mode {
+  @tracked mode = 'select'
+  set = (mode: string) => (this.mode = mode)
+}
+
 module('Ember | <Inlay::MapFollow>', function (hooks) {
   setupRenderingTest(hooks)
 
@@ -166,57 +209,48 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
         <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>{{yielded.keep map}}</MapFollow>
       </template>,
     )
-    await new MapHarness(ember()).pointers.should.deep.equal([{ name: 'Ben', lng: 12.4, lat: 41.8 }])
-    yielded.api!.onPointer({ lng: 2.3, lat: 48.8 })
+    await new MapHarness(ember()).pointers.should.deep.equal([
+      { name: 'Ben', lng: 12.4, lat: 41.8 },
+    ])
+    // The map gives the place of the pointer of the user, as MapLibre does.
+    const listeners: Record<string, (event: { lngLat: { lng: number; lat: number } }) => void> = {}
+    yielded.api!.onLoad({
+      on: (type, listener) => (listeners[type] = listener),
+      project: ([lng, lat]) => ({ x: lng, y: lat }),
+    })
+    listeners['mousemove']!({ lngLat: { lng: 2.3, lat: 48.8 } })
     await waitUntil(() => cursors(chi)[0]?.value.x === 2.3 && cursors(chi)[0]?.value.y === 48.8)
     // The pointer left the map.
-    yielded.api!.onPointer(null)
+    listeners['mouseout']!({ lngLat: { lng: 0, lat: 0 } })
     await waitUntil(() => cursors(chi).length === 0)
   })
+
+  test('writes the feature that the user selects, so the others see who edits it', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
+    mirror(ana, chi, 'ana')
+    const yielded = new Yielded()
+    const state = new Mode()
+    await render(
+      <template>
+        <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>{{yielded.keep map}}</MapFollow>
+        <MapTools
+          @awareness={{chi}}
+          @features={{features}}
+          @mode={{state.mode}}
+          @onMode={{state.set}}
+        />
+      </template>,
+    )
+    const tools = new MapToolsHarness(ember())
+    yielded.api!.onSelect({ id: 'f1' })
+    await settled()
+    await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area · Ana edits it' })
+    yielded.api!.onDeselect()
+    await settled()
+    await tools.features.should.deep.include({ name: 'Venue area', detail: 'Area' })
+  })
 })
-
-const area: StoredFeature = {
-  id: 'f1',
-  type: 'Feature',
-  geometry: {
-    type: 'Polygon',
-    coordinates: [
-      [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 0],
-      ],
-    ],
-  },
-  properties: { mode: 'polygon', label: 'Venue area' },
-}
-const walk: StoredFeature = {
-  id: 'f2',
-  type: 'Feature',
-  geometry: {
-    type: 'LineString',
-    coordinates: [
-      [0, 0],
-      [1, 1],
-    ],
-  },
-  properties: { mode: 'linestring', label: 'Walk from the station' },
-}
-const lunch: StoredFeature = {
-  id: 'f3',
-  type: 'Feature',
-  geometry: { type: 'Point', coordinates: [0, 0] },
-  properties: { mode: 'point' },
-}
-const features = [area, walk, lunch]
-const none: StoredFeature[] = []
-
-/** Keeps the mode that the tools give, as the owner of a map does. */
-class Mode {
-  @tracked mode = 'select'
-  set = (mode: string) => (this.mode = mode)
-}
 
 module('Ember | <Inlay::MapTools>', function (hooks) {
   setupRenderingTest(hooks)

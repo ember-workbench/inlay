@@ -4,8 +4,9 @@ import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn, hash } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
+import { htmlSafe } from '@ember/template'
 import { Button } from '@ember-joinery/ember'
-import { cursors, setCursor, views } from '@inlay-ts/core'
+import { cursors, setCursor, setSelection, views } from '@inlay-ts/core'
 import type { PeerUser, PresenceAwareness } from '@inlay-ts/core'
 import { cameraWriter, isUserMove, readCamera, sameCamera } from '@inlay-ts/meridian'
 import type { Camera } from '@inlay-ts/meridian'
@@ -23,20 +24,25 @@ export interface MapPlace {
   lat: number
 }
 
-/** The pointer of a different person: the place on the map, and the person. */
-export interface MapPointer extends MapPlace {
-  clientId: string
-  user: PeerUser
-}
-
 /** What `<Inlay::MapFollow>` yields: the arguments `@viewState` and `@onMove` of the map. */
 export interface MapFollowApi {
   camera: Camera
   onMove: (event: MapMoveEvent) => void
-  /** The pointers of the other people. Show each one as a marker of the map. */
-  pointers: MapPointer[]
-  /** Call it with the place of the pointer of the user, or with null when the pointer leaves. */
-  onPointer: (at: MapPlace | null) => void
+  /**
+   * The argument `@onLoad` of the map. The component then writes the place of the pointer of the
+   * user, and shows the pointer of each other person on the map.
+   */
+  onLoad: (map: PointerSource) => void
+  /** The arguments `@onSelect` and `@onDeselect` of `<Draw>`: they write which feature the user edits. */
+  onSelect: (feature: { id?: string | number }) => void
+  onDeselect: () => void
+}
+
+/** The parts of a MapLibre map that the pointers use. */
+export interface PointerSource {
+  on(type: 'mousemove' | 'mouseout', listener: (event: { lngLat: MapPlace }) => void): unknown
+  /** The point of a place, in pixels from the top left corner of the map. */
+  project(place: [number, number]): { x: number; y: number }
 }
 
 const initial = (name: string) => name.trim().charAt(0).toUpperCase()
@@ -68,6 +74,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
   /** Changes at each change of the awareness or follow, so the getters read again. */
   @tracked private changes = 0
   @tracked private own: Camera
+  @tracked private map: PointerSource | undefined
   readonly machine: FollowMachine
   readonly #write
 
@@ -124,18 +131,20 @@ export default class MapFollow extends Component<MapFollowSignature> {
     return this.followed ? `You follow ${this.followed.name}` : ''
   }
 
-  get pointers(): MapPointer[] {
+  /** The pointer of each other person, and where it is on the map after the map loads. */
+  get pointers() {
     void this.changes
-    return cursors(this.args.awareness).map(({ clientId, user, value }) => ({
-      clientId,
-      user,
-      lng: value.x,
-      lat: value.y,
-    }))
+    return cursors(this.args.awareness).map(({ clientId, user, value }) => {
+      const at = this.map?.project([value.x, value.y])
+      const style = at && `--inlay-person: ${user.color}; translate: ${at.x}px ${at.y}px`
+      return { clientId, user, lng: value.x, lat: value.y, style: style && htmlSafe(style) }
+    })
   }
 
   get pointersText(): string {
-    return JSON.stringify(this.pointers.map(({ user, lng, lat }) => ({ name: user.name, lng, lat })))
+    return JSON.stringify(
+      this.pointers.map(({ user, lng, lat }) => ({ name: user.name, lng, lat })),
+    )
   }
 
   isFollowed = (person: string) => this.followed?.id === person
@@ -143,6 +152,8 @@ export default class MapFollow extends Component<MapFollowSignature> {
   onMove = (event: MapMoveEvent) => {
     const camera = readCamera(event.viewState)
     if (!camera) return
+    // Each move of the map moves the pointers.
+    this.changes++
     if (this.following) {
       // The map moves to the followed camera: only a move of the user stops follow.
       if (!isUserMove(event)) return
@@ -153,8 +164,18 @@ export default class MapFollow extends Component<MapFollowSignature> {
     this.#write(camera)
   }
 
-  onPointer = (at: MapPlace | null) =>
-    setCursor(this.args.awareness, at && { x: at.lng, y: at.lat })
+  onLoad = (map: PointerSource) => {
+    this.map = map
+    map.on('mousemove', ({ lngLat }) =>
+      setCursor(this.args.awareness, { x: lngLat.lng, y: lngLat.lat }),
+    )
+    map.on('mouseout', () => setCursor(this.args.awareness, null))
+  }
+
+  onSelect = (feature: { id?: string | number }) =>
+    setSelection(this.args.awareness, { kind: 'feature', ids: [String(feature.id)] })
+
+  onDeselect = () => setSelection(this.args.awareness, null)
 
   /** The chip of a person: it follows the person, or stops follow when it is pressed. */
   toggle = (person: string) => (this.isFollowed(person) ? this.unfollow() : this.follow(person))
@@ -197,9 +218,21 @@ export default class MapFollow extends Component<MapFollowSignature> {
     >
       {{yield
         (hash
-          camera=this.camera onMove=this.onMove pointers=this.pointers onPointer=this.onPointer
+          camera=this.camera
+          onMove=this.onMove
+          onLoad=this.onLoad
+          onSelect=this.onSelect
+          onDeselect=this.onDeselect
         )
       }}
+      {{! The names of the people are in the chips, so the pointers are not for a screen reader. }}
+      <div class='inlay-map-pointers' aria-hidden='true'>
+        {{#each this.pointers key='clientId' as |pointer|}}
+          {{#if pointer.style}}
+            <span class='inlay-map-pointer' style={{pointer.style}}>{{pointer.user.name}}</span>
+          {{/if}}
+        {{/each}}
+      </div>
       {{#if this.followed}}
         <div
           class='inlay-map-frame'
@@ -247,6 +280,23 @@ export default class MapFollow extends Component<MapFollowSignature> {
           position: relative;
           container-type: inline-size;
         }
+        /* The zoom buttons and the attribution of MapLibre, in the tokens of Joinery. An icon
+           of MapLibre is a black image: in the dark scheme, it shows white. */
+        .inlay-map .maplibregl-ctrl-group,
+        .inlay-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+          background: var(--popover);
+          color: var(--popover-foreground);
+        }
+        .inlay-map .maplibregl-ctrl-attrib a {
+          color: inherit;
+        }
+        .inlay-map .maplibregl-ctrl-group button + button {
+          border-top-color: var(--border);
+        }
+        .dark .inlay-map .maplibregl-ctrl-icon,
+        .dark .inlay-map .maplibregl-ctrl-attrib-button {
+          filter: invert(1);
+        }
         .inlay-map-frame {
           position: absolute;
           inset: 0;
@@ -268,7 +318,9 @@ export default class MapFollow extends Component<MapFollowSignature> {
           height: 2.75rem;
           padding-inline: 0.4375rem 0.875rem;
           border-radius: 999px;
-          box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 6px 16px rgb(0 0 0 / 14%);
+          box-shadow:
+            0 1px 2px rgb(0 0 0 / 10%),
+            0 6px 16px rgb(0 0 0 / 14%);
         }
         .inlay-map-face {
           flex: none;
@@ -287,6 +339,36 @@ export default class MapFollow extends Component<MapFollowSignature> {
         .inlay-map-face::before {
           content: attr(data-initial);
         }
+        /* The pointers are on the map and under its controls. The map is the first element of
+           the block, so a point of the map is a point of this layer. */
+        .inlay-map-pointers {
+          position: absolute;
+          inset: 0;
+          z-index: 1;
+          overflow: hidden;
+          pointer-events: none;
+        }
+        .inlay-map-pointer {
+          position: absolute;
+          inset: 0 auto auto 0;
+          margin: 14px 0 0 10px;
+          padding: 2px 6px;
+          border-radius: 6px;
+          background: var(--inlay-person);
+          color: #fff;
+          font-size: 0.75rem;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+        .inlay-map-pointer::before {
+          content: '';
+          position: absolute;
+          inset: -14px auto auto -10px;
+          width: 14px;
+          height: 18px;
+          background: var(--inlay-person);
+          clip-path: polygon(0 0, 0 100%, 34% 72%, 100% 70%);
+        }
         .inlay-map-note {
           position: absolute;
           inset-block-start: 0.75rem;
@@ -304,7 +386,9 @@ export default class MapFollow extends Component<MapFollowSignature> {
           font-size: 0.875rem;
           font-weight: 600;
           white-space: nowrap;
-          box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 6px 16px rgb(0 0 0 / 14%);
+          box-shadow:
+            0 1px 2px rgb(0 0 0 / 10%),
+            0 6px 16px rgb(0 0 0 / 14%);
         }
         .inlay-map[data-state='following'] > .inlay-map-note {
           display: flex;

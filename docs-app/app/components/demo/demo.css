@@ -78,11 +78,6 @@
   gap: 0.5rem;
 }
 
-.demo-pane-tools {
-  display: flex;
-  gap: 0.25rem;
-}
-
 .demo-pane-canvas {
   height: 320px;
   /* The map style has a clear background (components/demo/rich.gts), so this colour shows. */

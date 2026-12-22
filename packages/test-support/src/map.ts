@@ -112,7 +112,10 @@ export class MapToolsHarness extends PressedHarness {
   async features(): Promise<MapFeatureRow[]> {
     const names = await this.elementBy(testId('inlay-map-feature-name')).texts()
     const details = await this.elementBy(testId('inlay-map-feature-detail')).texts()
-    return names.map((name, index) => ({ name: name.trim(), detail: (details[index] ?? '').trim() }))
+    return names.map((name, index) => ({
+      name: name.trim(),
+      detail: (details[index] ?? '').trim(),
+    }))
   }
 
   /** `true` when the list of the card is open. In a narrow map, a button opens it. */

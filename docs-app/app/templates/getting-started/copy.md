@@ -24,26 +24,27 @@ Import a copy from your app by its path, for example
 
 `npx @inlay-ts/cli list` shows the names. `--all` copies all the parts.
 
-| Part              | What it is                                                                                          |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `outline`         | `<Outline>` of `@inlay-ts/ember`, with `presence-ring` ([Outline](../kinds/outline.md)).            |
-| `poll`            | `<Poll>` of `@inlay-ts/ember` ([Poll](../kinds/poll.md)).                                           |
-| `slides`          | `<Slides>` and the follow statechart ([Slides](../kinds/slides.md)).                                |
-| `presence-ring`   | `<PresenceRing>` ([Presence](../kinds/presence.md)).                                                |
-| `meeting-prejoin` | `<MeetingPrejoin>`, the check before a call ([Meeting Components](../kinds/meeting-components.md)). |
-| `meeting-call`    | `<MeetingCall>`, the call view ([Meeting Components](../kinds/meeting-components.md)).              |
-| `meeting-panel`   | `<MeetingPanel>`, the side panel ([Meeting Components](../kinds/meeting-components.md)).            |
-| `meeting-header`  | `<MeetingHeader>`, the top of a room ([Meeting Setup](../kinds/meeting-setup.md)).                  |
-| `meeting-setup`   | `<MeetingSetup>`, the setup page of a meeting ([Meeting Setup](../kinds/meeting-setup.md)).         |
-| `booking-page`    | `<BookingPage>`, the public booking page ([The public page](../booking/public-page.md)).            |
-| `code`            | `<Code>`, the frame of the code editor ([Code](../kinds/code.md)).                                  |
-| `map-follow`      | `<MapFollow>` and the follow statechart ([Map](../kinds/map.md)).                                   |
-| `lattice`         | The board binding, `@inlay-ts/lattice` ([Board](../kinds/board.md)).                                |
-| `lattice-sheet`   | The sheet binding, `@inlay-ts/lattice/sheet` ([Sheet](../kinds/sheet.md)).                          |
-| `codemirror`      | The CodeMirror binding, `@inlay-ts/codemirror` ([Code](../kinds/code.md)).                          |
-| `formwright`      | The form binding, `@inlay-ts/formwright` ([Form](../kinds/form.md)).                                |
-| `spline`          | The whiteboard binding, `@inlay-ts/spline` ([Whiteboard](../kinds/whiteboard.md)).                  |
-| `meridian`        | The map binding, `@inlay-ts/meridian` ([Map](../kinds/map.md)).                                     |
+| Part              | What it is                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `outline`         | `<Outline>` of `@inlay-ts/ember`, with `presence-ring` ([Outline](../kinds/outline.md)).             |
+| `poll`            | `<Poll>` of `@inlay-ts/ember` ([Poll](../kinds/poll.md)).                                            |
+| `slides`          | `<Slides>` and the follow statechart ([Slides](../kinds/slides.md)).                                 |
+| `presence-ring`   | `<PresenceRing>` ([Presence](../kinds/presence.md)).                                                 |
+| `meeting-prejoin` | `<MeetingPrejoin>`, the check before a call ([Meeting Components](../kinds/meeting-components.md)).  |
+| `meeting-call`    | `<MeetingCall>`, the call view ([Meeting Components](../kinds/meeting-components.md)).               |
+| `meeting-panel`   | `<MeetingPanel>`, the side panel ([Meeting Components](../kinds/meeting-components.md)).             |
+| `meeting-header`  | `<MeetingHeader>`, the top of a room ([Meeting Setup](../kinds/meeting-setup.md)).                   |
+| `meeting-setup`   | `<MeetingSetup>`, the setup page of a meeting ([Meeting Setup](../kinds/meeting-setup.md)).          |
+| `booking-page`    | `<BookingPage>`, the public booking page ([The public page](../booking/public-page.md)).             |
+| `code`            | `<Code>`, the frame of the code editor ([Code](../kinds/code.md)).                                   |
+| `map-follow`      | `<MapFollow>` and the follow statechart ([Map](../kinds/map.md)).                                    |
+| `map-tools`       | `<MapTools>`, the draw tools and the features card. Use it in `map-follow` ([Map](../kinds/map.md)). |
+| `lattice`         | The board binding, `@inlay-ts/lattice` ([Board](../kinds/board.md)).                                 |
+| `lattice-sheet`   | The sheet binding, `@inlay-ts/lattice/sheet` ([Sheet](../kinds/sheet.md)).                           |
+| `codemirror`      | The CodeMirror binding, `@inlay-ts/codemirror` ([Code](../kinds/code.md)).                           |
+| `formwright`      | The form binding, `@inlay-ts/formwright` ([Form](../kinds/form.md)).                                 |
+| `spline`          | The whiteboard binding, `@inlay-ts/spline` ([Whiteboard](../kinds/whiteboard.md)).                   |
+| `meridian`        | The map binding, `@inlay-ts/meridian` ([Map](../kinds/map.md)).                                      |
 
 The core (`@inlay-ts/core`) is not a part. The copies install it from npm, so that a copy reads
 and writes the same records as the packages on npm.

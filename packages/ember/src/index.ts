@@ -15,7 +15,7 @@ export { default as MapTools } from './components/inlay/map-tools.gts'
 export type { MapToolsSignature } from './components/inlay/map-tools.gts'
 export type {
   MapPlace,
-  MapPointer,
+  PointerSource,
   MapFollowApi,
   MapFollowSignature,
   MapMoveEvent,
