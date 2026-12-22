@@ -29,6 +29,8 @@ export interface PaneCall {
   nameOf(peer: string): string
   /** The id of the user of a peer of the call, from the presence of the room. */
   userOf(peer: string): string | undefined
+  /** The id of the user of each other person in the room of the call, from the presence. */
+  users(): string[]
   stop(): void
 }
 
@@ -61,6 +63,10 @@ export function paneCall(place: CallPlace, user: PresenceUser): PaneCall {
       const person = peerOf(peer)?.extra['person']
       return typeof person === 'string' ? person : undefined
     },
+    users: () =>
+      presence.state.peers
+        .map(({ extra }) => extra['person'])
+        .filter(person => typeof person === 'string'),
     stop: () => {
       call.leave()
       presence.destroy()

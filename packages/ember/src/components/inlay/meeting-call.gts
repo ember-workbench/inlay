@@ -7,7 +7,7 @@ import { htmlSafe } from '@ember/template'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
-import { Alert, Button, Icon, Toggle } from '@ember-joinery/ember'
+import { Alert, Badge, Button, Icon, Toggle } from '@ember-joinery/ember'
 import { createTranscriber, transcriberAudio, TRANSCRIPT_LIMIT } from '@inlay-ts/core'
 import type {
   AudioPlace,
@@ -77,6 +77,11 @@ export interface MeetingCallSignature {
      * for the user, else the peer id. The view shows them at the top of the tile.
      */
     marksOf?: ((id: string) => readonly MeetingCallMark[] | undefined) | undefined
+    /**
+     * The tile of the person who presents a document: `local` for the user, else the peer id.
+     * The tile has a frame in the primary colour and the mark "Presenting" (`presentingMark`).
+     */
+    presenter?: string | undefined
     /** Called after the user leaves the call. */
     onLeave?: (() => void) | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
@@ -132,6 +137,8 @@ export interface MeetingCallMark {
 /** One tile, as the view shows it. */
 interface TileView {
   marks: readonly MeetingCallMark[]
+  /** True for the tile of the person who presents a document. */
+  presenting: boolean
   id: string
   label: string
   /** What the tile shows: `screen`, `video` or `initials`. */
@@ -245,6 +252,25 @@ const TileMarks = <template>
     </span>
   {{/if}}
 </template> satisfies TOC<{ Args: { marks: readonly MeetingCallMark[] } }>
+
+/** The frame of the tile of the person who presents. */
+const PRESENTING_FRAME = '; outline: 2px solid var(--primary); outline-offset: -2px'
+const PRESENTING_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}${PRESENTING_FRAME}`)
+const PRESENTING_FILL_TILE_STYLE = htmlSafe(`${FILL_TILE_STYLE.toString()}${PRESENTING_FRAME}`)
+// A host with small tiles sets `--inlay-meeting-mark-inset`, `-padding` and `-size`.
+const PRESENTING_MARK_STYLE = htmlSafe(
+  'position: absolute; inset-inline-start: var(--inlay-meeting-mark-inset, 0.5rem); ' +
+    'top: var(--inlay-meeting-mark-inset, 0.5rem); height: auto; border: 0; ' +
+    'padding: var(--inlay-meeting-mark-padding, 0.125rem 0.5rem); border-radius: 999px; ' +
+    'font-size: var(--inlay-meeting-mark-size, 0.75rem); font-weight: 700; line-height: inherit',
+)
+
+/** The mark of the tile of the person who presents a document. */
+const TilePresenting = <template>
+  {{#if @presenting}}
+    <Badge data-test-inlay-meeting-tile-presenting style={{PRESENTING_MARK_STYLE}}>{{@text}}</Badge>
+  {{/if}}
+</template> satisfies TOC<{ Args: { presenting: boolean; text: string } }>
 
 /**
  * The call view of a meeting (WI-B2): a tile for each person, in a grid or in the speaker view,
@@ -480,6 +506,11 @@ export default class MeetingCall
     return this.args.fill && !this.speakerView ? FILL_TILE_STYLE : TILE_STYLE
   }
 
+  /** The style of the tile of the person who presents: the tile with a frame. */
+  get presentingTileStyle() {
+    return this.args.fill && !this.speakerView ? PRESENTING_FILL_TILE_STYLE : PRESENTING_TILE_STYLE
+  }
+
   /** The colour of the initials of `tile`: the accent for the user, else a colour of the person. */
   #avatar(tile: CallTile, tiles: readonly CallTile[]): SafeString {
     if (tile.local) return INITIALS_STYLE
@@ -507,11 +538,13 @@ export default class MeetingCall
     const texts = this.texts
     const name = tile.local ? fillText(texts.you, { name: tile.name }) : tile.name
     const marks = this.args.marksOf?.(tile.id) ?? []
+    const presenting = this.args.presenter === tile.id
     const avatar = this.#avatar(tile, tiles)
     const status = this.#status(tile)
     if (tile.screen) {
       return {
         marks,
+        presenting,
         id: tile.id,
         label: fillText(texts.sharing, { name: tile.local ? name : tile.name }),
         show: 'screen',
@@ -525,6 +558,7 @@ export default class MeetingCall
     }
     return {
       marks,
+      presenting,
       id: tile.id,
       label: name,
       show: tile.video ? 'video' : 'initials',
@@ -777,8 +811,9 @@ export default class MeetingCall
             data-test-inlay-meeting-speaker
             data-show={{this.speaker.show}}
             data-mirrored={{if this.speaker.mirrored 'true'}}
+            data-presenting={{if this.speaker.presenting 'true'}}
             aria-label={{this.speaker.label}}
-            style={{TILE_STYLE}}
+            style={{if this.speaker.presenting PRESENTING_TILE_STYLE TILE_STYLE}}
           >
             {{#if this.speaker.track}}
               <video
@@ -801,6 +836,10 @@ export default class MeetingCall
               {{#each this.speaker.status as |mark|}}<span> · {{mark}}</span>{{/each}}
             </figcaption>
             <TileMarks @marks={{this.speaker.marks}} />
+            <TilePresenting
+              @presenting={{this.speaker.presenting}}
+              @text={{this.texts.presentingMark}}
+            />
           </figure>
         {{/if}}
 
@@ -810,8 +849,9 @@ export default class MeetingCall
               data-test-inlay-meeting-tile
               data-show={{tile.show}}
               data-mirrored={{if tile.mirrored 'true'}}
+              data-presenting={{if tile.presenting 'true'}}
               aria-label={{tile.label}}
-              style={{this.tileStyle}}
+              style={{if tile.presenting this.presentingTileStyle this.tileStyle}}
             >
               {{#if tile.track}}
                 <video
@@ -834,6 +874,7 @@ export default class MeetingCall
                 {{#each tile.status as |mark|}}<span> · {{mark}}</span>{{/each}}
               </figcaption>
               <TileMarks @marks={{tile.marks}} />
+              <TilePresenting @presenting={{tile.presenting}} @text={{this.texts.presentingMark}} />
             </figure>
           {{/each}}
         </div>

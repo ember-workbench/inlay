@@ -15,6 +15,11 @@ export interface PollSignature {
     user: string
     /** The origin of each write, for example the undo scope of the person. */
     origin?: unknown
+    /**
+     * True: the poll shows the question and the votes, and a person cannot vote, close it or
+     * open it. The options are disabled, and the button that closes the poll does not show.
+     */
+    readOnly?: boolean
   }
   Element: HTMLElement
 }
@@ -59,7 +64,13 @@ export default class Poll extends Component<PollSignature> {
     return this.args.poll.voteOf(this.args.user)
   }
 
+  /** A person cannot vote in a closed poll, or in a read-only poll. */
+  get disabled(): boolean {
+    return this.state.closed || this.args.readOnly === true
+  }
+
   vote = (option: string) => {
+    if (this.args.readOnly) return
     this.args.poll.vote(this.args.user, option, this.args.origin)
   }
 
@@ -86,7 +97,7 @@ export default class Poll extends Component<PollSignature> {
       <RadioGroup
         @value={{this.mine}}
         @onValueChange={{this.vote}}
-        @disabled={{this.state.closed}}
+        @disabled={{this.disabled}}
         aria-labelledby='{{this.id}}-question'
         style='display: grid; gap: 0.5rem'
         as |group|
@@ -99,11 +110,13 @@ export default class Poll extends Component<PollSignature> {
           </div>
         {{/each}}
       </RadioGroup>
-      <div>
-        <Button @variant='outline' data-test-inlay-poll-toggle {{on 'click' this.toggle}}>
-          {{if this.state.closed 'Open the poll' 'Close the poll'}}
-        </Button>
-      </div>
+      {{#unless @readOnly}}
+        <div>
+          <Button @variant='outline' data-test-inlay-poll-toggle {{on 'click' this.toggle}}>
+            {{if this.state.closed 'Open the poll' 'Close the poll'}}
+          </Button>
+        </div>
+      {{/unless}}
     </section>
   </template>
 }

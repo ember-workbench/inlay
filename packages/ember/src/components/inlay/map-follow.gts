@@ -89,14 +89,17 @@ export default class MapFollow extends Component<MapFollowSignature> {
     void Promise.resolve().then(() => {
       if (!isDestroying(this)) this.#write(args.camera)
     })
-    const stop = args.awareness.onChange(() => this.#remote())
+    // The host can remove the awareness and the map in one render, so the destructor uses the
+    // awareness of the start, not the argument.
+    const awareness = args.awareness
+    const stop = awareness.onChange(() => this.#remote())
     registerDestructor(this, () => {
       stop()
       this.#write.cancel()
       // The awareness can live longer than the map, for example when a different document opens.
-      setView(args.awareness, null)
-      setCursor(args.awareness, null)
-      setSelection(args.awareness, null)
+      setView(awareness, null)
+      setCursor(awareness, null)
+      setSelection(awareness, null)
     })
   }
 

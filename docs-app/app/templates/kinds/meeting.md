@@ -106,8 +106,8 @@ A meeting cannot open in a meeting. The host app shows a document beside the cal
 
 ### Present a document
 
-A person can present an open document. The others can then follow the presenter (work item
-WI-B4). The meeting keeps one presenter, in the map `meeting:present`:
+A person can present an open document (work item WI-B4). The meeting keeps one presenter, in
+the map `meeting:present`. The host app shows the presented document to the other people:
 
 ```ts
 meeting.present({ user: 'ana', name: 'Ana Lima', document: 'd1', at: 2500 })
@@ -116,9 +116,17 @@ meeting.stopPresenting('ana')
 ```
 
 `document` is the id of the record in `meeting:documents`. A new presenter replaces the old one.
-When two people present at the same time, each peer shows the same presenter. Only the presenter
-can stop. When the document closes, the presentation ends. To follow is local state of each
-client: it is not in the document.
+When two people present at the same time, each peer shows the same presenter. `stopPresenting`
+takes the id of the presenter, and does nothing for a different person. When the document
+closes, the presentation ends.
+
+The meeting does not know who is in the call. A host app that sees that the presenter is no
+longer in the call stops the presentation with the id of the presenter. The meet page does this.
+
+On the meet page, a presentation puts each other person on a stage: the presented document
+shows in the place of the workspace, and only the presenter can change it. A slides document
+shows the slide and the pointer of the presenter. Each other kind shows its content, and each
+person scrolls on their own.
 
 ## Roles and requests
 

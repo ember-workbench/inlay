@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
-import { visit } from '@ember/test-helpers'
+import { currentRouteName, visit } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { label, role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -175,9 +175,15 @@ class FakeLinks extends Service {
     const room = this.codes.get(code)
     return room ? { code, room, title: '', brand: '', colours: {}, image: false } : undefined
   }
+  /** As the real service: the code that the open page wrote into the address bar. */
+  written: string | null = null
   show(code: string, hash: string) {
     this.shown.push(code)
     this.hash = hash
+    this.written = code
+  }
+  forget() {
+    this.written = null
   }
 }
 
@@ -408,6 +414,24 @@ module('Acceptance | the meet page', function (hooks) {
     await a11yAudit()
   })
 
+  test('the router keeps the page that wrote a short link, with its call (the bug of the Workspace tab)', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await linkIs(`${MEET}/kqz-mwtr-pfa`)
+    await join()
+    // A hash event at the short link makes the router read the address: `/kqz-mwtr-pfa`.
+    await visit('/kqz-mwtr-pfa#mode=workspace').catch(() => undefined)
+    // A new page shows the join screen. The page of the call stays.
+    await call().self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().should.be.absent()
+    if (currentRouteName() !== 'meet') throw new Error(`The route is ${currentRouteName()}.`)
+    // The page that wrote the link closed: the link opens as each other link.
+    await visit('/')
+    await visit('/kqz-mwtr-pfa')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    if (currentRouteName() !== 'meet-link') throw new Error(`The route is ${currentRouteName()}.`)
+  })
+
   test('a short link that the relay does not know says so', async function () {
     await visit('/abc-defg-hjk')
     const unknown = InlayHarness.at(ember(), testId('meet-unknown-link'))
@@ -464,8 +488,9 @@ module('Acceptance | the meet page', function (hooks) {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
     await join()
-    // The fake devices have a camera, no microphone and no screen share.
-    await call().controls.should.deep.equal(['Camera', 'Hand', 'React', 'Chat', 'Leave'])
+    // The fake devices have a camera, no microphone and no screen share. Present is for the
+    // documents of the meeting too, so it shows with no screen share.
+    await call().controls.should.deep.equal(['Camera', 'Present', 'Hand', 'React', 'Chat', 'Leave'])
     await call().toggleCamera()
     await call().cameraOff.should.be.true()
     await call().leave()

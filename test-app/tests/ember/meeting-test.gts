@@ -76,6 +76,11 @@ const logOf = (engine: FakeTranscriber | undefined) => (engine?.log ?? []).join(
 let n = 0
 const newId = () => `id-${++n}`
 
+/** The tile of the presenter, which a test changes. */
+class PresenterState {
+  @tracked presenter: string | undefined = 'ben'
+}
+
 module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
   setupRenderingTest(hooks)
   hooks.afterEach(() => stopFakeMedia())
@@ -337,6 +342,34 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     const view = new MeetingCallHarness(ember())
     await view.marks.should.deep.equal(['Hand raised'])
     await a11yAuditChecked()
+  })
+
+  test('the tile of the person who presents has the mark "Presenting"', async function () {
+    const call = new FakeCall()
+    call.join()
+    call.addPeer('ben')
+    const state = new PresenterState()
+    await render(
+      <template>
+        <MeetingCall
+          @call={{call}}
+          @name="Ana Lima"
+          @nameOf={{nameOf}}
+          @presenter={{state.presenter}}
+        />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.presenting.should.deep.equal(['Ben Okafor'])
+    await view.presentingMark.should.equal('Presenting')
+    await a11yAuditChecked()
+    state.presenter = 'local'
+    await settled()
+    await view.presenting.should.deep.equal(['Ana Lima (you)'])
+    state.presenter = undefined
+    await settled()
+    await view.presenting.should.deep.equal([])
+    await view.presentingMark.should.be.null()
   })
 
   test('the view follows a change of @layout after the start', async function () {
@@ -1045,38 +1078,75 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     await log().text.should.equal('open poll-7')
   })
 
-  test('presents a document, and stops (WI-B4)', async function () {
-    const { panel } = await showDocuments()
+  test('presents a document, and the button of the presented document is disabled (WI-B4)', async function () {
+    const { meeting, panel } = await showDocuments()
     await panel.open('Documents')
-    await panel.presenter.should.be.null()
+    await panel.presenting.should.deep.equal([])
     await panel.present('Sprint board')
-    await panel.presenter.should.equal('You present Sprint board.')
+    await panel.presenting.should.deep.equal(['Sprint board'])
+    await panel.canPresent('Sprint board').should.be.false()
+    await panel.canPresent('Lunch').should.be.true()
+    if (meeting.presentation()?.user !== 'ana')
+      throw new Error('The panel did not write the presentation of the user.')
     await a11yAuditChecked()
-    await panel.stopPresenting()
-    await panel.presenter.should.be.null()
   })
 
-  test('follows the presenter to each document that the presenter shows (WI-B4)', async function () {
+  test('with @onPresent the host decides: the panel writes no presentation', async function () {
+    const meeting = memoryMeeting()
+    meeting.openDocument({ id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board' })
+    const asked: string[] = []
+    const present = (document: MeetingDocument) => asked.push(document.title)
+    await render(
+      <template>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user="ana"
+          @name="Ana Lima"
+          @tab="documents"
+          @onPresent={{present}}
+        />
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.present('Sprint board')
+    if (asked.join() !== 'Sprint board') throw new Error(`The host got: ${asked.join()}`)
+    if (meeting.presentation() !== null) throw new Error('The panel wrote a presentation.')
+    await panel.presenting.should.deep.equal([])
+  })
+
+  test('@openDisabled disables each Open button, for a host that shows a stage', async function () {
+    const meeting = memoryMeeting()
+    meeting.openDocument({ id: 'd1', doc: 'board-42', kind: 'board', title: 'Sprint board' })
+    const open = () => undefined
+    await render(
+      <template>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user="ana"
+          @name="Ana Lima"
+          @tab="documents"
+          @onOpenDocument={{open}}
+          @openDisabled={{true}}
+        />
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.canOpen('Sprint board').should.be.false()
+    await panel.canPresent('Sprint board').should.be.true()
+    await a11yAuditChecked()
+  })
+
+  test('says who presents, and has no presenter block and no Follow control', async function () {
     const { meeting, panel } = await showDocuments()
     meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: NOW })
     await settled()
-    await panel.presenter.should.equal('Ben Okafor presents Sprint board.')
     await panel.announcement.should.equal('Ben Okafor presents Sprint board.')
-    await panel.following.should.be.false()
+    await panel.hasFollow.should.be.false()
     await log().text.should.equal('')
-    await a11yAuditChecked()
-    await panel.toggleFollow()
-    await panel.following.should.be.true()
-    await log().text.should.equal('open board-42')
-    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd2', at: NOW + 1 })
-    await settled()
-    await log().text.should.equal('open board-42 | open poll-7')
-    await panel.toggleFollow()
-    meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: NOW + 2 })
-    await settled()
-    await log().text.should.equal('open board-42 | open poll-7')
+    await panel.open('Documents')
+    await panel.presenting.should.deep.equal(['Sprint board'])
     meeting.stopPresenting('ben')
     await settled()
-    await panel.presenter.should.be.null()
+    await panel.presenting.should.deep.equal([])
   })
 })

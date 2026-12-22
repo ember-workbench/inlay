@@ -19,6 +19,8 @@ interface BoardLanesSignature {
     /** The accessible name of the board. */
     label: string
     lanes: ReadonlyArray<BoardLane>
+    /** True: the cards show, and a person cannot move them. */
+    readOnly?: boolean
     /** Called with the key of a lane when the person clicks its add button. */
     onAdd?: (lane: string) => unknown
     /** The colour of the ring of a card: a different person selects it. */
@@ -49,7 +51,7 @@ export default class BoardLanes extends Component<BoardLanesSignature> {
         @items={{@items}}
         @label={{@label}}
         @laneOf={{statusOf}}
-        @onMove={{@cards.move}}
+        @onMove={{unless @readOnly @cards.move}}
         @cardLabel={{titleOf}}
         @estimateSize={{CARD_SIZE}}
         @dropPlace='gap'

@@ -20,6 +20,12 @@ export interface OutlineSignature {
     awareness?: PresenceAwareness
     /** The origin of each move, for example the undo scope of the person. */
     origin?: unknown
+    /**
+     * True: the keys do not move an item, and the tree has `data-read-only`. The arrows still
+     * move the focus, and open and close an item, so a person with a screen reader reads the
+     * tree. ARIA does not allow `aria-readonly` on a tree.
+     */
+    readOnly?: boolean
   }
   Element: HTMLUListElement
 }
@@ -142,6 +148,8 @@ export default class Outline extends Component<OutlineSignature> {
     const siblings = records.children(parent)
     const at = siblings.findIndex(record => record.id === id)
     const { key, altKey, shiftKey } = event
+    const moves = key === 'Tab' || (altKey && (key === 'ArrowUp' || key === 'ArrowDown'))
+    if (moves && this.args.readOnly) return false
     if (key === 'Tab' && !shiftKey) {
       const above = siblings[at - 1]
       if (!above) return false
@@ -190,6 +198,7 @@ export default class Outline extends Component<OutlineSignature> {
     <ul
       role='tree'
       aria-label={{@label}}
+      data-read-only={{if @readOnly 'true'}}
       data-test-inlay-outline
       data-state={{if this.rows.length 'ready' 'empty'}}
       style='list-style: none; margin: 0; padding: 0'

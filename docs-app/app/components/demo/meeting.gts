@@ -3,7 +3,9 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
+import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
+import { Badge, Button } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
@@ -97,8 +99,9 @@ function seedMeeting(handle: DocHandle): void {
 const planOf = (handle: DocHandle) => board(handle.map('demo:plan'), { lane: 'status' })
 
 /**
- * The stage above the tiles: the document that a person presents, as each person sees it. The
- * demo can show a board. A different kind shows its title only.
+ * The stage above the tiles: the document that a person presents, as each person sees it. Only
+ * the presenter can change it: each other person sees it view only. The presenter stops the
+ * presentation here. The demo can show a board. A different kind shows its title only.
  */
 class Presented extends Component<{ Args: { handle: DocHandle; name: string } }> {
   readonly cards: Board
@@ -129,8 +132,15 @@ class Presented extends Component<{ Args: { handle: DocHandle; name: string } }>
     const presentation = meeting.presentation()
     const document = meeting.documents().find(open => open.id === presentation?.document)
     if (!presentation || !document) return undefined
-    return { by: presentation.name, title: document.title, board: document.kind === 'board' }
+    return {
+      by: presentation.name,
+      title: document.title,
+      board: document.kind === 'board',
+      viewOnly: presentation.user !== userOf(this.args.name),
+    }
   }
+
+  stop = () => meetingOf(this.args.handle).stopPresenting(userOf(this.args.name))
 
   <template>
     {{#if this.presented}}
@@ -139,15 +149,30 @@ class Presented extends Component<{ Args: { handle: DocHandle; name: string } }>
           <strong>{{this.presented.by}}</strong>
           presents
           {{this.presented.title}}
+          {{#if this.presented.viewOnly}}
+            <Badge @variant='outline' data-test-demo-meeting-view-only>View only</Badge>
+          {{else}}
+            <Button
+              @size='sm'
+              @variant='outline'
+              data-test-demo-meeting-stop
+              {{on 'click' this.stop}}
+            >Stop presenting</Button>
+          {{/if}}
         </p>
         {{#if this.presented.board}}
-          <BoardLanes
-            @cards={{this.cards}}
-            @items={{this.items}}
-            @label='The plan of {{@name}}'
-            @lanes={{PLAN_LANES}}
-            @onAdd={{this.add}}
-          />
+          {{! Read-only for a person who does not present: the board has no @onMove and no add
+              button, so a card does not move. A screen reader reads the board. }}
+          <div data-test-demo-meeting-stage>
+            <BoardLanes
+              @cards={{this.cards}}
+              @items={{this.items}}
+              @label='The plan of {{@name}}'
+              @lanes={{PLAN_LANES}}
+              @readOnly={{this.presented.viewOnly}}
+              @onAdd={{unless this.presented.viewOnly this.add}}
+            />
+          </div>
         {{/if}}
       </section>
     {{/if}}

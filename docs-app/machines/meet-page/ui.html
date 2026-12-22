@@ -58,14 +58,13 @@
   <p class="mp-note" data-when="page.joining">Joining the meeting.</p>
   <p class="mp-note" data-when="page.reconnecting">The connection dropped. Reconnecting.</p>
   <p class="mp-note" data-when="screen.refused">The screen share did not start.</p>
-  <p class="mp-note mp-accent" data-when="presenter.offered">
-    <span data-text="Presenter"></span>.
-    <button type="button" class="sd-btn small primary" data-send="follow">Follow</button>
-    <span class="mp-muted">Esc closes this notice.</span>
-  </p>
-  <p class="mp-note mp-accent" data-when="presenter.following">
-    You follow: <span data-text="Presenter"></span>.
-    <button type="button" class="sd-btn small" data-send="unfollow">Stop follow</button>
+  <!-- The take-over question, above the stage. -->
+  <p class="mp-note mp-accent" data-when="presentation.takeOverAsked">
+    <b><span data-text="Presenter"></span> now.</b>
+    If you present, that presentation stops.
+    <button type="button" class="sd-btn small" data-send="cancelTakeOver">Cancel</button>
+    <button type="button" class="sd-btn small primary" data-send="confirmTakeOver">Present</button>
+    <span class="mp-muted">Esc closes the question.</span>
   </p>
   <p class="mp-note mp-danger" data-when="muteRequest.asked">
     A host asks you to mute.
@@ -228,14 +227,45 @@
             Form
           </button>
         </div>
-        <p class="mp-muted" data-when="document.none">
-          No document is open. Make a document, or open one from the Documents tab.
+        <!-- The bar of the presenter, below the document tabs. -->
+        <p class="mp-note mp-accent" data-when="presentation.mine">
+          You present: <span data-text="Presenter"></span>. The others see this document. They
+          cannot change it.
+          <button type="button" class="sd-btn small primary" data-send="stopPresenting">
+            Stop presenting
+          </button>
         </p>
-        <p class="mp-muted" data-when="document.opening">The relay opens the document.</p>
-        <div class="mp-tile mp-big" data-when="document.open">The document of the meeting</div>
-        <p class="mp-note mp-danger" data-when="document.failed">
-          The relay did not give the document. A room has up to 16 documents.
+        <p class="mp-note mp-accent" data-when="presentation.mineAway">
+          You present: <span data-text="Presenter"></span>. You look at a different tab now.
+          <button type="button" class="sd-btn small" data-send="presentThis">
+            Present this document
+          </button>
+          <button type="button" class="sd-btn small primary" data-send="stopPresenting">
+            Stop presenting
+          </button>
         </p>
+        <!-- The stage of the audience, in the place of the workspace. -->
+        <div data-when="presentation.theirs presentation.takeOverAsked">
+          <p class="mp-note"><b data-text="Presenter"></b> · View only</p>
+          <p class="mp-muted" data-when="stageDocument.opening">The document opens.</p>
+          <div class="mp-tile mp-big" data-when="stageDocument.shown">
+            The presented document, read-only
+          </div>
+          <p class="mp-note mp-danger" data-when="stageDocument.failed">
+            The relay did not give the document.
+            <button type="button" class="sd-btn small" data-send="retryStageDocument">Retry</button>
+          </p>
+        </div>
+        <div data-when="presentation.none presentation.mine presentation.mineAway">
+          <p class="mp-muted" data-when="document.none">
+            No document is open. Make a document, or open one from the Documents tab.
+          </p>
+          <p class="mp-muted" data-when="document.opening">The relay opens the document.</p>
+          <div class="mp-tile mp-big" data-when="document.open">The document of the meeting</div>
+          <p class="mp-note mp-danger" data-when="document.failed">
+            The relay did not give the document. A room has up to 16 documents.
+          </p>
+        </div>
       </div>
       <aside class="mp-side">
         <div class="mp-strip">
@@ -243,8 +273,21 @@
           <div class="mp-tile">You</div>
         </div>
         <b>Meeting panel</b>
-        <button type="button" class="sd-btn small" data-send="openDocument">
-          Documents: open Roadmap
+        <button
+          type="button"
+          class="sd-btn small"
+          data-send="openDocument"
+          data-args='[{"id":"d-slides","title":"Slides"}]'
+        >
+          Documents: open Slides
+        </button>
+        <button
+          type="button"
+          class="sd-btn small"
+          data-send="openDocument"
+          data-args='[{"id":"d-board","title":"Board"}]'
+        >
+          Documents: open Board
         </button>
       </aside>
     </div>
@@ -269,9 +312,46 @@
       <button type="button" class="sd-btn primary" data-send="startCamera" data-when="camera.off">
         Turn on camera
       </button>
-      <button type="button" class="sd-btn" data-send="shareScreen" data-when-not="screen.mine">
-        Share screen
-      </button>
+      <button type="button" class="sd-btn" data-send="togglePresent">Present</button>
+      <!-- The menu "Present to the meeting". The page closes it at each choice. -->
+      <span class="mp-row" data-when="menu.present">
+        <span class="mp-row" data-when-not="presentation.theirs">
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="present"
+            data-args='[{"id":"d-slides","title":"Slides"}]'
+          >
+            Slides
+          </button>
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="present"
+            data-args='[{"id":"d-board","title":"Board"}]'
+          >
+            Board
+          </button>
+          <button type="button" class="sd-btn small" data-send="shareScreen">
+            Your screen or a window
+          </button>
+        </span>
+        <!-- On the stage, a choice shows the take-over question. -->
+        <span class="mp-row" data-when="presentation.theirs">
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="askTakeOver"
+            data-args='[{"id":"d-board","title":"Board"}]'
+          >
+            Board
+          </button>
+          <button type="button" class="sd-btn small" data-send="askTakeOver" data-args='["screen"]'>
+            Your screen or a window
+          </button>
+        </span>
+        <button type="button" class="sd-btn small" data-send="closeMenu">Click out</button>
+      </span>
       <button type="button" class="sd-btn primary" data-send="stopShare" data-when="screen.mine">
         Stop the share
       </button>
