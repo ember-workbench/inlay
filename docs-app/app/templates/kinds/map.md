@@ -106,8 +106,8 @@ makes to follow has no original event, so it does not stop follow. When the user
 follow stops, and the component writes the camera of the user again.
 
 Each other person has a chip on the map. A click on a chip follows the person, and a click on the
-pressed chip stops follow. During follow, the map has a frame in the colour of the person and the
-note "You follow Ben". In a map narrower than 760 px, only the pressed chip shows the follow.
+chip of the person stops follow. During follow, the map has a frame in the colour of the person and the
+note "You follow Ben". In a map narrower than 760 px, only the chip shows the follow.
 
 ## The pointers, the tools and the features card
 

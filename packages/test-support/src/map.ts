@@ -1,15 +1,15 @@
 import { Harness, testId } from '@harnessed-ts/core'
 import { InlayHarness } from './inlay-harness'
 
-/** A harness that reads which of its toggle buttons are pressed. */
+/** A harness that reads which of its toggle buttons are on. */
 class PressedHarness extends InlayHarness {
-  /** The texts of the elements `id` that have `aria-pressed="true"`. */
-  protected async pressedTexts(id: string): Promise<string[]> {
+  /** The texts of the elements `id` that have the value `true` in `attribute`. */
+  protected async pressedTexts(id: string, attribute = 'aria-pressed'): Promise<string[]> {
     const all = this.elementBy(testId(id))
     const texts = await all.texts()
     const pressed: string[] = []
     for (const [index, text] of texts.entries())
-      if ((await all.nth(index).attribute('aria-pressed')) === 'true')
+      if ((await all.nth(index).attribute(attribute)) === 'true')
         pressed.push(text.replace(/\s+/g, ' ').trim())
     return pressed
   }
@@ -38,9 +38,9 @@ export class MapHarness extends PressedHarness {
     return this.elementBy(testId('inlay-map-person')).texts()
   }
 
-  /** The names of the people whose chip is pressed: the person that the user follows. */
+  /** The text of the chip of the person that the user follows, for example `Following Ben`. */
   async pressed(): Promise<string[]> {
-    return this.pressedTexts('inlay-map-follow')
+    return this.pressedTexts('inlay-map-follow', 'data-followed')
   }
 
   /** The colour of the frame of the map during follow, or null when there is no frame. */
@@ -58,7 +58,7 @@ export class MapHarness extends PressedHarness {
     }[]
   }
 
-  /** Clicks the chip of the person `name`: it follows the person, or stops follow when pressed. */
+  /** Clicks the chip of the person `name`: it follows the person, or stops follow of that person. */
   async follow(name: string): Promise<void> {
     const index = (await this.people()).indexOf(name)
     if (index === -1) throw new Error(`The map has nobody named "${name}" to follow.`)

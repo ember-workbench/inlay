@@ -7,7 +7,7 @@ import { ember } from '@harnessed-ts/ember'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import type { MapFollowApi } from '@inlay-ts/ember'
 import { cursors, MemoryAwareness, setSelection, views } from '@inlay-ts/core'
-import { MapHarness, MapToolsHarness } from '@inlay-ts/test-support'
+import { InlayHarness, MapHarness, MapToolsHarness } from '@inlay-ts/test-support'
 import type { StoredFeature } from '@inlay-ts/meridian'
 import { testId } from '@harnessed-ts/core'
 
@@ -93,6 +93,25 @@ class DrawLike extends Component<{ Args: { mode: string; onDeselect: () => void 
   }
   <template>{{(this.sync)}}</template>
 }
+
+/** The places of the pointer that `awareness` sends, in order. */
+class Sent {
+  @tracked places: string[] = []
+  constructor(awareness: MemoryAwareness) {
+    let last = 'none'
+    awareness.onChange(() => {
+      const cursor = awareness.getStates().get(awareness.clientId)?.['cursor'] ?? null
+      const place = cursor === null ? 'none' : JSON.stringify(cursor)
+      if (place !== last) this.places = [...this.places, place]
+      last = place
+    })
+  }
+  get text() {
+    return this.places.join(' ')
+  }
+}
+
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
 /** Opens and closes the map of a person. */
 class Shown {
@@ -247,6 +266,47 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await waitUntil(() => cursors(chi).length === 0)
   })
 
+  test('writes the pointer of the user one time in each frame', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const yielded = new Yielded()
+    const sent = new Sent(ana)
+    const shown = new Shown()
+    await render(
+      <template>
+        {{#if shown.map}}
+          <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>{{yielded.keep map}}</MapFollow>
+        {{/if}}
+        <output data-test-inlay data-state={{sent.text}} />
+      </template>,
+    )
+    const places = new InlayHarness(ember())
+    const listeners: Record<string, (event: { lngLat: { lng: number; lat: number } }) => void> = {}
+    yielded.api!.onLoad({
+      on: (type, listener) => (listeners[type] = listener),
+      project: ([lng, lat]) => ({ x: lng, y: lat }),
+    })
+    const move = (lng: number) => listeners['mousemove']!({ lngLat: { lng, lat: 48 } })
+    move(1)
+    move(2)
+    move(3)
+    await nextFrame()
+    await settled()
+    await places.state.should.equal('{"x":3,"y":48}')
+    // The pointer leaves the map before the frame of its last move.
+    move(4)
+    listeners['mouseout']!({ lngLat: { lng: 4, lat: 48 } })
+    await nextFrame()
+    await settled()
+    await places.state.should.equal('{"x":3,"y":48} none')
+    // The map closes before the frame of the last move.
+    move(5)
+    shown.map = false
+    await settled()
+    await nextFrame()
+    await settled()
+    await places.state.should.equal('{"x":3,"y":48} none')
+  })
+
   test('writes the feature that the user selects, so the others see who edits it', async function () {
     const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
     const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
@@ -332,6 +392,7 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
       project: ([lng, lat]) => ({ x: lng, y: lat }),
     })
     yielded.api!.onSelect({ id: 'f1' })
+    await nextFrame()
     await settled()
     await chiMap.pointers.should.deep.equal([{ name: 'Ana', lng: 2.3, lat: 48.8 }])
     await chiMap.follow('Ana')
