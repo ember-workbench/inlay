@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render } from '@ember/test-helpers'
+import { render, settled } from '@ember/test-helpers'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -530,6 +530,40 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.openError.should.equal('')
     const lines = InlayHarness.at(ember(), testId('written'))
     await lines.text.should.equal('opened')
+  })
+
+  test('Back is off while the room opens, and on again when the room did not open', async function () {
+    const { draft, agent } = designSetup('acme')
+    const meeting = memoryMeeting()
+    let fail: (error: Error) => void = () => {}
+    const createDocument = () =>
+      new Promise<string>((_resolve, reject) => {
+        fail = reject
+      })
+    const back = () => {}
+    await render(
+      <template>
+        <MeetingSetup
+          @draft={{draft}}
+          @agent={{agent}}
+          @meeting={{meeting}}
+          @user="ana"
+          @createDocument={{createDocument}}
+          @onBack={{back}}
+        />
+      </template>,
+    )
+    const setup = new MeetingSetupHarness(ember())
+    await setup.checkMeeting()
+    await setup.canLeave.should.be.true()
+    // The relay does not answer yet: the room stays in the opening state.
+    await setup.openRoom()
+    await setup.state.should.equal('opening')
+    await setup.canLeave.should.be.false()
+    fail(new Error('The relay is down.'))
+    await settled()
+    await setup.state.should.equal('failed')
+    await setup.canLeave.should.be.true()
   })
 
   test('"Open the room" writes the meeting before the first person joins', async function () {

@@ -21,6 +21,11 @@ The main action is "Check the meeting" in the interview, and "Open the room" in 
 by hand. On a phone the modes are a second row. The bar of `Main.dc.html` and of `setup.png` is
 older; the end-to-end tests have the pictures of the bar (`bar-*.png`).
 
+- `Bar-Desktop-Talk.dc.html` and `Bar-Desktop-Check.dc.html`: the bar at 1280 px, in the
+  interview and in the check step.
+- `Bar-Phone-Talk.dc.html` and `Bar-Phone-Check.dc.html`: the bar at 390 px, with the modes as
+  a second row.
+
 ## The pictures of the build
 
 `compare.mjs` takes pictures of the built stories, at the size of the design, and drives the

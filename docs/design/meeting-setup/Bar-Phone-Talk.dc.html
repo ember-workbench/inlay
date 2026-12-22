@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A · Phone · Setup: interview</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 390px;
+          height: 844px;
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+          background: #0b1215;
+          color: #e5eef1;
+          font-family: Inter, system-ui, sans-serif;
+          font-size: 15px;
+          line-height: 1.5;
+        "
+      >
+        <header
+          style="
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 56px;
+            padding: 0 12px;
+            box-sizing: border-box;
+            border-bottom: 1px solid #22323a;
+          "
+        >
+          <button
+            type="button"
+            aria-label="Back"
+            style="
+              flex: none;
+              width: 44px;
+              height: 44px;
+              border: 0;
+              border-radius: 8px;
+              background: transparent;
+              color: #e5eef1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M15 18l-6-6 6-6"></path>
+            </svg>
+          </button>
+          <div
+            style="
+              flex: 1;
+              min-width: 0;
+              display: flex;
+              flex-direction: column;
+              align-items: flex-start;
+              gap: 1px;
+            "
+          >
+            <span
+              style="
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 15px;
+                font-weight: 600;
+              "
+              >Q1 planning</span
+            ><span
+              style="
+                flex: none;
+                padding: 1px 9px;
+                border-radius: 999px;
+                background: #3a2a10;
+                color: #f5c37a;
+                font-size: 12px;
+                font-weight: 600;
+              "
+              >Draft</span
+            >
+          </div>
+          <button
+            type="button"
+            style="
+              flex: none;
+              height: 44px;
+              padding: 0 16px;
+              border-radius: 8px;
+              font:
+                600 15px Inter,
+                system-ui,
+                sans-serif;
+              white-space: nowrap;
+              border: 0;
+              background: #34d399;
+              color: #062018;
+            "
+          >
+            Check the meeting</button
+          ><button
+            type="button"
+            aria-label="Light or dark"
+            style="
+              flex: none;
+              width: 36px;
+              height: 36px;
+              border: 1px solid #22323a;
+              border-radius: 8px;
+              background: #121b1f;
+              color: #e5eef1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"
+              ></path>
+            </svg>
+          </button>
+        </header>
+        <div style="flex: none; padding: 6px 12px; border-bottom: 1px solid #22323a">
+          <div
+            role="group"
+            style="
+              display: flex;
+              gap: 2px;
+              padding: 3px;
+              border-radius: 10px;
+              background: #0f171a;
+              border: 1px solid #22323a;
+            "
+          >
+            <button
+              type="button"
+              aria-pressed="true"
+              style="
+                flex: 1;
+                height: 40px;
+                padding: 0 12px;
+                border: 0;
+                border-radius: 7px;
+                font:
+                  600 14px Inter,
+                  system-ui,
+                  sans-serif;
+                white-space: nowrap;
+                background: #22323a;
+                color: #e5eef1;
+              "
+            >
+              With the agent</button
+            ><button
+              type="button"
+              aria-pressed="false"
+              style="
+                flex: 1;
+                height: 40px;
+                padding: 0 12px;
+                border: 0;
+                border-radius: 7px;
+                font:
+                  600 14px Inter,
+                  system-ui,
+                  sans-serif;
+                white-space: nowrap;
+                background: transparent;
+                color: #98a8ae;
+              "
+            >
+              By hand
+            </button>
+          </div>
+        </div>
+        <main
+          style="
+            flex: 1;
+            min-height: 0;
+            width: 100%;
+            max-width: 824px;
+            margin: 0 auto;
+            box-sizing: border-box;
+            padding: 12px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+          "
+        >
+          <p style="margin: 0; font-size: 13px; color: #98a8ae">Ready to check</p>
+          <div style="display: flex; gap: 12px; align-items: flex-start">
+            <span
+              aria-hidden="true"
+              style="
+                flex: none;
+                width: 32px;
+                height: 32px;
+                border-radius: 8px;
+                background: #1b2a30;
+                color: #34d399;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              "
+              ><svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg
+            ></span>
+            <p style="margin: 0; padding-top: 5px">
+              Tell me about the meeting in your own words: the name, the time, the agenda and the
+              documents.
+            </p>
+          </div>
+          <p
+            style="
+              margin: 0;
+              align-self: flex-end;
+              max-width: 86%;
+              padding: 10px 14px;
+              background: #1b2a30;
+              border-radius: 14px 14px 4px 14px;
+            "
+          >
+            Q1 planning, 14 January at 17:00, for 45 minutes. Agenda: the Q4 numbers, the hiring
+            plan, next steps.
+          </p>
+          <div style="display: flex; gap: 12px; align-items: flex-start">
+            <span
+              aria-hidden="true"
+              style="
+                flex: none;
+                width: 32px;
+                height: 32px;
+                border-radius: 8px;
+                background: #1b2a30;
+                color: #34d399;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              "
+              ><svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg
+            ></span>
+            <p style="margin: 0; padding-top: 5px">
+              The meeting has what the room needs. Check it when you are ready.
+            </p>
+          </div>
+          <span style="flex: 1"></span>
+          <div
+            style="
+              flex: none;
+              background: #121b1f;
+              border: 1px solid #22323a;
+              border-radius: 12px;
+              border-radius: 16px;
+              padding: 8px;
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="display: flex; align-items: center; gap: 8px">
+              <span style="flex: 1; min-width: 0; padding: 0 8px; color: #98a8ae"
+                >Tell the agent</span
+              ><button
+                type="button"
+                aria-label="Talk"
+                style="
+                  flex: none;
+                  width: 44px;
+                  height: 44px;
+                  border: 0;
+                  border-radius: 8px;
+                  background: transparent;
+                  color: #e5eef1;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                "
+              >
+                <svg
+                  aria-hidden="true"
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"
+                  ></path>
+                </svg></button
+              ><button
+                type="button"
+                style="
+                  flex: none;
+                  height: 44px;
+                  padding: 0 16px;
+                  border-radius: 8px;
+                  font:
+                    600 15px Inter,
+                    system-ui,
+                    sans-serif;
+                  white-space: nowrap;
+                  border: 0;
+                  background: #34d399;
+                  color: #062018;
+                "
+              >
+                Send
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+      class Component extends DCLogic {
+      renderVals() {
+      return {};
+      }
+      }
+    </script>
+  </body>
+</html>
