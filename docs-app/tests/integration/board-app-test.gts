@@ -2,11 +2,13 @@
 // (`BoardDemo`), with a seed of the test. The demo page has no control that writes a tag out of
 // the palette, so these cases cannot start from the page.
 import { module, test } from 'qunit'
-import { render } from '@ember/test-helpers'
+import { render, settled } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { sync } from '@inlay-ts/conformance'
 import { openDoc } from '@inlay-ts/core'
 import { board } from '@inlay-ts/lattice'
 import { AppWindowHarness, BoardHarness, InlayHarness } from '@inlay-ts/test-support'
@@ -39,7 +41,9 @@ const seed = (handle: DocHandle) => {
 }
 
 const ANA = [role('group', { name: 'Pane of Ana' })]
+const BEN = [role('group', { name: 'Pane of Ben' })]
 const windowOfAna = () => AppWindowHarness.at(ember(), testId('demo-app-window'), ANA)
+const windowOfBen = () => AppWindowHarness.at(ember(), testId('demo-app-window'), BEN)
 const boardOf = (name: string) => BoardHarness.at(ember(), role('region', { name }))
 
 module('Integration | the Board app', function (hooks) {
@@ -62,9 +66,10 @@ module('Integration | the Board app', function (hooks) {
     const ben = boardOf('Lanes of Ben').lane('Doing')
     await ana.waitForCard('Move the old cards')
     await ana.select('Move the old cards')
-    await (await ben.card('Move the old cards')).tags.should.deep.equal(['Legacy', 'Docs'])
-
     // The tags of the palette come first, in the order of the palette. Then the other tags.
+    await (await ben.card('Move the old cards')).tags.should.deep.equal(['Docs', 'Legacy'])
+
+    // A change writes only the field of its tag. The tags list of the old card stays.
     await windowOfAna().toggle('Site')
     await (await ana.card('Move the old cards')).tags.should.deep.equal(['Docs', 'Site', 'Legacy'])
     await (await ben.card('Move the old cards')).tags.should.deep.equal(['Docs', 'Site', 'Legacy'])
@@ -72,5 +77,134 @@ module('Integration | the Board app', function (hooks) {
     await windowOfAna().toggle('Docs')
     await (await ana.card('Move the old cards')).tags.should.deep.equal(['Site', 'Legacy'])
     await (await ben.card('Move the old cards')).tags.should.deep.equal(['Site', 'Legacy'])
+  })
+
+  /**
+   * Two panes of one document with no link: each person writes offline, and `sync` merges the two
+   * documents after the step. This is the same as two people who write at the same time.
+   */
+  async function renderOffline(seedOf = seedBoard): Promise<() => Promise<void>> {
+    const engine = yjsEngine()
+    const anaDoc = engine.create()
+    seedOf(anaDoc)
+    const benDoc = engine.load(anaDoc.snapshot())
+    await render(
+      <template>
+        <div role='group' aria-label='Pane of Ana'>
+          <BoardAppPane @handle={{anaDoc}} @name='Ana' />
+        </div>
+        <div role='group' aria-label='Pane of Ben'>
+          <BoardAppPane @handle={{benDoc}} @name='Ben' />
+        </div>
+      </template>,
+    )
+    return async () => {
+      sync(anaDoc, benDoc)
+      await settled()
+    }
+  }
+
+  test('a move and a change of the title at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().choose('Lane', 'doing')
+    await windowOfBen().fill('Card title', 'Ship all the demos')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      await boardOf(name).lane('Doing').waitForCard('Ship all the demos')
+      await boardOf(name).lane('To do').cards.should.not.contain('Ship the demos')
+    }
+  })
+
+  test('a move and a change of a tag at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().choose('Lane', 'done')
+    await windowOfBen().toggle('Docs')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const done = boardOf(name).lane('Done')
+      await done.waitForCard('Ship the demos')
+      await (await done.card('Ship the demos')).tags.should.deep.equal(['Docs', 'Site', 'Q/A'])
+    }
+  })
+
+  test('two changes of two different tags of one card at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().toggle('Docs')
+    await windowOfBen().toggle('Q/A')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const todo = boardOf(name).lane('To do')
+      await (await todo.card('Ship the demos')).tags.should.deep.equal(['Docs', 'Site'])
+    }
+
+    // A second pair of changes, now on the tag fields of the card.
+    await windowOfAna().toggle('Relay')
+    await windowOfBen().toggle('Site')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const todo = boardOf(name).lane('To do')
+      await (await todo.card('Ship the demos')).tags.should.deep.equal(['Docs', 'Relay'])
+    }
+  })
+
+  test('two changes of two different tags of an old card at the same time: no change is lost', async function () {
+    const merge = await renderOffline(seed)
+    await boardOf('Lanes of Ana').lane('Doing').select('Move the old cards')
+    await boardOf('Lanes of Ben').lane('Doing').select('Move the old cards')
+
+    // Each person writes only the field of one tag, so no change is lost.
+    await windowOfAna().toggle('Site')
+    await windowOfBen().toggle('Docs')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const doing = boardOf(name).lane('Doing')
+      await (await doing.card('Move the old cards')).tags.should.deep.equal(['Site', 'Legacy'])
+    }
+  })
+
+  test('a change of the assignee and a move at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().choose('Assignee', 'Mara Kim')
+    await windowOfBen().choose('Lane', 'done')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const done = boardOf(name).lane('Done')
+      await done.waitForCard('Ship the demos')
+      await (await done.card('Ship the demos')).assignee.should.equal('Mara Kim')
+    }
+  })
+
+  test('a move and a change of the due date at the same time: the two panes keep the two changes', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+
+    await windowOfAna().choose('Lane', 'doing')
+    await windowOfBen().fill('Due date', '2027-02-01')
+    await merge()
+
+    for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
+      const doing = boardOf(name).lane('Doing')
+      await doing.waitForCard('Ship the demos')
+      await (await doing.card('Ship the demos')).due.should.equal('Feb 1')
+    }
   })
 })

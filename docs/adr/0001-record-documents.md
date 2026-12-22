@@ -60,6 +60,8 @@ the document kinds and the Lattice board binding (decision G3 of [the plan](../p
 
 - Each record is one value, and the last write wins. Two people who change two fields of one
   record at the same time keep only one of the two changes.
+  [ADR 0013](0013-field-writes.md) adds field writes: a field write keeps the change of one field
+  when a different person moves the record or changes a different field at the same time.
 - A record never disappears because of a concurrent move and delete: it shows under the root.
 - Rank strings get longer with many moves to one place. The size benchmark of the PRD records it.
 - `EngineCapabilities` of Dovetail gets `code`, which is a major change, in the same 2.0 release

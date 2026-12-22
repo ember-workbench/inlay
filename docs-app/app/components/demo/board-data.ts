@@ -1,5 +1,6 @@
 // The sample data of the boards of the demos: the lanes, and the colours of the tags and of the
 // people. The colours are the colours of the design (docs/design/board).
+import { tagField } from '@inlay-ts/ember'
 import type { BoardPalette } from '@inlay-ts/ember'
 import type { Board } from '@inlay-ts/lattice'
 
@@ -40,6 +41,11 @@ export const BOARD_PALETTE = {
 
 /** The tags that the inspector of the Board app can set, in order. */
 export const BOARD_TAGS = Object.keys(BOARD_PALETTE.tags)
+
+/** The tag fields of a new card with the tags `names`: one field for each tag (ADR 0013). */
+export function tagsOn(...names: string[]): Record<string, true> {
+  return Object.fromEntries(names.map(name => [tagField(name), true]))
+}
 
 /** The people that the inspector of the Board app can assign, in order. */
 export const BOARD_PEOPLE = Object.keys(BOARD_PALETTE.people)

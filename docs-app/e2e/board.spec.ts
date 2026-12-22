@@ -128,7 +128,8 @@ test.describe('the board demo', () => {
     await expect(lifted).toHaveCSS('animation-duration', '0.2s')
     await expect(lifted).toHaveCSS('animation-timing-function', 'cubic-bezier(0.2, 0.9, 0.3, 1.1)')
     await expect(lifted).toHaveCSS('border-top-color', 'rgba(52, 211, 153, 0.45)')
-    // The pointer is still: the card has the rest angle of 1.8deg and the scale of 1.04.
+    // The pointer is still after a small move to the right: the card has the rest angle of 1.8deg
+    // in the direction of that move, and the scale of 1.04.
     await expect
       .poll(async () => {
         const [a, b] = (await style(lifted, 'transform')).match(/-?[\d.]+/g)?.map(Number) ?? []

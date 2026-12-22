@@ -13,14 +13,14 @@ import type { StyleSpecification } from 'maplibre-gl'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
 import type { PeerUser, RecordMap } from '@inlay-ts/core'
-import { MapFollow, MapTools } from '@inlay-ts/ember'
+import { MapFollow, MapTools, cardTags, tagField } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { drawSync } from '@inlay-ts/meridian'
 import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
-import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard } from './board-data.ts'
+import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard, tagsOn } from './board-data.ts'
 import BoardLanes from './board-lanes.gts'
 import { PLUS } from './icons.ts'
 import DemoRoom from './room.gts'
@@ -38,9 +38,7 @@ const statusOf = (card: Card) => String(card['status'])
 const titleOf = (card: Card) => String(card['title'])
 const assigneeOf = (card: Card) => (typeof card['assignee'] === 'string' ? card['assignee'] : '')
 const dueOf = (card: Card) => (typeof card['due'] === 'string' ? card['due'] : '')
-const tagsOf = (card: Card): string[] =>
-  Array.isArray(card['tags']) ? card['tags'].filter(tag => typeof tag === 'string') : []
-const hasTag = (card: Card, tag: string) => tagsOf(card).includes(tag)
+const hasTag = (card: Card, tag: string) => cardTags(card).includes(tag)
 
 export function seedBoard(handle: DocHandle): void {
   createDoc(handle, 'board')
@@ -50,7 +48,7 @@ export function seedBoard(handle: DocHandle): void {
     id: 'c1',
     title: 'Write the PRD',
     status: 'done',
-    tags: ['Docs'],
+    ...tagsOn('Docs'),
     assignee: 'Jo Grant',
     due: '2026-12-18',
   })
@@ -58,7 +56,7 @@ export function seedBoard(handle: DocHandle): void {
     id: 'c2',
     title: 'Build the relay',
     status: 'doing',
-    tags: ['Relay'],
+    ...tagsOn('Relay'),
     assignee: 'Mara Kim',
     due: '2026-12-29',
   })
@@ -66,7 +64,7 @@ export function seedBoard(handle: DocHandle): void {
     id: 'c3',
     title: 'Ship the demos',
     status: 'todo',
-    tags: ['Site', 'Q/A'],
+    ...tagsOn('Site', 'Q/A'),
     assignee: 'Ali Ono',
     due: '2027-01-08',
   })
@@ -74,14 +72,14 @@ export function seedBoard(handle: DocHandle): void {
     id: 'c4',
     title: 'Record the demo video',
     status: 'todo',
-    tags: ['Site'],
+    ...tagsOn('Site'),
     assignee: 'Rui Tan',
   })
   cards.add({
     id: 'c5',
     title: 'Write the release notes',
     status: 'todo',
-    tags: ['Docs'],
+    ...tagsOn('Docs'),
     assignee: 'Jo Grant',
     due: '2027-01-12',
   })
@@ -211,13 +209,14 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
 
   addCard = () => this.addTo('todo')
 
-  /** Writes one field of the selected card. An empty value removes the field. */
-  private setField(field: string, value: string | string[]) {
+  /**
+   * Writes one field of the selected card, and only that field, so a parallel move of the card or
+   * a parallel change of a different field stays. An empty value removes the field.
+   */
+  private setField(field: string, value: string) {
     const card = this.card
     if (!card) return
-    const next: Card = { ...card, [field]: value }
-    if (value.length === 0) delete next[field]
-    this.map.set(card.id, next)
+    this.cards.setField(card.id, field, value.length === 0 ? undefined : value)
   }
 
   setAssignee = (name: string) => this.setField('assignee', name)
@@ -261,25 +260,18 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
   leaveDue = () => this.writeDue()
 
   /**
-   * Adds or removes a tag of the selected card. The tags of the tag list come first, in the order
-   * of that list. A tag that is not in the list stays on the card, after them: a card from an old
-   * document or from a different client can have one.
+   * Adds or removes a tag of the selected card. Each tag is its own field (`tag:<name>`), so a
+   * parallel change of a different tag stays. A card from an old document has a `tags` list: it
+   * stays, and the tag field of a tag changes that tag only.
    */
   toggleTag = (tag: string, checked: boolean | 'indeterminate') => {
     const card = this.card
-    if (!card) return
-    const tags = new Set(tagsOf(card))
-    if (checked === true) tags.add(tag)
-    else tags.delete(tag)
-    this.setField('tags', [
-      ...BOARD_TAGS.filter(name => tags.has(name)),
-      ...[...tags].filter(name => !BOARD_TAGS.includes(name)),
-    ])
+    if (card) this.cards.setField(card.id, tagField(tag), checked === true)
   }
 
   rename = (event: Event) => {
     const card = this.card
-    if (card) this.map.set(card.id, { ...card, title: (event.target as HTMLInputElement).value })
+    if (card) this.cards.setField(card.id, 'title', (event.target as HTMLInputElement).value)
   }
 
   setLane = (lane: string) => {
