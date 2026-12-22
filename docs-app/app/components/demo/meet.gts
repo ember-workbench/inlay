@@ -8,7 +8,7 @@
 // mode, the panel and the state of each control. This component sends it the clicks and the
 // results of the call, the relay and the browser, and does the work of each emit of the machine.
 import Component from '@glimmer/component'
-import { blurEngine } from '@inlay-ts/effects'
+import { blurEngine, refuseMetrics } from '@inlay-ts/effects'
 import blurModel from '@inlay-ts/effects/models/selfie_segmenter_landscape.tflite?url'
 import wasmLoaderPath from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url'
@@ -260,6 +260,9 @@ const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 
 /** The call keeps the choices of the person here, for the next meeting on this device. */
 const VIEW_STORE = window.localStorage
+
+// MediaPipe sends usage metrics to Google. The page refuses them (ADR 0013).
+globalThis.fetch = refuseMetrics(globalThis.fetch)
 
 /** The background blur: MediaPipe in the browser, with its files from this site (ADR 0013). */
 const BLUR = blurEngine({ wasmLoaderPath, wasmBinaryPath, model: blurModel })

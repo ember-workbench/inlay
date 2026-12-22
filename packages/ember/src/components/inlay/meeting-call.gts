@@ -955,7 +955,7 @@ export default class MeetingCall
 
   get cameraOff(): boolean {
     void this.changes
-    return this.args.call.muted('video')
+    return this.#heldOff ?? this.args.call.muted('video')
   }
 
   get hasMicrophone(): boolean {
@@ -1060,18 +1060,31 @@ export default class MeetingCall
       if (isDestroying(this)) return stopTrack(track)
       if (!track) return this.m.deviceRefused()
       // The call never gets the new camera without the blur that is on.
-      const published = kind === 'video' ? await this.#withEffect(track) : track
-      if (!published) return this.m.deviceRefused()
+      const run = kind === 'video' ? await this.#withEffect(track) : undefined
+      if (isDestroying(this)) {
+        run?.stop()
+        return stopTrack(track)
+      }
+      if (run === null) return this.m.deviceRefused()
+      const published = run?.track ?? track
+      const off = kind === 'video' ? this.#videoOff() : call.muted(kind)
       const before = (kind === 'video' ? this.#rawCamera : undefined) ?? call.local(kind)
       // The new device is muted or off, as the one before it.
-      published.enabled = !call.muted(kind)
+      published.enabled = !off
       if (call.local(kind)) call.replace(kind, published)
       else call.publish(kind, published)
       stopTrack(before)
-      if (published !== track) {
+      if (run) {
         this.#rawCamera = track
         this.#effectRun?.stop()
-        this.#effectRun = this.#nextRun
+        this.#effectRun = run
+      } else if (kind === 'video') {
+        // A blur that loads for the old camera starts again for this one.
+        this.#rawCamera = undefined
+        if (this.m.matches(Effect.Loading) && this.m.wanted) {
+          if (this.#heldOff !== undefined) track.enabled = false
+          this.m.blur(this.m.wanted)
+        }
       }
       this.picked = { ...this.picked, [kind]: id }
       this.m.deviceChanged()
@@ -1150,7 +1163,9 @@ export default class MeetingCall
     void this.changes
     const { meeting, user } = this.args
     if (!meeting || user === undefined) return undefined
-    return meeting.requestsFor(user).findLast(request => request.type === 'mute')
+    return meeting
+      .requestsFor(user)
+      .findLast(request => request.type === 'mute' && meeting.isHost(request.by))
   }
 
   /** The largest count of columns of the tiles. The small tiles of the speaker view are 0. */
@@ -1230,8 +1245,8 @@ export default class MeetingCall
     if (tile.local || tile.screen || !meeting || user === undefined) return undefined
     if (!meeting.isHost(user)) return undefined
     const newId = this.args.newId ?? (() => crypto.randomUUID())
-    const at = (this.args.now ?? Date.now)()
-    return () => meeting.request(user, { id: newId(), type: 'mute', target: tile.id, at })
+    const now = this.args.now ?? Date.now
+    return () => meeting.request(user, { id: newId(), type: 'mute', target: tile.id, at: now() })
   }
 
   setSelfHidden = (hidden: boolean) => {
@@ -1265,9 +1280,6 @@ export default class MeetingCall
     void this.machineChanges
     return this.m.matches(Effect.Failed)
   }
-
-  /** The run for a new camera, from `#withEffect` to `#changeDevice`. */
-  #nextRun: VideoEffectRun | undefined
 
   /** The level of the blur that is on, or undefined. */
   get #blurLevel(): 'light' | 'strong' | undefined {
@@ -1307,48 +1319,73 @@ export default class MeetingCall
   async #startEffect(level: 'light' | 'strong') {
     const call = this.#call
     const raw = this.#rawCamera ?? call.local('video')
+    // A later choice, a new camera or the end of the view makes this request old.
+    const old = () =>
+      isDestroying(this) ||
+      !this.m.matches(Effect.Loading) ||
+      this.m.wanted !== level ||
+      (this.#rawCamera ?? call.local('video')) !== raw
     try {
       if (!raw || !this.args.videoEffect) throw new Error('The call has no camera or no engine.')
       const run = await this.args.videoEffect.start(raw, level)
-      if (isDestroying(this)) return run.stop()
-      run.track.enabled = !call.muted('video')
+      if (old()) return run.stop()
+      run.track.enabled = !this.#videoOff()
       call.replace('video', run.track)
       this.#effectRun?.stop()
       this.#effectRun = run
       this.#rawCamera = raw
+      this.#heldOff = undefined
       if (level === 'light') this.m.effectLight()
       else this.m.effectStrong()
     } catch {
-      if (isDestroying(this)) return
+      if (old()) return
       // A refused change of level: the camera continues without the blur.
       this.#plainCamera()
       this.m.effectRefused()
     }
   }
 
+  /**
+   * The camera state of the person while the first blur loads. Until then the call sends no
+   * picture (the track is disabled), so the other people never see the room. Undefined after it.
+   */
+  #heldOff: boolean | undefined
+
+  /** True when the person turned the camera off. */
+  #videoOff(): boolean {
+    return this.#heldOff ?? this.#call.muted('video')
+  }
+
   /** Stops the engine, and gives the plain camera to the call again. */
   #plainCamera() {
     const raw = this.#rawCamera
-    if (!raw) return
+    const off = this.#videoOff()
+    this.#heldOff = undefined
+    if (!raw) {
+      // The first blur did not come: the call sends the camera again.
+      const camera = this.#call.local('video')
+      if (camera) camera.enabled = !off
+      return
+    }
     this.#rawCamera = undefined
     this.#effectRun?.stop()
     this.#effectRun = undefined
-    raw.enabled = !this.#call.muted('video')
+    raw.enabled = !off
     this.#call.replace('video', raw)
   }
 
-  /** The track of a new camera with the blur that is on, or undefined when the engine refuses. */
-  async #withEffect(track: MediaStreamTrack): Promise<CallMediaTrack | undefined> {
+  /**
+   * The run of the blur that is on, for a new camera: undefined with no blur on, and null when the
+   * engine refuses (then the camera stops).
+   */
+  async #withEffect(track: MediaStreamTrack): Promise<VideoEffectRun | undefined | null> {
     const level = this.#blurLevel
-    if (!level || !this.args.videoEffect) return track
+    if (!level || !this.args.videoEffect) return undefined
     try {
-      const run = await this.args.videoEffect.start(track, level)
-      // The run before it stops when the call has the new track: see `#changeDevice`.
-      this.#nextRun = run
-      return run.track
+      return await this.args.videoEffect.start(track, level)
     } catch {
       track.stop()
-      return undefined
+      return null
     }
   }
 
@@ -1465,10 +1502,15 @@ export default class MeetingCall
     const kept = readView(this.args.store)
     if (kept.selfHidden) this.m.hideSelf()
     const level = kept.effect
-    if (!level) return
+    const camera = this.args.call.local('video')
+    if (!level || !camera || !this.args.videoEffect) return
+    // The other people see no picture until the blur is on.
+    this.#heldOff = this.args.call.muted('video')
+    camera.enabled = false
     // After the render: the engine starts work, and that is not a part of a render.
     queueMicrotask(() => {
-      if (!isDestroying(this) && this.background && this.m.can.blur) this.m.blur(level)
+      if (isDestroying(this)) return
+      if (this.m.can.blur) this.m.blur(level)
     })
   }
 
@@ -1701,7 +1743,16 @@ export default class MeetingCall
   }
 
   setMicrophoneMuted = (muted: boolean) => this.args.call.mute('audio', muted)
-  setCameraOff = (off: boolean) => this.args.call.mute('video', off)
+  setCameraOff = (off: boolean) => {
+    if (this.#heldOff !== undefined) {
+      // The first blur loads: the track stays off until it comes, with this state.
+      this.#heldOff = off
+      return void this.changes++
+    }
+    this.args.call.mute('video', off)
+    // With a blur on, the call has the track of the engine: the camera turns off too.
+    if (this.#rawCamera) this.#rawCamera.enabled = !off
+  }
   setSpeakerView = (on: boolean) => (this.chosen = { speaker: on, under: this.args.layout })
 
   toggleMicrophone = () => this.setMicrophoneMuted(!this.microphoneMuted)
@@ -1752,14 +1803,17 @@ export default class MeetingCall
   }
 
   acceptMuteRequest = () => {
-    const request = this.muteRequest
     this.args.call.mute('audio', true)
-    if (request) this.args.meeting?.resolveRequest(request.id)
+    this.dismissMuteRequest()
   }
 
+  /** Resolves each mute request to the user: two clicks of a host are one request. */
   dismissMuteRequest = () => {
-    const request = this.muteRequest
-    if (request) this.args.meeting?.resolveRequest(request.id)
+    const { meeting, user } = this.args
+    if (!meeting || user === undefined) return
+    for (const request of meeting.requestsFor(user)) {
+      if (request.type === 'mute') meeting.resolveRequest(request.id)
+    }
   }
 
   <template>

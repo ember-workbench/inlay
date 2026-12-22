@@ -39,6 +39,8 @@ it('the call of three people has a clear name on each tile, and a person hides t
   page,
   browser,
 }) => {
+  // Three pages, and the 14 MB engine of the blur on the CPU of CI.
+  it.slow()
   await page.goto(MEET)
   await page.getByRole('button', { name: 'Start a room' }).click()
   // The join screen of the new room: the link of the page is the link of the room.

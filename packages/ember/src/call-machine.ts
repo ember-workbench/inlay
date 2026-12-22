@@ -177,9 +177,10 @@ export class CallMachine extends Machine<{
   @transition({ from: SelfView.Hidden, to: SelfView.Shown })
   showSelf() {}
 
-  /** The user asks for the blur `level`: a first time, an other level, or again after a refusal. */
+  /** The user asks for the blur `level`: a first time, an other level, or again after a refusal. A
+   * request while one loads replaces it. */
   @transition({
-    from: [Effect.Off, Effect.Light, Effect.Strong, Effect.Failed],
+    from: [Effect.Off, Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
     to: Effect.Loading,
   })
   blur(level: 'light' | 'strong') {
@@ -199,8 +200,11 @@ export class CallMachine extends Machine<{
   @transition({ from: Effect.Loading, to: Effect.Failed })
   effectRefused() {}
 
-  /** The user goes back to the plain camera. */
-  @transition({ from: [Effect.Light, Effect.Strong, Effect.Failed], to: Effect.Off })
+  /** The user goes back to the plain camera, also while a blur loads. */
+  @transition({
+    from: [Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
+    to: Effect.Off,
+  })
   clearEffect() {
     this.wanted = undefined
     this.emit(this.stopEffect)

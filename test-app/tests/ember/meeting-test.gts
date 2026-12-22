@@ -795,11 +795,17 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
   /** A blur engine as a fake. It writes what the view asks into the log of the call. */
   function fakeEffect(call: FakeCall) {
     const say = (line: string) => (call.log = [...call.log, line])
-    const state = { refuse: false, release: undefined as (() => void) | undefined, hold: false }
+    const held: (() => void)[] = []
+    const state = {
+      refuse: false,
+      hold: false,
+      /** Lets each start that waits go on. */
+      release: () => held.splice(0).forEach(go => go()),
+    }
     const effect: VideoEffect = {
       async start(_track, level) {
         say(`blur ${level}`)
-        if (state.hold) await new Promise<void>(resolve => (state.release = resolve))
+        if (state.hold) await new Promise<void>(resolve => held.push(resolve))
         if (state.refuse) throw new Error('no model')
         return { track: fakeVideo(`Ana ${level}`), stop: () => void say('blur stop') }
       },
@@ -819,7 +825,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.chooseBackground('Light blur')
     await view.captions.should.contain('Ana Lima (you) · The blur starts…')
     await log().text.should.equal('blur light')
-    state.release?.()
+    state.release()
     await until(() => call.log.length === 2)
     await log().text.should.equal('blur light | replace video')
     await view.captions.should.contain('Ana Lima (you)')
@@ -839,6 +845,68 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     )
     await view.openMore()
     await view.background.should.equal('Off')
+  })
+
+  test('the user turns the blur off while it loads: the late picture never goes to the call', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    state.hold = true
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await view.openMore()
+    await view.chooseBackground('Off')
+    await view.openMore()
+    await view.background.should.equal('Off')
+    await view.closeMenu()
+    state.release()
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('blur light | blur stop')
+  })
+
+  test('a camera change while the blur loads: the blur goes to the new camera', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    state.hold = true
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Strong blur')
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    state.release()
+    // The run of the old camera stops. The run of the new camera goes to the call.
+    await until(() => call.log.length === 5)
+    await log().text.should.equal(
+      'blur strong | replace video | blur strong | blur stop | replace video',
+    )
+    await view.openMore()
+    await view.background.should.equal('Strong blur')
+  })
+
+  test('the view goes away while a new camera gets its blur: no picture goes to the call after it', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    state.hold = true
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    await clearRender()
+    state.release()
+    await until(() => call.log.length === 6)
+    await render(
+      <template>
+        <p data-test-log>{{lines call.log}}</p>
+      </template>,
+    )
+    // The view gave the plain camera back, then the late run of the new camera stopped.
+    await log().text.should.equal(
+      'blur light | replace video | blur light | blur stop | replace video | blur stop',
+    )
   })
 
   test('a new camera gets the blur that is on before the call gets its picture', async function () {

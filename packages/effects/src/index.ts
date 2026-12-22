@@ -10,7 +10,8 @@ export type { BlurLevel } from './blur'
 
 /**
  * The files of the engine, as URLs of the host app. The app serves them itself, so the browser
- * asks no other site. The README shows how a Vite app gets the URLs.
+ * does not get them from a CDN. MediaPipe still sends usage metrics to Google (see the README).
+ * The README shows how a Vite app gets the URLs.
  */
 export interface BlurFiles {
   /** `@mediapipe/tasks-vision/wasm/vision_wasm_internal.js` */
@@ -162,8 +163,27 @@ async function run(
     clearInterval(timer)
     track.stop()
     video.srcObject = null
+    camera.removeEventListener('ended', stop)
   }
   // A camera that ends (the person unplugs it) ends the run.
   camera.addEventListener('ended', stop, { once: true })
   return { track, stop }
+}
+
+/** The host that gets the usage metrics of MediaPipe. */
+const METRICS_HOST = 'odml.pa.googleapis.com'
+
+/**
+ * `fetch` that refuses the usage metrics of MediaPipe and sends each other request. MediaPipe has
+ * no option to turn the metrics off, and it stops them after the first send that fails. Use it
+ * before the first blur: `globalThis.fetch = refuseMetrics(globalThis.fetch)`.
+ */
+export function refuseMetrics(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
+  return (input, init) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (URL.canParse(url) && new URL(url).hostname === METRICS_HOST) {
+      return Promise.reject(new TypeError(`The page does not send metrics to ${METRICS_HOST}.`))
+    }
+    return fetch(input, init)
+  }
 }

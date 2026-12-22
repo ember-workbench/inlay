@@ -184,8 +184,9 @@ describe('CallMachine: the video effect', () => {
     expect(m.can.clearEffect).toBe(false)
     m.blur('light')
     expect(m.matches(Effect.Loading)).toBe(true)
-    // One request at a time.
-    expect(m.can.blur).toBe(false)
+    // While it loads, the user can ask for an other level, or for none.
+    expect(m.can.blur).toBe(true)
+    expect(m.can.clearEffect).toBe(true)
     m.effectLight()
     expect(m.matches(Effect.Light)).toBe(true)
     m.blur('strong')

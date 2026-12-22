@@ -456,7 +456,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       this.effectRun = run
       if (this.m.can.effectOn) this.m.effectOn()
     } catch {
-      if (isDestroying(this) || this.m.wanted !== level) return
+      if (isDestroying(this) || this.m.wanted !== level || this.video !== camera) return
       this.#stopPreviewEffect()
       if (this.m.can.effectRefused) this.m.effectRefused()
     }
