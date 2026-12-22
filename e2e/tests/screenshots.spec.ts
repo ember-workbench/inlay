@@ -181,7 +181,17 @@ it.describe('present a document on the stage', () => {
   async function picture(page: Page, file: string): Promise<void> {
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(file, {
-      mask: [page.locator('.meet-room-id'), page.locator('.meet-clock'), page.locator('video')],
+      mask: [
+        page.locator('.meet-room-id'),
+        page.locator('.meet-clock'),
+        page.locator('video'),
+        // The presence of a document has each connection of the room, and the connections come
+        // one after the other: the people of the document, their count, and the file name
+        // between them change from run to run.
+        page.locator('.demo-window-people'),
+        page.locator('.demo-window-file'),
+        page.locator('[data-test-demo-app-status]'),
+      ],
     })
   }
 
