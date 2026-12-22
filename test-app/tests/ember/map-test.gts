@@ -1,11 +1,13 @@
+import { tracked } from '@glimmer/tracking'
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render, settled, waitUntil } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
-import { MapFollow } from '@inlay-ts/ember'
+import { MapFollow, MapTools } from '@inlay-ts/ember'
 import type { MapFollowApi } from '@inlay-ts/ember'
-import { MemoryAwareness, views } from '@inlay-ts/core'
-import { MapHarness } from '@inlay-ts/test-support'
+import { cursors, MemoryAwareness, setSelection, views } from '@inlay-ts/core'
+import { MapHarness, MapToolsHarness } from '@inlay-ts/test-support'
+import type { StoredFeature } from '@inlay-ts/meridian'
 import { testId } from '@harnessed-ts/core'
 
 const ben = { id: 'ben', name: 'Ben', color: '#b91c1c' }
@@ -81,7 +83,10 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await view.people.should.deep.equal(['Ben'])
     await view.follow('Ben')
     await view.state.should.equal('following')
-    await view.status.should.equal('Following Ben')
+    await view.status.should.equal('You follow Ben')
+    await view.pressed.should.deep.equal(['Following Ben'])
+    // The frame of the map has the colour of the person.
+    await view.frame.should.equal('#b91c1c')
     await view.camera.should.deep.equal(rome)
     ana.peer('c2', { user: ben, view: oslo })
     await settled()
@@ -113,6 +118,13 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await view.camera.should.deep.equal(oslo)
     await view.unfollow()
     await view.state.should.equal('idle')
+    await view.frame.should.equal(null)
+    // A click on the pressed chip also stops follow.
+    await view.follow('Ben')
+    await view.state.should.equal('following')
+    await view.follow('Ben')
+    await view.state.should.equal('idle')
+    await view.pressed.should.deep.equal([])
   })
 
   test('two maps that see each other render in one page', async function () {
@@ -139,5 +151,160 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     })
     await render(<template><MapFollow @awareness={{ana}} @camera={{paris}} /></template>)
     await new MapHarness(ember()).people.should.deep.equal([])
+  })
+
+  test('yields the pointer of each other person, and writes the pointer of the user', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
+    mirror(ana, chi, 'ana')
+    ana.peer('c2', { user: ben, view: rome, cursor: { x: 12.4, y: 41.8 } })
+    // A cursor that is not a point is not a pointer (the awareness is not trusted).
+    ana.peer('c3', { user: { id: 'dee', name: 'Dee', color: '#7c3aed' }, cursor: { x: 'east' } })
+    const yielded = new Yielded()
+    await render(
+      <template>
+        <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>{{yielded.keep map}}</MapFollow>
+      </template>,
+    )
+    await new MapHarness(ember()).pointers.should.deep.equal([{ name: 'Ben', lng: 12.4, lat: 41.8 }])
+    yielded.api!.onPointer({ lng: 2.3, lat: 48.8 })
+    await waitUntil(() => cursors(chi)[0]?.value.x === 2.3 && cursors(chi)[0]?.value.y === 48.8)
+    // The pointer left the map.
+    yielded.api!.onPointer(null)
+    await waitUntil(() => cursors(chi).length === 0)
+  })
+})
+
+const area: StoredFeature = {
+  id: 'f1',
+  type: 'Feature',
+  geometry: {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+      ],
+    ],
+  },
+  properties: { mode: 'polygon', label: 'Venue area' },
+}
+const walk: StoredFeature = {
+  id: 'f2',
+  type: 'Feature',
+  geometry: {
+    type: 'LineString',
+    coordinates: [
+      [0, 0],
+      [1, 1],
+    ],
+  },
+  properties: { mode: 'linestring', label: 'Walk from the station' },
+}
+const lunch: StoredFeature = {
+  id: 'f3',
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates: [0, 0] },
+  properties: { mode: 'point' },
+}
+const features = [area, walk, lunch]
+const none: StoredFeature[] = []
+
+/** Keeps the mode that the tools give, as the owner of a map does. */
+class Mode {
+  @tracked mode = 'select'
+  set = (mode: string) => (this.mode = mode)
+}
+
+module('Ember | <Inlay::MapTools>', function (hooks) {
+  setupRenderingTest(hooks)
+
+  test('shows the four tools, and gives the mode of a tool to its owner', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const state = new Mode()
+    await render(
+      <template>
+        <MapTools
+          @awareness={{ana}}
+          @features={{none}}
+          @mode={{state.mode}}
+          @onMode={{state.set}}
+        />
+      </template>,
+    )
+    const tools = new MapToolsHarness(ember())
+    await tools.tools.should.deep.equal(['Select', 'Point', 'Line', 'Area'])
+    await tools.state.should.equal('select')
+    await tools.pressed.should.deep.equal(['Select'])
+    await tools.choose('Line')
+    await tools.state.should.equal('linestring')
+    await tools.pressed.should.deep.equal(['Line'])
+    await tools.choose('Area')
+    await tools.state.should.equal('polygon')
+    await tools.total.should.equal('0')
+    await tools.features.should.deep.equal([])
+  })
+
+  test('the card shows each feature, and who edits it', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const state = new Mode()
+    await render(
+      <template>
+        <MapTools
+          @awareness={{ana}}
+          @features={{features}}
+          @mode={{state.mode}}
+          @onMode={{state.set}}
+        />
+      </template>,
+    )
+    const tools = new MapToolsHarness(ember())
+    await tools.total.should.equal('3')
+    await tools.features.should.deep.equal([
+      { name: 'Venue area', detail: 'Area' },
+      { name: 'Walk from the station', detail: 'Line' },
+      { name: 'Point', detail: 'Point' },
+    ])
+    setSelection(ana, { kind: 'feature', ids: ['f1'] })
+    ana.peer('c2', { user: ben, selection: { kind: 'feature', ids: ['f2'] } })
+    // A selection of a different kind, and a selection of a field, are not an edit of a feature.
+    ana.peer('c3', { user: ben, selection: { kind: 'card', ids: ['f3'] } })
+    await settled()
+    await tools.features.should.deep.equal([
+      { name: 'Venue area', detail: 'Area · you edit it' },
+      { name: 'Walk from the station', detail: 'Line · Ben edits it' },
+      { name: 'Point', detail: 'Point' },
+    ])
+    setSelection(ana, null)
+    ana.leave('c2')
+    await settled()
+    await tools.features.should.deep.equal([
+      { name: 'Venue area', detail: 'Area' },
+      { name: 'Walk from the station', detail: 'Line' },
+      { name: 'Point', detail: 'Point' },
+    ])
+  })
+
+  test('a button opens and closes the list of the card', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const state = new Mode()
+    await render(
+      <template>
+        <MapTools
+          @awareness={{ana}}
+          @features={{features}}
+          @mode={{state.mode}}
+          @onMode={{state.set}}
+        />
+      </template>,
+    )
+    const tools = new MapToolsHarness(ember())
+    await tools.open.should.equal(false)
+    await tools.toggle()
+    await tools.open.should.equal(true)
+    await tools.toggle()
+    await tools.open.should.equal(false)
   })
 })
