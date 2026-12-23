@@ -1,5 +1,11 @@
 # @inlay-ts/cli
 
+## 0.10.0
+
+### Patch Changes
+
+- 13bdef1: The registry reads the `@import` rules of each style sheet that an item copies. A bare specifier gives a package to install: `add board-card` and `add board-lane-header` now install `@fontsource-variable/inter`, which `board.css` imports. Before this change, the copy of `board.css` stopped the CSS build of the app.
+
 ## 0.9.0
 
 No changes in this release.

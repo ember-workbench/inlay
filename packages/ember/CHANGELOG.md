@@ -1,5 +1,30 @@
 # @inlay-ts/ember
 
+## 0.10.0
+
+### Minor Changes
+
+- 13bdef1: A field write keeps the change of one field of a record when a different person moves the record or changes a different field at the same time (ADR 0013).
+
+  - `@inlay-ts/core`: `Records.setField(id, field, value)` writes one field in its own key of the map. `undefined` removes the field. `get`, `all`, `children` and `tree` show the records with their field writes. `move` writes only the rank and the parent, `patch` writes a field that has a field write with a field write, and `remove` deletes the field writes. `withFields`, `fieldKey` and `fieldKeyParts` let a binding read the field writes.
+  - `@inlay-ts/lattice`: `Board.setField(id, field, value)` writes one field of a card. `items` shows the cards with their field writes, and `move` keeps them.
+  - `@inlay-ts/core`: each `Records` keeps an index of the field keys, so `get` reads only the keys of its record, not all the entries of the map.
+  - `@inlay-ts/ember`: each tag of a card has its own field, `tag:<name>` (`true` or `false`), so two people who change two different tags of one card at the same time keep the two changes. `tagField(name)` gives the field of a tag, and `Board.setField(id, tagField(name), on)` writes it. `cardTags(card, order)` gives the tags of a card. `boardCardOf` shows the tags of the palette first, in the order of the palette. The `tags` list of an old card stays, and a tag field changes only its tag.
+
+  Compatibility cost (accepted by the owner on 2026-12-22): a client of version 0.8.x or earlier does not read the field writes and the tag fields. It shows the value of the record without them, for example an old title or the old `tags` list. Use the new version on all the clients of a document.
+
+### Patch Changes
+
+- 13bdef1: `@inlay-ts/ember/board.css` loads the font Inter of the design from the new dependency `@fontsource-variable/inter` (the files of the package, not a font service). Only the board (`.inlay-board`) uses the font: its first font is `Inter Variable`.
+- 13bdef1: The lifted card of `@inlay-ts/ember/board.css`:
+
+  - Its whole shadow shows. The preview of a drag is fixed to the window, and CSS anchor positioning puts it on the board, so the board and the elements around it that scroll or clip do not cut the shadow. The lanes scroll as before. These rules are in `@supports (position-anchor: --a) and (anchor-scope: all)`: a browser without anchor positioning or without `anchor-scope` keeps the preview where Lattice puts it, and the board can cut the shadow.
+  - A vertical drag does not tilt the card when the pointer stops. The rest angle of 1.8deg comes only after a clear horizontal move (more than 3px between two pointer events), in the direction of the last clear horizontal move. So the jitter of 1px of a real mouse or finger gives no rest angle. The CSS reads only `--lt-board-drag-tilt` of Lattice, and it uses only `calc()`, `max()` and `clamp()`: a browser without `abs()` or `sign()` keeps the transform and the transition.
+
+- Updated dependencies [13bdef1]
+  - @inlay-ts/core@0.10.0
+  - @inlay-ts/meridian@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes
