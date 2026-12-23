@@ -1,5 +1,24 @@
 # @inlay-ts/ember
 
+## 0.11.0
+
+### Minor Changes
+
+- c39b773: The new package `@inlay-ts/effects` has `blurEngine(files)`: a background blur for `<MeetingCall @videoEffect>`. The MediaPipe Selfie Segmenter finds the person in the browser of the person, and the engine gives the call a track with the background blurred, light or strong. The host app serves the MediaPipe files and the model. MediaPipe sends usage metrics (never pictures) to Google: `refuseMetrics(fetch)` blocks them, and the Meet page uses it. See ADR 0014.
+
+  `<MeetingPrejoin @videoEffect @store>` has the background choice too: the preview shows the blur, and the call starts with it. In the tile menu of an other person, a host has "Ask to mute".
+
+- c39b773: `<MeetingCall @videoEffect>` takes the engine of a background blur from the host app. With it and a camera, the More menu, the menu of the own tile and the menu of the camera have the background choices: off, light blur and strong blur. The call gets the track of the engine in place of the camera. A new camera gets the blur before the call gets its picture. When the engine refuses, the call says so and the camera continues. `@store` keeps the choice for the next call.
+- c39b773: `<MeetingCall>` has a menu on each tile and a More menu in the controls. The user can hide the own tile (a note brings it back, and `@store` keeps the choice for the next call) and can pin one tile as the large tile. A view narrower than 480 px shows one large tile and a strip of small tiles. The large tile is the pinned tile, then a screen share, then the other person who spoke last.
+- c39b773: The user changes the microphone, the camera and the speaker during the call. `<MeetingCall @devices>` shows a device menu at the side of the microphone and the camera control, gives the track of the new device to the call (`@onDevice` tells the host app), and says so when the browser refuses a device. A host app with its own controls uses `<MeetingDeviceMenu @menu={{controls.microphoneMenu}} />`.
+- c39b773: The More menu of `<MeetingCall>` has captions, full screen and picture-in-picture. Captions show the last line of the transcript on the video while the meeting writes a transcript. Full screen fills the screen with the tiles and the controls. Picture-in-picture puts the large tile in a floating window, where the browser can do it. A host app with its own controls uses `controls.moreItems`.
+- c39b773: The name label of a tile of `<MeetingCall>` is a dark pill with white text, with its own colours (`--inlay-meeting-caption-background`, `--inlay-meeting-caption-foreground`), so the name is clear on each picture. The label shows a muted microphone and a host badge, a tile shows a ring while the person speaks (`@meterOf`), a note while the link to the person reconnects, and a mark for a poor connection (`@qualityOf`).
+
+### Patch Changes
+
+- @inlay-ts/core@0.11.0
+  - @inlay-ts/meridian@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes
