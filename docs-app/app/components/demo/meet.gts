@@ -1528,7 +1528,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.meetingChanges++
     this.#floatOthers(meeting)
     const m = this.m
-    const request = meeting.requestsFor(this.user).findLast(({ type }) => type === 'mute')
+    const request = meeting
+      .requestsFor(this.user)
+      .findLast(({ type, by }) => type === 'mute' && meeting.isHost(by))
     if (request && request.id !== this.#request && m.matches(MuteRequest.None)) {
       this.#request = request.id
       m.muteRequested()
@@ -1989,6 +1991,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @call={{current.call}}
                       @name={{this.name}}
                       @nameOf={{current.nameOf}}
+                      @userOf={{current.userOf}}
+                      @muteRequests={{false}}
                       @layout={{this.callLayout}}
                       @marksOf={{this.marksOf}}
                       @presenter={{this.presenterTile}}

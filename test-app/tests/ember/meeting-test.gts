@@ -338,12 +338,13 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       lateMeeting?: boolean
       effect?: VideoEffect
       store?: Pick<Storage, 'getItem' | 'setItem'>
+      userOf?: (peer: string) => string | undefined
     } = {},
   ) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const { meeting, engine, effect, store } = options
+    const { meeting, engine, effect, store, userOf } = options
     const host = new HostApp(options.transcription)
     if (!options.lateMeeting) host.meeting = meeting
     const said = new Log()
@@ -370,6 +371,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @newId={{newId}}
           @videoEffect={{effect}}
           @store={{store}}
+          @userOf={{userOf}}
         />
         <p data-test-log>{{lines call.log out.lines}}</p>
         <p data-test-engine>{{logOf engine}}</p>
@@ -777,6 +779,23 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.backgroundShown.should.equal('Light blur')
     await view.closeMenu()
     await a11yAuditChecked()
+  })
+
+  test('with @userOf, a mute request and a host mark use the id of the user, not of the peer', async function () {
+    const meeting = memoryMeeting()
+    meeting.setRole('ana', 'user-ben', 'host')
+    const call = threePeople()
+    meeting.onChange(() => {
+      const asked = meeting.requestsFor('user-ben').map(({ type, target }) => `${type} ${target}`)
+      if (asked.length > 0) call.log = [...call.log, ...asked]
+    })
+    const userOf = (peer: string) => (peer === 'chi' ? undefined : `user-${peer}`)
+    const { view } = await show(call, { meeting, userOf })
+    await view.hosts.should.deep.equal(['Ana Lima (you)', 'Ben Okafor'])
+    await view.chooseTileAction('Ben Okafor', 'Ask to mute')
+    await log().text.should.contain('mute user-ben')
+    // The app does not know the user of Chi yet, so there is nobody to ask.
+    await view.tileActions.should.not.contain('Chi Nguyen: Ask to mute')
   })
 
   test('a shared screen has only the pin', async function () {

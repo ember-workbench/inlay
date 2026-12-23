@@ -91,8 +91,18 @@ export interface MeetingCallSignature {
     name: string
     /** The name of an other peer. Without it, the peer id. */
     nameOf?: ((peer: string) => string) | undefined
+    /**
+     * The id that an other peer has in the meeting, for the host mark and the mute request, or
+     * undefined when the app does not know it yet. Without it, the peer id.
+     */
+    userOf?: ((peer: string) => string | undefined) | undefined
     /** The media devices, for screen share. Without `getDisplayMedia`, there is no share control. */
     devices?: MeetingDevices | undefined
+    /**
+     * `false`: the app shows the request of a host to mute, and the call does not. Use it when the
+     * app has its own state of the microphone.
+     */
+    muteRequests?: boolean | undefined
     /** The meeting, for the requests of a host to the user. */
     meeting?: Meeting | undefined
     /** The id of the user in the meeting. */
@@ -467,8 +477,9 @@ const TILE_CSS =
 // The rows of each menu of the call are 44 px high. Joinery gives a menu the width of its button:
 // these menus have the width of their longest row.
 const MENU_CSS =
-  '[data-inlay-meeting-menu]{width:max-content;min-width:13.75rem;' +
+  '[data-inlay-meeting-menu]{width:max-content;min-width:16.5rem;' +
   'max-width:min(20rem,calc(100vw - 1rem));padding:0.375rem;border-radius:0.75rem}' +
+  "[data-inlay-meeting-menu='choices']{min-width:13.25rem}" +
   "[data-inlay-meeting-menu] [role^='menuitem']{min-height:2.75rem;gap:0.75rem;" +
   'padding-inline:0.75rem;border-radius:0.5rem;font-weight:500}' +
   "[data-inlay-meeting-menu] [role='menuitemradio'],[data-inlay-meeting-menu] " +
@@ -477,7 +488,9 @@ const MENU_CSS =
   "[data-inlay-meeting-menu] [data-slot$='item-indicator']{inset-inline-end:0.75rem;" +
   'color:var(--primary)}' +
   "[data-inlay-meeting-menu] [data-slot$='item-indicator'] svg{width:1.125rem;height:1.125rem;" +
-  'color:inherit}' +
+  'color:var(--primary)}' +
+  // The value of a row is beside its arrow.
+  '[data-inlay-meeting-menu] [aria-haspopup]>svg:last-child{margin-inline-start:0;width:1rem;height:1rem}' +
   "[data-inlay-meeting-menu] [data-slot$='-label']{padding:0.375rem 0.75rem;font-weight:600}" +
   "[data-inlay-meeting-menu] [data-slot$='separator']{margin:0.375rem -0.375rem}"
 /** The width of the device menus: the name of most devices is on one line. */
@@ -669,7 +682,7 @@ const BackgroundMenu = <template>
           @background
         }}</span>
     </sub.Trigger>
-    <sub.Content data-inlay-meeting-menu>
+    <sub.Content data-inlay-meeting-menu='choices' @sideOffset={{12}}>
       <BackgroundRows @menu={{@menu}} @background={{@background}} />
     </sub.Content>
   </@menu.Sub>
@@ -822,7 +835,7 @@ const TileActionBar = <template>
           data-inlay-meeting-tile-quick
           {{m.trigger}}
         />
-        <m.Content data-inlay-meeting-menu>
+        <m.Content data-inlay-meeting-menu='choices' @sideOffset={{10}}>
           <BackgroundRows @menu={{m}} @background={{@actions.background}} />
         </m.Content>
       </DropdownMenu>
@@ -854,7 +867,7 @@ const TileActionBar = <template>
           data-inlay-meeting-tile-compact={{if @actions.askMute true}}
           {{m.trigger}}
         />
-        <m.Content data-inlay-meeting-menu>
+        <m.Content data-inlay-meeting-menu @sideOffset={{10}}>
           {{#if @actions.askMute}}
             <m.Item @onSelect={{@actions.askMute}} data-test-inlay-meeting-menu-item>
               <Icon @icon={{MICROPHONE_OFF}} />
@@ -1421,8 +1434,8 @@ export default class MeetingCall
   /** The newest mute request of a host to the user, or undefined. */
   get muteRequest(): MeetingRequest | undefined {
     void this.changes
-    const { meeting, user } = this.args
-    if (!meeting || user === undefined) return undefined
+    const { meeting, user, muteRequests } = this.args
+    if (!meeting || user === undefined || muteRequests === false) return undefined
     return meeting
       .requestsFor(user)
       .findLast(request => request.type === 'mute' && meeting.isHost(request.by))
@@ -1467,7 +1480,7 @@ export default class MeetingCall
   ): Pick<TileView, 'status' | 'host' | 'muted' | 'speaking' | 'link' | 'quality'> {
     const texts = this.texts
     const { meeting, user } = this.args
-    const id = tile.local ? user : tile.id
+    const id = tile.local ? user : this.#userOf(tile)
     const host = meeting !== undefined && id !== undefined && meeting.roleOf(id) === 'host'
     const muted = this.#tileMuted(tile)
     const status = [
@@ -1518,14 +1531,21 @@ export default class MeetingCall
     }
   }
 
+  /** The id in the meeting of the other person of `tile`. */
+  #userOf(tile: CallTile): string | undefined {
+    return this.args.userOf ? this.args.userOf(tile.id) : tile.id
+  }
+
   /** The request of a host to the person of `tile`, or undefined when the user cannot ask. */
   #askMute(tile: CallTile): (() => void) | undefined {
     const { meeting, user } = this.args
     if (tile.local || tile.screen || !meeting || user === undefined) return undefined
     if (!meeting.isHost(user)) return undefined
+    const target = this.#userOf(tile)
+    if (target === undefined) return undefined
     const newId = this.args.newId ?? (() => crypto.randomUUID())
     const now = this.args.now ?? Date.now
-    return () => meeting.request(user, { id: newId(), type: 'mute', target: tile.id, at: now() })
+    return () => meeting.request(user, { id: newId(), type: 'mute', target, at: now() })
   }
 
   setSelfHidden = (hidden: boolean) => {
