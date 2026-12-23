@@ -102,6 +102,11 @@ export interface ChatMessage {
   text: string
   /** Milliseconds since 1970, from the clock of the writer. */
   at: number
+  /**
+   * The id of the document of the meeting that the message is about (2026-12-23), for example a
+   * poll that started. A component shows it with a button that opens the document.
+   */
+  document?: string
 }
 
 /** One sentence of one person in the transcript. It has the fields of a chat message. */
@@ -181,9 +186,9 @@ function textRecords(map: RecordMap): ChatMessage[] {
     .flatMap(([key, value]) => {
       const fields = objectOf(value)
       if (!fields) return []
-      const { id, user, name, text, at } = fields
+      const { id, user, name, text, at, document } = fields
       if (id !== key || !str(user) || !str(name) || !str(text) || !num(at)) return []
-      return [{ id, user, name, text, at }]
+      return [{ id, user, name, text, at, ...(str(document) ? { document } : {}) }]
     })
     .sort(byTime(record => record.id))
 }
@@ -203,8 +208,8 @@ function addTextRecord(
   if (map.get(record.id) !== undefined) {
     throw new Error(`A ${noun} with the id "${record.id}" exists.`)
   }
-  const { id, user, name, text, at } = record
-  map.set(id, { id, user, name, text, at }, origin)
+  const { id, user, name, text, at, document } = record
+  map.set(id, { id, user, name, text, at, ...(document ? { document } : {}) }, origin)
 }
 
 const isReaction = (value: unknown): value is ReactionId =>

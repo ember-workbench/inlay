@@ -119,3 +119,54 @@ describe('Poll with keys from a peer', () => {
     })
   })
 })
+
+describe('Poll with a creator and settings', () => {
+  const ana = { id: 'ana', name: 'Ana Lima' }
+
+  it('keeps the creator and the results setting of the setup', () => {
+    const poll = new Poll(memoryDoc())
+    expect(poll.state().creator).toBeUndefined()
+    poll.setup('Which day?', days, undefined, { creator: ana, hideResults: true })
+    expect(poll.state()).toMatchObject({ creator: ana, hideResults: true })
+  })
+
+  it('ignores a creator from a peer that is not valid', () => {
+    const doc = memoryDoc()
+    doc.map('poll:poll').set('setup', { question: 'Q', options: [], creator: { id: 5 } })
+    expect(new Poll(doc).state().creator).toBeUndefined()
+  })
+
+  it('changes the labels only, and keeps the votes, the creator and the settings', () => {
+    const poll = new Poll(memoryDoc())
+    poll.setup('Which day?', days, undefined, { creator: ana, hideResults: true })
+    poll.vote('ben', 'tue')
+    poll.relabel({ tue: 'Tuesday 5th', fri: 'Friday' })
+    expect(poll.state()).toMatchObject({
+      question: 'Which day?',
+      options: [
+        { id: 'tue', label: 'Tuesday 5th' },
+        { id: 'thu', label: 'Thursday' },
+      ],
+      creator: ana,
+      hideResults: true,
+    })
+    expect(poll.tally()).toEqual({ tue: 1, thu: 0 })
+  })
+
+  it('gives the voters of each option', () => {
+    const poll = new Poll(memoryDoc())
+    poll.setup('Which day?', days)
+    poll.vote('ana', 'tue')
+    poll.vote('ben', 'tue')
+    poll.votes.set('chi', 'not there')
+    expect({ ...poll.voters() }).toEqual({ tue: ['ana', 'ben'], thu: [] })
+  })
+
+  it('counts the turnout: the people here and the voters who left, each one time', () => {
+    const poll = new Poll(memoryDoc())
+    poll.setup('Which day?', days)
+    poll.vote('ana', 'tue')
+    poll.vote('gone', 'thu')
+    expect(poll.turnout(['ana', 'ben'])).toEqual({ voted: 2, people: 3, waiting: ['ben'] })
+  })
+})

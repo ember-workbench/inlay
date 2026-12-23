@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { cursors, selections, setCursor, setSelection, setView, views } from '../src/index.ts'
+import {
+  cursors,
+  peopleHere,
+  selections,
+  setCursor,
+  setSelection,
+  setView,
+  setWriting,
+  views,
+  writers,
+} from '../src/index.ts'
 import type { JsonObject, JsonValue, PresenceAwareness } from '../src/index.ts'
 
 /** An awareness with the local client `me` and the remote states `peers`. */
@@ -80,5 +90,34 @@ describe('presence', () => {
     ])
     setCursor(a, null)
     expect(a.local['cursor']).toBeNull()
+  })
+})
+
+describe('the people of a document', () => {
+  it('gives each person one time, the local person first, with the id of `person`', () => {
+    const a = awareness({
+      c1: { user: { ...ben, id: 'connection-1' }, person: 'ben' },
+      c2: { user: { ...ben, id: 'connection-2' }, person: 'ben' },
+      c3: { user: { id: 'chi', name: 'Chi', color: 'red' } },
+      c4: { person: 'nobody' },
+    })
+    a.setLocalStateField('person', 'ana')
+    expect(peopleHere(a)).toEqual([
+      { id: 'ana', name: 'Me', color: '#123456' },
+      ben,
+      { id: 'chi', name: 'Chi', color: '#6b7280' },
+    ])
+  })
+
+  it('tells who writes, not the local person', () => {
+    const a = awareness({
+      c1: { user: ben, writing: true },
+      c2: { user: { ...ben, id: 'chi', name: 'Chi' }, writing: 'yes' },
+    })
+    setWriting(a, true)
+    expect(a.local['writing']).toBe(true)
+    expect(writers(a).map(person => person.name)).toEqual(['Ben'])
+    setWriting(a, false)
+    expect(a.local['writing']).toBeNull()
   })
 })

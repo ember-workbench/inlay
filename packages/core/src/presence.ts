@@ -128,3 +128,40 @@ export function setCursor(awareness: PresenceAwareness, cursor: Cursor | null): 
 export function cursors(awareness: PresenceAwareness): Peer<Cursor>[] {
   return remote(awareness, 'cursor', readCursor)
 }
+
+/**
+ * The people in the document: the local person first, then each other person one time. A relay
+ * can put the id of the connection in the place of the id of the user. So a client that knows the
+ * id of its person writes it in the field `person`, and that id wins.
+ */
+export function peopleHere(awareness: PresenceAwareness): PeerUser[] {
+  const states = awareness.getStates()
+  const local = states.get(awareness.clientId)
+  const others = [...states].flatMap(([id, state]) => (id === awareness.clientId ? [] : [state]))
+  return peopleOf(local ? [local, ...others] : others)
+}
+
+function peopleOf(states: readonly JsonObject[]): PeerUser[] {
+  const people = new Map<string, PeerUser>()
+  for (const state of states) {
+    const user = readUser(state['user'])
+    if (!user) continue
+    const id = typeof state['person'] === 'string' ? state['person'] : user.id
+    if (!people.has(id)) people.set(id, { ...user, id })
+  }
+  return [...people.values()]
+}
+
+/** Tells the others that this person writes content that they do not see yet, or stops that. */
+export function setWriting(awareness: PresenceAwareness, writing: boolean): void {
+  awareness.setLocalStateField('writing', writing || null)
+}
+
+/** The other people who write content that this person does not see yet. */
+export function writers(awareness: PresenceAwareness): PeerUser[] {
+  return peopleOf(
+    [...awareness.getStates()].flatMap(([id, state]) =>
+      id !== awareness.clientId && state['writing'] === true ? [state] : [],
+    ),
+  )
+}
