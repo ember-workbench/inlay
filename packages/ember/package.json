@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/ember",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Inlay for Ember: the outline, poll, slides and presence components, on Joinery.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

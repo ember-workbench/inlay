@@ -1,5 +1,11 @@
 # @inlay-ts/whisper
 
+## 0.11.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes
