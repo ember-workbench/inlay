@@ -175,6 +175,8 @@ export interface MeetingTexts {
   poorConnection: string
   /** The name of the menu button of a tile. `{name}`: the name of the tile. */
   tileMenu: string
+  /** The tooltip of the menu button of a tile. */
+  moreOptions: string
   /** The menu item and the More item that hide the tile of the user in the own view. */
   hideSelf: string
   /** The note while the tile of the user is hidden. */
@@ -322,11 +324,12 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   reconnectingMark: 'Reconnecting…',
   poorConnection: 'Poor connection',
   tileMenu: 'Options for {name}',
+  moreOptions: 'More options',
   hideSelf: 'Hide self view',
   selfHidden: 'Your view is hidden',
   showSelf: 'Show',
   pin: 'Pin for me',
-  unpin: 'Remove the pin',
+  unpin: 'Unpin',
   askToMute: 'Ask to mute',
   pinnedMark: 'pinned',
   more: 'More',
