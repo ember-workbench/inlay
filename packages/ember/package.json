@@ -24,6 +24,7 @@
       "default": "./dist/index.js"
     },
     "./board.css": "./dist/board.css",
+    "./poll.css": "./dist/poll.css",
     "./*": {
       "types": "./declarations/*.d.ts",
       "default": "./dist/*.js"

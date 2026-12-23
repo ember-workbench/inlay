@@ -1,0 +1,595 @@
+/*
+ * The Inlay poll: one card for the question, the votes and the form. The design is
+ * docs/design/poll. The colours are the tokens of Joinery and the accent of Inlay, with the value
+ * of the (dark) design in the comments. The font is the font of the design, from the files of the
+ * package (see board.css).
+ */
+@import '@fontsource-variable/inter/wght.css';
+
+.inlay-poll {
+  --inlay-poll-accent: #047857;
+  --inlay-poll-on-accent: #ffffff;
+  --inlay-poll-accent-text: #065f46;
+  --inlay-poll-accent-soft: #d1fae5;
+  --inlay-poll-quiet: var(--muted);
+  --inlay-poll-quiet-text: var(--foreground);
+  --inlay-poll-row: var(--card);
+  --inlay-poll-line: var(--border);
+  --inlay-poll-field-line: color-mix(in srgb, var(--border) 88%, var(--foreground));
+  --inlay-poll-ring: color-mix(in srgb, var(--muted-foreground) 70%, var(--background));
+  --inlay-poll-mine: rgb(4 120 87 / 0.16);
+  --inlay-poll-other: rgb(81 96 106 / 0.12);
+  --inlay-poll-warn: #b45309;
+  --inlay-poll-on-warn: #ffffff;
+  --inlay-poll-warn-back: #fffbeb;
+  --inlay-poll-warn-text: #78350f;
+  --inlay-poll-warn-line: #d9a35b;
+  /* More contrast than the muted text: it is on the bar. */
+  --inlay-poll-on-bar: color-mix(in srgb, var(--muted-foreground) 60%, var(--foreground));
+  --inlay-poll-gap: 20px;
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--inlay-poll-gap);
+  inline-size: 100%;
+  max-inline-size: 640px;
+  margin-inline: auto;
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.21;
+  color: var(--foreground);
+  outline: none;
+}
+
+.dark .inlay-poll {
+  --inlay-poll-accent: #34d399;
+  --inlay-poll-on-accent: #052e1f;
+  --inlay-poll-accent-text: #6ee7b7;
+  --inlay-poll-accent-soft: #12352a;
+  --inlay-poll-quiet: #2a2f33;
+  --inlay-poll-quiet-text: #cbd5db;
+  /* #2c3d47 */
+  --inlay-poll-field-line: color-mix(in srgb, var(--border) 95%, var(--foreground));
+  /* #4b5d67 */
+  --inlay-poll-ring: color-mix(in srgb, var(--muted-foreground) 50%, var(--background));
+  --inlay-poll-mine: rgb(52 211 153 / 0.22);
+  --inlay-poll-other: rgb(147 164 173 / 0.14);
+  --inlay-poll-warn: #f59e0b;
+  --inlay-poll-on-warn: #1f1a0e;
+  --inlay-poll-warn-back: #1f1a0e;
+  --inlay-poll-warn-text: #e5d5b0;
+  --inlay-poll-warn-line: #5c4a20;
+}
+
+/* In a call: the names are on the rows, so the card is a little smaller. */
+.inlay-poll[data-voters] {
+  --inlay-poll-gap: 18px;
+  max-inline-size: 620px;
+}
+
+.inlay-poll p {
+  margin: 0;
+}
+
+.inlay-poll-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The buttons have the sizes of the design. */
+.inlay-poll [data-slot='button'] {
+  block-size: auto;
+  min-block-size: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.21;
+}
+
+.inlay-poll .inlay-poll-main {
+  min-block-size: 44px;
+  padding-inline: 20px;
+  border-radius: 10px;
+  background: var(--inlay-poll-accent);
+  color: var(--inlay-poll-on-accent);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* The state, the turnout and Edit. */
+.inlay-poll-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 32px;
+}
+
+.inlay-poll[data-voters] .inlay-poll-status {
+  min-block-size: 26px;
+}
+
+.inlay-poll-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  flex: none;
+  min-block-size: 26px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--inlay-poll-accent-soft);
+  color: var(--inlay-poll-accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.inlay-poll-status .inlay-poll-pill {
+  align-self: center;
+}
+
+.inlay-poll-pill[data-quiet] {
+  background: var(--inlay-poll-quiet);
+  color: var(--inlay-poll-quiet-text);
+}
+
+.inlay-poll-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--inlay-poll-accent);
+}
+
+.inlay-poll-turnout {
+  flex: 1;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
+.inlay-poll [data-slot='button'].inlay-poll-edit {
+  min-block-size: 32px;
+  padding-inline: 12px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.inlay-poll-question {
+  overflow-wrap: anywhere;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.inlay-poll[data-voters] .inlay-poll-question {
+  font-size: 28px;
+  letter-spacing: 0;
+}
+
+.inlay-poll .inlay-poll-help {
+  margin: -8px 0 4px;
+  color: var(--muted-foreground);
+}
+
+/* The options. The label covers the row, so a click on each place of the row votes. */
+.inlay-poll .inlay-poll-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inlay-poll-row {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-block-size: 60px;
+  padding: 8px 18px;
+  overflow: hidden;
+  border: 1px solid var(--inlay-poll-line);
+  border-radius: 12px;
+  background: var(--inlay-poll-row);
+}
+
+.inlay-poll[data-voters] .inlay-poll-row {
+  padding-inline: 16px;
+}
+
+.inlay-poll-row[data-mine],
+.inlay-poll-row:focus-within:has(:focus-visible) {
+  border-color: var(--inlay-poll-accent);
+}
+
+.inlay-poll-row:focus-within:has(:focus-visible) {
+  box-shadow: 0 0 0 2px var(--inlay-poll-accent);
+}
+
+.inlay-poll[data-state='open'] .inlay-poll-row:hover {
+  border-color: var(--inlay-poll-accent);
+}
+
+.inlay-poll-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--inlay-poll-other);
+  transition: inline-size 240ms ease-out;
+}
+
+.inlay-poll-row[data-mine] .inlay-poll-bar {
+  background: var(--inlay-poll-mine);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inlay-poll-bar {
+    transition: none;
+  }
+}
+
+.inlay-poll .inlay-poll-radio,
+.inlay-poll-ring {
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  border: 2px solid var(--inlay-poll-ring);
+  border-radius: 50%;
+}
+
+.inlay-poll .inlay-poll-radio {
+  position: relative;
+  background: transparent;
+  opacity: 1;
+  box-shadow: none;
+}
+
+.inlay-poll .inlay-poll-radio[data-state='checked'] {
+  border-color: var(--inlay-poll-accent);
+  background: var(--inlay-poll-accent);
+}
+
+/* The mark is a check, not the dot of Joinery. */
+.inlay-poll .inlay-poll-radio > * {
+  display: none;
+}
+
+.inlay-poll .inlay-poll-radio[data-state='checked']::after {
+  position: absolute;
+  inset: 2px;
+  background: var(--inlay-poll-on-accent);
+  clip-path: polygon(14% 50%, 5% 60%, 37.5% 91%, 95% 28%, 85% 18%, 37.5% 71%);
+  content: '';
+}
+
+.inlay-poll[data-voters] .inlay-poll-radio[data-state='checked']::after {
+  content: none;
+}
+
+.inlay-poll .inlay-poll-label {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.21;
+  opacity: 1;
+}
+
+.inlay-poll-label::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  content: '';
+}
+
+.inlay-poll[data-state='open'] .inlay-poll-label::after {
+  cursor: pointer;
+}
+
+.inlay-poll-label,
+.inlay-poll-count,
+.inlay-poll-percent,
+.inlay-poll-faces {
+  /* Over the bar. The label has no own position: its cover fills the row. */
+  isolation: isolate;
+}
+
+.inlay-poll-count,
+.inlay-poll-percent,
+.inlay-poll-faces {
+  position: relative;
+}
+
+.inlay-poll-count {
+  font-weight: 600;
+}
+
+.inlay-poll-percent {
+  inline-size: 48px;
+  color: var(--inlay-poll-on-bar);
+  font-size: 14px;
+  text-align: end;
+}
+
+.inlay-poll[data-voters] .inlay-poll-percent {
+  inline-size: 44px;
+}
+
+.inlay-poll-faces {
+  display: flex;
+}
+
+.inlay-poll-face {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 26px;
+  block-size: 26px;
+  margin-inline-start: -6px;
+  border: 2px solid var(--inlay-poll-row);
+  border-radius: 50%;
+  background: #cbd5db;
+  color: #0b1215;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inlay-poll .inlay-poll-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--inlay-poll-accent-soft);
+}
+
+.inlay-poll-result svg {
+  flex: none;
+  color: var(--inlay-poll-accent);
+}
+
+.inlay-poll-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-start: 8px;
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--inlay-poll-line);
+}
+
+.inlay-poll[data-voters] .inlay-poll-foot {
+  margin-block-start: 6px;
+  padding-block-start: 18px;
+}
+
+.inlay-poll-tip {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+/* The poll with no question. */
+.inlay-poll-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 48px 32px;
+  border: 1px dashed var(--inlay-poll-field-line);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.inlay-poll-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: 12px;
+  background: var(--inlay-poll-accent-soft);
+  color: var(--inlay-poll-accent);
+}
+
+.inlay-poll-empty-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.inlay-poll-empty-text {
+  max-inline-size: 420px;
+  color: var(--muted-foreground);
+}
+
+/* The form. */
+.inlay-poll-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.inlay-poll-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inlay-poll-field > label,
+.inlay-poll-options > legend {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.21;
+}
+
+.inlay-poll-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inlay-poll-options > legend {
+  margin-block-end: 6px;
+  padding: 0;
+}
+
+.inlay-poll-draft-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inlay-poll-form input {
+  box-sizing: border-box;
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--inlay-poll-field-line);
+  border-radius: 12px;
+  background: var(--inlay-poll-row);
+  color: var(--foreground);
+  font-size: 16px;
+}
+
+.inlay-poll-form .inlay-poll-question-input {
+  flex: none;
+  block-size: 56px;
+  padding-inline: 16px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.inlay-poll-form input:focus-visible {
+  border-color: var(--inlay-poll-accent);
+}
+
+.inlay-poll [data-slot='button'].inlay-poll-remove {
+  flex: none;
+  inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  color: var(--muted-foreground);
+}
+
+.inlay-poll [data-slot='button'].inlay-poll-add {
+  align-self: flex-start;
+  min-block-size: 40px;
+  margin-inline-start: 30px;
+  padding-inline: 12px;
+  border: 1px dashed var(--inlay-poll-field-line);
+  background: transparent;
+  color: var(--inlay-poll-accent-text);
+  font-weight: 600;
+}
+
+.inlay-poll-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inlay-poll-check > label {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.inlay-poll-check > [role='checkbox'] {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.inlay-poll-check > [role='checkbox'][data-state='checked'] {
+  border-color: var(--inlay-poll-accent);
+  background: var(--inlay-poll-accent);
+  color: var(--inlay-poll-on-accent);
+}
+
+.inlay-poll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.inlay-poll-form .inlay-poll-foot {
+  justify-content: flex-start;
+  margin-block-start: 0;
+  padding-block-start: 18px;
+}
+
+.inlay-poll-foot > :is(.inlay-poll-tip, .inlay-poll-problem):last-child:not(:first-child) {
+  flex: 1;
+  text-align: end;
+}
+
+.inlay-poll-form [data-variant='ghost']:not(.inlay-poll-remove) {
+  min-block-size: 44px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.inlay-poll-problem {
+  color: var(--destructive);
+  font-size: 13px;
+}
+
+/* The question before an edit deletes votes. */
+.inlay-poll-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--inlay-poll-warn);
+  border-radius: 16px;
+  background: var(--inlay-poll-warn-back);
+  color: var(--inlay-poll-warn-text);
+  line-height: 1.5;
+}
+
+.inlay-poll-ask-title {
+  color: var(--foreground);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.21;
+}
+
+.inlay-poll-ask .inlay-poll-actions {
+  gap: 10px;
+  margin-block-start: 6px;
+}
+
+.inlay-poll .inlay-poll-ask [data-slot='button'] {
+  min-block-size: 42px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.inlay-poll .inlay-poll-ask [data-variant='outline'] {
+  border-color: var(--inlay-poll-warn-line);
+  background: transparent;
+}
+
+.inlay-poll .inlay-poll-ask .inlay-poll-warn {
+  padding-inline: 18px;
+  background: var(--inlay-poll-warn);
+  color: var(--inlay-poll-on-warn);
+  font-weight: 700;
+}
