@@ -288,7 +288,7 @@ it.describe('the tile actions and the menus of the call', () => {
 
       // Ana is the host: she can ask Ben to mute.
       await tile(ana, 'Ben Okafor').hover()
-      await picture('host')
+      await expect(tile(ana, 'Ben Okafor')).toHaveScreenshot(`tile-host-${scheme}.png`)
     })
 
   /** A story with no picture of the camera: a frame of a video is not the same in each run. */
@@ -328,7 +328,8 @@ it.describe('the tile actions and the menus of the call', () => {
     await page.setViewportSize({ width: 1000, height: 800 })
     await open(page, 'Inlay/Meeting/Call, tile marks')
     await tile(page, 'Dan Ross').hover()
-    await expect(page).toHaveScreenshot('tile-marks.png')
+    // The picture of one tile: in a large picture, a button is less than the permitted difference.
+    await expect(tile(page, 'Dan Ross')).toHaveScreenshot('tile-marks.png')
     await open(page, 'Inlay/Meeting/Call, narrow column')
     await tile(page, OWN).hover()
     await tile(page, OWN).getByRole('button').click()
@@ -343,7 +344,7 @@ it.describe('the tile actions and the menus of the call', () => {
     })
     const page = await context.newPage()
     await open(page, 'Inlay/Meeting/Call, narrow column')
-    await expect(page).toHaveScreenshot('tile-touch.png')
+    await expect(page.locator('[data-test-inlay-meeting-tiles]')).toHaveScreenshot('tile-touch.png')
     await context.close()
   })
 })

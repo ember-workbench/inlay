@@ -65,17 +65,24 @@ it('a host asks a person to mute from the tile, and a person who is not a host c
   browser,
 }) => {
   it.slow()
-  const { ana, ben } = await meeting(browser, { pictured: 'ben' })
+  const { ana, ben, chidi } = await meeting(browser, { pictured: 'ben' })
   for (const page of [ana, ben]) await page.getByRole('tab', { name: 'Grid', exact: true }).click()
-  expect(await namesOf(ana, 'Ben Okafor')).toEqual(['Ask to mute', 'Pin for me'])
-  expect(await namesOf(ben, 'Ana Lima')).toEqual(['Pin for me'])
+  await expect.poll(() => namesOf(ana, 'Ben Okafor')).toEqual(['Ask to mute', 'Pin for me'])
+  await expect.poll(() => namesOf(ben, 'Ana Lima')).toEqual(['Pin for me'])
 
   await tile(ana, 'Ben Okafor').hover()
+  // Two clicks are one request for the person.
+  await actions(ana, 'Ben Okafor').first().click()
   await actions(ana, 'Ben Okafor').first().click()
   await expect(ben.getByText(/A host asks you to mute/u)).toBeVisible()
   await ben.getByRole('button', { name: 'Mute now' }).click()
   await expect(ben.getByText(/A host asks you to mute/u)).toHaveCount(0)
   await expect(control(ben, 'Mute microphone')).toHaveAttribute('aria-pressed', 'true')
+  // The next change of the meeting does not bring the request back.
+  await tile(ana, 'Chidi Mensah').hover()
+  await actions(ana, 'Chidi Mensah').first().click()
+  await expect(chidi.getByText(/A host asks you to mute/u)).toBeVisible()
+  await expect(ben.getByText(/A host asks you to mute/u)).toHaveCount(0)
 
   await tile(ben, 'Ana Lima').hover()
   await actions(ben, 'Ana Lima').click()
@@ -157,6 +164,52 @@ it.describe('the tile of the user', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(more).toBeFocused()
+  })
+
+  it('no tooltip stays after a choice with the mouse', async ({ page }) => {
+    await tile(page, OWN).hover()
+    await actions(page, OWN).first().click()
+    await page.getByRole('menuitemradio', { name: 'Off' }).click()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    // The menu gives the focus back to its button.
+    await expect(actions(page, OWN).first()).toBeFocused()
+    await page.waitForTimeout(300)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await actions(page, OWN).last().click()
+    await page.getByRole('menuitem', { name: 'Pin for me' }).click()
+    await expect(tile(page, OWN).getByRole('button', { name: 'Unpin' })).toBeFocused()
+    await page.waitForTimeout(300)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+  })
+
+  it('the keyboard focus stays on the pin when the tile moves', async ({ page }) => {
+    await actions(page, OWN).nth(1).focus()
+    await page.keyboard.press('Enter')
+    await expect(test(page, 'inlay-meeting-speaker')).toHaveAttribute('aria-label', OWN)
+    await expect(tile(page, OWN).getByRole('button', { name: 'Unpin' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(test(page, 'inlay-meeting-speaker')).toHaveCount(0)
+    await expect(tile(page, OWN).getByRole('button', { name: 'Pin for me' })).toBeFocused()
+    // The pin of the menu, too.
+    await actions(page, OWN).last().focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(tile(page, OWN).getByRole('button', { name: 'Unpin' })).toBeFocused()
+  })
+
+  it('all the background choices are on the screen of a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const button of [actions(page, OWN).last(), test(page, 'inlay-meeting-more')]) {
+      await tile(page, OWN).hover()
+      await button.click()
+      const row = page.getByRole('menuitem', { name: 'Background' })
+      if ((await row.count()) > 0) await row.click()
+      const choices = page.getByRole('menuitemradio')
+      await expect(choices).toHaveCount(3)
+      for (const choice of await choices.all()) await expect(choice).toBeInViewport({ ratio: 1 })
+      await choices.first().click()
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    }
   })
 
   it('a tile that is narrower than 360 px has one button', async ({ page }) => {

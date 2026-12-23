@@ -135,6 +135,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
         @call={{this.current.call}}
         @name={{@name}}
         @nameOf={{this.current.nameOf}}
+        @userOf={{this.current.userOf}}
         @devices={{this.devices}}
         @layout={{@layout}}
         @meeting={{@meeting}}

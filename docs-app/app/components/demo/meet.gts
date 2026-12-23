@@ -1245,7 +1245,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.on(m.openStageDocument, ({ document }) => void this.#openStage(String(document))),
       m.on(m.restoreView, ({ document }) => this.#restoreView(document)),
       m.on(m.resolveMuteRequest, () => {
-        if (this.#request) this.meeting?.resolveRequest(this.#request)
+        // Two clicks of a host are one request for the person.
+        for (const { id, type } of this.meeting?.requestsFor(this.user) ?? [])
+          if (type === 'mute') this.meeting?.resolveRequest(id)
         this.#request = undefined
       }),
       m.subscribe(() => this.changes++),

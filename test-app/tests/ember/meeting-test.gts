@@ -845,6 +845,39 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.speaker.should.equal('Chi Nguyen')
   })
 
+  test('an open menu of the large tile closes when a different person speaks', async function () {
+    const call = threePeople()
+    const meeting = memoryMeeting()
+    const levels = new Map<unknown, number>()
+    const meterOf = (track: unknown) => ({
+      read: () => levels.get(track) ?? 0,
+      stop: () => undefined,
+    })
+    await render(
+      <template>
+        <div style="width: 340px">
+          <MeetingCall
+            @call={{call}}
+            @name="Ana Lima"
+            @nameOf={{nameOf}}
+            @meeting={{meeting}}
+            @user="ana"
+            @meterOf={{meterOf}}
+            @layout="speaker"
+          />
+        </div>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.openTileMenu('Ben Okafor')
+    await view.menuItems.should.deep.equal(['Ask to mute', 'Pin for me'])
+    const chi = call.remoteTracks.find(entry => entry.peer === 'chi' && entry.kind === 'audio')
+    levels.set(chi?.track, 0.6)
+    await speaks(view, ['Chi Nguyen'])
+    await view.speaker.should.equal('Chi Nguyen')
+    await view.menuItems.should.deep.equal([])
+  })
+
   test('the tile of the person who presents has the mark "Presenting"', async function () {
     const call = new FakeCall()
     call.join()

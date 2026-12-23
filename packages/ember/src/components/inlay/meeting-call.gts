@@ -1,6 +1,7 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
+import { array } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
@@ -58,6 +59,7 @@ import {
   Stage,
   Transcript,
 } from '../../call-machine.ts'
+import { attach } from '../../attach.ts'
 import { watchWidth } from '../../width.ts'
 import {
   BACKGROUND,
@@ -230,7 +232,7 @@ export interface MeetingCallMark {
 /** The background choices of a menu: no effect, or a level of the blur. */
 export interface BackgroundModel {
   heading: string
-  options: readonly { id: string; label: string; icon: IconNode }[]
+  options: readonly { id: string; label: string; icon?: IconNode }[]
   /** `off`, `light` or `strong`. */
   value: string
   choose: (id: string) => void
@@ -275,6 +277,8 @@ interface TileActions {
   /** `Pin for me`, or `Unpin` on the pinned tile. */
   pinText: string
   togglePin: () => void
+  /** Gets the element of the actions when the tile shows, also at a new place. */
+  shown: (bar: HTMLElement) => undefined
   /** Hides the tile of the user. Only the own tile has this item. */
   hide: (() => void) | undefined
   /** The background choices. Only the own tile has them. */
@@ -660,7 +664,7 @@ const BackgroundRows = <template>
   >
     {{#each @background.options key='id' as |option|}}
       <group.Item @value={{option.id}} data-test-inlay-meeting-background>
-        <Icon @icon={{option.icon}} />
+        {{#if option.icon}}<Icon @icon={{option.icon}} />{{/if}}
         {{option.label}}
       </group.Item>
     {{/each}}
@@ -672,20 +676,31 @@ const BackgroundRows = <template>
 const labelNow = (background: BackgroundModel): string =>
   background.options.find(option => option.id === background.value)?.label ?? ''
 
-/** The Background row of a menu: it shows the choice now, and opens a submenu with the choices. */
+/** True: the screen has no space for a submenu at the side of a menu. Read when a menu opens. */
+const isNarrowScreen = (): boolean => window.matchMedia('(width < 48rem)').matches
+
+/**
+ * The Background row of a menu: it shows the choice now, and opens a submenu with the choices. On a
+ * narrow screen the choices are in the menu itself.
+ */
 const BackgroundMenu = <template>
-  <@menu.Sub as |sub|>
-    <sub.Trigger data-test-inlay-meeting-background-menu>
-      <Icon @icon={{BACKGROUND}} />
-      {{@background.heading}}
-      <span data-test-inlay-meeting-background-now style={{NOW_STYLE}}>{{labelNow
-          @background
-        }}</span>
-    </sub.Trigger>
-    <sub.Content data-inlay-meeting-menu='choices' @sideOffset={{12}}>
-      <BackgroundRows @menu={{@menu}} @background={{@background}} />
-    </sub.Content>
-  </@menu.Sub>
+  {{#if (isNarrowScreen)}}
+    <@menu.Label>{{@background.heading}}</@menu.Label>
+    <BackgroundRows @menu={{@menu}} @background={{@background}} />
+  {{else}}
+    <@menu.Sub as |sub|>
+      <sub.Trigger data-test-inlay-meeting-background-menu>
+        <Icon @icon={{BACKGROUND}} />
+        {{@background.heading}}
+        <span data-test-inlay-meeting-background-now style={{NOW_STYLE}}>{{labelNow
+            @background
+          }}</span>
+      </sub.Trigger>
+      <sub.Content data-inlay-meeting-menu='choices' @sideOffset={{12}}>
+        <BackgroundRows @menu={{@menu}} @background={{@background}} />
+      </sub.Content>
+    </@menu.Sub>
+  {{/if}}
 </template> satisfies TOC<{
   Args: { menu: DropdownMenuBlockParams; background: BackgroundModel }
 }>
@@ -791,6 +806,47 @@ export const MeetingDeviceMenu: TOC<{
   </DropdownMenu>
 </template>
 
+/**
+ * The tooltip of an action opens when the person moves the focus to it. It does not open when a
+ * menu that closes, or a tile that moves, gives the focus back: after a click nothing closes it
+ * again. On a blur it closes after the render, because the browser also sends `blur` while Ember
+ * removes the button.
+ */
+const tooltipFocus = (setOpen: (open: boolean) => void) => (button: HTMLElement) => {
+  const focus = (event: FocusEvent) => {
+    // A person moves the focus from an other element. A menu gives it back from one of its rows,
+    // or from nothing when the row is gone.
+    const from = event.relatedTarget
+    if (!(from instanceof Element) || from.closest('[role="menu"]'))
+      event.stopImmediatePropagation()
+  }
+  const blur = (event: FocusEvent) => {
+    event.stopImmediatePropagation()
+    queueMicrotask(() => {
+      if (button.isConnected) setOpen(false)
+    })
+  }
+  button.addEventListener('focus', focus, { capture: true })
+  button.addEventListener('blur', blur, { capture: true })
+  return () => {
+    button.removeEventListener('focus', focus, { capture: true })
+    button.removeEventListener('blur', blur, { capture: true })
+  }
+}
+
+/**
+ * A tile that gets or loses the pin moves to a different place, and its buttons are new. The focus
+ * goes to the new pin button, or to the menu button when the tile is small.
+ */
+const focusPin = (bar: HTMLElement): void => {
+  for (const id of ['pin', 'menu']) {
+    const button = bar.querySelector<HTMLElement>(`[data-inlay-meeting-tile-${id}]`)
+    // The focus does not go to a button that the small tile hides.
+    button?.focus()
+    if (button === document.activeElement) return
+  }
+}
+
 /** One action of a tile: an icon button with its name in a tooltip. */
 const TileAction = <template>
   <Tooltip as |t|>
@@ -801,6 +857,7 @@ const TileAction = <template>
       data-on={{if @on 'true'}}
       data-tile={{@tile}}
       data-test-inlay-meeting-tile-action
+      {{attach (tooltipFocus t.setOpen)}}
       {{t.trigger}}
       ...attributes
     >
@@ -824,7 +881,7 @@ const isBlurred = (background: BackgroundModel): boolean => background.value !==
 
 /** The actions of a tile. On a small tile and on a touch screen, the menu has all of them. */
 const TileActionBar = <template>
-  <div data-inlay-meeting-tile-actions>
+  <div data-inlay-meeting-tile-actions {{attach @actions.shown}}>
     {{#if @actions.background}}
       <DropdownMenu @placement='bottom-end' as |m|>
         <TileAction
@@ -854,6 +911,7 @@ const TileActionBar = <template>
       @icon={{PIN}}
       @tile={{@tile}}
       @on={{@pinned}}
+      data-inlay-meeting-tile-pin
       data-inlay-meeting-tile-quick={{if @actions.menu true}}
       {{on 'click' @actions.togglePin}}
     />
@@ -864,6 +922,7 @@ const TileActionBar = <template>
           @hint={{@texts.moreOptions}}
           @icon={{MORE_VERTICAL}}
           @tile={{@tile}}
+          data-inlay-meeting-tile-menu
           data-inlay-meeting-tile-compact={{if @actions.askMute true}}
           {{m.trigger}}
         />
@@ -1516,6 +1575,9 @@ export default class MeetingCall
     return state === 'disconnected' || state === 'failed' ? 'reconnecting' : undefined
   }
 
+  /** The tile that the user pinned or unpinned now. */
+  #pinMoved: string | undefined
+
   #actions(tile: CallTile, label: string): TileActions {
     const texts = this.texts
     const pinned = this.pinned === tile.id
@@ -1524,7 +1586,17 @@ export default class MeetingCall
     return {
       menu: own || askMute ? fillText(texts.tileMenu, { name: label }) : undefined,
       pinText: pinned ? texts.unpin : texts.pin,
-      togglePin: () => (pinned ? this.m.unpin() : this.m.pinTile(tile.id)),
+      togglePin: () => {
+        this.#pinMoved = tile.id
+        // The render of the new place is before the next frame.
+        requestAnimationFrame(() => (this.#pinMoved = undefined))
+        if (pinned) this.m.unpin()
+        else this.m.pinTile(tile.id)
+      },
+      shown: bar => {
+        // After the render: Joinery changes its state on a focus.
+        if (this.#pinMoved === tile.id) queueMicrotask(() => focusPin(bar))
+      },
       hide: own ? () => this.setSelfHidden(true) : undefined,
       background: own ? this.background : undefined,
       askMute,
@@ -2191,12 +2263,15 @@ export default class MeetingCall
 
       {{#unless this.ended}}
         {{#if this.speaker}}
-          <Tile
-            @tile={{this.speaker}}
-            @style={{if this.speaker.presenting PRESENTING_TILE_STYLE TILE_STYLE}}
-            @texts={{this.texts}}
-            data-test-inlay-meeting-speaker
-          />
+          {{! The key: a different speaker gets a new tile, so an open menu is never of a new person. }}
+          {{#each (array this.speaker) key='id' as |tile|}}
+            <Tile
+              @tile={{tile}}
+              @style={{if tile.presenting PRESENTING_TILE_STYLE TILE_STYLE}}
+              @texts={{this.texts}}
+              data-test-inlay-meeting-speaker
+            />
+          {{/each}}
         {{/if}}
 
         <div data-test-inlay-meeting-tiles data-columns={{this.columns}} style={{this.layoutStyle}}>

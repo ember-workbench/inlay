@@ -331,7 +331,10 @@ export class MeetingCallHarness extends InlayHarness {
     await this.elementBy(role('button', { name: `Options for ${name}` })).click()
   }
 
-  /** Each action on a tile, as `tile: action`, in order. */
+  /**
+   * Each action on a tile, as `tile: action`, in order. It has also the actions that a small tile
+   * keeps in its menu.
+   */
   async tileActions(): Promise<string[]> {
     return this.elementBy(testId('inlay-meeting-tile-action')).map(
       async action =>
@@ -351,9 +354,9 @@ export class MeetingCallHarness extends InlayHarness {
   /** Presses the action `action` on the tile with the name `name`. */
   async chooseTileAction(name: string, action: string): Promise<void> {
     const names = await this.tileActions()
-    await this.elementBy(testId('inlay-meeting-tile-action'))
-      .nth(names.indexOf(`${name}: ${action}`))
-      .click()
+    const index = names.indexOf(`${name}: ${action}`)
+    if (index === -1) throw new Error(`No action "${name}: ${action}" in: ${names.join(', ')}`)
+    await this.elementBy(testId('inlay-meeting-tile-action')).nth(index).click()
   }
 
   /** Opens the More menu of the controls. */
