@@ -21,7 +21,10 @@ const FIRST: Record<Name, string> = { ana: '5', ben: '4', chidi: '3' }
 export interface Scene {
   /** The person of the pictures: the only one with a camera (off) and a microphone. */
   pictured?: Name
-  /** The person who starts the room and makes the documents. Ben joins last. */
+  /**
+   * The person who starts the room and makes the documents. Ben joins last. When the pictures are
+   * of Ben, he joins second.
+   */
   starter?: 'ana' | 'chidi'
   /** True: the person of the pictures is on a phone. */
   phone?: boolean
@@ -138,11 +141,18 @@ export async function meeting(
   await start.getByRole('tab', { name: 'Slides' }).click()
   await start.locator('[data-test-meet-document][data-kind="slides"]').waitFor()
   const pages: Partial<Record<Name, Page>> = { [first!]: start }
-  for (const name of [second!, 'ben'] as const) {
+  // A person who joins last gets the signals of the two others at the same time, and the first
+  // signal gives the first tile. So Ben joins before the last person when the pictures are of him.
+  const joins: Name[] = scene.pictured === 'ben' ? ['ben', second!] : [second!, 'ben']
+  for (const name of joins) {
     const page = await person(browser, name, scene)
     await page.goto(link.replace(/&mode=\w+/u, ''))
     await joinCall(page, name, scene.pictured === name)
     pages[name] = page
+    // The next person joins when this person has a tile for each person in the call.
+    await tiles(page)
+      .nth(Object.keys(pages).length - 1)
+      .waitFor()
   }
   const { ana, ben, chidi } = pages
   if (!ana || !ben || !chidi) throw new Error('A person did not join.')
