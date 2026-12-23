@@ -413,6 +413,16 @@ export const TOURS: Tour[] = [
         send: 'closeMenu',
         expect: { menu: 'closed', panel: 'closed' },
       },
+      {
+        say: 'Click More. The options of the call show.',
+        send: 'toggleMore',
+        expect: { menu: 'more' },
+      },
+      {
+        say: 'Click More again. The menu closes.',
+        send: 'toggleMore',
+        expect: { menu: 'closed' },
+      },
       { say: 'Click Chat. The panel opens.', send: 'toggleChat', expect: { panel: 'open' } },
       {
         say: 'Click the Workspace mode, then New document. The start menu opens.',

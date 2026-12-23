@@ -167,6 +167,54 @@ export interface MeetingTexts {
   hostMark: string
   /** The mark of a person with the microphone off, in the caption of a tile. */
   mutedMark: string
+  /** The name of the mark of a person who speaks, in the caption of a tile. */
+  speaksMark: string
+  /** On the tile of a person whose link to the user reconnects. */
+  reconnectingMark: string
+  /** The mark of a person whose connection is poor, on the tile. */
+  poorConnection: string
+  /** The name of the menu button of a tile. `{name}`: the name of the tile. */
+  tileMenu: string
+  /** The menu item and the More item that hide the tile of the user in the own view. */
+  hideSelf: string
+  /** The note while the tile of the user is hidden. */
+  selfHidden: string
+  /** The button of the note that brings the tile of the user back. */
+  showSelf: string
+  /** The menu item that pins a tile for the user. */
+  pin: string
+  /** The menu item that removes the pin of a tile. */
+  unpin: string
+  /** The item of a host in the tile menu of an other person. */
+  askToMute: string
+  /** The name of the mark of a pinned tile, in its caption. */
+  pinnedMark: string
+  /** The control that opens the menu with the options of the call. */
+  more: string
+  captions: string
+  background: string
+  backgroundOff: string
+  blurLight: string
+  blurStrong: string
+  /** The short names of the join screen. */
+  backgroundLight: string
+  backgroundStrong: string
+  /** On the own tile while the engine of the blur loads. */
+  effectStarting: string
+  effectFailed: string
+  tryAgain: string
+  fullScreen: string
+  pictureInPicture: string
+  /** The name of the control that opens the devices of the microphone and the speakers. */
+  microphoneDevices: string
+  /** The name of the control that opens the devices of the camera. */
+  cameraDevices: string
+  /** The heading of the speakers in the device menu. */
+  speaker: string
+  /** A speaker with no label. `{number}`: its number. */
+  speakerFallback: string
+  /** The message when the browser refused the device that the user chose. */
+  deviceFailed: string
   /** After the name of the documents tab when documents are open. `{count}`: how many. */
   documentsCount: string
 }
@@ -270,6 +318,35 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   current: 'Now',
   hostMark: 'host',
   mutedMark: 'muted',
+  speaksMark: 'speaks',
+  reconnectingMark: 'Reconnecting…',
+  poorConnection: 'Poor connection',
+  tileMenu: 'Options for {name}',
+  hideSelf: 'Hide self view',
+  selfHidden: 'Your view is hidden',
+  showSelf: 'Show',
+  pin: 'Pin for me',
+  unpin: 'Remove the pin',
+  askToMute: 'Ask to mute',
+  pinnedMark: 'pinned',
+  more: 'More',
+  captions: 'Captions',
+  background: 'Background',
+  backgroundOff: 'Off',
+  blurLight: 'Light blur',
+  blurStrong: 'Strong blur',
+  backgroundLight: 'Light',
+  backgroundStrong: 'Strong',
+  effectStarting: 'The blur starts…',
+  effectFailed: 'The blur did not start. Your camera continues without it.',
+  tryAgain: 'Try again',
+  fullScreen: 'Full screen',
+  pictureInPicture: 'Picture-in-picture',
+  microphoneDevices: 'Microphone and speaker devices',
+  cameraDevices: 'Camera devices',
+  speaker: 'Speaker',
+  speakerFallback: 'Speaker {number}',
+  deviceFailed: 'The device did not change.',
   documentsCount: '({count})',
 })
 
@@ -350,10 +427,20 @@ export function callTiles(
   return tiles
 }
 
-/** The tile of the speaker view: a screen share first, else the first other person. */
-export function speakerTile(tiles: readonly CallTile[]): CallTile | undefined {
+/**
+ * The large tile of the speaker view, in this order: the tile that the user pinned, a screen
+ * share, the other person who spoke last, the first other person, the user.
+ */
+export function speakerTile(
+  tiles: readonly CallTile[],
+  options: { pinned?: string | undefined; speaker?: string | undefined } = {},
+): CallTile | undefined {
   return (
-    tiles.find(tile => tile.screen !== undefined) ?? tiles.find(tile => !tile.local) ?? tiles[0]
+    tiles.find(tile => tile.id === options.pinned) ??
+    tiles.find(tile => tile.screen !== undefined) ??
+    tiles.find(tile => !tile.local && tile.id === options.speaker) ??
+    tiles.find(tile => !tile.local) ??
+    tiles[0]
   )
 }
 
@@ -384,7 +471,7 @@ export function cameraSize(quality: CameraQuality): MediaTrackConstraints {
 /** The devices of `kind`. A device with no label gets `fallback` with its number. */
 export function deviceOptions(
   devices: readonly MeetingDeviceInfo[],
-  kind: 'audioinput' | 'videoinput',
+  kind: 'audioinput' | 'videoinput' | 'audiooutput',
   fallback: string,
 ): DeviceOption[] {
   return devices

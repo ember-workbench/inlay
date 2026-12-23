@@ -36,7 +36,7 @@ export default defineDesign<MeetMachine>({
       date: '2026-12-16',
       author: 'Inlay',
       change:
-        'The Chat control opens and closes the panel in each mode. One Menu region has the reactions and the start menu, so each menu closes the same way. The reactions and the hand are events.',
+        'The Chat control opens and closes the panel in each mode. One Menu region has the reactions, the start menu and the More menu, so each menu closes the same way. The reactions and the hand are events.',
     },
     {
       date: '2026-12-16',
@@ -144,6 +144,7 @@ export default defineDesign<MeetMachine>({
       toggleReactions: { say: 'A click on React' },
       react: { say: 'A click on a reaction', args: ['clap'] },
       toggleStart: { say: 'A click on New document' },
+      toggleMore: { say: 'A click on More' },
       closeMenu: { say: 'A click out of the open menu' },
       toggleHand: { say: 'A click on Hand' },
     },
@@ -288,9 +289,11 @@ export default defineDesign<MeetMachine>({
         ? 'The reactions, at the React control'
         : m.matches(Menu.Start)
           ? 'The kinds of document, at the New document control'
-          : m.matches(Menu.Present)
-            ? 'Present to the meeting, at the Present control'
-            : 'No menu',
+          : m.matches(Menu.More)
+            ? 'The options of the call, at the More control'
+            : m.matches(Menu.Present)
+              ? 'Present to the meeting, at the Present control'
+              : 'No menu',
     Presenter: m =>
       m.matches(Presentation.None)
         ? 'Nobody presents'

@@ -5,7 +5,16 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Button, Icon, Input, Label, NativeSelect, Spinner, Toggle } from '@ember-joinery/ember'
+import {
+  Button,
+  Icon,
+  Input,
+  Label,
+  NativeSelect,
+  Spinner,
+  Toggle,
+  ToggleGroup,
+} from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
 import {
   CAMERA_QUALITIES,
@@ -16,6 +25,11 @@ import {
   meetingTexts,
 } from '../../meeting.ts'
 import type { CameraQuality, DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
+import type { CallMediaTrack } from '../../call.ts'
+import { Effect } from '../../call-machine.ts'
+import { keepView, readView } from '../../view-store.ts'
+import type { ViewStore } from '../../view-store.ts'
+import type { VideoEffect, VideoEffectRun } from '../../video-effect.ts'
 import { playTrack } from '../../media.ts'
 import { roomWhen } from '../../setup.ts'
 import type { Meeting } from '@inlay-ts/core'
@@ -50,6 +64,14 @@ export interface MeetingPrejoinSignature {
     texts?: Partial<MeetingTexts> | undefined
     /** The meeting. With it, the check shows its title and its time (2026-12-17). */
     meeting?: Meeting | undefined
+    /**
+     * The engine of the background blur, as `<MeetingCall @videoEffect>`. With it, the check has
+     * the background choice, and the preview shows the blur. The call gets the plain camera, and
+     * starts the blur from `@store`.
+     */
+    videoEffect?: VideoEffect | undefined
+    /** Where the check keeps the background choice for the call and the next visit. */
+    store?: ViewStore | undefined
   }
   Element: HTMLElement
   Blocks: {
@@ -119,6 +141,8 @@ const SWITCH_OFF = htmlSafe(
 const FORM_STYLE = htmlSafe(
   'flex: 1 1 20rem; max-width: 25rem; min-width: 0; display: grid; gap: 1.25rem',
 )
+/** The name of the background choice, as a `<Label>` looks. */
+const BACKGROUND_LABEL_STYLE = htmlSafe('font-size: 0.875rem; font-weight: 500; line-height: 1')
 const FIELD_STYLE = htmlSafe('display: grid; gap: 0.375rem')
 const CONTROL_STYLE = htmlSafe('width: 100%; height: 3rem; font-size: 1rem')
 const JOIN_STYLE = htmlSafe(
@@ -172,6 +196,8 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   @tracked name: string
   /** Changes at each change of the meeting, so the getters read it again. */
   @tracked private changes = 0
+  /** The run of the engine that blurs the preview. */
+  @tracked private effectRun: VideoEffectRun | undefined
 
   constructor(owner: Owner, args: MeetingPrejoinSignature['Args']) {
     super(owner, args)
@@ -188,6 +214,12 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     })
     m.on(m.focusName, () => document.getElementById(this.fieldId('name'))?.focus())
     m.on(m.joinCall, () => this.#joinCall())
+    m.on(
+      m.askEffect,
+      ({ level }) => void this.#blurPreview(level === 'strong' ? 'strong' : 'light'),
+    )
+    m.on(m.stopEffect, () => this.#stopPreviewEffect())
+    registerDestructor(this, () => this.#stopPreviewEffect())
     const stop = args.meeting?.onChange(() => this.changes++)
     if (stop) registerDestructor(this, stop)
     registerDestructor(this, () => {
@@ -238,8 +270,8 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     return this.m.matches(Name.Missing)
   }
 
-  get preview(): MediaStreamTrack | undefined {
-    return this.cameraOn ? this.video : undefined
+  get preview(): CallMediaTrack | undefined {
+    return this.cameraOn ? (this.effectRun?.track ?? this.video) : undefined
   }
 
   get nameProblemId(): string | undefined {
@@ -283,6 +315,8 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       this.cameraId = this.#idOf(this.video, this.cameras)
       this.microphoneId = this.#idOf(this.audio, this.microphones)
       this.m.devicesReady()
+      const kept = readView(this.args.store).effect
+      if (kept && this.args.videoEffect && this.video) this.m.blur(kept)
     } catch {
       if (!isDestroying(this)) this.m.devicesBlocked()
     }
@@ -328,6 +362,8 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     this.video?.stop()
     next.enabled = this.cameraOn
     this.video = next
+    // The blur of the preview goes to the new camera.
+    if (this.m.wanted) this.m.blur(this.m.wanted)
   }
 
   /** The camera that runs changes its picture size. A camera that cannot keeps its size. */
@@ -369,8 +405,72 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     if (this.m.can.join) this.m.join()
   }
 
+  // ------------------------------------------------------------------ the blur of the preview
+
+  get backgroundChoices(): { id: string; label: string }[] | undefined {
+    if (!this.args.videoEffect || !this.video) return undefined
+    const texts = this.texts
+    return [
+      { id: 'off', label: texts.backgroundOff },
+      { id: 'light', label: texts.backgroundLight },
+      { id: 'strong', label: texts.backgroundStrong },
+    ]
+  }
+
+  get background(): string {
+    void this.machineChanges
+    // After a refusal too: the note says so, and a choice of Off is a change.
+    return this.m.wanted ?? 'off'
+  }
+
+  /** The note under the choice: the blur starts, or it did not start. */
+  get backgroundNote(): string | undefined {
+    void this.machineChanges
+    if (this.m.matches(Effect.Loading)) return this.texts.effectStarting
+    return this.m.matches(Effect.Failed) ? this.texts.effectFailed : undefined
+  }
+
+  chooseBackground = (id: string | string[]) => {
+    if (Array.isArray(id)) return
+    // A second press of the pressed item gives no value: the choice stays, or after a refusal
+    // the blur tries again.
+    if (id === '') {
+      if (this.m.matches(Effect.Failed) && this.m.wanted) this.m.blur(this.m.wanted)
+      return
+    }
+    const level = id === 'light' || id === 'strong' ? id : undefined
+    if (level) this.m.blur(level)
+    else if (this.m.can.clearEffect) this.m.clearEffect()
+    keepView(this.args.store, { effect: level })
+  }
+
+  async #blurPreview(level: 'light' | 'strong') {
+    const camera = this.video
+    // A later choice, a new camera or the end of the view replaced this request.
+    const old = () => isDestroying(this) || this.m.wanted !== level || this.video !== camera
+    try {
+      if (!camera || !this.args.videoEffect) throw new Error('No camera or no engine.')
+      const run = await this.args.videoEffect.start(camera, level)
+      if (old()) return run.stop()
+      this.#stopPreviewEffect()
+      this.effectRun = run
+      if (this.m.can.effectOn) this.m.effectOn()
+    } catch {
+      if (old()) return
+      this.#stopPreviewEffect()
+      if (this.m.can.effectRefused) this.m.effectRefused()
+    }
+  }
+
+  #stopPreviewEffect() {
+    this.effectRun?.stop()
+    this.effectRun = undefined
+  }
+
   /** The work of `joinCall`: the call gets the tracks of the join screen. */
   #joinCall() {
+    // The preview blur ends here. The call starts its own blur from the store.
+    this.#stopPreviewEffect()
     this.args.onJoin({
       name: this.name.trim(),
       audio: this.audio,
@@ -548,6 +648,35 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
               {{/each}}
             </NativeSelect>
           </div>
+          {{#if this.backgroundChoices}}
+            <div style={{FIELD_STYLE}}>
+              <span id={{this.fieldId 'background'}} style={{BACKGROUND_LABEL_STYLE}}>
+                {{this.texts.background}}
+              </span>
+              <ToggleGroup
+                @type='single'
+                @variant='outline'
+                @value={{this.background}}
+                @onValueChange={{this.chooseBackground}}
+                aria-labelledby={{this.fieldId 'background'}}
+                style='align-self: flex-start'
+                as |g|
+              >
+                {{#each this.backgroundChoices key='id' as |choice|}}
+                  <g.Item @value={{choice.id}} data-test-inlay-meeting-prejoin-background>
+                    {{choice.label}}
+                  </g.Item>
+                {{/each}}
+              </ToggleGroup>
+              {{#if this.backgroundNote}}
+                <p
+                  role='status'
+                  data-test-inlay-meeting-prejoin-background-note
+                  style='margin: 0; font-size: 0.875rem'
+                >{{this.backgroundNote}}</p>
+              {{/if}}
+            </div>
+          {{/if}}
         {{/if}}
         {{#if this.audio}}
           <div style={{FIELD_STYLE}}>

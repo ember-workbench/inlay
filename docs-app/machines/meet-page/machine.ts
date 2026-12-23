@@ -74,6 +74,8 @@ export class Menu extends State {
   static Reactions = Menu.of('reactions')
   /** The kinds of document show at the New document control. */
   static Start = Menu.of('start')
+  /** The options of the call show at the More control. */
+  static More = Menu.of('more')
   /** The documents of the meeting and the screen show at the Present control. */
   static Present = Menu.of('present')
 }
@@ -930,7 +932,7 @@ export class MeetMachine extends Machine<{
    * the grid. Esc never leaves the call, never changes the mode and never leaves the stage. The
    * body is empty, because it runs one time for each region.
    */
-  @transition({ from: [Menu.Reactions, Menu.Start, Menu.Present], to: Menu.Closed })
+  @transition({ from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present], to: Menu.Closed })
   @transition({
     from: Presentation.TakeOverAsked,
     to: Presentation.Theirs,
@@ -969,7 +971,7 @@ export class MeetMachine extends Machine<{
 
   /** The React control opens the reactions, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Start, Menu.Present],
+    from: [Menu.Closed, Menu.Start, Menu.More, Menu.Present],
     to: Menu.Reactions,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
@@ -978,19 +980,28 @@ export class MeetMachine extends Machine<{
 
   /** The New document control opens the kinds of document, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Reactions, Menu.Present],
+    from: [Menu.Closed, Menu.Reactions, Menu.More, Menu.Present],
     to: Menu.Start,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
   @transition({ from: Menu.Start, to: Menu.Closed })
   toggleStart() {}
 
+  /** The More control opens the options of the call, and closes them when they are open. */
+  @transition({
+    from: [Menu.Closed, Menu.Reactions, Menu.Start, Menu.Present],
+    to: Menu.More,
+    guard: (m: MeetMachine) => m.inCall,
+  })
+  @transition({ from: Menu.More, to: Menu.Closed })
+  toggleMore() {}
+
   /**
    * The Present control opens "Present to the meeting": the documents of the meeting and the
    * screen. It closes the menu when it is open. Only a person in the call can present.
    */
   @transition({
-    from: [Menu.Closed, Menu.Reactions, Menu.Start],
+    from: [Menu.Closed, Menu.Reactions, Menu.Start, Menu.More],
     to: Menu.Present,
     guard: (m: MeetMachine) => m.inCall,
   })
@@ -998,7 +1009,7 @@ export class MeetMachine extends Machine<{
   togglePresent() {}
 
   /** A click out of the open menu closes it. Each menu of the page closes this way. */
-  @transition({ from: [Menu.Reactions, Menu.Start, Menu.Present], to: Menu.Closed })
+  @transition({ from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present], to: Menu.Closed })
   closeMenu() {}
 
   /**
@@ -1016,7 +1027,7 @@ export class MeetMachine extends Machine<{
 
   /** The person is out of the call, where the page has no menu. */
   @always({
-    from: [Menu.Reactions, Menu.Start, Menu.Present],
+    from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present],
     to: Menu.Closed,
     guard: (m: MeetMachine) => !m.inCall,
   })

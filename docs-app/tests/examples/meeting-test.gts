@@ -303,6 +303,7 @@ module('Guide | meeting', function (hooks) {
       'Mute microphone',
       'Turn off camera',
       'Speaker view',
+      'More',
       'Leave',
     ])
     // #endregion

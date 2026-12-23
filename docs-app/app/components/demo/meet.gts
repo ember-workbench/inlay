@@ -8,6 +8,10 @@
 // mode, the panel and the state of each control. This component sends it the clicks and the
 // results of the call, the relay and the browser, and does the work of each emit of the machine.
 import Component from '@glimmer/component'
+import { blurEngine, refuseMetrics } from '@inlay-ts/effects'
+import blurModel from '@inlay-ts/effects/models/selfie_segmenter_landscape.tflite?url'
+import wasmLoaderPath from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.js?url'
+import wasmBinaryPath from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
@@ -22,6 +26,7 @@ import {
   Badge,
   Button,
   ButtonGroup,
+  DropdownMenu,
   Empty,
   Icon,
   Input,
@@ -49,6 +54,7 @@ import {
   Dictation,
   deviceOptions,
   MeetingCall,
+  MeetingDeviceMenu,
   MeetingPanel,
   remoteUnfurl,
   MeetingPrejoin,
@@ -62,6 +68,7 @@ import {
 } from '@inlay-ts/ember'
 import type {
   Invite,
+  MeetingCallControls,
   MeetingCallMark,
   MeetingDevices,
   MeetingPreset,
@@ -152,6 +159,16 @@ const ICONS = {
   send: [path('M5 12h14'), path('m13 6 6 6-6 6')],
   microphone: MICROPHONE,
   microphoneOff: [...MICROPHONE, SLASH],
+  more: [
+    ['circle', { cx: 5, cy: 12, r: 1.4, fill: 'currentColor' }],
+    ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }],
+    ['circle', { cx: 19, cy: 12, r: 1.4, fill: 'currentColor' }],
+  ],
+  eyeOff: [
+    path('M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z'),
+    ['circle', { cx: 12, cy: 12, r: 2.5 }],
+    path('M4 4l16 16'),
+  ],
   camera: CAMERA,
   cameraOff: [...CAMERA, SLASH],
   share: [
@@ -245,6 +262,15 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
 /** The engines of the transcript, from the build variables and the link. */
 registerWhisperTranscriber()
 const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
+
+/** The call keeps the choices of the person here, for the next meeting on this device. */
+const VIEW_STORE = window.localStorage
+
+// MediaPipe sends usage metrics to Google. The page refuses them (ADR 0014).
+globalThis.fetch = refuseMetrics(globalThis.fetch)
+
+/** The background blur: MediaPipe in the browser, with its files from this site (ADR 0014). */
+const BLUR = blurEngine({ wasmLoaderPath, wasmBinaryPath, model: blurModel })
 
 /** The texts of the panel of this page. */
 const PANEL_TEXTS = {
@@ -922,9 +948,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.matches(Link.Failed)
   }
 
-  /** A screen share is the large tile in each mode. The stage has a large tile always. */
+  /**
+   * A screen share is the large tile in each mode. The stage has a large tile always. So has the
+   * workspace: its call is a narrow column, and a grid there makes each tile too small.
+   */
   get callLayout(): 'grid' | 'speaker' {
-    return this.spotlight || this.m.matches(Mode.Stage) ? 'speaker' : 'grid'
+    return this.spotlight || !this.m.matches(Mode.Grid) ? 'speaker' : 'grid'
   }
 
   get spotlight(): boolean {
@@ -948,7 +977,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.hasMeeting
   }
 
-  /** The reactions open above the bar of controls, and beside the rail of the workspace. */
+  /** A menu of a control opens above the bar of controls, and beside the rail of the workspace. */
   get reactionsSide(): 'top' | 'right' {
     return this.m.matches(Mode.Workspace) && !this.narrow ? 'right' : 'top'
   }
@@ -966,6 +995,15 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   get startOpen(): boolean {
     return this.m.matches(Menu.Start)
+  }
+
+  /** The call has a new microphone or camera: the page keeps its track, to stop it at the end. */
+  setDevice = (kind: 'audio' | 'video', track: MediaStreamTrack) => {
+    if (this.#choice) this.#choice = { ...this.#choice, [kind]: track }
+  }
+
+  get moreOpen(): boolean {
+    return this.m.matches(Menu.More)
   }
 
   get offline(): boolean {
@@ -1072,7 +1110,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   toggleMicrophone = () =>
     this.microphoneMuted ? this.m.unmuteMicrophone() : this.m.muteMicrophone()
 
-  toggleCamera = () => (this.cameraOff ? this.m.startCamera() : this.m.stopCamera())
+  /** The controls of the call: the camera goes through them, so the blur and its camera follow. */
+  #callControls: MeetingCallControls | undefined
+
+  toggleCamera = (controls?: MeetingCallControls) => {
+    this.#callControls = controls
+    if (this.cameraOff) this.m.startCamera()
+    else this.m.stopCamera()
+  }
 
   react = (reaction: ReactionId) => this.m.react(reaction)
 
@@ -1080,17 +1125,19 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * A menu of the page tells the machine that its control, a press out of it or Esc changed it.
    * Each menu uses this, so each one opens and closes the same way.
    */
-  setMenu = (menu: 'reactions' | 'start' | 'present', open: boolean) => {
+  setMenu = (menu: 'reactions' | 'start' | 'more' | 'present', open: boolean) => {
     const shown = {
       reactions: this.reactionsOpen,
       start: this.startOpen,
+      more: this.moreOpen,
       present: this.presentOpen,
     }
     if (open === shown[menu]) return
-    if (!open) this.m.closeMenu()
-    else if (menu === 'reactions') this.m.toggleReactions()
-    else if (menu === 'start') this.m.toggleStart()
-    else this.m.togglePresent()
+    if (!open) return this.m.closeMenu()
+    if (menu === 'reactions') return this.m.toggleReactions()
+    if (menu === 'start') return this.m.toggleStart()
+    if (menu === 'more') return this.m.toggleMore()
+    this.m.togglePresent()
   }
 
   /** The reactions that go up the screen now, each with the name of its person. */
@@ -1158,7 +1205,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.on(m.joinCall, () => this.#joinCall()),
       m.on(m.leaveCall, () => this.#leaveCall()),
       m.on(m.setMicrophone, ({ muted }) => this.current?.call.mute('audio', muted === true)),
-      m.on(m.setCamera, ({ off }) => this.current?.call.mute('video', off === true)),
+      m.on(m.setCamera, ({ off }) => {
+        const controls = this.#callControls
+        if (!controls) return this.current?.call.mute('video', off === true)
+        if (controls.cameraOff !== (off === true)) controls.toggleCamera()
+      }),
       m.on(m.askScreen, () => void this.#askScreen()),
       m.on(m.stopScreen, () => this.#stopScreen()),
       m.on(m.saveMode, ({ mode }) => {
@@ -1335,6 +1386,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   /** Leaves the call and stops each track of this person. */
   #leaveCall(): void {
+    this.#callControls = undefined
     this.#stopScreen()
     this.#stopCall?.()
     this.#stopCall = undefined
@@ -1873,6 +1925,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                         @name={{this.name}}
                         @onJoin={{fn this.join shell}}
                         @texts={{JOIN_TEXTS}}
+                        @videoEffect={{BLUR}}
+                        @store={{VIEW_STORE}}
                       >
                         <p class='meet-note'>A meeting takes up to 4 people. Each person with the
                           link can join.</p>
@@ -1942,31 +1996,57 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @user={{this.user}}
                       @transcription={{TRANSCRIPTION}}
                       @onTranscriber={{this.setTranscriber}}
+                      @store={{VIEW_STORE}}
+                      @videoEffect={{BLUR}}
+                      @devices={{this.devices}}
+                      @onDevice={{this.setDevice}}
                     >
-                      <:controls>
+                      <:controls as |controls|>
                         <div class='meet-controls'>
                           <time class='meet-clock' data-test-meet-clock>{{this.clock}}</time>
                           {{#if this.hasMicrophone}}
-                            <RailButton
-                              @icon={{if this.microphoneMuted ICONS.microphoneOff ICONS.microphone}}
-                              @label='Mute'
-                              class={{if this.microphoneMuted 'meet-off'}}
-                              aria-label='Mute microphone'
-                              aria-pressed={{if this.microphoneMuted 'true' 'false'}}
-                              data-test-inlay-meeting-mute
-                              {{on 'click' this.toggleMicrophone}}
-                            />
+                            <span class='meet-split'>
+                              <RailButton
+                                @icon={{if
+                                  this.microphoneMuted
+                                  ICONS.microphoneOff
+                                  ICONS.microphone
+                                }}
+                                @label='Mute'
+                                class={{if this.microphoneMuted 'meet-off'}}
+                                aria-label='Mute microphone'
+                                aria-pressed={{if this.microphoneMuted 'true' 'false'}}
+                                data-test-inlay-meeting-mute
+                                {{on 'click' this.toggleMicrophone}}
+                              />
+                              {{#if controls.microphoneMenu}}
+                                <MeetingDeviceMenu
+                                  class='meet-devices'
+                                  @menu={{controls.microphoneMenu}}
+                                  @placement={{this.reactionsSide}}
+                                />
+                              {{/if}}
+                            </span>
                           {{/if}}
                           {{#if this.hasCamera}}
-                            <RailButton
-                              @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
-                              @label='Camera'
-                              class={{if this.cameraOff 'meet-off'}}
-                              aria-label='Turn off camera'
-                              aria-pressed={{if this.cameraOff 'true' 'false'}}
-                              data-test-inlay-meeting-camera-off
-                              {{on 'click' this.toggleCamera}}
-                            />
+                            <span class='meet-split'>
+                              <RailButton
+                                @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
+                                @label='Camera'
+                                class={{if this.cameraOff 'meet-off'}}
+                                aria-label='Turn off camera'
+                                aria-pressed={{if this.cameraOff 'true' 'false'}}
+                                data-test-inlay-meeting-camera-off
+                                {{on 'click' (fn this.toggleCamera controls)}}
+                              />
+                              {{#if controls.cameraMenu}}
+                                <MeetingDeviceMenu
+                                  class='meet-devices'
+                                  @menu={{controls.cameraMenu}}
+                                  @placement={{this.reactionsSide}}
+                                />
+                              {{/if}}
+                            </span>
                           {{/if}}
                           <Popover
                             @open={{this.presentOpen}}
@@ -2047,6 +2127,59 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               {{on 'click' (send this.m 'toggleChat')}}
                             />
                           {{/if}}
+                          <DropdownMenu
+                            @open={{this.moreOpen}}
+                            @onOpenChange={{fn this.setMenu 'more'}}
+                            @placement={{this.reactionsSide}}
+                            as |menu|
+                          >
+                            <RailButton
+                              @icon={{ICONS.more}}
+                              @label='More'
+                              data-test-inlay-meeting-more
+                              {{menu.trigger}}
+                            />
+                            <menu.Content class='meet-more-menu'>
+                              {{#each controls.moreItems key='name' as |item|}}
+                                <button
+                                  type='button'
+                                  class='meet-more-item'
+                                  data-test-inlay-meeting-menu-item
+                                  {{menu.checkboxItem
+                                    checked=item.on
+                                    disabled=item.disabled
+                                    onCheckedChange=item.toggle
+                                  }}
+                                >
+                                  <Icon @icon={{item.icon}} @size={{18}} />
+                                  <span>{{item.name}}</span>
+                                  <span
+                                    class='meet-switch'
+                                    data-on={{if item.on 'true'}}
+                                    aria-hidden='true'
+                                  ></span>
+                                </button>
+                              {{/each}}
+                              {{#if controls.background}}
+                                <menu.Separator />
+                                <menu.Label>{{controls.background.heading}}</menu.Label>
+                                <menu.RadioGroup
+                                  @value={{controls.background.value}}
+                                  @onValueChange={{controls.background.choose}}
+                                  as |group|
+                                >
+                                  {{#each controls.background.options key='id' as |option|}}
+                                    <group.Item
+                                      @value={{option.id}}
+                                      data-test-inlay-meeting-background
+                                    >
+                                      {{option.label}}
+                                    </group.Item>
+                                  {{/each}}
+                                </menu.RadioGroup>
+                              {{/if}}
+                            </menu.Content>
+                          </DropdownMenu>
                           <RailButton
                             class='meet-leave'
                             @icon={{ICONS.leave}}

@@ -1,12 +1,18 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render, settled } from '@ember/test-helpers'
+import { clearRender, render, settled } from '@ember/test-helpers'
 import { on } from '@ember/modifier'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
-import type { MeetingTexts, PrejoinChoice, TranscriberState } from '@inlay-ts/ember'
+import type {
+  CallMediaTrack,
+  MeetingTexts,
+  PrejoinChoice,
+  TranscriberState,
+  VideoEffect,
+} from '@inlay-ts/ember'
 import type { Meeting, MeetingDocument, TranscriptionConfig } from '@inlay-ts/core'
 import {
   InlayHarness,
@@ -40,6 +46,9 @@ const log = () => InlayHarness.at(ember(), testId('log'))
 /** The lines of each list, in one text: `a | b | c`. */
 const lines = (...lists: string[][]) => lists.flat().join(' | ')
 
+/** The lines of a call log that replace a track. */
+const replaced = (log: string[]) => log.filter(line => line.startsWith('replace'))
+
 /** A choice of the pre-join check, as one line. */
 const choiceLine = (choice: PrejoinChoice) =>
   [
@@ -72,6 +81,31 @@ class HostApp {
 }
 
 const logOf = (engine: FakeTranscriber | undefined) => (engine?.log ?? []).join(' ')
+
+/** Waits until the call shows `names` as the people who speak: the view reads the levels at an interval. */
+async function speaks(view: MeetingCallHarness, names: string[]) {
+  const wanted = names.join(' | ')
+  for (let tries = 0; tries < 60 && (await view.speaking()).join(' | ') !== wanted; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await view.speaking.should.deep.equal(names)
+}
+
+/** Waits until the call has the layout `layout`: the view measures its width after the render. */
+async function laidOut(view: MeetingCallHarness, layout: string) {
+  for (let tries = 0; tries < 60 && (await view.layout()) !== layout; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await view.layout.should.equal(layout)
+}
+
+/** Waits until `done` gives true: a browser answers a request for a device later. */
+async function until(done: () => boolean | Promise<boolean>) {
+  for (let tries = 0; tries < 60 && !(await done()); tries++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await settled()
+}
 
 let n = 0
 const newId = () => `id-${++n}`
@@ -126,6 +160,75 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await log().text.should.contain(
       'join Ana Lima, camera on cam-usb track, microphone off mic-headset track',
     )
+  })
+
+  test('the person chooses a blur before the call: the preview has it, and the next visit too', async function () {
+    const devices = new FakeDevices()
+    const saved = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+    const say = (line: string) => (devices.log = [...devices.log, line])
+    const effect: VideoEffect = {
+      async start(_track, level) {
+        say(`blur ${level}`)
+        if (level === 'light') throw new Error('no model')
+        return { track: fakeVideo(`blur ${level}`), stop: () => void say('blur stop') }
+      },
+    }
+    const out = new Log()
+    const join = (choice: PrejoinChoice) => out.add(choiceLine(choice))
+    const shown = async () => {
+      await render(
+        <template>
+          <MeetingPrejoin
+            @devices={{devices}}
+            @name="Ana Lima"
+            @onJoin={{join}}
+            @videoEffect={{effect}}
+            @store={{store}}
+          />
+          <p data-test-log>{{lines devices.log out.lines}}</p>
+        </template>,
+      )
+      return new MeetingPrejoinHarness(ember())
+    }
+    const check = await shown()
+    await check.state.should.equal('ready')
+    await check.backgrounds.should.deep.equal(['Off', 'Light', 'Strong'])
+    await check.background.should.equal('Off')
+    const plain = await check.previewTrack()
+    await check.chooseBackground('Strong')
+    await until(() => devices.log.includes('blur strong'))
+    await check.background.should.equal('Strong')
+    await check.previewTrack.should.not.equal(plain)
+    await a11yAuditChecked()
+    // The engine refuses: the preview has the plain camera, and the screen says so.
+    await check.chooseBackground('Light')
+    await until(() => devices.log.includes('blur light'))
+    await check.backgroundNote.should.equal(
+      'The blur did not start. Your camera continues without it.',
+    )
+    await check.previewTrack.should.equal(plain)
+    // The choice keeps its level, so the user can choose Off.
+    await check.background.should.equal('Light')
+    // A press of the pressed level tries the blur again.
+    await check.chooseBackground('Light')
+    await until(() => devices.log.filter(line => line === 'blur light').length === 2)
+    await log().text.should.match(/blur light \| .*blur light/)
+    await check.chooseBackground('Strong')
+    await until(() => devices.log.filter(line => line === 'blur strong').length === 2)
+    await check.backgroundNote.should.be.null()
+    // The next visit on this device starts with the choice.
+    const next = await shown()
+    await next.state.should.equal('ready')
+    await until(() => devices.log.filter(line => line === 'blur strong').length === 3)
+    await next.background.should.equal('Strong')
+    // The call gets the plain camera: the call starts its own blur from the store.
+    await next.join()
+    await log().text.should.contain('blur stop')
+    await log().text.should.contain('join Ana Lima, camera on')
   })
 
   test('asks the camera for the chosen picture quality, and joins with it', async function () {
@@ -233,12 +336,14 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       engine?: FakeTranscriber
       /** The call shows before the app has the meeting. */
       lateMeeting?: boolean
+      effect?: VideoEffect
+      store?: Pick<Storage, 'getItem' | 'setItem'>
     } = {},
   ) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const { meeting, engine } = options
+    const { meeting, engine, effect, store } = options
     const host = new HostApp(options.transcription)
     if (!options.lateMeeting) host.meeting = meeting
     const said = new Log()
@@ -263,6 +368,8 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @onTranscriber={{state}}
           @now={{now}}
           @newId={{newId}}
+          @videoEffect={{effect}}
+          @store={{store}}
         />
         <p data-test-log>{{lines call.log out.lines}}</p>
         <p data-test-engine>{{logOf engine}}</p>
@@ -302,9 +409,10 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       'Turn off camera',
       'Share screen',
       'Speaker view',
+      'More',
       'Leave',
     ])
-    await view.controlIcons.should.equal(5)
+    await view.controlIcons.should.equal(6)
     await a11yAuditChecked()
   })
 
@@ -344,6 +452,343 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('the name label has its own colours, and shows a host and a muted microphone', async function () {
+    const call = threePeople()
+    const meeting = memoryMeeting()
+    const { view } = await show(call, { meeting })
+    // The label does not take the background of the page: a page can make that one transparent.
+    await view.captionColours.should.deep.equal({
+      background: 'var(--inlay-meeting-caption-background, rgb(17 22 28 / 0.8))',
+      color: 'var(--inlay-meeting-caption-foreground, #ffffff)',
+    })
+    await view.hosts.should.deep.equal(['Ana Lima (you)'])
+    await view.muted.should.deep.equal([])
+    await view.toggleMicrophone()
+    await view.muted.should.deep.equal(['Ana Lima (you)'])
+    await view.captions.should.deep.equal([
+      'Ana Lima (you) · host · muted',
+      'Ben Okafor',
+      'Chi Nguyen',
+    ])
+    await a11yAuditChecked()
+  })
+
+  test('shows who speaks, from the level of each microphone', async function () {
+    const call = threePeople()
+    const levels = new Map<unknown, number>()
+    const meterOf = (track: unknown) => ({
+      read: () => levels.get(track) ?? 0,
+      stop: () => undefined,
+    })
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @meterOf={{meterOf}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.speaking.should.deep.equal([])
+    const ben = call.remoteTracks.find(entry => entry.peer === 'ben' && entry.kind === 'audio')
+    levels.set(ben?.track, 0.6)
+    await speaks(view, ['Ben Okafor'])
+    levels.set(call.local('audio'), 0.6)
+    await speaks(view, ['Ana Lima (you)', 'Ben Okafor'])
+    // A muted microphone gives no speech.
+    call.mute('audio', true)
+    levels.clear()
+    await speaks(view, [])
+    await a11yAuditChecked()
+  })
+
+  test('shows a person whose link reconnects, and a poor connection', async function () {
+    const call = threePeople()
+    const qualityOf = (id: string) => (id === 'chi' ? ('poor' as const) : undefined)
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @qualityOf={{qualityOf}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.reconnecting.should.deep.equal([])
+    await view.poor.should.deep.equal(['Chi Nguyen'])
+    call.setLink('ben', 'disconnected')
+    await settled()
+    await view.reconnecting.should.deep.equal(['Ben Okafor'])
+    call.setLink('ben', 'connected')
+    await settled()
+    await view.reconnecting.should.deep.equal([])
+    await a11yAuditChecked()
+  })
+
+  test('the user hides the own tile, and a note brings it back', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    await view.openTileMenu('Ana Lima (you)')
+    await view.menuItems.should.deep.equal(['Hide self view', 'Pin for me'])
+    await view.chooseMenuItem('Hide self view')
+    // The other tiles take the space. Other people continue to see the user.
+    await view.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    await view.selfHidden.should.equal('Your view is hidden')
+    await log().text.should.equal('')
+    await a11yAuditChecked()
+    await view.showSelf()
+    await view.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
+    await view.selfHidden.should.be.null()
+  })
+
+  test('the More menu hides the own tile and shows it again', async function () {
+    const { view } = await show(threePeople())
+    await view.openMore()
+    await view.menuItems.should.contain('Hide self view')
+    await view.chooseMenuItem('Hide self view')
+    await view.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    await view.openMore()
+    await view.chooseMenuItem('Hide self view')
+    await view.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
+  })
+
+  /**
+   * The full screen and the picture-in-picture of the browser, as a fake: a test click is not a
+   * real gesture, so the browser refuses the real ones. `end()` is the browser that ends the stage.
+   */
+  function fakeStage(call?: FakeCall) {
+    // The log of the call shows what the test asked the browser.
+    const log = { push: (line: string) => call && (call.log = [...call.log, line]) }
+    const state = {
+      refuse: false,
+      full: null as Element | null,
+      floating: null as HTMLVideoElement | null,
+    }
+    const enterFull = Element.prototype.requestFullscreen
+    const float = HTMLVideoElement.prototype.requestPictureInPicture
+    Element.prototype.requestFullscreen = function (this: Element) {
+      log.push('full')
+      if (state.refuse) return Promise.reject(new Error('refused'))
+      state.full = this
+      return Promise.resolve()
+    }
+    HTMLVideoElement.prototype.requestPictureInPicture = function (this: HTMLVideoElement) {
+      log.push('floating')
+      state.floating = this
+      return Promise.resolve({} as PictureInPictureWindow)
+    }
+    // The browser sends the event to the element that had the screen.
+    const endFull = () => {
+      const element = state.full
+      state.full = null
+      element?.dispatchEvent(new Event('fullscreenchange', { bubbles: true }))
+    }
+    const fake = (name: string, get: () => unknown) =>
+      Object.defineProperty(document, name, { configurable: true, get })
+    fake('fullscreenElement', () => state.full)
+    fake('pictureInPictureEnabled', () => true)
+    fake('pictureInPictureElement', () => state.floating)
+    fake('exitFullscreen', () => () => {
+      log.push('exit full')
+      endFull()
+      return Promise.resolve()
+    })
+    fake('exitPictureInPicture', () => () => {
+      log.push('exit floating')
+      const video = state.floating
+      state.floating = null
+      video?.dispatchEvent(new Event('leavepictureinpicture', { bubbles: true }))
+      return Promise.resolve()
+    })
+    return {
+      state,
+      /** The browser ends the stage: the user pressed Escape, or closed the floating window. */
+      end() {
+        endFull()
+        const video = state.floating
+        state.floating = null
+        video?.dispatchEvent(new Event('leavepictureinpicture', { bubbles: true }))
+      },
+      remove() {
+        Element.prototype.requestFullscreen = enterFull
+        HTMLVideoElement.prototype.requestPictureInPicture = float
+        for (const name of [
+          'fullscreenElement',
+          'pictureInPictureEnabled',
+          'pictureInPictureElement',
+          'exitFullscreen',
+          'exitPictureInPicture',
+        ]) {
+          Reflect.deleteProperty(document, name)
+        }
+      },
+    }
+  }
+
+  test('captions show the last line of the transcript on the video, while the transcript is on', async function () {
+    const browser = fakeStage()
+    try {
+      const meeting = memoryMeeting()
+      const { view } = await show(threePeople(), { meeting })
+      await view.openMore()
+      await view.menuItems.should.deep.equal([
+        'Hide self view',
+        'Captions',
+        'Full screen',
+        'Picture-in-picture',
+      ])
+      // Captions need the transcript of the meeting.
+      await view.disabledMenuItems.should.deep.equal(['Captions'])
+      await view.closeMenu()
+      meeting.setTranscribing('ana', true)
+      await settled()
+      await view.openMore()
+      await view.disabledMenuItems.should.deep.equal([])
+      await view.chooseMenuItem('Captions')
+      await view.caption.should.be.null()
+      // An old line is not a caption.
+      meeting.addLine({ id: 'l0', user: 'ben', name: 'Ben Okafor', text: 'Before', at: NOW - 9000 })
+      await settled()
+      await view.caption.should.be.null()
+      meeting.addLine({
+        id: 'l1',
+        user: 'ben',
+        name: 'Ben Okafor',
+        text: 'We start with the agenda.',
+        at: NOW,
+      })
+      await settled()
+      await view.caption.should.equal('Ben Okafor We start with the agenda.')
+      await a11yAuditChecked()
+      meeting.setTranscribing('ana', false)
+      await settled()
+      await view.caption.should.be.null()
+    } finally {
+      browser.remove()
+    }
+  })
+
+  test('full screen: the call fills the screen until the user or the browser ends it', async function () {
+    const call = threePeople()
+    const browser = fakeStage(call)
+    try {
+      const { view } = await show(call)
+      await view.stage.should.equal('window')
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await view.stage.should.equal('full')
+      // The user presses Escape: the browser ends the full screen.
+      browser.end()
+      await until(async () => (await view.stage()) === 'window')
+      await view.stage.should.equal('window')
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await view.stage.should.equal('window')
+      await log().text.should.contain('full | full | exit full')
+      // The browser refuses: the call stays in the window.
+      browser.state.refuse = true
+      await view.openMore()
+      await view.chooseMenuItem('Full screen')
+      await until(async () => (await view.stage()) === 'window')
+      await view.stage.should.equal('window')
+    } finally {
+      browser.remove()
+    }
+  })
+
+  test('picture-in-picture: the large tile floats until the user closes the window', async function () {
+    const call = threePeople()
+    const browser = fakeStage(call)
+    try {
+      const { view } = await show(call)
+      await view.openMore()
+      await view.chooseMenuItem('Picture-in-picture')
+      await view.stage.should.equal('floating')
+      browser.end()
+      await until(async () => (await view.stage()) === 'window')
+      await view.stage.should.equal('window')
+      await log().text.should.contain('floating')
+      await log().text.should.not.contain('exit floating')
+    } finally {
+      browser.remove()
+    }
+  })
+
+  test('a host asks an other person to mute from the tile menu', async function () {
+    const call = threePeople()
+    const meeting = memoryMeeting()
+    meeting.onChange(() => {
+      const asked = meeting.requestsFor('ben').map(request => `${request.type} ${request.target}`)
+      if (asked.length > 0) call.log = [...call.log, ...asked]
+    })
+    const { view } = await show(call, { meeting })
+    await view.openTileMenu('Ben Okafor')
+    await view.menuItems.should.deep.equal(['Pin for me', 'Ask to mute'])
+    await view.chooseMenuItem('Ask to mute')
+    await log().text.should.contain('mute ben')
+    // The own tile has no request, and a person who is not a host has none.
+    await view.openTileMenu('Ana Lima (you)')
+    await view.menuItems.should.not.contain('Ask to mute')
+    await view.closeMenu()
+    meeting.setRole('ana', 'ben', 'host')
+    meeting.setRole('ben', 'ana', null)
+    await settled()
+    await view.openTileMenu('Chi Nguyen')
+    await view.menuItems.should.deep.equal(['Pin for me'])
+  })
+
+  test('the user pins a tile: it is the large tile until the user removes the pin', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    await view.speaker.should.be.null()
+    await view.openTileMenu('Chi Nguyen')
+    await view.menuItems.should.deep.equal(['Pin for me'])
+    await view.chooseMenuItem('Pin for me')
+    await view.speaker.should.equal('Chi Nguyen')
+    await view.pinned.should.deep.equal(['Chi Nguyen'])
+    await view.tiles.should.deep.equal(['Chi Nguyen', 'Ana Lima (you)', 'Ben Okafor'])
+    await a11yAuditChecked()
+    await view.openTileMenu('Chi Nguyen')
+    await view.menuItems.should.deep.equal(['Remove the pin'])
+    await view.chooseMenuItem('Remove the pin')
+    await view.speaker.should.be.null()
+    await view.pinned.should.deep.equal([])
+  })
+
+  test('the pin ends when the pinned person leaves', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    await view.openTileMenu('Ben Okafor')
+    await view.chooseMenuItem('Pin for me')
+    await view.speaker.should.equal('Ben Okafor')
+    call.removePeer('ben')
+    await settled()
+    await view.speaker.should.be.null()
+    await view.tiles.should.deep.equal(['Ana Lima (you)', 'Chi Nguyen'])
+  })
+
+  test('the large tile of the speaker view is the other person who spoke last', async function () {
+    const call = threePeople()
+    const levels = new Map<unknown, number>()
+    const meterOf = (track: unknown) => ({
+      read: () => levels.get(track) ?? 0,
+      stop: () => undefined,
+    })
+    await render(
+      <template>
+        <MeetingCall
+          @call={{call}}
+          @name="Ana Lima"
+          @nameOf={{nameOf}}
+          @meterOf={{meterOf}}
+          @layout="speaker"
+        />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.speaker.should.equal('Ben Okafor')
+    const chi = call.remoteTracks.find(entry => entry.peer === 'chi' && entry.kind === 'audio')
+    levels.set(chi?.track, 0.6)
+    await speaks(view, ['Chi Nguyen'])
+    await view.speaker.should.equal('Chi Nguyen')
+  })
+
   test('the tile of the person who presents has the mark "Presenting"', async function () {
     const call = new FakeCall()
     call.join()
@@ -370,6 +815,443 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await settled()
     await view.presenting.should.deep.equal([])
     await view.presentingMark.should.be.null()
+  })
+
+  test('a narrow view shows one large tile and a strip of small tiles', async function () {
+    const call = threePeople()
+    class Box {
+      @tracked width = 800
+    }
+    const box = new Box()
+    const style = (width: number) => `width: ${width}px`
+    await render(
+      <template>
+        <div style={{style box.width}}>
+          <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} />
+        </div>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await laidOut(view, 'grid')
+    await view.speaker.should.be.null()
+    box.width = 400
+    await settled()
+    await laidOut(view, 'speaker')
+    await view.speaker.should.equal('Ben Okafor')
+    box.width = 800
+    await settled()
+    await laidOut(view, 'grid')
+  })
+
+  /** A blur engine as a fake. It writes what the view asks into the log of the call. */
+  function fakeEffect(call: FakeCall) {
+    const say = (line: string) => (call.log = [...call.log, line])
+    const held: (() => void)[] = []
+    const state = {
+      refuse: false,
+      hold: false,
+      /** Lets each start that waits go on. */
+      release: () => held.splice(0).forEach(go => go()),
+      /** The camera tracks that the engine got, in order. */
+      inputs: [] as CallMediaTrack[],
+    }
+    const effect: VideoEffect = {
+      async start(track, level) {
+        say(`blur ${level}`)
+        state.inputs.push(track)
+        if (state.hold) await new Promise<void>(resolve => held.push(resolve))
+        if (state.refuse) throw new Error('no model')
+        return { track: fakeVideo(`Ana ${level}`), stop: () => void say('blur stop') }
+      },
+    }
+    return { effect, state }
+  }
+
+  test('the user blurs the background: the call gets the picture with the blur', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.backgrounds.should.deep.equal(['Off', 'Light blur', 'Strong blur'])
+    await view.background.should.equal('Off')
+    // The plain camera shows until the engine is ready.
+    state.hold = true
+    await view.chooseBackground('Light blur')
+    await view.captions.should.contain('Ana Lima (you) · The blur starts…')
+    await log().text.should.equal('blur light')
+    state.release()
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('blur light | replace video')
+    await view.captions.should.contain('Ana Lima (you)')
+    await a11yAuditChecked()
+    await view.openMore()
+    await view.background.should.equal('Light blur')
+    state.hold = false
+    await view.chooseBackground('Strong blur')
+    // The run of the light blur stops when the call has the strong one.
+    await until(() => call.log.length === 5)
+    await view.openMore()
+    await view.background.should.equal('Strong blur')
+    // Off: the call gets the plain camera again.
+    await view.chooseBackground('Off')
+    await log().text.should.equal(
+      'blur light | replace video | blur strong | replace video | blur stop | blur stop | replace video',
+    )
+    await view.openMore()
+    await view.background.should.equal('Off')
+  })
+
+  test('the user turns the blur off while it loads: the late picture never goes to the call', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    state.hold = true
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await view.openMore()
+    await view.chooseBackground('Off')
+    await view.openMore()
+    await view.background.should.equal('Off')
+    await view.closeMenu()
+    state.release()
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('blur light | blur stop')
+  })
+
+  test('a camera change while the blur loads: the blur goes to the new camera', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    state.hold = true
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Strong blur')
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    state.release()
+    // The run of the old camera stops. The run of the new camera goes to the call.
+    await until(() => call.log.length === 5)
+    await log().text.should.equal(
+      'blur strong | replace video | blur strong | blur stop | replace video',
+    )
+    await view.openMore()
+    await view.background.should.equal('Strong blur')
+  })
+
+  test('the view goes away while a new camera gets its blur: no picture goes to the call after it', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    state.hold = true
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    await clearRender()
+    state.release()
+    await until(() => call.log.length === 6)
+    await render(
+      <template>
+        <p data-test-log>{{lines call.log}}</p>
+      </template>,
+    )
+    // The view gave the plain camera back, then the late run of the new camera stopped.
+    await log().text.should.equal(
+      'blur light | replace video | blur light | blur stop | replace video | blur stop',
+    )
+  })
+
+  test('a new camera gets the blur that is on before the call gets its picture', async function () {
+    const call = threePeople()
+    const { effect } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openDevices('camera')
+    await view.backgrounds.should.deep.equal(['Off', 'Light blur', 'Strong blur'])
+    await view.chooseBackground('Strong blur')
+    await until(() => call.log.length === 2)
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 5)
+    await log().text.should.contain(
+      'blur strong | replace video | blur strong | replace video | blur stop',
+    )
+    await view.openTileMenu('Ana Lima (you)')
+    await view.background.should.equal('Strong blur')
+  })
+
+  test('says so when the blur did not start: the camera continues, and the user tries again', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    state.refuse = true
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Strong blur')
+    await until(() => call.log.length === 1)
+    await view.message.should.equal('The blur did not start. Your camera continues without it.')
+    await log().text.should.equal('blur strong')
+    await a11yAuditChecked()
+    state.refuse = false
+    await view.retryBackground()
+    await until(() => call.log.length === 3)
+    await log().text.should.equal('blur strong | blur strong | replace video')
+    await view.message.should.be.null()
+  })
+
+  test('the blur of the last call starts with the next call, and no engine means no choice', async function () {
+    const call = threePeople()
+    const saved = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+    const { effect } = fakeEffect(call)
+    const first = await show(call, { effect, store })
+    await first.view.openMore()
+    await first.view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    // The view goes away: the call gets the plain camera again.
+    await clearRender()
+    const second = await show(call, { effect, store })
+    await until(() => call.log.length === 6)
+    await log().text.should.equal(
+      'blur light | replace video | blur stop | replace video | blur light | replace video',
+    )
+    await second.view.openMore()
+    await second.view.background.should.equal('Light blur')
+    const plain = await show(threePeople())
+    await plain.view.openMore()
+    await plain.view.backgrounds.should.deep.equal([])
+  })
+
+  /** Checks that `track` is on or off: the page shows it for a moment, and the harness reads it. */
+  async function trackIs(call: FakeCall, track: CallMediaTrack | undefined, want: 'on' | 'off') {
+    const before = call.log
+    call.log = [...before, `track ${track?.enabled ? 'on' : 'off'}`]
+    await log().text.should.match(new RegExp(`track ${want}$`))
+    call.log = before
+    await settled()
+  }
+
+  /** A store with the blur `level` of the last call. */
+  function keptBlur(level: 'light' | 'strong') {
+    const saved = new Map([['inlay:meeting:view', JSON.stringify({ effect: level })]])
+    return {
+      saved,
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+  }
+
+  test('a kept blur: the engine reads the camera on, and the call sends no picture until the blur is on', async function () {
+    const call = threePeople()
+    const camera = call.local('video')
+    const { effect, state } = fakeEffect(call)
+    state.hold = true
+    const { view } = await show(call, { effect, store: keptBlur('light') })
+    await until(() => call.log.length === 1)
+    // While the engine starts, the plain camera sends nothing.
+    await trackIs(call, camera, 'off')
+    // The user turns the camera off and on while the blur loads: the camera still sends nothing.
+    await view.toggleCamera()
+    await view.cameraOff.should.be.true()
+    await view.toggleCamera()
+    await view.cameraOff.should.be.false()
+    await trackIs(call, camera, 'off')
+    state.release()
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('blur light | replace video')
+    // The engine reads a camera that is on, so its picture is not black.
+    await trackIs(call, state.inputs[0], 'on')
+    await trackIs(call, call.local('video'), 'on')
+  })
+
+  test('camera off with the blur on turns off the camera too, also a new camera', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    await view.toggleCamera()
+    await trackIs(call, state.inputs[0], 'off')
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 6)
+    await log().text.should.equal(
+      'blur light | replace video | mute video | blur light | replace video | blur stop',
+    )
+    await view.cameraOff.should.be.true()
+    await trackIs(call, state.inputs[1], 'off')
+  })
+
+  test('the user turns the blur off while a new camera gets it: the call gets the plain new camera', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    state.hold = true
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    await view.openMore()
+    await view.chooseBackground('Off')
+    await until(() => call.log.length === 5)
+    state.release()
+    // The late run of the new camera stops, and the call gets the new camera with no blur.
+    await until(() => call.log.length === 7)
+    await log().text.should.equal(
+      'blur light | replace video | blur light | blur stop | replace video | blur stop | replace video',
+    )
+    await view.openMore()
+    await view.background.should.equal('Off')
+  })
+
+  test('the user changes the level while a new camera gets the blur: the call sends no picture until it is on', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const { view } = await show(call, { effect })
+    await view.openMore()
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    state.hold = true
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    await view.openMore()
+    await view.chooseBackground('Strong blur')
+    await until(() => call.log.length === 4)
+    state.release()
+    // The light run of the new camera is old. The strong blur comes on the old camera first, then
+    // the new camera starts it again.
+    await until(() => call.log.length === 10)
+    await log().text.should.equal(
+      'blur light | replace video | blur light | blur strong | blur stop | replace video | blur stop | blur stop | replace video | blur strong',
+    )
+    await trackIs(call, call.local('video'), 'off')
+    state.release()
+    await until(() => call.log.length === 11)
+    await log().text.should.match(/blur strong \| replace video$/)
+    await trackIs(call, call.local('video'), 'on')
+    await view.openMore()
+    await view.background.should.equal('Strong blur')
+  })
+
+  test('a blur that did not start shows its level, so the user can choose Off', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const store = keptBlur('light')
+    state.refuse = true
+    const { view } = await show(call, { effect, store })
+    await until(() => call.log.length === 1)
+    await view.openMore()
+    await view.background.should.equal('Light blur')
+    await view.chooseBackground('Off')
+    await view.openMore()
+    await view.background.should.equal('Off')
+    // The store has the plain camera for the next call.
+    call.log = [...call.log, store.saved.get('inlay:meeting:view') ?? '']
+    await log().text.should.contain('"selfHidden":false}')
+    await log().text.should.not.contain('light"')
+  })
+
+  test('the choice to hide the own tile stays in the store of the host app', async function () {
+    const call = threePeople()
+    const saved = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+    const shown = async () => {
+      await render(
+        <template>
+          <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @store={{store}} />
+        </template>,
+      )
+      return new MeetingCallHarness(ember())
+    }
+    const first = await shown()
+    await first.openMore()
+    await first.chooseMenuItem('Hide self view')
+    await first.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    // The next call on this device starts with the own tile hidden.
+    const second = await shown()
+    await second.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
+    await second.showSelf()
+    const third = await shown()
+    await third.tiles.should.deep.equal(['Ana Lima (you)', 'Ben Okafor', 'Chi Nguyen'])
+  })
+
+  test('the user changes the microphone and the camera in the call', async function () {
+    const call = threePeople()
+    const devices = new FakeDevices()
+    const changed = new Log()
+    const onDevice = (kind: string, _track: unknown, id: string) => changed.add(`${kind} ${id}`)
+    await render(
+      <template>
+        <MeetingCall
+          @call={{call}}
+          @name="Ana Lima"
+          @nameOf={{nameOf}}
+          @devices={{devices}}
+          @onDevice={{onDevice}}
+        />
+        <p data-test-log>{{lines (replaced call.log) devices.log changed.lines}}</p>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.toggleMicrophone()
+    await view.openDevices('microphone')
+    await view.deviceNames.should.deep.equal(['Built-in microphone', 'Headset', 'Speakers'])
+    await view.selectedDevices.should.deep.equal(['Built-in microphone', 'Speakers'])
+    await view.chooseDevice('Headset')
+    await until(() => changed.lines.length === 1)
+    await log().text.should.equal('replace audio | audio mic-headset | audio mic-headset')
+    // The new microphone is muted, as the one before it.
+    await view.microphoneMuted.should.be.true()
+    await view.muted.should.deep.equal(['Ana Lima (you)'])
+    await view.openDevices('microphone')
+    await view.selectedDevices.should.deep.equal(['Headset', 'Speakers'])
+    await view.closeMenu()
+
+    await view.openDevices('camera')
+    await view.deviceNames.should.deep.equal(['Front camera', 'Camera 2'])
+    await view.chooseDevice('Camera 2')
+    await until(() => changed.lines.length === 2)
+    await log().text.should.equal(
+      'replace audio | replace video | audio mic-headset | video cam-usb | audio mic-headset | video cam-usb',
+    )
+    await view.message.should.be.null()
+    await a11yAuditChecked()
+  })
+
+  test('says so when the browser refuses a device, and keeps the device before it', async function () {
+    const call = threePeople()
+    const devices = new FakeDevices()
+    devices.refuse = 'mic-headset'
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}} @devices={{devices}} />
+        <p data-test-log>{{lines (replaced call.log)}}</p>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.openDevices('microphone')
+    await view.chooseDevice('Headset')
+    await until(async () => (await view.message()) !== null)
+    await view.message.should.equal('The device did not change.')
+    await log().text.should.equal('')
+    await a11yAuditChecked()
+    await view.openDevices('microphone')
+    await view.selectedDevices.should.deep.equal(['Built-in microphone', 'Speakers'])
+  })
+
+  test('the call has no device menus without the devices of the browser', async function () {
+    const { view } = await show(threePeople(), { share: false })
+    await view.hasDeviceMenus.should.be.false()
   })
 
   test('the view follows a change of @layout after the start', async function () {
@@ -444,7 +1326,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.microphoneMuted.should.be.false()
     // Each control is a native button, so Enter and Space press it. Tab goes through them.
     await view.pressOn('Mute microphone', 'Tab')
-    await view.focusedControl.should.equal('Turn off camera')
+    await view.focusedControl.should.equal('Microphone and speaker devices')
     await view.pressOn('Share screen', 'Tab')
     await view.focusedControl.should.equal('Speaker view')
     await log().text.should.equal('mute audio | mute video | unmute audio')
@@ -526,7 +1408,9 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.acceptMuteRequest()
     await view.muteRequest.should.be.null()
     await view.microphoneMuted.should.be.true()
+    // A host who clicks two times makes two requests: one answer resolves both.
     meeting.request('ben', { id: 'r2', type: 'mute', target: 'ana', at: NOW })
+    meeting.request('ben', { id: 'r3', type: 'mute', target: 'ana', at: NOW })
     await settled()
     await view.dismissMuteRequest()
     await view.muteRequest.should.be.null()

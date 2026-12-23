@@ -18,3 +18,4 @@ Change a decision only with the maintainer's agreement, and record the change in
 | [0011](0011-setup-agent.md)                    | A model-backed setup agent                               | Accepted |
 | [0012](0012-setup-talk-and-chat.md)            | Talk to the setup agent, and a conversation that scrolls | Accepted |
 | [0013](0013-field-writes.md)                   | Field writes of records                                  | Accepted |
+| [0014](0014-background-blur.md)                | A background blur with MediaPipe in the browser          | Accepted |

@@ -27,6 +27,31 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-message')))
   }
 
+  /** The background choices of the join screen: `Off` and the levels of the blur. */
+  async backgrounds(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-prejoin-background')).texts()).map(oneLine)
+  }
+
+  /** The background choice that is on, or null. */
+  async background(): Promise<string | null> {
+    for (const choice of await this.elementBy(testId('inlay-meeting-prejoin-background')).all()) {
+      if ((await choice.attribute('data-state')) === 'on') return oneLine(await choice.text())
+    }
+    return null
+  }
+
+  /** Chooses the background `name`. */
+  async chooseBackground(name: string): Promise<void> {
+    const choices = this.elementBy(testId('inlay-meeting-prejoin-background'))
+    const names = (await choices.texts()).map(oneLine)
+    await choices.nth(names.indexOf(name)).click()
+  }
+
+  /** The note of the blur (it starts, or it did not start), or null. */
+  async backgroundNote(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-background-note')))
+  }
+
   /** Clicks the place of the preview, which asks the browser for the camera again. */
   async askAgain(): Promise<void> {
     await this.elementBy(testId('inlay-meeting-ask-again')).click()
@@ -158,7 +183,55 @@ export class MeetingPrejoinHarness extends InlayHarness {
 export class MeetingCallHarness extends InlayHarness {
   /** The caption of each tile, in order: the name and the marks, as `Ana Lima (you) · host`. */
   async captions(): Promise<string[]> {
-    return (await this.elementBy(testId('inlay-meeting-tile-caption')).texts()).map(oneLine)
+    const names = await this.tiles()
+    const marks = await this.elementBy(testId('inlay-meeting-tile-caption')).map(caption =>
+      caption.attribute('data-status'),
+    )
+    return names.map((name, index) => [name, marks[index]].filter(Boolean).join(' · '))
+  }
+
+  /** The background and the text colour of the name label of the first tile, as its style has them. */
+  async captionColours(): Promise<{ background: string; color: string }> {
+    const style =
+      (await this.elementBy(testId('inlay-meeting-tile-caption')).first().attribute('style')) ?? ''
+    const value = (property: string) =>
+      new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`, 'u').exec(style)?.[1]?.trim() ?? ''
+    return { background: value('background'), color: value('color') }
+  }
+
+  /** The name of each tile that has the attribute `name` with the value `value`, in order. */
+  async #tilesWith(name: string, value: string): Promise<string[]> {
+    const tiles = await this.elementBy(testId('inlay-meeting-tile')).map(async tile =>
+      (await tile.attribute(name)) === value
+        ? oneLine((await tile.attribute('aria-label')) ?? '')
+        : null,
+    )
+    return tiles.filter(tile => tile !== null)
+  }
+
+  /** The name of each tile that shows a host badge. */
+  async hosts(): Promise<string[]> {
+    return this.#tilesWith('data-host', 'true')
+  }
+
+  /** The name of each tile that shows a muted microphone. */
+  async muted(): Promise<string[]> {
+    return this.#tilesWith('data-muted', 'true')
+  }
+
+  /** The name of each tile of a person who speaks now. */
+  async speaking(): Promise<string[]> {
+    return this.#tilesWith('data-speaking', 'true')
+  }
+
+  /** The name of each tile of a person whose link reconnects. */
+  async reconnecting(): Promise<string[]> {
+    return this.#tilesWith('data-link', 'reconnecting')
+  }
+
+  /** The name of each tile that shows a poor connection. */
+  async poor(): Promise<string[]> {
+    return this.#tilesWith('data-quality', 'poor')
   }
 
   /** The background colour of the initials of each tile with no video, in order. */
@@ -240,9 +313,136 @@ export class MeetingCallHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-message')))
   }
 
-  /** The names of the buttons of the view, in order: the controls, and a request of a host. */
+  /**
+   * The names of the buttons of the view that have a text, in order: the controls, and a request
+   * of a host. The menu button of a tile has an icon only, so it is not in the list.
+   */
   async controls(): Promise<string[]> {
-    return (await this.elementBy(role('button')).texts()).map(oneLine)
+    return (await this.elementBy(role('button')).texts()).map(oneLine).filter(name => name !== '')
+  }
+
+  /** `grid` or `speaker`: the layout of the tiles now. */
+  async layout(): Promise<string | null> {
+    return this.self.attribute('data-layout')
+  }
+
+  /** Opens the menu of the tile with the name `name`. */
+  async openTileMenu(name: string): Promise<void> {
+    await this.elementBy(role('button', { name: `Options for ${name}` })).click()
+  }
+
+  /** Opens the More menu of the controls. */
+  async openMore(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-more')).click()
+  }
+
+  /** True when the view has the device menus of the microphone and the camera. */
+  async hasDeviceMenus(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-meeting-devices')).count()) > 0
+  }
+
+  /** Opens the device menu of the microphone (with the speakers) or of the camera. */
+  async openDevices(kind: 'microphone' | 'camera'): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-devices'))
+      .nth(kind === 'microphone' ? 0 : 1)
+      .click()
+  }
+
+  /** The names of the devices of the open menu, in order. */
+  async deviceNames(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-device')).texts()).map(oneLine)
+  }
+
+  /** The names of the devices of the open menu that are in use. */
+  async selectedDevices(): Promise<string[]> {
+    const devices = await this.elementBy(testId('inlay-meeting-device')).map(async device =>
+      (await device.attribute('aria-checked')) === 'true' ? oneLine(await device.text()) : null,
+    )
+    return devices.filter(device => device !== null)
+  }
+
+  /** Chooses the device `name` of the open menu. */
+  async chooseDevice(name: string): Promise<void> {
+    const devices = this.elementBy(testId('inlay-meeting-device'))
+    const names = (await devices.texts()).map(oneLine)
+    await devices.nth(names.indexOf(name)).click()
+  }
+
+  /** The background choices of the open menu: `Off` and the levels of the blur. */
+  async backgrounds(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-background')).texts()).map(oneLine)
+  }
+
+  /** The background choice that is in use, in the open menu, or null. */
+  async background(): Promise<string | null> {
+    for (const choice of await this.elementBy(testId('inlay-meeting-background')).all()) {
+      if ((await choice.attribute('aria-checked')) === 'true') return oneLine(await choice.text())
+    }
+    return null
+  }
+
+  /** Chooses the background `name` of the open menu. */
+  async chooseBackground(name: string): Promise<void> {
+    const choices = this.elementBy(testId('inlay-meeting-background'))
+    const names = (await choices.texts()).map(oneLine)
+    await choices.nth(names.indexOf(name)).click()
+  }
+
+  /** Presses "Try again" in the note of a blur that did not start. */
+  async retryBackground(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-effect-retry')).click()
+  }
+
+  /** Closes the open menu with the Escape key. */
+  async closeMenu(): Promise<void> {
+    await this.elementBy(role('menu')).first().press('Escape')
+  }
+
+  /** The caption on the video: the name of the speaker and the line, or null. */
+  async caption(): Promise<string | null> {
+    const text = await textOrNull(this.elementBy(testId('inlay-meeting-caption')))
+    return text === null ? null : oneLine(text)
+  }
+
+  /** The stage of the call: `window`, `full` (full screen) or `floating` (picture-in-picture). */
+  async stage(): Promise<string | null> {
+    return this.self.attribute('data-stage')
+  }
+
+  /** The names of the items of the open menu that the user cannot choose now. */
+  async disabledMenuItems(): Promise<string[]> {
+    const names: string[] = []
+    for (const item of await this.elementBy(testId('inlay-meeting-menu-item')).all()) {
+      if ((await item.attribute('aria-disabled')) === 'true') names.push(oneLine(await item.text()))
+    }
+    return names
+  }
+
+  /** The names of the items of the open menu, in order. */
+  async menuItems(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-meeting-menu-item')).texts()).map(oneLine)
+  }
+
+  /** Chooses the item `name` of the open menu. */
+  async chooseMenuItem(name: string): Promise<void> {
+    const items = this.elementBy(testId('inlay-meeting-menu-item'))
+    const names = (await items.texts()).map(oneLine)
+    await items.nth(names.indexOf(name)).click()
+  }
+
+  /** The note that says that the own tile is hidden, or null. */
+  async selfHidden(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-self-hidden-text')))
+  }
+
+  /** Brings the own tile back, with the button of the note. */
+  async showSelf(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-self-show')).click()
+  }
+
+  /** The name of each tile that has the pin of the user. */
+  async pinned(): Promise<string[]> {
+    return this.#tilesWith('data-pinned', 'true')
   }
 
   /** The number of controls that have an icon. */
@@ -253,7 +453,9 @@ export class MeetingCallHarness extends InlayHarness {
   /** The name of the button that has the focus, or null. */
   async focusedControl(): Promise<string | null> {
     for (const button of await this.elementBy(role('button')).all()) {
-      if ((await elementOf(button)) === document.activeElement) return oneLine(await button.text())
+      if ((await elementOf(button)) !== document.activeElement) continue
+      // A control with an icon only has its name in `aria-label`.
+      return oneLine(await button.text()) || (await button.attribute('aria-label'))
     }
     return null
   }
