@@ -1,4 +1,4 @@
-// The meeting of the present tests (present.spec.ts and screenshots.spec.ts): Ana Lima, Ben
+// The meeting of the present tests, the tile tests and the pictures: Ana Lima, Ben
 // Okafor and Chidi Mensah in one call on the meet page of the built site, with a Slides and a
 // Board document, as in the pictures of the design (docs/design/meet-present/). The call and the
 // documents use the relay in memory (docs-app/e2e/relay.ts).
@@ -25,6 +25,8 @@ export interface Scene {
   starter?: 'ana' | 'chidi'
   /** True: the person of the pictures is on a phone. */
   phone?: boolean
+  /** The colour scheme of each page. Default `light`. */
+  scheme?: 'light' | 'dark'
 }
 
 /** A person in a browser of their own. Without devices, the tile shows the initials. */
@@ -35,7 +37,7 @@ async function person(browser: Browser, name: Name, scene: Scene): Promise<Page>
     viewport: small ? PHONE : DESKTOP,
     deviceScaleFactor: small ? 2 : 1,
     hasTouch: small,
-    colorScheme: 'light',
+    colorScheme: scene.scheme ?? 'light',
   })
   await context.addInitScript(
     ([first, hasDevices]) => {

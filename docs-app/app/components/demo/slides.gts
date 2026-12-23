@@ -97,7 +97,10 @@ const sharePointer = modifier((slide: HTMLElement, [handle, on]: [DocHandle, boo
   return () => {
     slide.removeEventListener('pointermove', move)
     slide.removeEventListener('pointerleave', leave)
-    leave()
+    cancelAnimationFrame(frame)
+    // Ember can remove the modifier in the middle of a render, and the components that show the
+    // presence must not change then.
+    queueMicrotask(leave)
   }
 })
 

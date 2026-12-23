@@ -338,12 +338,13 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       lateMeeting?: boolean
       effect?: VideoEffect
       store?: Pick<Storage, 'getItem' | 'setItem'>
+      userOf?: (peer: string) => string | undefined
     } = {},
   ) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const { meeting, engine, effect, store } = options
+    const { meeting, engine, effect, store, userOf } = options
     const host = new HostApp(options.transcription)
     if (!options.lateMeeting) host.meeting = meeting
     const said = new Log()
@@ -370,6 +371,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @newId={{newId}}
           @videoEffect={{effect}}
           @store={{store}}
+          @userOf={{userOf}}
         />
         <p data-test-log>{{lines call.log out.lines}}</p>
         <p data-test-engine>{{logOf engine}}</p>
@@ -523,7 +525,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     const call = threePeople()
     const { view } = await show(call)
     await view.openTileMenu('Ana Lima (you)')
-    await view.menuItems.should.deep.equal(['Hide self view', 'Pin for me'])
+    await view.menuItems.should.deep.equal(['Pin for me', 'Hide self view'])
     await view.chooseMenuItem('Hide self view')
     // The other tiles take the space. Other people continue to see the user.
     await view.tiles.should.deep.equal(['Ben Okafor', 'Chi Nguyen'])
@@ -626,8 +628,8 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       const { view } = await show(threePeople(), { meeting })
       await view.openMore()
       await view.menuItems.should.deep.equal([
-        'Hide self view',
         'Captions',
+        'Hide self view',
         'Full screen',
         'Picture-in-picture',
       ])
@@ -718,9 +720,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       if (asked.length > 0) call.log = [...call.log, ...asked]
     })
     const { view } = await show(call, { meeting })
-    await view.openTileMenu('Ben Okafor')
-    await view.menuItems.should.deep.equal(['Pin for me', 'Ask to mute'])
-    await view.chooseMenuItem('Ask to mute')
+    await view.chooseTileAction('Ben Okafor', 'Ask to mute')
     await log().text.should.contain('mute ben')
     // The own tile has no request, and a person who is not a host has none.
     await view.openTileMenu('Ana Lima (you)')
@@ -729,33 +729,89 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     meeting.setRole('ana', 'ben', 'host')
     meeting.setRole('ben', 'ana', null)
     await settled()
-    await view.openTileMenu('Chi Nguyen')
-    await view.menuItems.should.deep.equal(['Pin for me'])
+    // One action has no menu: the button is the action.
+    await view.tileActions.should.deep.equal([
+      'Ana Lima (you): Pin for me',
+      'Ana Lima (you): Options for Ana Lima (you)',
+      'Ben Okafor: Pin for me',
+      'Chi Nguyen: Pin for me',
+    ])
   })
 
   test('the user pins a tile: it is the large tile until the user removes the pin', async function () {
     const call = threePeople()
     const { view } = await show(call)
     await view.speaker.should.be.null()
-    await view.openTileMenu('Chi Nguyen')
-    await view.menuItems.should.deep.equal(['Pin for me'])
-    await view.chooseMenuItem('Pin for me')
+    await view.chooseTileAction('Chi Nguyen', 'Pin for me')
     await view.speaker.should.equal('Chi Nguyen')
     await view.pinned.should.deep.equal(['Chi Nguyen'])
     await view.tiles.should.deep.equal(['Chi Nguyen', 'Ana Lima (you)', 'Ben Okafor'])
     await a11yAuditChecked()
-    await view.openTileMenu('Chi Nguyen')
-    await view.menuItems.should.deep.equal(['Remove the pin'])
-    await view.chooseMenuItem('Remove the pin')
+    await view.chooseTileAction('Chi Nguyen', 'Unpin')
     await view.speaker.should.be.null()
     await view.pinned.should.deep.equal([])
+  })
+
+  test('each tile has the actions of its person, and an action that is on has a mark', async function () {
+    const call = threePeople()
+    const { effect } = fakeEffect(call)
+    const { view } = await show(call, { meeting: memoryMeeting(), effect })
+    const own = 'Ana Lima (you)'
+    // Ana is a host: she can ask the other people to mute.
+    await view.tileActions.should.deep.equal([
+      `${own}: Background`,
+      `${own}: Pin for me`,
+      `${own}: Options for ${own}`,
+      'Ben Okafor: Ask to mute',
+      'Ben Okafor: Pin for me',
+      'Ben Okafor: Options for Ben Okafor',
+      'Chi Nguyen: Ask to mute',
+      'Chi Nguyen: Pin for me',
+      'Chi Nguyen: Options for Chi Nguyen',
+    ])
+    await view.chooseTileAction(own, 'Background')
+    await view.backgrounds.should.deep.equal(['Off', 'Light blur', 'Strong blur'])
+    await view.chooseBackground('Light blur')
+    await until(() => call.log.length === 2)
+    await view.chooseTileAction(own, 'Pin for me')
+    await view.tileActionsOn.should.deep.equal([`${own}: Background`, `${own}: Unpin`])
+    await view.openTileMenu(own)
+    await view.backgroundShown.should.equal('Light blur')
+    await view.closeMenu()
+    await a11yAuditChecked()
+  })
+
+  test('with @userOf, a mute request and a host mark use the id of the user, not of the peer', async function () {
+    const meeting = memoryMeeting()
+    meeting.setRole('ana', 'user-ben', 'host')
+    const call = threePeople()
+    meeting.onChange(() => {
+      const asked = meeting.requestsFor('user-ben').map(({ type, target }) => `${type} ${target}`)
+      if (asked.length > 0) call.log = [...call.log, ...asked]
+    })
+    const userOf = (peer: string) => (peer === 'chi' ? undefined : `user-${peer}`)
+    const { view } = await show(call, { meeting, userOf })
+    await view.hosts.should.deep.equal(['Ana Lima (you)', 'Ben Okafor'])
+    await view.chooseTileAction('Ben Okafor', 'Ask to mute')
+    await log().text.should.contain('mute user-ben')
+    // The app does not know the user of Chi yet, so there is nobody to ask.
+    await view.tileActions.should.not.contain('Chi Nguyen: Ask to mute')
+  })
+
+  test('a shared screen has only the pin', async function () {
+    const call = threePeople()
+    const { view } = await show(call, { meeting: memoryMeeting() })
+    await view.toggleShare()
+    const screen = 'Ana Lima (you) shares the screen'
+    await until(async () => (await view.tiles()).includes(screen))
+    await view.tileActions.should.contain(`${screen}: Pin for me`)
+    await view.tileActions.should.not.contain(`${screen}: Options for ${screen}`)
   })
 
   test('the pin ends when the pinned person leaves', async function () {
     const call = threePeople()
     const { view } = await show(call)
-    await view.openTileMenu('Ben Okafor')
-    await view.chooseMenuItem('Pin for me')
+    await view.chooseTileAction('Ben Okafor', 'Pin for me')
     await view.speaker.should.equal('Ben Okafor')
     call.removePeer('ben')
     await settled()
@@ -787,6 +843,39 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     levels.set(chi?.track, 0.6)
     await speaks(view, ['Chi Nguyen'])
     await view.speaker.should.equal('Chi Nguyen')
+  })
+
+  test('an open menu of the large tile closes when a different person speaks', async function () {
+    const call = threePeople()
+    const meeting = memoryMeeting()
+    const levels = new Map<unknown, number>()
+    const meterOf = (track: unknown) => ({
+      read: () => levels.get(track) ?? 0,
+      stop: () => undefined,
+    })
+    await render(
+      <template>
+        <div style="width: 340px">
+          <MeetingCall
+            @call={{call}}
+            @name="Ana Lima"
+            @nameOf={{nameOf}}
+            @meeting={{meeting}}
+            @user="ana"
+            @meterOf={{meterOf}}
+            @layout="speaker"
+          />
+        </div>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.openTileMenu('Ben Okafor')
+    await view.menuItems.should.deep.equal(['Ask to mute', 'Pin for me'])
+    const chi = call.remoteTracks.find(entry => entry.peer === 'chi' && entry.kind === 'audio')
+    levels.set(chi?.track, 0.6)
+    await speaks(view, ['Chi Nguyen'])
+    await view.speaker.should.equal('Chi Nguyen')
+    await view.menuItems.should.deep.equal([])
   })
 
   test('the tile of the person who presents has the mark "Presenting"', async function () {

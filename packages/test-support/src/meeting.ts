@@ -331,6 +331,34 @@ export class MeetingCallHarness extends InlayHarness {
     await this.elementBy(role('button', { name: `Options for ${name}` })).click()
   }
 
+  /**
+   * Each action on a tile, as `tile: action`, in order. It has also the actions that a small tile
+   * keeps in its menu.
+   */
+  async tileActions(): Promise<string[]> {
+    return this.elementBy(testId('inlay-meeting-tile-action')).map(
+      async action =>
+        `${await action.attribute('data-tile')}: ${await action.attribute('aria-label')}`,
+    )
+  }
+
+  /** Each action that is on, for example the blur and the pin, as `tile: action`. */
+  async tileActionsOn(): Promise<string[]> {
+    const names = await this.tileActions()
+    const on = await this.elementBy(testId('inlay-meeting-tile-action')).map(
+      async action => (await action.attribute('data-on')) === 'true',
+    )
+    return names.filter((_, index) => on[index])
+  }
+
+  /** Presses the action `action` on the tile with the name `name`. */
+  async chooseTileAction(name: string, action: string): Promise<void> {
+    const names = await this.tileActions()
+    const index = names.indexOf(`${name}: ${action}`)
+    if (index === -1) throw new Error(`No action "${name}: ${action}" in: ${names.join(', ')}`)
+    await this.elementBy(testId('inlay-meeting-tile-action')).nth(index).click()
+  }
+
   /** Opens the More menu of the controls. */
   async openMore(): Promise<void> {
     await this.elementBy(testId('inlay-meeting-more')).click()
@@ -368,13 +396,28 @@ export class MeetingCallHarness extends InlayHarness {
     await devices.nth(names.indexOf(name)).click()
   }
 
+  /** Opens the Background submenu of the open menu, when the choices do not show yet. */
+  async #openBackgrounds(): Promise<void> {
+    if ((await this.elementBy(testId('inlay-meeting-background')).count()) > 0) return
+    // A call with no engine of the blur has no Background row.
+    const row = this.elementBy(testId('inlay-meeting-background-menu'))
+    if ((await row.count()) > 0) await row.click()
+  }
+
+  /** The background choice that the row of the open menu shows beside its name. */
+  async backgroundShown(): Promise<string> {
+    return oneLine(await this.elementBy(testId('inlay-meeting-background-now')).text())
+  }
+
   /** The background choices of the open menu: `Off` and the levels of the blur. */
   async backgrounds(): Promise<string[]> {
+    await this.#openBackgrounds()
     return (await this.elementBy(testId('inlay-meeting-background')).texts()).map(oneLine)
   }
 
   /** The background choice that is in use, in the open menu, or null. */
   async background(): Promise<string | null> {
+    await this.#openBackgrounds()
     for (const choice of await this.elementBy(testId('inlay-meeting-background')).all()) {
       if ((await choice.attribute('aria-checked')) === 'true') return oneLine(await choice.text())
     }
@@ -383,6 +426,7 @@ export class MeetingCallHarness extends InlayHarness {
 
   /** Chooses the background `name` of the open menu. */
   async chooseBackground(name: string): Promise<void> {
+    await this.#openBackgrounds()
     const choices = this.elementBy(testId('inlay-meeting-background'))
     const names = (await choices.texts()).map(oneLine)
     await choices.nth(names.indexOf(name)).click()

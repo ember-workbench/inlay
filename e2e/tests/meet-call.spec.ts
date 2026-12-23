@@ -69,9 +69,10 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await page.screenshot({ path: it.info().outputPath('call-grid.png') })
 
   // A pin in the grid mode: the large tile and the strip of the other tiles do not overlap.
-  const tileMenu = page.getByRole('button', { name: 'Options for Ben' })
-  await tileMenu.click({ force: true })
-  await page.getByRole('menuitem', { name: 'Pin for me' }).click()
+  const tileOf = (name: string) =>
+    page.locator(`[data-test-inlay-meeting-tile][aria-label="${name}"]`)
+  await tileOf('Ben').hover()
+  await tileOf('Ben').getByRole('button', { name: 'Pin for me' }).click()
   const large = page.locator('[data-test-inlay-meeting-speaker]')
   await expect(large).toHaveAttribute('aria-label', 'Ben')
   await expect
@@ -83,8 +84,8 @@ it('the call of three people has a clear name on each tile, and a person hides t
     })
     .toBe(true)
   await page.screenshot({ path: it.info().outputPath('call-pinned.png') })
-  await tileMenu.click({ force: true })
-  await page.getByRole('menuitem', { name: 'Remove the pin' }).click()
+  await tileOf('Ben').hover()
+  await tileOf('Ben').getByRole('button', { name: 'Unpin' }).click()
   await expect(large).toHaveCount(0)
 
   // In the workspace the call is a narrow column: one large tile and a strip of small tiles.
@@ -132,7 +133,11 @@ it('the call of three people has a clear name on each tile, and a person hides t
     )
   await expect.poll(cameraLabel).not.toBe('')
   const camera = await cameraLabel()
-  await page.locator('[data-test-inlay-meeting-more]').click()
+  const openBackground = async () => {
+    await page.locator('[data-test-inlay-meeting-more]').click()
+    await page.getByRole('menuitem', { name: 'Background' }).click()
+  }
+  await openBackground()
   await page.getByRole('menuitemradio', { name: 'Light blur' }).click()
   await expect(page.locator('[data-test-inlay-meeting-message]')).toHaveCount(0)
   // The track of the canvas has an other label: the call no longer sends the plain camera.
@@ -144,7 +149,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
     .toBeGreaterThan(0)
   await page.screenshot({ path: it.info().outputPath('call-blur.png') })
   await ben.screenshot({ path: it.info().outputPath('call-blur-ben.png') })
-  await page.locator('[data-test-inlay-meeting-more]').click()
+  await openBackground()
   await expect(page.getByRole('menuitemradio', { name: 'Light blur' })).toHaveAttribute(
     'aria-checked',
     'true',
@@ -160,7 +165,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await expect(item('Captions')).toHaveAttribute('aria-disabled', 'true')
   // The name of an item is on one line, at the side of its icon.
   expect((await item('Full screen').boundingBox())?.width).toBeGreaterThan(200)
-  expect((await page.locator('.meet-more-menu').boundingBox())?.width).toBeGreaterThan(240)
+  expect((await page.getByRole('menu').boundingBox())?.width).toBeGreaterThan(240)
   await page.screenshot({ path: it.info().outputPath('call-more.png') })
   await item('Full screen').click()
   await expect(callRoot).toHaveAttribute('data-stage', 'full')

@@ -42,7 +42,7 @@ export { FollowMachine, FollowState } from './follow.ts'
 export { default as MeetingPrejoin } from './components/inlay/meeting-prejoin.gts'
 export type { MeetingPrejoinSignature, PrejoinChoice } from './components/inlay/meeting-prejoin.gts'
 export { default as MeetingCall } from './components/inlay/meeting-call.gts'
-export { MeetingDeviceMenu } from './components/inlay/meeting-call.gts'
+export { MeetingDeviceMenu, MeetingMoreMenu } from './components/inlay/meeting-call.gts'
 export type {
   BackgroundModel,
   DeviceMenuModel,

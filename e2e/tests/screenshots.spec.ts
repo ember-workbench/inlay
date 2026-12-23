@@ -242,6 +242,113 @@ it.describe('present a document on the stage', () => {
   })
 })
 
+// The actions of a tile and the menus of the call (canvas "Inlay Meet: tile actions and menus").
+// The meet page gives the pictures of the menus, because it sets its own colours. The camera is
+// off, so a tile shows the initials.
+it.describe('the tile actions and the menus of the call', () => {
+  it.describe.configure({ timeout: 90_000 })
+
+  const tile = (page: Page, name: string) =>
+    page.locator(`[data-test-inlay-meeting-tile][aria-label="${name}"]`)
+  const OWN = 'Ana Lima (you)'
+
+  for (const scheme of ['dark', 'light'] as const)
+    it(`the pictures of the menus on the meet page, ${scheme}`, async ({ browser }) => {
+      const { ana } = await meeting(browser, { pictured: 'ana', scheme })
+      await ana.getByRole('tab', { name: 'Grid', exact: true }).click()
+      await ana.evaluate(() => document.fonts.ready)
+      const menu = ana.getByRole('menu')
+      const picture = async (file: string) => {
+        await expect(ana).toHaveScreenshot(`tile-${file}-${scheme}.png`, {
+          mask: [ana.locator('.meet-room-id'), ana.locator('.meet-clock')],
+        })
+        await ana.keyboard.press('Escape')
+        await ana.keyboard.press('Escape')
+        await expect(menu).toHaveCount(0)
+      }
+      await tile(ana, OWN).hover()
+      await tile(ana, OWN)
+        .getByRole('button', { name: `Options for ${OWN}` })
+        .click()
+      await ana.getByRole('menuitem', { name: 'Hide self view' }).hover()
+      await picture('menu')
+
+      await ana.getByRole('button', { name: 'Microphone and speaker devices' }).click()
+      await ana.getByRole('menuitemradio').first().hover()
+      await picture('microphone')
+
+      await ana.getByRole('button', { name: 'Camera devices' }).click()
+      await ana.getByRole('menuitem', { name: 'Background' }).hover()
+      await expect(menu).toHaveCount(2)
+      await picture('camera')
+
+      await control(ana, 'More').click()
+      await ana.getByRole('menuitemcheckbox', { name: 'Full screen' }).hover()
+      await picture('more')
+
+      // Ana is the host: she can ask Ben to mute.
+      await tile(ana, 'Ben Okafor').hover()
+      await expect(tile(ana, 'Ben Okafor')).toHaveScreenshot(`tile-host-${scheme}.png`)
+    })
+
+  /** A story with no picture of the camera: a frame of a video is not the same in each run. */
+  async function open(page: Page, name: string): Promise<void> {
+    await page.goto(story(name))
+    await expect(tile(page, OWN)).toBeVisible()
+    await page.addStyleTag({ content: 'video { visibility: hidden }' })
+    await page.evaluate(() => document.fonts.ready)
+  }
+
+  it('the pictures of the states of the actions', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page, 'Inlay/Meeting/Call, background blur')
+    const own = tile(page, OWN)
+    const pin = own.getByRole('button', { name: 'Pin for me' })
+    await page.mouse.move(0, 0)
+    await expect(own).toHaveScreenshot('tile-state-rest.png')
+    await own.hover()
+    await expect(own).toHaveScreenshot('tile-state-pointer.png')
+    await pin.hover()
+    await expect(page.getByRole('tooltip', { name: 'Pin for me' })).toBeVisible()
+    await expect(own).toHaveScreenshot('tile-state-tooltip.png')
+    await own.getByRole('button', { name: 'Background' }).click()
+    await page.getByRole('menuitemradio', { name: 'Light blur' }).hover()
+    await expect(page).toHaveScreenshot('tile-state-background.png')
+    await page.keyboard.press('Escape')
+    await page.mouse.move(0, 0)
+    // Escape gives the focus back to the Background button, so Tab goes to the pin.
+    await expect(own.getByRole('button', { name: 'Background' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(pin).toBeFocused()
+    await expect(page.getByRole('tooltip', { name: 'Pin for me' })).toBeVisible()
+    await expect(own).toHaveScreenshot('tile-state-focus.png')
+  })
+
+  it('the picture of the marks and of the small tiles', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await open(page, 'Inlay/Meeting/Call, tile marks')
+    await tile(page, 'Dan Ross').hover()
+    // The picture of one tile: in a large picture, a button is less than the permitted difference.
+    await expect(tile(page, 'Dan Ross')).toHaveScreenshot('tile-marks.png')
+    await open(page, 'Inlay/Meeting/Call, narrow column')
+    await tile(page, OWN).hover()
+    await tile(page, OWN).getByRole('button').click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(page).toHaveScreenshot('tile-small.png')
+  })
+
+  it('the picture of a touch screen', async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 460, height: 700 },
+      hasTouch: true,
+    })
+    const page = await context.newPage()
+    await open(page, 'Inlay/Meeting/Call, narrow column')
+    await expect(page.locator('[data-test-inlay-meeting-tiles]')).toHaveScreenshot('tile-touch.png')
+    await context.close()
+  })
+})
+
 // The map (the design board "Map co-edit", version A): the tools, the features card, the chips,
 // the pointer of Ben and the frame of follow, in the map of Ana. At 1280 px the map has its wide
 // layout, in the light and the dark scheme. At 390 px it has its narrow layout.

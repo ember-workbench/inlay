@@ -26,7 +26,6 @@ import {
   Badge,
   Button,
   ButtonGroup,
-  DropdownMenu,
   Empty,
   Icon,
   Input,
@@ -55,6 +54,7 @@ import {
   deviceOptions,
   MeetingCall,
   MeetingDeviceMenu,
+  MeetingMoreMenu,
   MeetingPanel,
   remoteUnfurl,
   MeetingPrejoin,
@@ -1245,7 +1245,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.on(m.openStageDocument, ({ document }) => void this.#openStage(String(document))),
       m.on(m.restoreView, ({ document }) => this.#restoreView(document)),
       m.on(m.resolveMuteRequest, () => {
-        if (this.#request) this.meeting?.resolveRequest(this.#request)
+        // Two clicks of a host are one request for the person.
+        for (const { id, type } of this.meeting?.requestsFor(this.user) ?? [])
+          if (type === 'mute') this.meeting?.resolveRequest(id)
         this.#request = undefined
       }),
       m.subscribe(() => this.changes++),
@@ -1528,7 +1530,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.meetingChanges++
     this.#floatOthers(meeting)
     const m = this.m
-    const request = meeting.requestsFor(this.user).findLast(({ type }) => type === 'mute')
+    const request = meeting
+      .requestsFor(this.user)
+      .findLast(({ type, by }) => type === 'mute' && meeting.isHost(by))
     if (request && request.id !== this.#request && m.matches(MuteRequest.None)) {
       this.#request = request.id
       m.muteRequested()
@@ -1989,6 +1993,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @call={{current.call}}
                       @name={{this.name}}
                       @nameOf={{current.nameOf}}
+                      @userOf={{current.userOf}}
+                      @muteRequests={{false}}
                       @layout={{this.callLayout}}
                       @marksOf={{this.marksOf}}
                       @presenter={{this.presenterTile}}
@@ -2127,59 +2133,20 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               {{on 'click' (send this.m 'toggleChat')}}
                             />
                           {{/if}}
-                          <DropdownMenu
+                          <MeetingMoreMenu
+                            @controls={{controls}}
                             @open={{this.moreOpen}}
                             @onOpenChange={{fn this.setMenu 'more'}}
                             @placement={{this.reactionsSide}}
-                            as |menu|
+                            as |trigger|
                           >
                             <RailButton
                               @icon={{ICONS.more}}
                               @label='More'
                               data-test-inlay-meeting-more
-                              {{menu.trigger}}
+                              {{trigger}}
                             />
-                            <menu.Content class='meet-more-menu'>
-                              {{#each controls.moreItems key='name' as |item|}}
-                                <button
-                                  type='button'
-                                  class='meet-more-item'
-                                  data-test-inlay-meeting-menu-item
-                                  {{menu.checkboxItem
-                                    checked=item.on
-                                    disabled=item.disabled
-                                    onCheckedChange=item.toggle
-                                  }}
-                                >
-                                  <Icon @icon={{item.icon}} @size={{18}} />
-                                  <span>{{item.name}}</span>
-                                  <span
-                                    class='meet-switch'
-                                    data-on={{if item.on 'true'}}
-                                    aria-hidden='true'
-                                  ></span>
-                                </button>
-                              {{/each}}
-                              {{#if controls.background}}
-                                <menu.Separator />
-                                <menu.Label>{{controls.background.heading}}</menu.Label>
-                                <menu.RadioGroup
-                                  @value={{controls.background.value}}
-                                  @onValueChange={{controls.background.choose}}
-                                  as |group|
-                                >
-                                  {{#each controls.background.options key='id' as |option|}}
-                                    <group.Item
-                                      @value={{option.id}}
-                                      data-test-inlay-meeting-background
-                                    >
-                                      {{option.label}}
-                                    </group.Item>
-                                  {{/each}}
-                                </menu.RadioGroup>
-                              {{/if}}
-                            </menu.Content>
-                          </DropdownMenu>
+                          </MeetingMoreMenu>
                           <RailButton
                             class='meet-leave'
                             @icon={{ICONS.leave}}

@@ -124,6 +124,15 @@ The view says when the call joins, reconnects or ends. A call is a mesh: each pe
 each other person, peer to peer. **A meeting takes up to 4 people.** With more, the view says
 that the meeting is full.
 
+Each tile has its actions at the top, when the pointer or the keyboard is on the tile:
+
+- **The tile of the user:** Background (with `@videoEffect`), Pin for me, and a menu with Hide self
+  view.
+- **The tile of an other person:** Pin for me. A host can also ask the person to mute.
+
+A tile that is narrower than 360 px and a touch screen have one button for all the actions. An app
+with its own controls gets the More menu of the call from `<MeetingMoreMenu @controls>`.
+
 With `@meeting` and `@user`, the view shows a mute request of a host to the user:
 
 ```ts
@@ -131,6 +140,10 @@ meeting.request('ben', { id: 'r1', type: 'mute', target: 'ana', at: Date.now() }
 await settled()
 await view.muteRequest.should.equal('A host asks you to mute your microphone.')
 ```
+
+The id of a peer in the call can be different from the id of the person in the meeting. Then give
+`@userOf`, a function from the peer id to the person id. The host mark and the mute request use it.
+An app that shows the mute request itself sets `@muteRequests={{false}}`.
 
 The person can mute or dismiss the request. The request does not mute anyone by itself. The
 server does not enforce it yet (WI-B3).
