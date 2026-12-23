@@ -1,5 +1,11 @@
 # @inlay-ts/formwright
 
+## 0.12.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes
