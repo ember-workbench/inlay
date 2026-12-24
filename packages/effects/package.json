@@ -1,0 +1,54 @@
+{
+  "name": "@inlay-ts/effects",
+  "version": "0.13.0",
+  "description": "Video effects for Inlay meetings: a background blur that runs in the browser of the person.",
+  "license": "MIT AND Apache-2.0",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/inlay.git",
+    "directory": "packages/effects"
+  },
+  "homepage": "https://ember-workbench.dev/inlay/",
+  "bugs": "https://github.com/ember-workbench/inlay/issues",
+  "keywords": [
+    "background-blur",
+    "video",
+    "meetings",
+    "mediapipe"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./models/*": "./models/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "models",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

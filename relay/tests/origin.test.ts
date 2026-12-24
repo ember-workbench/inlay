@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { allowedOrigin } from '../src/origin.ts'
 
 describe('allowedOrigin', () => {
-  it('allows the two Workbench sites and localhost on any port', () => {
+  it('allows the two Workbench sites, the meet page and localhost on any port', () => {
     for (const origin of [
       'https://joegaudet.com',
       'https://ember-workbench.dev',
+      'https://meet.inlay.ember-workbench.dev',
       'http://localhost',
       'http://localhost:4200',
     ]) {

@@ -27,6 +27,10 @@ export interface PaneCall {
   call: Call
   /** The name of a peer of the call, from the presence of the room. */
   nameOf(peer: string): string
+  /** The id of the user of a peer of the call, from the presence of the room. */
+  userOf(peer: string): string | undefined
+  /** The id of the user of each other person in the room of the call, from the presence. */
+  users(): string[]
   stop(): void
 }
 
@@ -42,17 +46,27 @@ export function paneCall(place: CallPlace, user: PresenceUser): PaneCall {
   const presence = new PresenceRoom({ connection, room, user })
   const call = meshCall({ connection, presence, room })
   connection.connect()
+  // The relay puts the id of the connection in the place of the id of the user. So the id that
+  // the user has in the meeting goes in a field of its own.
+  presence.set({ person: user.id })
+  const peerOf = (peer: string) =>
+    presence.state.peers.find(({ extra }) => {
+      const fields = extra['call']
+      return typeof fields === 'object' && fields !== null && 'peer' in fields
+        ? fields.peer === peer
+        : false
+    })
   return {
     call,
-    nameOf: peer => {
-      const match = presence.state.peers.find(({ extra }) => {
-        const fields = extra['call']
-        return typeof fields === 'object' && fields !== null && 'peer' in fields
-          ? fields.peer === peer
-          : false
-      })
-      return match?.user.name ?? peer
+    nameOf: peer => peerOf(peer)?.user.name ?? peer,
+    userOf: peer => {
+      const person = peerOf(peer)?.extra['person']
+      return typeof person === 'string' ? person : undefined
     },
+    users: () =>
+      presence.state.peers
+        .map(({ extra }) => extra['person'])
+        .filter(person => typeof person === 'string'),
     stop: () => {
       call.leave()
       presence.destroy()

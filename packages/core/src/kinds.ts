@@ -22,13 +22,14 @@ export const KINDS = [
   'form',
   'map',
   'sheet',
+  'text',
   'meeting',
 ] as const
 
 export type Kind = (typeof KINDS)[number]
 
 /** The engine capability that a kind needs, as `EngineCapabilities` of Dovetail names it. */
-const NEEDS: Partial<Record<Kind, string>> = { code: 'code', slides: 'tiptap' }
+const NEEDS: Partial<Record<Kind, string>> = { code: 'code', slides: 'tiptap', text: 'tiptap' }
 
 /** The parts of a Dovetail `DocHandle` that the kinds use. */
 export interface KindHandle {
@@ -43,6 +44,7 @@ export interface KindHandle {
  * `answers`, for `formAnswers` of `@inlay-ts/formwright`. Code gives the handle: its text comes
  * from the engine (`DocHandle.text` of Dovetail 2.0, work item I7). A sheet gives the handle: its
  * sheets, cells and settings are in several maps, for `sheetCollab` of `@inlay-ts/lattice/sheet`.
+ * Text gives the handle: its rich text is a Tiptap field of the engine.
  * A meeting gives its `Meeting`: the agenda, the chat, the hands, the reactions, the documents and
  * the roles are in several maps (ADR 0006).
  */
@@ -56,6 +58,7 @@ export interface KindModels {
   form: RecordMap
   map: Records
   sheet: KindHandle
+  text: KindHandle
   meeting: Meeting
 }
 
@@ -69,6 +72,7 @@ const MODELS: { [K in Kind]: (handle: KindHandle) => KindModels[K] } = {
   form: handle => handle.map('answers'),
   map: handle => new Records(handle.map('records:map')),
   sheet: handle => handle,
+  text: handle => handle,
   meeting: handle => new Meeting(handle),
 }
 

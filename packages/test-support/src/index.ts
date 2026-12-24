@@ -4,17 +4,30 @@ export type { Paint, Tone } from './paint'
 export { PresenceRingHarness } from './presence-ring'
 export { OutlineHarness, OutlineItemHarness } from './outline'
 export { PollHarness } from './poll'
-export { MeetingCallHarness, MeetingPanelHarness, MeetingPrejoinHarness } from './meeting'
+export {
+  MeetingCallHarness,
+  MeetingHeaderHarness,
+  MeetingPanelHarness,
+  MeetingPrejoinHarness,
+} from './meeting'
+export { MeetingSetupHarness } from './meeting-setup'
 export { SlidesHarness } from './slides'
 export { CodeHarness } from './code'
-export { MapHarness } from './map'
-export type { MapCamera } from './map'
-export { BoardLaneHarness } from './board'
+export { MapHarness, MapToolsHarness } from './map'
+export type { MapCamera, MapFeatureRow } from './map'
+export { BoardCardHarness, BoardHarness, BoardLaneHarness, BoardLaneHeaderHarness } from './board'
 export { FormHarness } from './form'
 export { WhiteboardHarness } from './whiteboard'
 export { DemoHarness } from './demo'
 export { AppWindowHarness } from './app-window'
+export { VersionsHarness } from './versions'
 export { FormatToolbarHarness, RichTextHarness } from './rich-text'
 export { SheetHarness } from './sheet'
 export { BookingPageHarness } from './booking-page'
 export type { BookingField, BookingLook } from './booking-page'
+export {
+  MeetPresentMenuHarness,
+  MeetPresenterBarHarness,
+  MeetStageHarness,
+  MeetTakeOverHarness,
+} from './meet-present'

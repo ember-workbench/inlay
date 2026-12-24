@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "node scripts/vercel-build.ts"
+  "buildCommand": "pnpm --filter \"inlay-relay^...\" run build && node scripts/vercel-build.ts"
 }

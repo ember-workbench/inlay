@@ -48,6 +48,7 @@ export default tseslint.config(
     // Tests and build tooling are not in the publishable projects, so they use the tools project.
     files: [
       '*.config.ts',
+      '.railway/*.ts',
       'eslint.config.js',
       'packages/*/tsup.config.ts',
       'packages/*/vitest.config.ts',

@@ -1,5 +1,5 @@
-// Selection and view presence (FR-11, FR-14). Each client writes its selection and its view to
-// the awareness fields `selection` and `view`. Remote states are not trusted, so each read checks
+// Selection, view and cursor presence (FR-11, FR-14). Each client writes them to the awareness
+// fields `selection`, `view` and `cursor`. Remote states are not trusted, so each read checks
 // them, and a color that is not a hex color is gray.
 import type { JsonObject, JsonValue } from './map'
 
@@ -91,4 +91,77 @@ export function setView(awareness: PresenceAwareness, view: JsonValue | null): v
 /** The view of each remote client. The kind checks the value. */
 export function views(awareness: PresenceAwareness): Peer<JsonValue>[] {
   return remote(awareness, 'view', value => (value === null ? undefined : value))
+}
+
+/** A point of a canvas, in the units of the canvas (not of the screen). */
+export type CursorPoint = { x: number; y: number }
+
+/** Where the pointer of a person is, and the records that the person drags, by id. */
+export type Cursor = CursorPoint & { drag?: Record<string, CursorPoint> }
+
+function readPoint(value: JsonValue | undefined): CursorPoint | undefined {
+  if (!isObject(value)) return undefined
+  const { x, y } = value
+  return Number.isFinite(x) && Number.isFinite(y) ? { x: x as number, y: y as number } : undefined
+}
+
+function readCursor(value: JsonValue | undefined): Cursor | undefined {
+  const point = readPoint(value)
+  if (!point || !isObject(value)) return undefined
+  if (!isObject(value['drag'])) return point
+  const drag: Record<string, CursorPoint> = {}
+  for (const [id, at] of Object.entries(value['drag'])) {
+    const to = readPoint(at)
+    if (to) drag[id] = to
+  }
+  return { ...point, drag }
+}
+
+/** Writes the local cursor. null removes it, for example when the pointer leaves the canvas. */
+export function setCursor(awareness: PresenceAwareness, cursor: Cursor | null): void {
+  if (cursor === null) return awareness.setLocalStateField('cursor', null)
+  const { x, y, drag } = cursor
+  awareness.setLocalStateField('cursor', drag ? { x, y, drag } : { x, y })
+}
+
+/** The cursor of each remote client. */
+export function cursors(awareness: PresenceAwareness): Peer<Cursor>[] {
+  return remote(awareness, 'cursor', readCursor)
+}
+
+/**
+ * The people in the document: the local person first, then each other person one time. A relay
+ * can put the id of the connection in the place of the id of the user. So a client that knows the
+ * id of its person writes it in the field `person`, and that id wins.
+ */
+export function peopleHere(awareness: PresenceAwareness): PeerUser[] {
+  const states = awareness.getStates()
+  const local = states.get(awareness.clientId)
+  const others = [...states].flatMap(([id, state]) => (id === awareness.clientId ? [] : [state]))
+  return peopleOf(local ? [local, ...others] : others)
+}
+
+function peopleOf(states: readonly JsonObject[]): PeerUser[] {
+  const people = new Map<string, PeerUser>()
+  for (const state of states) {
+    const user = readUser(state['user'])
+    if (!user) continue
+    const id = typeof state['person'] === 'string' ? state['person'] : user.id
+    if (!people.has(id)) people.set(id, { ...user, id })
+  }
+  return [...people.values()]
+}
+
+/** Tells the others that this person writes content that they do not see yet, or stops that. */
+export function setWriting(awareness: PresenceAwareness, writing: boolean): void {
+  awareness.setLocalStateField('writing', writing || null)
+}
+
+/** The other people who write content that this person does not see yet. */
+export function writers(awareness: PresenceAwareness): PeerUser[] {
+  return peopleOf(
+    [...awareness.getStates()].flatMap(([id, state]) =>
+      id !== awareness.clientId && state['writing'] === true ? [state] : [],
+    ),
+  )
 }

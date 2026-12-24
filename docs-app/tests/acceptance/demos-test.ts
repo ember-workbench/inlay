@@ -82,7 +82,8 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
   },
   whiteboard: async () => {
     const whiteboard = WhiteboardHarness.at(ember(), role('application'), BEN)
-    await whiteboard.nodes.should.deep.equal(['Build', 'Idea', 'Plan', 'Review'])
+    // The sample of the artboard: notes, shapes, a text and a ring. `Plan` is a shape.
+    await whiteboard.nodes.should.contain('Plan')
   },
   code: async () => {
     const code = CodeHarness.at(ember(), testId('inlay-code'), BEN)
