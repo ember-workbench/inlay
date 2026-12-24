@@ -80,7 +80,7 @@ at a time, because each one changes the pictures of CI.
 
 # The design
 
-`Design.dc.html` is the artboard of run 1: 8000 by 7897 px, with 70 states. It uses the markup of the
+`Design.dc.html` is the artboard of run 1: 8000 by 7897 px, with 73 states. It uses the markup of the
 site and the CSS rules that the page needs. The rules below "New: the rules of this design" are new.
 The class names that start with `doc-` are names of the artboard, and the build gives its own names.
 
@@ -101,11 +101,11 @@ Each state is one element with its name in `data-state`. Its picture is `design/
 | Sheet        | `sheet-cell`, `sheet-format`, `sheet-colour`, `sheet-fill`, `sheet-empty`, `sheet-stage`, `sheet-dark`, `sheet-phone`                                                                                                                                                                            |
 | Code         | `code-main`, `code-math`, `code-caret`, `code-empty`, `code-stage`, `code-dark`, `code-phone`                                                                                                                                                                                                    |
 | Slides       | `slides-menu`, `slides-last`, `slides-empty`, `slides-stage`, `slides-dark`, `slides-phone`                                                                                                                                                                                                      |
-| Doc step 1   | `doc-closed`, `doc-comments-empty`, `doc-comments`, `doc-comments-phone`                                                                                                                                                                                                                         |
+| Doc step 1   | `doc-empty`, `doc-closed`, `doc-comments-empty`, `doc-comments`, `doc-comments-phone`                                                                                                                                                                                                            |
 | Doc step 2   | `doc-selection`, `doc-new-comment`, `doc-mark`, `doc-text-deleted`, `doc-stage`                                                                                                                                                                                                                  |
 | Board        | `board-delete`, `board-undo`, `board-assignees`, `board-empty-phone`                                                                                                                                                                                                                             |
-| Map          | `map-selected`                                                                                                                                                                                                                                                                                   |
-| Whiteboard   | `whiteboard-selection`                                                                                                                                                                                                                                                                           |
+| Map          | `map-empty`, `map-selected`                                                                                                                                                                                                                                                                      |
+| Whiteboard   | `whiteboard-empty`, `whiteboard-selection`                                                                                                                                                                                                                                                       |
 
 `-stage` is the read-only view of the audience.
 
@@ -195,7 +195,10 @@ These rules are for each kind:
   can still open and close, scroll, and select text to copy it.
 - **A name tag on top of text** (Code, Doc, Sheet) shows while the person moves and for 2 seconds
   after that. Then the ring or the caret stays, and the pointer on it shows the name.
-- **The empty line** is a placeholder. It is not in the document, and it goes at the first character.
+- **The empty line** is a placeholder. It is not in the document, and it goes at the first character or
+  the first item. Doc: "Write here. Each person in the meeting sees the text." Map: "Choose Point, Line
+  or Area, then click on the map." Whiteboard: "Choose a tool below, then click on the board." The
+  other lines are in the empty state of each kind.
 - **Undo** is Ctrl Z (Command Z on a Mac), and it undoes only the changes of this person.
 
 ### Shared frame
@@ -315,8 +318,8 @@ These rules are for each kind:
 
 ## What run 1 checked
 
-- The three focus rings: the full colour has 5.09 to 1 or more in light, and 9.08 to 1 or more in dark.
-- Each text of the 70 states, in light and in dark: the lowest contrast is 4.60 to 1. A control that is
+- The focus ring: its full colour has 5.09 to 1 or more in light, and 9.08 to 1 or more in dark.
+- Each text of the 73 states, in light and in dark: the lowest contrast is 4.60 to 1. A control that is
   off is not in this measure.
 - Each target of the phone states is 44 px or more. A smaller part (a tab of the modes, the scheme button)
   has a touch area of 44 px.

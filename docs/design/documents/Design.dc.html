@@ -4422,6 +4422,17 @@
             display: none;
           }
 
+          .doc-wbd-start {
+            position: absolute;
+            z-index: 1;
+            inset: auto 0 100px;
+            margin: 0;
+            color: var(--wbd-ink);
+            font-size: 15px;
+            text-align: center;
+            opacity: 0.75;
+          }
+
           /* The stage. */
           .meet-stage-view.doc-stage-view {
             flex: 1;
@@ -31106,16 +31117,6 @@
                                         <td></td>
                                         <td></td>
                                       </tr>
-                                      <tr>
-                                        <th scope="row">22</th>
-                                        <td></td>
-                                        <td></td>
-                                        <td></td>
-                                        <td></td>
-                                        <td></td>
-                                        <td></td>
-                                        <td></td>
-                                      </tr>
                                     </tbody>
                                   </table>
                                 </div>
@@ -49216,6 +49217,1266 @@
                               <span>100%</span>
                               <button aria-label="Zoom in" type="button">+</button>
                             </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </figure>
+            </div>
+          </div>
+          <div class="board-block">
+            <h2>A new document of the other kinds</h2>
+            <div class="board-row">
+              <figure class="board-state" style="width: 840px">
+                <figcaption>
+                  <b>Doc, empty.</b> The line is where the text starts, and it goes at the first
+                  character.
+                </figcaption>
+                <div class="board-shot" style="width: 840px">
+                  <div data-state="doc-empty" class="mp-desk" style="width: 840px; height: 744px">
+                    <div class="meet-page mp mp-light">
+                      <div class="doc-frame">
+                        <div class="meet-doc-bar">
+                          <div
+                            class="jn-tabs group/tabs meet-doc-tabs"
+                            data-slot="tabs"
+                            data-orientation="horizontal"
+                          >
+                            <div
+                              class="jn-tabs-list group/tabs-list jn-tabs-list-variant-line"
+                              data-slot="tabs-list"
+                              data-variant="line"
+                              aria-label="Documents of the meeting"
+                              role="tablist"
+                              data-orientation="horizontal"
+                            >
+                              <button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="true"
+                                data-state="active"
+                                data-orientation="horizontal"
+                                title="Double-click to rename"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-1"></use></svg
+                                >Doc</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-2"></use></svg
+                                >Release plan</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-3"></use></svg
+                                >Team lunch</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-4"></use></svg
+                                >Q3 budget</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-5"></use></svg
+                                >Launch deck
+                              </button>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-outline jn-button-size-icon meet-doc-new"
+                            data-slot="button"
+                            data-variant="outline"
+                            data-size="icon"
+                            aria-label="New document"
+                            title="New document"
+                          >
+                            <svg
+                              width="20"
+                              height="20"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-6"></use>
+                            </svg>
+                          </button>
+                        </div>
+                        <div class="doc-tools" role="toolbar" aria-label="Tools of the doc">
+                          <button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Undo"
+                            title="Undo"
+                            disabled
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-7"></use>
+                            </svg></button
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Redo"
+                            title="Redo"
+                            disabled
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-8"></use>
+                            </svg></button
+                          ><span
+                            class="doc-tools-line"
+                            role="separator"
+                            aria-orientation="vertical"
+                          ></span>
+                          <div
+                            class="jn-native-select-wrapper group/native-select"
+                            data-slot="native-select-wrapper"
+                            data-size="sm"
+                            style="width: 124px"
+                          >
+                            <select
+                              class="jn-native-select"
+                              data-slot="native-select"
+                              data-size="sm"
+                              aria-label="Text style"
+                            >
+                              <option class="jn-native-select-option">Normal text</option></select
+                            ><svg
+                              width="24"
+                              height="24"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide jn-native-select-icon"
+                              data-slot="native-select-icon"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-9"></use>
+                            </svg>
+                          </div>
+                          <span
+                            class="doc-tools-line"
+                            role="separator"
+                            aria-orientation="vertical"
+                          ></span
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Bold"
+                            title="Bold"
+                            aria-pressed="false"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-10"></use>
+                            </svg></button
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Italic"
+                            title="Italic"
+                            aria-pressed="false"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-11"></use>
+                            </svg></button
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Strikethrough"
+                            title="Strikethrough"
+                            aria-pressed="false"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-12"></use>
+                            </svg></button
+                          ><span
+                            class="doc-tools-line"
+                            role="separator"
+                            aria-orientation="vertical"
+                          ></span
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Bulleted list"
+                            title="Bulleted list"
+                            aria-pressed="false"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-13"></use>
+                            </svg></button
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Numbered list"
+                            title="Numbered list"
+                            aria-pressed="false"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-14"></use>
+                            </svg></button
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="icon-sm"
+                            aria-label="Quote"
+                            title="Quote"
+                            aria-pressed="false"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-15"></use>
+                            </svg></button
+                          ><span
+                            class="doc-tools-line"
+                            role="separator"
+                            aria-orientation="vertical"
+                          ></span
+                          ><button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-ghost jn-button-size-sm"
+                            data-slot="button"
+                            data-variant="ghost"
+                            data-size="sm"
+                            aria-pressed="false"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                              data-icon="inline-start"
+                            >
+                              <use href="#icon-16"></use></svg
+                            >Comments</button
+                          ><span class="doc-tools-end"></span>
+                          <ul class="doc-people" aria-label="People in the document">
+                            <li>
+                              <span
+                                class="doc-person p1"
+                                role="img"
+                                aria-label="Ana Lima (you)"
+                                title="Ana Lima (you)"
+                                >A</span
+                              >
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                class="doc-person p2"
+                                aria-pressed="false"
+                                aria-label="Follow Ben Okafor"
+                                title="Follow Ben Okafor"
+                              >
+                                B
+                              </button>
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                class="doc-person p3"
+                                aria-pressed="false"
+                                aria-label="Follow Chidi Mensah"
+                                title="Follow Chidi Mensah"
+                              >
+                                C
+                              </button>
+                            </li>
+                          </ul>
+                          <button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-outline jn-button-size-sm doc-share"
+                            data-slot="button"
+                            data-variant="outline"
+                            data-size="sm"
+                          >
+                            Share
+                          </button>
+                        </div>
+                        <div class="doc-body doc-text">
+                          <div class="doc-page">
+                            <div role="textbox" aria-multiline="true" aria-label="Text of Doc">
+                              <p>
+                                <span class="doc-caret"></span
+                                ><span class="doc-placeholder"
+                                  >Write here. Each person in the meeting sees the text.</span
+                                >
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </figure>
+              <figure class="board-state" style="width: 840px">
+                <figcaption><b>Map, empty.</b> The line is in the list of the features.</figcaption>
+                <div class="board-shot" style="width: 840px">
+                  <div data-state="map-empty" class="mp-desk" style="width: 840px; height: 744px">
+                    <div class="meet-page mp mp-light">
+                      <div class="doc-frame">
+                        <div class="meet-doc-bar">
+                          <div
+                            class="jn-tabs group/tabs meet-doc-tabs"
+                            data-slot="tabs"
+                            data-orientation="horizontal"
+                          >
+                            <div
+                              class="jn-tabs-list group/tabs-list jn-tabs-list-variant-line"
+                              data-slot="tabs-list"
+                              data-variant="line"
+                              aria-label="Documents of the meeting"
+                              role="tablist"
+                              data-orientation="horizontal"
+                            >
+                              <button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-1"></use></svg
+                                >Team plan</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-2"></use></svg
+                                >Release plan</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-3"></use></svg
+                                >Team lunch</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-4"></use></svg
+                                >Q3 budget</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="true"
+                                data-state="active"
+                                data-orientation="horizontal"
+                                title="Double-click to rename"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-51"></use></svg
+                                >Map
+                              </button>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-outline jn-button-size-icon meet-doc-new"
+                            data-slot="button"
+                            data-variant="outline"
+                            data-size="icon"
+                            aria-label="New document"
+                            title="New document"
+                          >
+                            <svg
+                              width="20"
+                              height="20"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-6"></use>
+                            </svg>
+                          </button>
+                        </div>
+                        <div class="doc-tools" role="toolbar" aria-label="Tools of the map">
+                          <span class="doc-tools-note">0 features</span
+                          ><span class="doc-tools-end"></span>
+                          <ul class="doc-people" aria-label="People in the document">
+                            <li>
+                              <span
+                                class="doc-person p1"
+                                role="img"
+                                aria-label="Ana Lima (you)"
+                                title="Ana Lima (you)"
+                                >A</span
+                              >
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                class="doc-person p2"
+                                aria-pressed="false"
+                                aria-label="Follow Ben Okafor"
+                                title="Follow Ben Okafor"
+                              >
+                                B
+                              </button>
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                class="doc-person p3"
+                                aria-pressed="false"
+                                aria-label="Follow Chidi Mensah"
+                                title="Follow Chidi Mensah"
+                              >
+                                C
+                              </button>
+                            </li>
+                          </ul>
+                          <button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-outline jn-button-size-sm doc-share"
+                            data-slot="button"
+                            data-variant="outline"
+                            data-size="sm"
+                          >
+                            Share
+                          </button>
+                        </div>
+                        <div class="doc-body">
+                          <div class="doc-map">
+                            <section class="inlay-map" aria-label="Map">
+                              <div class="maplibregl-map" style="position: absolute; inset: 0">
+                                <div class="maplibregl-control-container">
+                                  <div class="maplibregl-ctrl-top-left"></div>
+                                  <div class="maplibregl-ctrl-top-right"></div>
+                                  <div class="maplibregl-ctrl-bottom-left"></div>
+                                  <div class="maplibregl-ctrl-bottom-right">
+                                    <div class="maplibregl-ctrl maplibregl-ctrl-group">
+                                      <button
+                                        class="maplibregl-ctrl-zoom-in"
+                                        type="button"
+                                        title="Zoom in"
+                                        aria-label="Zoom in"
+                                        aria-disabled="false"
+                                      >
+                                        <span
+                                          class="maplibregl-ctrl-icon"
+                                          aria-hidden="true"
+                                        ></span></button
+                                      ><button
+                                        class="maplibregl-ctrl-zoom-out"
+                                        type="button"
+                                        title="Zoom out"
+                                        aria-label="Zoom out"
+                                        aria-disabled="false"
+                                      >
+                                        <span
+                                          class="maplibregl-ctrl-icon"
+                                          aria-hidden="true"
+                                        ></span>
+                                      </button>
+                                    </div>
+                                    <details
+                                      class="maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact maplibregl-compact-show"
+                                      open=""
+                                    >
+                                      <summary
+                                        class="maplibregl-ctrl-attrib-button"
+                                        title="Toggle attribution"
+                                        aria-label="Toggle attribution"
+                                      ></summary>
+                                      <div class="maplibregl-ctrl-attrib-inner">
+                                        <a href="https://maplibre.org/" target="_blank">MapLibre</a>
+                                      </div>
+                                    </details>
+                                  </div>
+                                </div>
+                              </div>
+                              <div class="inlay-map-tools" data-state="select">
+                                <div
+                                  role="toolbar"
+                                  aria-label="Draw mode"
+                                  class="inlay-map-toolbar"
+                                >
+                                  <button
+                                    class="jn-button group/button jn-button-variant-default jn-button-size-default inlay-map-tool"
+                                    data-slot="button"
+                                    data-variant="default"
+                                    data-size="default"
+                                    aria-pressed="true"
+                                  >
+                                    <svg
+                                      width="20"
+                                      height="20"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      class="lucide"
+                                      aria-hidden="true"
+                                    >
+                                      <use href="#icon-52"></use></svg
+                                    >Select
+                                  </button>
+
+                                  <button
+                                    class="jn-button group/button jn-button-variant-ghost jn-button-size-default inlay-map-tool"
+                                    data-slot="button"
+                                    data-variant="ghost"
+                                    data-size="default"
+                                    aria-pressed="false"
+                                  >
+                                    <svg
+                                      width="20"
+                                      height="20"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      class="lucide"
+                                      aria-hidden="true"
+                                    >
+                                      <use href="#icon-53"></use></svg
+                                    >Point
+                                  </button>
+
+                                  <button
+                                    class="jn-button group/button jn-button-variant-ghost jn-button-size-default inlay-map-tool"
+                                    data-slot="button"
+                                    data-variant="ghost"
+                                    data-size="default"
+                                    aria-pressed="false"
+                                  >
+                                    <svg
+                                      width="20"
+                                      height="20"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      class="lucide"
+                                      aria-hidden="true"
+                                    >
+                                      <use href="#icon-54"></use></svg
+                                    >Line
+                                  </button>
+
+                                  <button
+                                    class="jn-button group/button jn-button-variant-ghost jn-button-size-default inlay-map-tool"
+                                    data-slot="button"
+                                    data-variant="ghost"
+                                    data-size="default"
+                                    aria-pressed="false"
+                                  >
+                                    <svg
+                                      width="20"
+                                      height="20"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      class="lucide"
+                                      aria-hidden="true"
+                                    >
+                                      <use href="#icon-55"></use></svg
+                                    >Area
+                                  </button>
+                                </div>
+                                <div class="inlay-map-card" data-open="false">
+                                  <h2 class="inlay-map-card-head">
+                                    <span>Features</span>
+                                    <span>0</span>
+                                  </h2>
+                                  <button
+                                    class="jn-button group/button jn-button-variant-ghost jn-button-size-default inlay-map-card-toggle"
+                                    data-slot="button"
+                                    data-variant="ghost"
+                                    data-size="default"
+                                    aria-expanded="false"
+                                  >
+                                    <span>Features</span>
+                                    <span>0</span>
+                                  </button>
+
+                                  <p
+                                    class="doc-start"
+                                    style="padding: 0 0.5rem 0.5rem; font-size: 14px"
+                                  >
+                                    Choose Point, Line or Area, then click on the map.
+                                  </p>
+                                </div>
+                              </div>
+                            </section>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </figure>
+              <figure class="board-state" style="width: 840px">
+                <figcaption><b>Whiteboard, empty.</b> The line is above the tools.</figcaption>
+                <div class="board-shot" style="width: 840px">
+                  <div
+                    data-state="whiteboard-empty"
+                    class="mp-desk"
+                    style="width: 840px; height: 744px"
+                  >
+                    <div class="meet-page mp mp-light">
+                      <div class="doc-frame">
+                        <div class="meet-doc-bar">
+                          <div
+                            class="jn-tabs group/tabs meet-doc-tabs"
+                            data-slot="tabs"
+                            data-orientation="horizontal"
+                          >
+                            <div
+                              class="jn-tabs-list group/tabs-list jn-tabs-list-variant-line"
+                              data-slot="tabs-list"
+                              data-variant="line"
+                              aria-label="Documents of the meeting"
+                              role="tablist"
+                              data-orientation="horizontal"
+                            >
+                              <button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-1"></use></svg
+                                >Team plan</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-2"></use></svg
+                                >Release plan</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-3"></use></svg
+                                >Team lunch</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="false"
+                                data-state="inactive"
+                                data-orientation="horizontal"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-4"></use></svg
+                                >Q3 budget</button
+                              ><button
+                                class="jn-tabs-trigger"
+                                data-slot="tabs-trigger"
+                                type="button"
+                                role="tab"
+                                aria-selected="true"
+                                data-state="active"
+                                data-orientation="horizontal"
+                                title="Double-click to rename"
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="lucide"
+                                  aria-hidden="true"
+                                >
+                                  <use href="#icon-56"></use></svg
+                                >Whiteboard
+                              </button>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-outline jn-button-size-icon meet-doc-new"
+                            data-slot="button"
+                            data-variant="outline"
+                            data-size="icon"
+                            aria-label="New document"
+                            title="New document"
+                          >
+                            <svg
+                              width="20"
+                              height="20"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              class="lucide"
+                              aria-hidden="true"
+                            >
+                              <use href="#icon-6"></use>
+                            </svg>
+                          </button>
+                        </div>
+                        <div class="doc-tools" role="toolbar" aria-label="Tools of the whiteboard">
+                          <span class="doc-tools-note">0 items</span
+                          ><span class="doc-tools-end"></span>
+                          <ul class="doc-people" aria-label="People in the document">
+                            <li>
+                              <span
+                                class="doc-person p1"
+                                role="img"
+                                aria-label="Ana Lima (you)"
+                                title="Ana Lima (you)"
+                                >A</span
+                              >
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                class="doc-person p2"
+                                aria-pressed="false"
+                                aria-label="Follow Ben Okafor"
+                                title="Follow Ben Okafor"
+                              >
+                                B
+                              </button>
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                class="doc-person p3"
+                                aria-pressed="false"
+                                aria-label="Follow Chidi Mensah"
+                                title="Follow Chidi Mensah"
+                              >
+                                C
+                              </button>
+                            </li>
+                          </ul>
+                          <button
+                            type="button"
+                            class="jn-button group/button jn-button-variant-outline jn-button-size-sm doc-share"
+                            data-slot="button"
+                            data-variant="outline"
+                            data-size="sm"
+                          >
+                            Share
+                          </button>
+                        </div>
+                        <div class="doc-body">
+                          <div
+                            class="wbd"
+                            data-tool="select"
+                            style="--wbd-marker: url(#wbd-arrow-ember6)"
+                          >
+                            <div class="spline" data-state="ready">
+                              <div
+                                class="spline-pane"
+                                role="application"
+                                aria-roledescription="flow"
+                                aria-label="Whiteboard of Ana Lima"
+                                tabindex="-1"
+                                style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"
+                              >
+                                <div
+                                  class="spline-viewport"
+                                  style="transform: translate(17px, 63.5px) scale(1)"
+                                >
+                                  <div class="spline-nodes"></div>
+                                </div>
+                              </div>
+                              <div class="spline-sr-only" role="status" aria-live="polite"></div>
+
+                              <svg
+                                class="spline-background spline-background-dots"
+                                data-variant="dots"
+                                aria-hidden="true"
+                              >
+                                <pattern
+                                  x="17"
+                                  y="3.5"
+                                  width="20"
+                                  height="20"
+                                  patternUnits="userSpaceOnUse"
+                                  patternTransform="translate(-11,-11)"
+                                >
+                                  <circle
+                                    class="spline-background-mark"
+                                    cx="0.5"
+                                    cy="0.5"
+                                    r="0.5"
+                                  ></circle>
+                                </pattern>
+                                <rect
+                                  x="0"
+                                  y="0"
+                                  width="100%"
+                                  height="100%"
+                                  fill="url(#spline-background-0)"
+                                ></rect>
+                              </svg>
+                            </div>
+
+                            <div class="wbd-tools" role="toolbar" aria-label="Whiteboard tools">
+                              <button
+                                aria-label="Select"
+                                title="Select"
+                                aria-pressed="true"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path d="M5 3l6 16 2.5-6.5L20 10z"></path>
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Move the view"
+                                title="Move the view"
+                                aria-pressed="false"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path
+                                    d="M8 13V5M12 12V3M16 13V5M8 13l-3-2v4a7 7 0 0 0 14 0V8"
+                                  ></path>
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Sticky note"
+                                title="Sticky note"
+                                aria-pressed="false"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path d="M4 4h16v10l-6 6H4zM14 20v-6h6"></path>
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Shape"
+                                title="Shape"
+                                aria-pressed="false"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path
+                                    d="M3 3h11v11H3zM21 15.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"
+                                  ></path>
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Text"
+                                title="Text"
+                                aria-pressed="false"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path d="M5 7V4h14v3M12 4v16M9 20h6"></path>
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Connector"
+                                title="Connector"
+                                aria-pressed="false"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path d="M5 19L19 5M11 5h8v8"></path>
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Section"
+                                title="Section"
+                                aria-pressed="false"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path
+                                    d="M3 5h4M10 5h4M17 5h4v3M21 11v3M21 17v2h-3M15 19h-4M8 19H3v-2M3 14v-3M3 8V5"
+                                  ></path>
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Pen"
+                                title="Pen"
+                                aria-pressed="false"
+                                type="button"
+                              >
+                                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+                                  <path d="M4 20l4-1L20 7l-3-3L5 16z"></path>
+                                </svg>
+                              </button>
+                            </div>
+
+                            <div class="wbd-zoom" role="group" aria-label="Zoom">
+                              <button aria-label="Zoom out" type="button">−</button>
+                              <span>100%</span>
+                              <button aria-label="Zoom in" type="button">+</button>
+                            </div>
+                            <p class="doc-wbd-start">
+                              Choose a tool below, then click on the board.
+                            </p>
                           </div>
                         </div>
                       </div>
