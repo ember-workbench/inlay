@@ -25,11 +25,14 @@ describe('PollMachine', () => {
     expect(m.matches(PollForm.Writing)).toBe(true)
   })
 
-  it('asks again when a vote came while the person wrote', () => {
+  it('asks again when a vote came while the person wrote, and goes back to the form', () => {
     const m = started()
     m.write()
     m.askFirst()
-    expect(m.matches(PollForm.Asking)).toBe(true)
+    expect(m.matches(PollForm.Interrupted)).toBe(true)
+    expect(m.can.relabel).toBe(false)
+    m.write()
+    expect(m.matches(PollForm.Writing)).toBe(true)
   })
 
   it('goes from the question to the labels, or back to the poll', () => {

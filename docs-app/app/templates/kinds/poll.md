@@ -63,7 +63,7 @@ await render(<template><PollView @poll={{poll}} @user='ana' /></template>)
 vote and the control of the poll. A click on an option votes, and a click on the vote takes it
 back. The creator edits and closes the poll. A poll with no creator is of each person.
 
-An empty poll shows a form. The draft is on the device of the person until the poll starts. An
+**Write the poll** opens a form on an empty poll. The draft is on the device of the person until the poll starts. An
 edit of a poll with votes asks first, because it deletes them.
 
 Give the awareness of the document to count the people here, and to show who writes a poll:
@@ -82,6 +82,7 @@ When the creator is not here, each person can close the poll. A relay can replac
 | `@showVoters` | Shows who voted for each option, and who did not vote. For a call.          |
 | `@draft`      | A `PollDraft` of your page. The text stays when the poll leaves the page.   |
 | `@onAnnounce` | Gets the question at the start of a poll, for example to tell it in a chat. |
+| `@origin`     | The origin of each write, for example an undo scope.                        |
 | `@readOnly`   | Shows the poll and its results. A person cannot change it.                  |
 
 ## Test it

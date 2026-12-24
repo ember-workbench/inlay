@@ -46,7 +46,12 @@ export class PollDraft {
   }
 
   get isAsking(): boolean {
-    return this.#is(PollForm.Asking)
+    return this.#is(PollForm.Asking) || this.isInterrupted
+  }
+
+  /** The question about the votes shows, and it came from the form. */
+  get isInterrupted(): boolean {
+    return this.#is(PollForm.Interrupted)
   }
 
   get isRelabelling(): boolean {
@@ -79,7 +84,9 @@ export class PollDraft {
 
   /** Opens the form with the poll `state`. A poll with votes asks first. */
   edit(state: PollState, votes: number): void {
-    this.#fill(state.question, [...state.options, row()], state.hideResults === true)
+    // New ids: a late vote for an old option does not count for the new question.
+    const options = [...state.options.map(({ label }) => row(label)), row()]
+    this.#fill(state.question, options, state.hideResults === true)
     if (votes > 0) this.#machine.askFirst()
     else this.#machine.write()
   }
@@ -87,6 +94,11 @@ export class PollDraft {
   /** Opens the form, and the start of the draft then deletes the votes. */
   deleteVotes(): void {
     this.#deletesVotes = true
+    this.#machine.write()
+  }
+
+  /** Goes from the question about the votes back to the draft. */
+  back(): void {
     this.#machine.write()
   }
 

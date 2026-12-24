@@ -51,7 +51,7 @@ import {
   openDoc,
   peopleHere,
 } from '@inlay-ts/core'
-import type { Livery, MeetingDocument, ReactionId } from '@inlay-ts/core'
+import type { JsonObject, Livery, MeetingDocument, ReactionId } from '@inlay-ts/core'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
@@ -1622,12 +1622,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   /**
    * Tells a document who the person is, for a cursor, a selection and the people of a poll. A
-   * person on the join screen has no name yet, and is not one of the people.
+   * person on the join screen has no name yet, and is not one of the people. The relay refuses
+   * `null`.
    */
   #introduce({ handle }: RoomDoc): void {
     // The color is from the id of the person.
     const color = CURSOR_COLORS[this.user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399'
-    const user = this.#choice ? { id: this.user, name: this.name, color } : null
+    const user: JsonObject = this.#choice ? { id: this.user, name: this.name, color } : {}
     handle.awareness.setLocalStateField('user', user)
   }
 

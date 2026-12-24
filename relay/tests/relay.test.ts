@@ -2,7 +2,7 @@ import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { createRelay, LIMITS } from '../src/relay.ts'
+import { checkAwareness, createRelay, LIMITS } from '../src/relay.ts'
 import type { Relay } from '../src/relay.ts'
 import { HOUR, clock, database } from './helpers.ts'
 
@@ -279,6 +279,14 @@ describe('the relay', { timeout: 20000 }, () => {
     ana.send({ type: 'awareness', id: 'a2', room, state: css })
     assert.equal((await ana.next())['code'], 'forbidden')
     ana.socket.close()
+  })
+
+  it('allows the state of a person who is not in the call: a user with no name', () => {
+    const user = { id: 'connection' }
+    assert.deepEqual(checkAwareness(user, { user: {}, person: 'ana' }), {
+      user: { id: 'connection' },
+      person: 'ana',
+    })
   })
 
   it('refuses awareness in a room after 24 hours', async () => {

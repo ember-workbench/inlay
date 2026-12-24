@@ -32,7 +32,8 @@ that are marked "owner" below. This ADR adds to [ADR 0006](0006-meeting-kind.md)
 - An old client ignores `creator` and `hideResults`: each person can close the poll there, and
   the results show. It shows the text of a chat message about a document with no card.
 - The rules are in the component. A poll is still not a secure ballot (PRD, FR-8).
-- A tab that the browser duplicates has the same person id as the first tab.
+- A tab that the browser duplicates has the same person id as the first tab. It ends a
+  presentation of the first tab.
 - Each client of a call opens each poll of the meeting, to count its votes on the tab.
 
 ## Alternatives

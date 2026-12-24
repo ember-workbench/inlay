@@ -2,7 +2,7 @@
 // tests/unit/samples-test.ts checks that the page shows the code that runs here.
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render } from '@ember/test-helpers'
+import { render, settled } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { MemoryAwareness, MemoryMap, Poll } from '@inlay-ts/core'
 import type { RecordMap } from '@inlay-ts/core'
@@ -73,6 +73,7 @@ module('Guide | poll', function (hooks) {
     poll.vote('ana', 'tue')
     poll.relabel({ tue: 'Tuesday' }) // the vote stays
     // #endregion
+    await settled()
     await view.vote.should.equal('Tuesday')
   })
 })

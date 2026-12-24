@@ -323,6 +323,8 @@
 .inlay-poll-count,
 .inlay-poll-percent,
 .inlay-poll-faces {
+  /* A click goes to the label below, which votes. */
+  pointer-events: none;
   position: relative;
 }
 

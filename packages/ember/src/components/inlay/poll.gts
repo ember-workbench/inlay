@@ -97,6 +97,12 @@ interface Row {
   faces: Face[]
 }
 
+/** The first text of a form gets the focus: the button that opened the form is gone. */
+const focusFirst = (form: HTMLElement) => {
+  form.querySelector('input')?.focus()
+  return undefined
+}
+
 const focus = (element: HTMLElement) => {
   element.focus()
   return undefined
@@ -117,6 +123,8 @@ export default class Poll extends Component<PollSignature> {
   readonly id = guidFor(this)
   readonly draft: PollDraft
   #element: HTMLElement | undefined
+  /** True while an arrow key is down in the options. */
+  #arrowKey = false
 
   constructor(owner: Owner, args: PollSignature['Args']) {
     super(owner, args)
@@ -174,7 +182,9 @@ export default class Poll extends Component<PollSignature> {
 
   get mine(): string | null {
     void this.changes
-    return this.args.poll.voteOf(this.args.user)
+    const option = this.args.poll.voteOf(this.args.user)
+    // A vote for an option of an older question is no vote.
+    return this.poll.options.some(({ id }) => id === option) ? option : null
   }
 
   /** A person cannot vote in a closed poll, or in a read-only poll. */
@@ -351,9 +361,13 @@ export default class Poll extends Component<PollSignature> {
 
   get problem(): string | null {
     if (!this.draft.hasProblem) return null
-    if (this.draft.isRelabelling) return 'Each option needs a label.'
-    if (this.canEdit) return 'Write a question and two or more options.'
+    const { isRelabelling } = this.draft
+    if (this.canEdit)
+      return isRelabelling
+        ? 'Each option needs a label.'
+        : 'Write a question and two or more options.'
     const name = this.poll.creator?.name || 'A different person'
+    if (isRelabelling) return `${name} edited this poll. Cancel to see it.`
     return `${name} started this poll first. Discard your draft to see it.`
   }
 
@@ -379,11 +393,16 @@ export default class Poll extends Component<PollSignature> {
    * radio, before the group sets the vote: after that, each click is on the vote of the person.
    */
   takeBack = (event: Event) => {
+    // The group clicks the radio that an arrow key moves the focus to. That is not a take back.
+    if (this.#arrowKey) return
     const radio = event.target instanceof Element ? event.target.closest('[role="radio"]') : null
     if (!radio || this.disabled || radio.getAttribute('aria-checked') !== 'true') return
     event.stopPropagation()
     this.args.poll.unvote(this.args.user, this.args.origin)
   }
+
+  keyDown = (event: KeyboardEvent) => (this.#arrowKey = event.key.startsWith('Arrow'))
+  keyUp = () => (this.#arrowKey = false)
 
   toggle = () => {
     if (this.poll.closed) this.args.poll.open(this.args.origin)
@@ -398,6 +417,9 @@ export default class Poll extends Component<PollSignature> {
   edit = () => this.draft.edit(this.poll, this.voteCount)
   deleteVotes = () => this.draft.deleteVotes()
   relabel = () => this.draft.relabel(this.poll)
+
+  /** Cancels the question about the votes. */
+  cancel = () => (this.draft.isInterrupted ? this.draft.back() : this.leaveForm())
 
   /** Closes the form. The focus goes to the poll, because the button that had it is gone. */
   leaveForm = () => {
@@ -424,7 +446,8 @@ export default class Poll extends Component<PollSignature> {
   saveLabels = (event: Event) => {
     event.preventDefault()
     const { draft, args } = this
-    if (draft.filled.length < draft.options.length) return draft.reject()
+    // A different person can edit a poll with no creator while this person writes the labels.
+    if (!this.canEdit || draft.filled.length < draft.options.length) return draft.reject()
     args.poll.relabel(
       Object.fromEntries(draft.filled.map(({ id, label }) => [id, label])),
       args.origin,
@@ -434,7 +457,17 @@ export default class Poll extends Component<PollSignature> {
 
   setQuestion = (value: string) => this.draft.setQuestion(value)
   setOption = (id: string, value: string) => this.draft.setOption(id, value)
-  removeOption = (id: string) => this.draft.removeOption(id)
+  removeOption = (id: string, event: Event) => {
+    // The button goes with its row, so the focus moves to the text of the row beside it.
+    const row =
+      event.target instanceof Element ? event.target.closest('.inlay-poll-draft-row') : null
+    const inputs = [row?.nextElementSibling, row?.previousElementSibling].map(beside =>
+      beside?.querySelector('input'),
+    )
+    inputs.find(Boolean)?.focus()
+    this.draft.removeOption(id)
+  }
+
   addOption = () => this.draft.addOption()
   setHideResults = (on: boolean | 'indeterminate') => (this.draft.hideResults = on === true)
   setAnnounce = (on: boolean | 'indeterminate') => (this.draft.announce = on === true)
@@ -468,12 +501,10 @@ export default class Poll extends Component<PollSignature> {
             <div class='inlay-poll-actions'>
               <Button class='inlay-poll-warn' {{on 'click' this.deleteVotes}}>Delete the votes and
                 edit</Button>
-              <Button @variant='outline' {{on 'click' this.relabel}}>Edit the labels only</Button>
-              <Button
-                @variant='ghost'
-                {{attach focus}}
-                {{on 'click' this.leaveForm}}
-              >Cancel</Button>
+              {{#unless this.draft.isInterrupted}}
+                <Button @variant='outline' {{on 'click' this.relabel}}>Edit the labels only</Button>
+              {{/unless}}
+              <Button @variant='ghost' {{attach focus}} {{on 'click' this.cancel}}>Cancel</Button>
             </div>
           </div>
         {{else}}
@@ -481,6 +512,7 @@ export default class Poll extends Component<PollSignature> {
             class='inlay-poll-form'
             aria-label={{if this.draft.isWriting 'Write the poll' 'Edit the labels'}}
             novalidate
+            {{attach focusFirst}}
             {{on 'submit' (if this.draft.isWriting this.start this.saveLabels)}}
           >
             <p class='inlay-poll-pill' data-quiet data-test-inlay-poll-note>
@@ -496,7 +528,6 @@ export default class Poll extends Component<PollSignature> {
                   autocomplete='off'
                   @value={{this.draft.question}}
                   @onValueChange={{this.setQuestion}}
-                  {{attach focus}}
                 />
               </div>
             {{else}}
@@ -625,6 +656,9 @@ export default class Poll extends Component<PollSignature> {
           @disabled={{this.disabled}}
           aria-labelledby='{{this.id}}-question'
           {{on 'click' this.takeBack capture=true}}
+          {{on 'keydown' this.keyDown capture=true}}
+          {{on 'keyup' this.keyUp}}
+          {{on 'pointerdown' this.keyUp}}
           as |group|
         >
           {{#each this.rows key='id' as |row|}}

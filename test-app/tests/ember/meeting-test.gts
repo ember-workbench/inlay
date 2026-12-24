@@ -1716,7 +1716,8 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     meeting.openDocument({ id: 'd1', doc: 'd-1', kind: 'poll', title: 'Poll' })
     const base = { user: 'ben', name: 'Ben Okafor', at: NOW }
     meeting.say({ ...base, id: 'm1', text: 'Which day?', document: 'd1' })
-    meeting.say({ ...base, id: 'm2', text: 'Which room?', document: 'closed' })
+    // The time of a peer is not trusted: this one is a number, and not a date.
+    meeting.say({ ...base, id: 'm2', text: 'Which room?', document: 'closed', at: 1e300 })
     const opened = new Log()
     const open = (document: { id: string }) => opened.add(document.id)
     await render(

@@ -83,7 +83,9 @@ export class PollHarness extends InlayHarness {
 
   /** The names of the buttons of the poll, in order. */
   async buttons(): Promise<string[]> {
-    return (await this.elementBy(role('button')).texts()).map(text => text.trim()).filter(Boolean)
+    return (await this.elementBy(role('button')).texts())
+      .map(text => text.trim().replace(/\s+/gu, ' '))
+      .filter(Boolean)
   }
 
   /** Clicks the button with the name `name`, for example `Write the poll` or `Edit`. */

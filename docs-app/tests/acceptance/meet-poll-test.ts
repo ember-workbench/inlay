@@ -215,6 +215,9 @@ module('Acceptance | the meet page | a poll', function (hooks) {
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await settled()
     // The page of a person on the join screen has the poll, and the person is not in it.
+    // The relay refuses a state with `user: null`, and then keeps the old one.
+    if (awareness.getStates().get(awareness.clientId)?.['user'] === null)
+      throw new Error('The relay refuses this state.')
     if (names().length) throw new Error(`The poll has ${names().join()} before the join.`)
     await prejoin().fillName('Joe Gray')
     await prejoin().join()

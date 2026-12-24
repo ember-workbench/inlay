@@ -419,7 +419,8 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     return {
       name,
       before,
-      after: `${after} · ${TIME.format(at)}`,
+      // A number of a peer can be out of the range of a date, and `format` then throws.
+      after: Number.isNaN(new Date(at).getTime()) ? after : `${after} · ${TIME.format(at)}`,
       document,
       openLabel: fillText(texts.openMessageDocument, { kind }),
     }

@@ -390,6 +390,60 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     await view.question.should.equal('Which day for dinner?')
   })
 
+  test('a late vote for the old question does not count for the new one', async function () {
+    const poll = lunch({ creator: ANA })
+    await render(<template><PollView @poll={{poll}} @user="ben" /></template>)
+    const ben = new PollHarness(ember())
+    await render(<template><PollView @poll={{poll}} @user="ana" /></template>)
+    const view = new PollHarness(ember())
+    await view.press('Edit')
+    await view.writeQuestion('Which day for dinner?')
+    await view.press('Start the poll')
+    // Ben voted before the new poll came to his client.
+    poll.votes.set('ben', 'tue', 'remote')
+    await settled()
+    await view.tally.should.deep.equal(['Tuesday: 0 votes', 'Thursday: 0 votes'])
+    await render(<template><PollView @poll={{poll}} @user="ben" /></template>)
+    await ben.vote.should.be.null()
+    await ben.help.should.equal('Pick one.')
+  })
+
+  test('Cancel goes back to the draft when a vote came during the edit', async function () {
+    const poll = lunch({ creator: ANA })
+    await render(<template><PollView @poll={{poll}} @user="ana" /></template>)
+    const view = new PollHarness(ember())
+    await view.press('Edit')
+    await view.writeQuestion('Which day for dinner?')
+    poll.vote('ben', 'tue', 'remote')
+    await settled()
+    await view.press('Start the poll')
+    // The labels of the poll would replace the draft, so that choice is not here.
+    await view.buttons.should.deep.equal(['Delete the votes and edit', 'Cancel'])
+    await view.press('Cancel')
+    await view.state.should.equal('writing')
+    await view.draftQuestion.should.equal('Which day for dinner?')
+    await view.press('Start the poll')
+    await view.state.should.equal('asking')
+  })
+
+  test('labels do not go in a poll that a different person edited first', async function () {
+    const poll = lunch()
+    poll.vote('ben', 'tue')
+    await render(<template><PollView @poll={{poll}} @user="ana" /></template>)
+    const view = new PollHarness(ember())
+    await view.press('Edit')
+    await view.press('Edit the labels only')
+    poll.setup('Which day for dinner?', [{ id: 'tue', label: 'Late Tuesday' }], 'remote', {
+      creator: { id: 'ben', name: 'Ben Okafor' },
+    })
+    await settled()
+    await view.writeOption(1, 'Tues')
+    await view.press('Save the labels')
+    await view.problem.should.equal('Ben Okafor edited this poll. Cancel to see it.')
+    await view.press('Cancel')
+    await view.tally.should.deep.equal(['Late Tuesday: 0 votes'])
+  })
+
   test('the creator changes the labels only, and the votes stay', async function () {
     const poll = lunch({ creator: ANA })
     poll.vote('ben', 'tue')
