@@ -49,6 +49,11 @@ export class OutlineHarness extends InlayHarness {
     return this.items().map(item => item.title())
   }
 
+  /** True for a read-only tree (`@readOnly`): its keys do not move an item. */
+  async readOnly(): Promise<boolean> {
+    return (await this.self.attribute('data-read-only')) === 'true'
+  }
+
   /** The title of the selected item, or null. */
   async selected(): Promise<string | null> {
     const [first] = await this.items().filter(item => item.selected())

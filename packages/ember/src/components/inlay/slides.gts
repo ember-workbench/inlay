@@ -21,6 +21,14 @@ export interface SlidesSignature {
     follow?: FollowMachine
     /** The origin of each move, for example the undo scope of the person. */
     origin?: unknown
+    /**
+     * The id of the person who presents the deck. With it, the deck is the stage form: it shows
+     * the slide of that person, and it has no list of slides and no follow controls. It needs
+     * `@awareness`.
+     */
+    presenter?: string | undefined
+    /** False: the deck has no "Follow" buttons. The default is true. */
+    followControls?: boolean | undefined
   }
   /** The slide that the deck shows, its Tiptap field `slide:<id>`, and its title. */
   Blocks: { default: [slide: DocRecord, field: string, title: string] }
@@ -64,6 +72,31 @@ export default class Slides extends Component<SlidesSignature> {
     const stops = [args.slides.onChange(() => this.changes++)]
     if (args.awareness) stops.push(args.awareness.onChange(() => this.#remote()))
     registerDestructor(this, () => stops.forEach(stop => stop()))
+    // The stage form follows the presenter from the start. The follow waits for a microtask,
+    // as the write above, because the statechart cannot change in a render.
+    if (args.presenter !== undefined)
+      void Promise.resolve().then(() => {
+        if (!isDestroying(this)) this.#remote()
+      })
+  }
+
+  /** The deck shows the people to follow. */
+  get showsFollow(): boolean {
+    return this.args.awareness !== undefined && this.followControls
+  }
+
+  /** True for the stage form of the deck. */
+  get staged(): boolean {
+    return this.args.presenter !== undefined
+  }
+
+  get followControls(): boolean {
+    return !this.staged && this.args.followControls !== false
+  }
+
+  /** The number of the shown slide in the deck, from 1. */
+  get place(): number {
+    return this.slides.findIndex(slide => slide.id === this.current?.id) + 1
   }
 
   @cached
@@ -112,6 +145,7 @@ export default class Slides extends Component<SlidesSignature> {
   isCurrent = (slide: DocRecord) => slide.id === this.current?.id
 
   choose = (id: string) => {
+    if (this.staged) return
     if (this.machine.can.moved) this.machine.moved()
     this.chosen = id
     this.changes++
@@ -150,7 +184,16 @@ export default class Slides extends Component<SlidesSignature> {
   /** Gives the view of the followed person to the statechart, or stops when the person left. */
   #remote(): void {
     this.changes++
-    if (!this.machine.matches(FollowState.Following) || !this.args.awareness) return
+    if (!this.args.awareness) return
+    // The stage form follows the presenter again when the presenter comes into the document.
+    const presenter = this.args.presenter
+    if (
+      presenter !== undefined &&
+      this.machine.person !== presenter &&
+      views(this.args.awareness).some(peer => peer.user.id === presenter)
+    )
+      this.machine.follow(presenter)
+    if (!this.machine.matches(FollowState.Following)) return
     const person = views(this.args.awareness).find(peer => peer.user.id === this.machine.person)
     const slide = person ? slideOf(person.value) : null
     if (person && slide !== null) {
@@ -177,29 +220,35 @@ export default class Slides extends Component<SlidesSignature> {
       style='display: grid; gap: 0.75rem'
       ...attributes
     >
-      <ol
-        aria-label={{@label}}
-        style='display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none'
-      >
-        {{#each this.slides key='id' as |slide|}}
-          <li>
-            <Button
-              @variant={{if (this.isCurrent slide) 'default' 'outline'}}
-              aria-current={{if (this.isCurrent slide) 'true' 'false'}}
-              data-id={{slide.id}}
-              data-test-inlay-slides-slide
-              {{on 'click' (fn this.choose slide.id)}}
-              {{on 'keydown' (fn this.keydown slide.id)}}
-            >{{this.titleOf slide}}</Button>
-          </li>
-        {{/each}}
-      </ol>
+      {{#unless this.staged}}
+        <ol
+          aria-label={{@label}}
+          style='display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none'
+        >
+          {{#each this.slides key='id' as |slide|}}
+            <li>
+              <Button
+                @variant={{if (this.isCurrent slide) 'default' 'outline'}}
+                aria-current={{if (this.isCurrent slide) 'true' 'false'}}
+                data-id={{slide.id}}
+                data-test-inlay-slides-slide
+                {{on 'click' (fn this.choose slide.id)}}
+                {{on 'keydown' (fn this.keydown slide.id)}}
+              >{{this.titleOf slide}}</Button>
+            </li>
+          {{/each}}
+        </ol>
+      {{/unless}}
       {{#if this.current}}
-        <div data-test-inlay-slides-body>
+        <div
+          data-test-inlay-slides-body
+          data-slide={{this.place}}
+          data-slides={{this.slides.length}}
+        >
           {{yield this.current this.field (this.titleOf this.current)}}
         </div>
       {{/if}}
-      {{#if @awareness}}
+      {{#if this.showsFollow}}
         <div style='display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem'>
           {{#each this.people key='clientId' as |peer|}}
             <Button

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createDoc,
+  DEFAULT_LIVERY,
   KINDS,
   Meeting,
   MemoryMap,
@@ -8,6 +9,7 @@ import {
   REACTION_MS,
   REACTIONS,
   CHAT_LIMIT,
+  TRANSCRIPT_LIMIT,
 } from '../src/index.ts'
 import type { KindHandle, RecordMap } from '../src/index.ts'
 
@@ -113,6 +115,83 @@ describe('the chat', () => {
     handle.map('meeting:chat').set('x', { id: 'x', text: 5 })
     handle.map('meeting:chat').set('y', 'text')
     expect(meeting.messages()).toEqual([])
+  })
+})
+
+describe('the transcript', () => {
+  /** The weekly meeting, with the transcript on. */
+  function transcribed(): Meeting {
+    const meeting = weekly()
+    meeting.setTranscribing('ana', true)
+    return meeting
+  }
+
+  it('is off in a new meeting, and only a host or a co-host turns it on or off', () => {
+    const meeting = weekly()
+    expect(meeting.transcribing()).toBe(false)
+    expect(() => meeting.setTranscribing('ben', true)).toThrow(/host/)
+    meeting.setTranscribing('ana', true)
+    expect(meeting.transcribing()).toBe(true)
+    meeting.setRole('ana', 'ben', 'cohost')
+    meeting.setTranscribing('ben', false)
+    expect(meeting.transcribing()).toBe(false)
+  })
+
+  it('orders the lines by time, then by id', () => {
+    const meeting = transcribed()
+    meeting.addLine({ id: 'l2', user: 'ben', name: 'Ben', text: 'Second', at: 2000 })
+    meeting.addLine({ id: 'l1', user: 'ana', name: 'Ana', text: 'First', at: 1000 })
+    meeting.addLine({ id: 'l0', user: 'chi', name: 'Chi', text: 'Same time', at: 2000 })
+    expect(meeting.transcript().map(line => line.text)).toEqual(['First', 'Same time', 'Second'])
+    expect(meeting.transcript()[0]).toEqual({
+      id: 'l1',
+      user: 'ana',
+      name: 'Ana',
+      text: 'First',
+      at: 1000,
+    })
+  })
+
+  it('refuses a line while the transcript is off, and keeps the lines after it goes off', () => {
+    const meeting = weekly()
+    const line = { id: 'l1', user: 'ana', name: 'Ana', text: 'Hello', at: 1 }
+    expect(() => meeting.addLine(line)).toThrow(/off/)
+    meeting.setTranscribing('ana', true)
+    meeting.addLine(line)
+    meeting.setTranscribing('ana', false)
+    expect(meeting.transcript()).toEqual([line])
+  })
+
+  it('keeps text only, with no empty line, no line over the limit and no second id', () => {
+    const meeting = transcribed()
+    const base = { id: 'l', user: 'ana', name: 'Ana', at: 1 }
+    expect(() => meeting.addLine({ ...base, text: ' \n ' })).toThrow(/empty/)
+    expect(() => meeting.addLine({ ...base, text: 'x'.repeat(TRANSCRIPT_LIMIT + 1) })).toThrow(
+      /limit/,
+    )
+    meeting.addLine({ ...base, text: '<b>bold</b>' })
+    expect(meeting.transcript()[0]?.text).toBe('<b>bold</b>')
+    expect(() => meeting.addLine({ ...base, text: 'Again' })).toThrow(/exists/)
+  })
+
+  it('ignores a value from a peer that is not a line, and is apart from the chat', () => {
+    const handle = memoryHandle()
+    const meeting = createDoc(handle, 'meeting')
+    handle.map('meeting:transcript').set('x', { id: 'x', text: 5 })
+    handle.map('meeting:transcript').set('y', 'text')
+    handle.map('meeting:info').set('transcribing', 'yes')
+    expect(meeting.transcript()).toEqual([])
+    expect(meeting.transcribing()).toBe(false)
+    expect(meeting.messages()).toEqual([])
+  })
+
+  it('tells the listener of a new line and of the switch', () => {
+    const meeting = weekly()
+    let changes = 0
+    meeting.onChange(() => changes++)
+    meeting.setTranscribing('ana', true)
+    meeting.addLine({ id: 'l', user: 'ana', name: 'Ana', text: 'Hi', at: 1 })
+    expect(changes).toBe(2)
   })
 })
 
@@ -289,5 +368,148 @@ describe('changes', () => {
     stop()
     meeting.lowerHand('ana')
     expect(changes).toBe(3)
+  })
+})
+
+describe('the time of a meeting (2026-12-17)', () => {
+  it('keeps the start, the length in minutes and the time zone of the setup', () => {
+    const meeting = createDoc(memoryHandle(), 'meeting')
+    meeting.setup({
+      title: 'Q1 planning',
+      tenant: 'acme-legal',
+      host: 'ana',
+      start: '2027-01-14T10:00',
+      minutes: 45,
+      zone: 'America/New_York',
+    })
+    expect(meeting.info()).toEqual({
+      title: 'Q1 planning',
+      tenant: 'acme-legal',
+      start: '2027-01-14T10:00',
+      minutes: 45,
+      zone: 'America/New_York',
+    })
+  })
+
+  it('changes the time with setTime', () => {
+    const meeting = weekly()
+    meeting.setTime({ start: '2027-02-01T09:30', minutes: 30, zone: 'America/Denver' })
+    expect(meeting.info()).toMatchObject({ start: '2027-02-01T09:30', minutes: 30 })
+    expect(meeting.info().zone).toBe('America/Denver')
+  })
+
+  it('reads an old document with no time as before', () => {
+    expect(weekly().info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+  })
+
+  it('ignores a time, a length or a zone that is not valid', () => {
+    const meeting = weekly()
+    meeting.infoMap.set('start', 'Thursday')
+    meeting.infoMap.set('minutes', -5)
+    meeting.infoMap.set('zone', 4)
+    expect(meeting.info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+  })
+
+  it('refuses to write a time that is not valid', () => {
+    const meeting = weekly()
+    expect(() => meeting.setTime({ start: '14 Jan', minutes: 45, zone: 'UTC' })).toThrow(/start/)
+    expect(() => meeting.setTime({ start: '2027-01-14T10:00', minutes: 0, zone: 'UTC' })).toThrow(
+      /minutes/,
+    )
+    expect(() => meeting.setTime({ start: '2027-01-14T10:00', minutes: 45, zone: ' ' })).toThrow(
+      /zone/,
+    )
+  })
+})
+
+describe('the minutes of an agenda item (2026-12-17)', () => {
+  it('keeps the minutes of an item, and changes or removes them', () => {
+    const meeting = weekly()
+    meeting.addAgendaItem({ id: 'a', title: 'Review', minutes: 10 })
+    meeting.addAgendaItem({ id: 'b', title: 'Next steps' })
+    expect(meeting.agendaItems().map(({ title, minutes }) => [title, minutes])).toEqual([
+      ['Review', 10],
+      ['Next steps', undefined],
+    ])
+    meeting.setAgendaMinutes('b', 5)
+    meeting.setAgendaMinutes('a', null)
+    expect(meeting.agendaItems().map(item => item.minutes)).toEqual([undefined, 5])
+  })
+
+  it('reads an old item with no minutes, and ignores minutes that are not valid', () => {
+    const meeting = weekly()
+    meeting.addAgendaItem({ id: 'a', title: 'News' })
+    meeting.agendaRecords.patch('a', { minutes: 'ten' })
+    expect(meeting.agendaItems()).toEqual([
+      { id: 'a', rank: meeting.agendaItems()[0]!.rank, title: 'News', done: false },
+    ])
+  })
+
+  it('refuses minutes that are not a whole number over 0', () => {
+    expect(() => weekly().addAgendaItem({ id: 'a', title: 'News', minutes: 2.5 })).toThrow(
+      /minutes/,
+    )
+  })
+})
+
+describe('the livery of a room (2026-12-17)', () => {
+  const acme = {
+    ...DEFAULT_LIVERY,
+    tenant: 'acme-legal',
+    brand: 'Acme Legal',
+    mark: 'A',
+    accent: '#1e3a5f',
+    background: '#fbf8f3',
+    tile: '#ece6da',
+    radius: '14px',
+    font: 'Georgia, serif',
+    fontName: 'Georgia, serif',
+  }
+
+  it('keeps the livery in meeting:info, and tells the listener', () => {
+    const meeting = weekly()
+    let changes = 0
+    meeting.onChange(() => changes++)
+    meeting.setLivery(acme)
+    expect(meeting.livery()).toEqual(acme)
+    expect(meeting.infoMap.get('livery')).toMatchObject({ brand: 'Acme Legal', radius: '14px' })
+    expect(changes).toBe(1)
+    // The title, the tenant and the time stay as they are.
+    expect(meeting.info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+  })
+
+  it('reads an old document with no livery as none', () => {
+    expect(weekly().livery()).toBeUndefined()
+  })
+
+  it('ignores a livery that a person wrote into the document by hand, when it is not valid', () => {
+    const meeting = weekly()
+    meeting.setLivery(acme)
+    const stored = meeting.infoMap.get('livery') as Record<string, string>
+    meeting.infoMap.set('livery', { ...stored, background: 'url(https://example.com/x.png)' })
+    expect(meeting.livery()).toBeUndefined()
+    meeting.infoMap.set('livery', 'Acme Legal')
+    expect(meeting.livery()).toBeUndefined()
+  })
+
+  it('refuses to write a livery that is not valid, and keeps the old one', () => {
+    const meeting = weekly()
+    meeting.setLivery(acme)
+    expect(() => meeting.setLivery({ ...acme, font: 'Papyrus' })).toThrow(/font/)
+    expect(meeting.livery()).toEqual(acme)
+  })
+})
+
+describe('a chat message about a document', () => {
+  it('keeps the id of the document, and drops an id that is not text', () => {
+    const handle = memoryHandle()
+    const meeting = createDoc(handle, 'meeting')
+    const base = { user: 'ana', name: 'Ana', text: 'Which day?', at: 1 }
+    meeting.say({ ...base, id: 'm1', document: 'd-1' })
+    handle.map('meeting:chat').set('m2', { ...base, id: 'm2', document: 7 })
+    expect(meeting.messages()).toEqual([
+      { ...base, id: 'm1', document: 'd-1' },
+      { ...base, id: 'm2' },
+    ])
   })
 })

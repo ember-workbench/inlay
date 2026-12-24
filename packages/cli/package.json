@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/cli",
-  "version": "0.5.0",
+  "version": "0.12.0",
   "description": "Copy the components and the bindings of Inlay into your Ember app, and update them: shadcn's `add`, for Ember.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

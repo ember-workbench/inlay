@@ -2,6 +2,7 @@
 // field `default` of a Dovetail Yjs document, and the name of the file is a key of the map
 // `demo`. Two people type at the same time, and each one sees the caret of the other.
 import Component from '@glimmer/component'
+import type Owner from '@ember/owner'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
@@ -12,7 +13,7 @@ import { bullets, heading, paragraph, RichTextState, writeRichText } from './ric
 
 const DOCS_ENGINES = ['yjs'] as const
 
-function seedDocs(handle: DocHandle): void {
+export function seedDocs(handle: DocHandle): void {
   handle.map(DEMO_MAP).set('title', 'Team plan')
   writeRichText(handle, 'default', {
     type: 'doc',
@@ -29,8 +30,22 @@ function seedDocs(handle: DocHandle): void {
   })
 }
 
-class DocsPane extends Component<{ Args: { handle: DocHandle; name: string } }> {
-  readonly text = new RichTextState()
+interface DocsPaneSignature {
+  Args: {
+    handle: DocHandle
+    name: string
+    /** True: the text and the comments show, and a person cannot change them. No toolbar. */
+    readOnly?: boolean
+  }
+}
+
+export class DocsPane extends Component<DocsPaneSignature> {
+  readonly text: RichTextState
+
+  constructor(owner: Owner, args: DocsPaneSignature['Args']) {
+    super(owner, args)
+    this.text = new RichTextState({ readOnly: args.readOnly === true })
+  }
 
   get status(): string {
     const words = this.text.words
@@ -40,7 +55,9 @@ class DocsPane extends Component<{ Args: { handle: DocHandle; name: string } }> 
   <template>
     <AppWindow @app='Docs' @handle={{@handle}} @status={{this.status}}>
       <:toolbar>
-        <FormatToolbar @state={{this.text}} @label='Format of {{@name}}' />
+        {{#unless @readOnly}}
+          <FormatToolbar @state={{this.text}} @label='Format of {{@name}}' />
+        {{/unless}}
       </:toolbar>
       <:default>
         <div class='demo-docs-desk demo-docs-with-comments'>
@@ -52,7 +69,7 @@ class DocsPane extends Component<{ Args: { handle: DocHandle; name: string } }> 
               @label='Document of {{@name}}'
             />
           </div>
-          <Comments @handle={{@handle}} @name={{@name}} />
+          <Comments @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
         </div>
       </:default>
     </AppWindow>

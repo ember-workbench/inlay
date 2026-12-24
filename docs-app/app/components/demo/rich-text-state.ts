@@ -7,7 +7,7 @@ import type { JSONContent } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { YjsDocHandle } from '@dovetail-ts/crdt-yjs'
+import { YjsDocHandle, yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { createDovetail } from '@dovetail-ts/tiptap'
 import type { Dovetail } from '@dovetail-ts/tiptap'
 import { yjsBinding } from '@dovetail-ts/tiptap/yjs'
@@ -29,6 +29,25 @@ const extensions = () => [
 function yjsHandle(handle: DocHandle): YjsDocHandle {
   if (handle instanceof YjsDocHandle) return handle
   throw new Error('The rich text demos need a document of @dovetail-ts/crdt-yjs.')
+}
+
+/**
+ * A copy of `handle` that gets each change of `handle`, and gives no change back. A read-only
+ * editor shows the copy: the sync of the editor writes its own form of the text to the document
+ * at each change of the view (a click is sufficient), and on the copy that write stays on this
+ * page. Returns the copy and the function that stops it.
+ */
+function oneWayCopy(handle: DocHandle): { copy: DocHandle; stop: () => void } {
+  const copy = yjsEngine().create()
+  copy.applyUpdate(handle.encodeUpdate())
+  const stop = handle.onUpdate(update => copy.applyUpdate(update))
+  return {
+    copy,
+    stop: () => {
+      stop()
+      copy.destroy()
+    },
+  }
 }
 
 /** Writes `content` to the field `field` of an empty document: the sample of a demo. */
@@ -76,6 +95,12 @@ export class RichTextState {
   /** Changes at each transaction of the editor, so the getters read it again. */
   @tracked changes = 0
   #dovetail: Dovetail | null = null
+  /** True: a person cannot change the text. The stage of the meet page sets it. */
+  readonly readOnly: boolean
+
+  constructor(options: { readOnly?: boolean } = {}) {
+    this.readOnly = options.readOnly === true
+  }
 
   /**
    * Starts an editor in `element` on the field `field` of `handle`. Returns the stop. The editor
@@ -85,26 +110,40 @@ export class RichTextState {
   start(element: HTMLElement, handle: DocHandle, field: string, label: string): () => void {
     let editor: Editor | null = null
     let stopped = false
+    // A read-only editor shows a one-way copy: it cannot write to the document of each person.
+    const copy = this.readOnly ? oneWayCopy(handle) : null
     void Promise.resolve().then(() => {
-      if (!stopped) editor = this.#start(element, handle, field, label)
+      if (!stopped) editor = this.#start(element, handle, copy?.copy ?? handle, field, label)
     })
     return () => {
       stopped = true
-      void Promise.resolve().then(() => editor?.destroy())
+      void Promise.resolve().then(() => {
+        editor?.destroy()
+        copy?.stop()
+      })
     }
   }
 
-  #start(element: HTMLElement, handle: DocHandle, field: string, label: string): Editor {
+  /** The editor on `shown`: `handle`, or its one-way copy. The user is the user of `handle`. */
+  #start(
+    element: HTMLElement,
+    handle: DocHandle,
+    shown: DocHandle,
+    field: string,
+    label: string,
+  ): Editor {
     const user = localUser(handle.awareness) ?? { id: 'guest', name: 'Guest', color: '#6b7280' }
-    const dovetail = createDovetail({ handle: yjsHandle(handle), binding: yjsBinding, user, field })
+    const dovetail = createDovetail({ handle: yjsHandle(shown), binding: yjsBinding, user, field })
     const editor = new Editor({
       element,
       extensions: [...extensions(), dovetail.extension],
+      editable: !this.readOnly,
       editorProps: {
         attributes: {
           role: 'textbox',
           'aria-multiline': 'true',
           'aria-label': label,
+          ...(this.readOnly ? { 'aria-readonly': 'true' } : {}),
           class: 'demo-rich-text-editor',
         },
       },

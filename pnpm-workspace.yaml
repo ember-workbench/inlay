@@ -4,10 +4,19 @@ packages:
   - 'docs-app'
   # The demo relay (ADR 0003): a private app, not a package.
   - 'relay'
+  # The transcript server of the demo (the `remote` transcriber): a private app.
+  - 'transcribe'
+  # The setup agent of the meet page (ADR 0011): a private app.
+  - 'meet-agent'
+  # The end-to-end tests (Playwright), a private app, not a package.
+  - 'e2e'
 
 allowBuilds:
   core-js: false
   esbuild: true
+  # `@inlay-ts/whisper`: the CPU binaries are in the package, and the script gets only GPU files.
+  onnxruntime-node: false
+  protobufjs: false
 
 minimumReleaseAgeExclude:
   - '@dovetail-ts/crdt-automerge@1.1.2 || 2.0.0 || 2.3.0 || 2.3.1'
@@ -17,22 +26,24 @@ minimumReleaseAgeExclude:
   - '@meridian-ts/core@1.4.0'
   - '@meridian-ts/draw@1.4.0'
   - '@meridian-ts/ember@1.4.0'
-  - '@ember-lattice/core@1.2.0 || 1.4.0'
-  - '@ember-lattice/data@1.2.0 || 1.4.0'
-  - '@ember-lattice/ember@1.2.0 || 1.4.0'
-  - '@ember-lattice/protocol@1.2.0 || 1.4.0'
-  - '@ember-lattice/virtual@1.2.0 || 1.4.0'
+  - '@ember-lattice/core@1.2.0 || 1.4.0 || 1.6.0'
+  - '@ember-lattice/data@1.2.0 || 1.4.0 || 1.6.0'
+  - '@ember-lattice/ember@1.2.0 || 1.4.0 || 1.6.0'
+  - '@ember-lattice/protocol@1.2.0 || 1.4.0 || 1.6.0'
+  - '@ember-lattice/virtual@1.2.0 || 1.4.0 || 1.6.0'
   - '@dovetail-ts/protocol@2.0.0 || 2.3.0 || 2.3.1'
   - '@dovetail-ts/server@2.0.0 || 2.3.0 || 2.3.1'
   - '@electric-sql/pglite@0.6.3'
   - '@dovetail-ts/core@2.0.0 || 2.3.0 || 2.3.1'
   - '@dovetail-ts/transport-ws@2.0.0 || 2.3.0 || 2.3.1'
-  - '@ember-lattice/formula@1.2.0 || 1.4.0'
-  - '@ember-lattice/sheet@1.2.0 || 1.4.0'
-  - '@ember-lattice/editing@1.2.0 || 1.4.0'
-  - '@ember-lattice/formula-ironcalc@1.2.0 || 1.4.0'
+  - '@ember-lattice/formula@1.2.0 || 1.4.0 || 1.6.0'
+  - '@ember-lattice/sheet@1.2.0 || 1.4.0 || 1.6.0'
+  - '@ember-lattice/editing@1.2.0 || 1.4.0 || 1.6.0'
+  - '@ember-lattice/formula-ironcalc@1.2.0 || 1.4.0 || 1.6.0'
   - '@dovetail-ts/call@2.3.0 || 2.3.1'
   - '@dovetail-ts/tiptap@2.3.0 || 2.3.1'
+  - '@ember-joinery/ember@2.4.0'
+  - '@ember-joinery/primitives@2.4.0'
 
 # The ember-source pin for an Ember version run goes directly under `overrides:`. Keep
 # `overrides:` a top-level key with nothing on its line.
@@ -44,6 +55,9 @@ overrides:
   '@switchyard-ts/core': 0.8.0
   '@switchyard-ts/ember': 0.8.0
   '@switchyard-ts/graph': 0.8.0
+  # kokoro-js (the voice of the transcript server) asks for Transformers.js ^3. The server has
+  # ^4 for Whisper, so one copy serves the two models, with one folder of models.
+  'kokoro-js>@huggingface/transformers': ^4.3.2
 
 # ember-repl (a Kolay dependency, used by docs-app) is a v2 addon with no addon-main file,
 # which the classic-compat build requires. The patch adds the standard shim.

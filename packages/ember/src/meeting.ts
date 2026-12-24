@@ -36,6 +36,7 @@ export interface MeetingTexts {
   yourName: string
   nameProblem: string
   camera: string
+  quality: string
   microphone: string
   /** `{number}`: the number of a camera that has no label. */
   cameraNumber: string
@@ -46,6 +47,8 @@ export interface MeetingTexts {
   cameraIsOff: string
   asking: string
   blocked: string
+  /** The control in the place of the preview, when the browser gave no camera. */
+  askAgain: string
   join: string
   // The call view.
   people: string
@@ -68,6 +71,11 @@ export interface MeetingTexts {
   muteRequest: string
   muteNow: string
   dismiss: string
+  // The transcript of the words of the user (WI-B15). One text for each place of the audio.
+  transcribingDevice: string
+  transcribingHost: string
+  transcribingThirdParty: string
+  transcriptFailed: string
   // The side panel.
   panel: string
   chat: string
@@ -79,10 +87,31 @@ export interface MeetingTexts {
   newMessage: string
   /** The live region. `{name}`: the person. */
   handRaised: string
+  /** The line of a message about a document. `{name}`: the person, `{kind}`: for example `poll`. */
+  documentStarted: string
+  /** The button of a message about a document. */
+  openMessageDocument: string
   noMessages: string
   message: string
+  /** The text in the empty message field. */
+  writeMessage: string
+  /** The name on the own messages of the user, for example `You`. Empty: the name of the user. */
+  ownMessageName: string
   messageProblem: string
   send: string
+  // The transcript (WI-B15).
+  transcript: string
+  transcriptLog: string
+  noTranscript: string
+  /** The notice on each tab. Also said in the live region. */
+  transcriptOn: string
+  /** Said in the live region. */
+  transcriptOff: string
+  /** The switch while the transcript is off. */
+  writeTranscript: string
+  /** The switch while the transcript is on. */
+  stopTranscript: string
+  copyTranscript: string
   raiseHand: string
   handsList: string
   noHands: string
@@ -102,6 +131,10 @@ export interface MeetingTexts {
   addItem: string
   /** `{title}`: the title of the item. */
   removeItem: string
+  /** The setup page. `{title}`: the title of the agenda item. */
+  removeAgendaItem: string
+  /** The setup page. `{title}`: the title of the document. */
+  removeDocument: string
   /** `{title}`: the title of the item. */
   moveUp: string
   /** `{title}`: the title of the item. */
@@ -118,12 +151,78 @@ export interface MeetingTexts {
   open: string
   /** The visible text of each present button. Its name is `presentDocument`. */
   present: string
-  stopPresenting: string
-  /** `{name}`: the presenter. `{title}`: the document. Also said in the live region. */
+  /**
+   * `{name}`: the presenter. `{title}`: the document. The panel says it in the live region. With
+   * an empty text the panel says nothing: the host app says it.
+   */
   presenting: string
-  /** `{title}`: the document that the user presents. */
-  youPresent: string
-  follow: string
+  /** The mark on the tile of the person who presents (`<MeetingCall @presenter>`). */
+  presentingMark: string
+  // The time of the meeting (the setup page, 2026-12-17).
+  /** `{minutes}`: the whole minutes left while the meeting runs. */
+  minutesLeft: string
+  /** `{count}`: the items of the agenda. `{minutes}`: their minutes together. */
+  agendaSummary: string
+  /** `{minutes}`: the minutes of one agenda item. */
+  itemMinutes: string
+  /** The mark of the first agenda item that is not done. */
+  current: string
+  /** The mark of a host in the caption of a tile. */
+  hostMark: string
+  /** The mark of a person with the microphone off, in the caption of a tile. */
+  mutedMark: string
+  /** The name of the mark of a person who speaks, in the caption of a tile. */
+  speaksMark: string
+  /** On the tile of a person whose link to the user reconnects. */
+  reconnectingMark: string
+  /** The mark of a person whose connection is poor, on the tile. */
+  poorConnection: string
+  /** The name of the menu button of a tile. `{name}`: the name of the tile. */
+  tileMenu: string
+  /** The tooltip of the menu button of a tile. */
+  moreOptions: string
+  /** The menu item and the More item that hide the tile of the user in the own view. */
+  hideSelf: string
+  /** The note while the tile of the user is hidden. */
+  selfHidden: string
+  /** The button of the note that brings the tile of the user back. */
+  showSelf: string
+  /** The menu item that pins a tile for the user. */
+  pin: string
+  /** The menu item that removes the pin of a tile. */
+  unpin: string
+  /** The item of a host in the tile menu of an other person. */
+  askToMute: string
+  /** The name of the mark of a pinned tile, in its caption. */
+  pinnedMark: string
+  /** The control that opens the menu with the options of the call. */
+  more: string
+  captions: string
+  background: string
+  backgroundOff: string
+  blurLight: string
+  blurStrong: string
+  /** The short names of the join screen. */
+  backgroundLight: string
+  backgroundStrong: string
+  /** On the own tile while the engine of the blur loads. */
+  effectStarting: string
+  effectFailed: string
+  tryAgain: string
+  fullScreen: string
+  pictureInPicture: string
+  /** The name of the control that opens the devices of the microphone and the speakers. */
+  microphoneDevices: string
+  /** The name of the control that opens the devices of the camera. */
+  cameraDevices: string
+  /** The heading of the speakers in the device menu. */
+  speaker: string
+  /** A speaker with no label. `{number}`: its number. */
+  speakerFallback: string
+  /** The message when the browser refused the device that the user chose. */
+  deviceFailed: string
+  /** After the name of the documents tab when documents are open. `{count}`: how many. */
+  documentsCount: string
 }
 
 export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
@@ -131,6 +230,7 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   yourName: 'Your name',
   nameProblem: 'Type your name.',
   camera: 'Camera',
+  quality: 'Picture quality',
   microphone: 'Microphone',
   cameraNumber: 'Camera {number}',
   microphoneNumber: 'Microphone {number}',
@@ -139,6 +239,7 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   cameraIsOff: 'Your camera is off.',
   asking: 'Asking for the camera and the microphone.',
   blocked: 'The browser gives no camera or microphone. You can join without them.',
+  askAgain: 'Turn on the camera and the microphone',
   join: 'Join now',
   people: 'People in the meeting',
   controls: 'Meeting controls',
@@ -158,6 +259,13 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   muteRequest: 'A host asks you to mute your microphone.',
   muteNow: 'Mute',
   dismiss: 'Dismiss',
+  transcribingDevice:
+    'The meeting writes a transcript of your words. The audio stays on this device.',
+  transcribingHost:
+    'The meeting writes a transcript of your words. The audio goes to the server of the meeting.',
+  transcribingThirdParty:
+    'The meeting writes a transcript of your words. The audio goes to a service outside the meeting.',
+  transcriptFailed: 'The transcript of your words did not start.',
   panel: 'Meeting panel',
   chat: 'Chat',
   hands: 'Hands',
@@ -166,10 +274,22 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   chatLog: 'Chat messages',
   newMessage: 'Message from {name}: {text}',
   handRaised: '{name} raised a hand.',
+  documentStarted: '{name} started a {kind}',
+  openMessageDocument: 'Open the {kind} →',
   noMessages: 'No messages yet.',
   message: 'Message',
+  writeMessage: 'Write a message',
+  ownMessageName: '',
   messageProblem: 'Type a message of no more than 2000 characters.',
   send: 'Send',
+  transcript: 'Transcript',
+  transcriptLog: 'Lines of the transcript',
+  noTranscript: 'The transcript has no lines.',
+  transcriptOn: 'This meeting writes a transcript.',
+  transcriptOff: 'The transcript is off.',
+  writeTranscript: 'Record',
+  stopTranscript: 'Stop',
+  copyTranscript: 'Copy the transcript',
   raiseHand: 'Raise hand',
   handsList: 'Raised hands',
   noHands: 'No raised hands.',
@@ -187,6 +307,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   newItem: 'New agenda item',
   addItem: 'Add',
   removeItem: 'Remove {title}',
+  removeAgendaItem: 'Remove the agenda item {title}',
+  removeDocument: 'Remove the document {title}',
   moveUp: 'Move {title} up',
   moveDown: 'Move {title} down',
   documents: 'Documents',
@@ -196,10 +318,45 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   presentDocument: 'Present {title}',
   open: 'Open',
   present: 'Present',
-  stopPresenting: 'Stop presenting',
   presenting: '{name} presents {title}.',
-  youPresent: 'You present {title}.',
-  follow: 'Follow the presenter',
+  presentingMark: 'Presenting',
+  minutesLeft: '{minutes} min left',
+  agendaSummary: '{count} items · {minutes} min',
+  itemMinutes: '{minutes} min',
+  current: 'Now',
+  hostMark: 'host',
+  mutedMark: 'muted',
+  speaksMark: 'speaks',
+  reconnectingMark: 'Reconnecting…',
+  poorConnection: 'Poor connection',
+  tileMenu: 'Options for {name}',
+  moreOptions: 'More options',
+  hideSelf: 'Hide self view',
+  selfHidden: 'Your view is hidden',
+  showSelf: 'Show',
+  pin: 'Pin for me',
+  unpin: 'Unpin',
+  askToMute: 'Ask to mute',
+  pinnedMark: 'pinned',
+  more: 'More',
+  captions: 'Captions',
+  background: 'Background',
+  backgroundOff: 'Off',
+  blurLight: 'Light blur',
+  blurStrong: 'Strong blur',
+  backgroundLight: 'Light',
+  backgroundStrong: 'Strong',
+  effectStarting: 'The blur starts…',
+  effectFailed: 'The blur did not start. Your camera continues without it.',
+  tryAgain: 'Try again',
+  fullScreen: 'Full screen',
+  pictureInPicture: 'Picture-in-picture',
+  microphoneDevices: 'Microphone and speaker devices',
+  cameraDevices: 'Camera devices',
+  speaker: 'Speaker',
+  speakerFallback: 'Speaker {number}',
+  deviceFailed: 'The device did not change.',
+  documentsCount: '({count})',
 })
 
 /** The default texts, with the texts of the host in their place. */
@@ -279,17 +436,51 @@ export function callTiles(
   return tiles
 }
 
-/** The tile of the speaker view: a screen share first, else the first other person. */
-export function speakerTile(tiles: readonly CallTile[]): CallTile | undefined {
+/**
+ * The large tile of the speaker view, in this order: the tile that the user pinned, a screen
+ * share, the other person who spoke last, the first other person, the user.
+ */
+export function speakerTile(
+  tiles: readonly CallTile[],
+  options: { pinned?: string | undefined; speaker?: string | undefined } = {},
+): CallTile | undefined {
   return (
-    tiles.find(tile => tile.screen !== undefined) ?? tiles.find(tile => !tile.local) ?? tiles[0]
+    tiles.find(tile => tile.id === options.pinned) ??
+    tiles.find(tile => tile.screen !== undefined) ??
+    tiles.find(tile => !tile.local && tile.id === options.speaker) ??
+    tiles.find(tile => !tile.local) ??
+    tiles[0]
   )
+}
+
+/** The picture sizes that a person can choose for the camera, by their height. */
+export const CAMERA_QUALITIES = Object.freeze({
+  '360': { label: '360p', width: 640, height: 360 },
+  '720': { label: '720p', width: 1280, height: 720 },
+  '1080': { label: '1080p', width: 1920, height: 1080 },
+} as const)
+
+export type CameraQuality = keyof typeof CAMERA_QUALITIES
+
+/** Without a choice, a browser gives 640 by 480, so the default is 720p. */
+export const DEFAULT_CAMERA_QUALITY: CameraQuality = '720'
+
+export const isCameraQuality = (value: unknown): value is CameraQuality =>
+  typeof value === 'string' && value in CAMERA_QUALITIES
+
+/**
+ * The constraints of the camera for `quality`. The sizes are `ideal`, so a camera that cannot
+ * give the size gives its nearest one.
+ */
+export function cameraSize(quality: CameraQuality): MediaTrackConstraints {
+  const { width, height } = CAMERA_QUALITIES[quality]
+  return { width: { ideal: width }, height: { ideal: height } }
 }
 
 /** The devices of `kind`. A device with no label gets `fallback` with its number. */
 export function deviceOptions(
   devices: readonly MeetingDeviceInfo[],
-  kind: 'audioinput' | 'videoinput',
+  kind: 'audioinput' | 'videoinput' | 'audiooutput',
   fallback: string,
 ): DeviceOption[] {
   return devices
@@ -311,3 +502,26 @@ export function initials(name: string): string {
     .join('')
   return letters || '?'
 }
+
+/**
+ * The state of the transcriber of the user. `<MeetingCall @onTranscriber>` gives it, and
+ * `<MeetingPanel @transcriber>` shows it.
+ */
+export interface TranscriberState {
+  /** The text that the engine hears now. It can change, and it is not a line yet. */
+  readonly hearing: string | undefined
+  /** No engine of the configuration started, or the last engine ended. */
+  readonly failed: boolean
+}
+
+/**
+ * The colours of the initials of the other people, in the order of the call. White text on each
+ * passes 4.5:1. The user has the accent of the livery.
+ */
+export const AVATAR_COLOURS: readonly string[] = Object.freeze([
+  '#6b4a1a',
+  '#3f5a4a',
+  '#5b3a5e',
+  '#7a3b3b',
+  '#2f4f6f',
+])

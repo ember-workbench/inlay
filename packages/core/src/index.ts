@@ -2,14 +2,35 @@
 // structural types. It has no runtime dependency.
 export { CapabilityError, createDoc, KIND_VERSION, KindError, KINDS, META, openDoc } from './kinds'
 export type { Kind, KindHandle, KindModels } from './kinds'
+export {
+  changedIds,
+  deleteFields,
+  fieldKey,
+  fieldKeyParts,
+  getWithFields,
+  withFields,
+  writeField,
+  writtenFields,
+} from './fields'
+export { firstLink, linkParts, parseLinkPreview } from './links'
+export type { LinkPreview, TextPart } from './links'
 export type { JsonObject, JsonValue, RecordMap } from './map'
-export { CHAT_LIMIT, Meeting, MEETING_MAPS, REACTION_MS, REACTIONS, REQUEST_TYPES } from './meeting'
+export {
+  CHAT_LIMIT,
+  Meeting,
+  MEETING_MAPS,
+  REACTION_MS,
+  REACTIONS,
+  REQUEST_TYPES,
+  TRANSCRIPT_LIMIT,
+} from './meeting'
 export type {
   AgendaItem,
   ChatMessage,
   MeetingDocument,
   MeetingHandle,
   MeetingInfo,
+  MeetingTime,
   MeetingRequest,
   MeetingRequestType,
   MeetingRole,
@@ -17,13 +38,96 @@ export type {
   RaisedHand,
   Reaction,
   ReactionId,
+  TranscriptLine,
 } from './meeting'
 export { MemoryAwareness, MemoryMap } from './memory'
 export { Poll } from './poll'
-export type { PollHandle, PollOption, PollState } from './poll'
-export { FALLBACK_COLOR, selections, setSelection, setView, views } from './presence'
-export type { Peer, PeerUser, PresenceAwareness, Selection } from './presence'
+export type {
+  PollCreator,
+  PollHandle,
+  PollOption,
+  PollSettings,
+  PollState,
+  PollTurnout,
+} from './poll'
+export {
+  FALLBACK_COLOR,
+  cursors,
+  peopleHere,
+  selections,
+  setCursor,
+  setSelection,
+  setView,
+  setWriting,
+  views,
+  writers,
+} from './presence'
+export type { Cursor, CursorPoint, Peer, PeerUser, PresenceAwareness, Selection } from './presence'
 export { compareRanks, isRank, rankBetween } from './rank'
 export { slideField } from './slides'
 export { Records, records } from './records'
+export {
+  createTranscriber,
+  registerTranscriber,
+  remoteTranscriber,
+  transcriberAudio,
+  TRANSCRIBERS,
+} from './transcriber'
+export type {
+  AudioPlace,
+  RemoteDeps,
+  RemoteRecorder,
+  RemoteSocket,
+  Transcriber,
+  TranscriberAdapter,
+  TranscriptionConfig,
+  TranscriptText,
+} from './transcriber'
 export type { DocRecord, NewRecord, Place } from './records'
+export {
+  colourRoles,
+  CONTRAST_LIMIT,
+  contrast,
+  DEFAULT_LIVERY,
+  hexColour,
+  luminance,
+  mixColours,
+  proposeLivery,
+  ROOM_BRAND_LIMIT,
+  ROOM_FONTS,
+  ROOM_RADII,
+  roomLivery,
+  roomLiveryValue,
+  tenantOf,
+  themeFile,
+  themeVariables,
+} from './livery'
+export type { Livery, LiveryDrop, LiveryProposal, RoomLiveryValue } from './livery'
+export {
+  AGENT_IMAGE_TYPES,
+  AGENT_LIMITS,
+  AgentProtocolError,
+  applySetupOp,
+  emptyAgentDraft,
+  missingFields,
+  parseAgentDraft,
+  parseAgentEvent,
+  parseAgentTurn,
+  parseSetupOp,
+  publicSiteAddress,
+  SETUP_DOCUMENT_KINDS,
+  SETUP_ZONES,
+} from './setup-agent'
+export type {
+  AgentDocument,
+  AgentDraft,
+  AgentEvent,
+  AgentImage,
+  AgentImageType,
+  AgentLibraryDocument,
+  AgentMessage,
+  AgentTurn,
+  MissingField,
+  SetupDocumentKind,
+  SetupOp,
+} from './setup-agent'

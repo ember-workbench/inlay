@@ -65,6 +65,19 @@ export function schemeOf(
 }
 
 /**
+ * Saves the choice of the reader, as the Joinery colour scheme saves it, and tells this tab. The
+ * browser tells only the other tabs about a storage change, so `followScheme` gets an event here.
+ */
+export function saveScheme(scheme: Scheme, storage?: Pick<Storage, 'setItem'>): void {
+  try {
+    ;(storage ?? localStorage).setItem(SCHEME_STORAGE_KEY, scheme)
+  } catch {
+    return // Storage can be off (a private window, a sandboxed frame).
+  }
+  window.dispatchEvent(new StorageEvent('storage', { key: SCHEME_STORAGE_KEY }))
+}
+
+/**
  * Applies the scheme to the root, and applies it again when a source changes: `data-scheme`, the
  * saved choice (from another tab or the landing page) or the system. Returns a function that
  * stops and puts the class and `color-scheme` of the root back.

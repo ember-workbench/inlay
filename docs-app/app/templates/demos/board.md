@@ -4,12 +4,14 @@ Two people move the cards of one board, as in an office suite. Each pane is one 
 
 ## Try it in this page
 
-1. Move a card to a different lane on the board of Ana.
-2. The card moves on the board of Ben too.
-3. Click a card on the board of Ana. The card shows the color and the initial of Ana on the board of Ben.
+1. Drag a card to a different lane on the board of Ana. The other cards move to open a gap at the drop place.
+2. Release the card. The card moves to the gap, and it moves on the board of Ben too.
+3. Click a card on the board of Ana. The card shows a ring in the color of Ana and a tag with the name of Ana on the board of Ben.
 4. Type a new title in the card title field of Ana, or choose a different lane. The card changes on the board of Ben.
-5. Click **New card**. The new card shows in the To do lane in both windows.
-6. Click **Full screen** to give each window more room. Press Escape to go back.
+5. Choose an assignee, a due date or a tag for the card. The card shows them in both windows.
+6. Click **New card**, or the add button of a lane. The new card shows in the lane in both windows.
+7. Focus a card and press Space to pick it up. Press the arrow keys to move it, then press Space to drop it.
+8. Click **Full screen** to give each window more room. Press Escape to go back.
 
 ## Try it with a second person
 

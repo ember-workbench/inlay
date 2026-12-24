@@ -1,6 +1,6 @@
 // The call in one pane of the meeting demo: the camera check, then the call view. Ana uses the
 // camera of the computer. Ben uses a test pattern, because two panes of one page cannot both
-// use the one camera.
+// use the one camera. The meet page has one pane (`solo`), which uses the camera.
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
@@ -8,7 +8,7 @@ import { service } from '@ember/service'
 import type Owner from '@ember/owner'
 import type { Meeting } from '@inlay-ts/core'
 import { Alert } from '@ember-joinery/ember'
-import { callStatus, MeetingCall, MeetingPrejoin } from '@inlay-ts/ember'
+import { callStatus, DEFAULT_CAMERA_QUALITY, MeetingCall, MeetingPrejoin } from '@inlay-ts/ember'
 import type { MeetingDevices, MeetingTexts, PrejoinChoice } from '@inlay-ts/ember'
 import { paneCall, testPatternDevices } from '../../demos/call.ts'
 import type { CallPlace, PaneCall } from '../../demos/call.ts'
@@ -23,9 +23,20 @@ export interface DemoMeetingCallSignature {
     name: string
     /** The id of the person in the meeting. */
     user: string
-    meeting: Meeting
+    meeting?: Meeting
     /** Where the call goes now. The pane reads it when the person joins. */
     place: () => CallPlace
+    /** True: the only pane of the page. It uses the camera and the default texts. */
+    solo?: boolean
+    /** The layout of the call view at the start. */
+    layout?: 'grid' | 'speaker'
+    /**
+     * Called when the person joins, with the name of the person and whether the call has a
+     * camera or a microphone of this person.
+     */
+    onJoined?: (name: string, captures: boolean) => void
+    /** Called when the person leaves the call. */
+    onLeft?: () => void
     /** True: the pane uses a test pattern and joins the call at once, with no camera check. */
     showcase?: boolean
   }
@@ -44,7 +55,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
   constructor(owner: Owner, args: DemoMeetingCallSignature['Args']) {
     super(owner, args)
     this.devices =
-      args.name === 'Ana' && !args.showcase
+      args.solo || (args.name === 'Ana' && !args.showcase)
         ? this.media.devices
         : testPatternDevices(args.name, COLORS[args.name] ?? GRAY)
     registerDestructor(this, () => this.#stop())
@@ -53,6 +64,7 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
 
   /** Each pane has its own names, so the two landmarks of the page differ. */
   get texts(): Partial<MeetingTexts> {
+    if (this.args.solo) return {}
     return {
       prejoinTitle: `Check the camera and the microphone of ${this.args.name}`,
       people: `The call of ${this.args.name}`,
@@ -70,11 +82,13 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
     current.call.join()
     this.ended = false
     this.current = current
+    this.args.onJoined?.(choice.name, this.#tracks.length > 0)
     // A call that ends by itself goes back to the camera check, so the person can join again.
     this.#off = current.call.subscribe(() => {
       if (this.current === current && callStatus(current.call) === 'left') {
         this.#stop()
         this.ended = true
+        this.args.onLeft?.()
       }
     })
   }
@@ -92,11 +106,13 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
       camera: video !== undefined,
       microphoneId: undefined,
       cameraId: undefined,
+      quality: DEFAULT_CAMERA_QUALITY,
     })
   }
 
   leave = () => {
     this.#stop()
+    this.args.onLeft?.()
   }
 
   #tracks: MediaStreamTrack[] = []
@@ -119,7 +135,9 @@ export default class DemoMeetingCall extends Component<DemoMeetingCallSignature>
         @call={{this.current.call}}
         @name={{@name}}
         @nameOf={{this.current.nameOf}}
+        @userOf={{this.current.userOf}}
         @devices={{this.devices}}
+        @layout={{@layout}}
         @meeting={{@meeting}}
         @user={{@user}}
         @onLeave={{this.leave}}

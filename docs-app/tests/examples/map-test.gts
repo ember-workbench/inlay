@@ -10,10 +10,11 @@ import type Owner from '@ember/owner'
 import { ember } from '@harnessed-ts/ember'
 import { MeridianMap } from '@meridian-ts/ember'
 import { Draw } from '@meridian-ts/draw'
+import type { DrawFeature } from '@meridian-ts/draw'
 import type { StyleSpecification } from 'maplibre-gl'
 import { createDoc, MemoryAwareness, MemoryMap, openDoc, records } from '@inlay-ts/core'
 import type { PresenceAwareness, Records } from '@inlay-ts/core'
-import { MapFollow } from '@inlay-ts/ember'
+import { MapFollow, MapTools } from '@inlay-ts/ember'
 import { drawSync } from '@inlay-ts/meridian'
 import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import { InlayHarness, MapHarness } from '@inlay-ts/test-support'
@@ -30,17 +31,30 @@ const rome = { lng: 12.5, lat: 41.9, zoom: 10, bearing: 0, pitch: 0 }
 
 // #region component
 class SharedMap extends Component<{ Args: { features: Records; awareness: PresenceAwareness } }> {
-  @tracked features: StoredFeature[]
+  /** For Draw: the array that Draw gave last, or the features after a remote change. */
+  @tracked features: DrawFeature[]
+  /** For the card: the features of the document. */
+  @tracked listed: StoredFeature[]
+  @tracked mode = 'polygon'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: { features: Records; awareness: PresenceAwareness }) {
     super(owner, args)
     this.sync = drawSync(args.features)
-    this.features = this.sync.features()
+    this.features = this.listed = this.sync.features()
     registerDestructor(
       this,
-      this.sync.subscribe(() => (this.features = this.sync.features())),
+      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
     )
+  }
+
+  choose = (mode: string) => (this.mode = mode)
+
+  change = (features: DrawFeature[]) => {
+    this.sync.onChange(features)
+    // With an older array, Draw brings back what the user deleted.
+    this.features = features
+    this.listed = this.sync.features()
   }
 
   <template>
@@ -50,15 +64,24 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
         @mapStyle={{STYLE}}
         @viewState={{follow.camera}}
         @onMove={{follow.onMove}}
+        @onLoad={{follow.onLoad}}
         as |map|
       >
         <Draw
           @map={{map}}
-          @mode='polygon'
+          @mode={{this.mode}}
           @features={{this.features}}
-          @onChange={{this.sync.onChange}}
+          @onChange={{this.change}}
+          @onSelect={{follow.onSelect}}
+          @onDeselect={{follow.onDeselect}}
         />
       </MeridianMap>
+      <MapTools
+        @awareness={{@awareness}}
+        @features={{this.listed}}
+        @mode={{this.mode}}
+        @onMode={{this.choose}}
+      />
     </MapFollow>
   </template>
 }

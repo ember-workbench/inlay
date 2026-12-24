@@ -24,12 +24,15 @@ sync.features() // the point, without `selected`
 ```
 
 - `onChange` goes to `@onChange` of `<Draw>`. It writes only the features that changed.
+  Give the same array back to `<Draw>` as `@features`: with an older array, `<Draw>` brings back a
+  feature that the user deleted.
 - It does not write a feature that the user still draws (`properties.currentlyDrawing`), or the
   helper points of terra-draw.
 - It removes a feature only when the user deletes it.
 - `features()` goes to `@features`. It reads only valid features from the document: an id that is
   a UUID v4, a point, a line or a polygon with valid coordinates, and a known mode.
-- `subscribe(listener)` calls the listener after each remote change.
+- `subscribe(listener)` calls the listener after each remote change. It does not call it for the
+  changes of the user, so a list of the features reads `features()` again after `onChange`.
 
 `<Draw>` changes only the features with a changed id, so the feature that a person draws stays.
 A remote change drops the selection in `<Draw>`.
@@ -42,17 +45,30 @@ uses the follow statechart of the slides:
 
 ```ts
 class SharedMap extends Component<{ Args: { features: Records; awareness: PresenceAwareness } }> {
-  @tracked features: StoredFeature[]
+  /** For Draw: the array that Draw gave last, or the features after a remote change. */
+  @tracked features: DrawFeature[]
+  /** For the card: the features of the document. */
+  @tracked listed: StoredFeature[]
+  @tracked mode = 'polygon'
   readonly sync: DrawSync
 
   constructor(owner: Owner, args: { features: Records; awareness: PresenceAwareness }) {
     super(owner, args)
     this.sync = drawSync(args.features)
-    this.features = this.sync.features()
+    this.features = this.listed = this.sync.features()
     registerDestructor(
       this,
-      this.sync.subscribe(() => (this.features = this.sync.features())),
+      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
     )
+  }
+
+  choose = (mode: string) => (this.mode = mode)
+
+  change = (features: DrawFeature[]) => {
+    this.sync.onChange(features)
+    // With an older array, Draw brings back what the user deleted.
+    this.features = features
+    this.listed = this.sync.features()
   }
 
   <template>
@@ -62,15 +78,24 @@ class SharedMap extends Component<{ Args: { features: Records; awareness: Presen
         @mapStyle={{STYLE}}
         @viewState={{follow.camera}}
         @onMove={{follow.onMove}}
+        @onLoad={{follow.onLoad}}
         as |map|
       >
         <Draw
           @map={{map}}
-          @mode='polygon'
+          @mode={{this.mode}}
           @features={{this.features}}
-          @onChange={{this.sync.onChange}}
+          @onChange={{this.change}}
+          @onSelect={{follow.onSelect}}
+          @onDeselect={{follow.onDeselect}}
         />
       </MeridianMap>
+      <MapTools
+        @awareness={{@awareness}}
+        @features={{this.listed}}
+        @mode={{this.mode}}
+        @onMode={{this.choose}}
+      />
     </MapFollow>
   </template>
 }
@@ -80,7 +105,26 @@ While the user follows a person, the camera is the camera of that person. A move
 makes to follow has no original event, so it does not stop follow. When the user pans or zooms,
 follow stops, and the component writes the camera of the user again.
 
-`MapHarness` reads the camera and the people to follow:
+Each other person has a chip on the map. A click on a chip follows the person, and a click on the
+pressed chip stops follow. During follow, the map has a frame in the colour of the person and the
+note "You follow Ben". In a map narrower than 760 px, only the pressed chip shows the follow.
+
+## The pointers, the tools and the features card
+
+`<MapFollow>` also yields what the other controls of the map need:
+
+- `onLoad` goes to `@onLoad` of the map. The component then writes the place of the pointer of the
+  user to the awareness field `cursor`, as a longitude and a latitude, and shows the pointer of
+  each other person on the map. The map must be the first element of the block.
+- `onSelect` and `onDeselect` go to `<Draw>`. They write the feature that the user edits to the
+  awareness field `selection`, with the kind `feature`.
+
+`<MapTools>` goes in the block of `<MapFollow>`, after the map. It shows the tools Select, Point,
+Line and Area, and a card with the name and the type of each feature and who edits it. In a map
+narrower than 480 px, the tools are a row at the bottom, and a button opens the card.
+
+`MapHarness` reads the camera and the people to follow, and `MapToolsHarness` reads the tools and
+the card:
 
 ```ts
 const map = new MapHarness(ember())

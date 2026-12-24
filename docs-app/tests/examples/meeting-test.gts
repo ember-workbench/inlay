@@ -9,9 +9,20 @@ import { render, settled } from '@ember/test-helpers'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
-import { createDoc, MemoryMap } from '@inlay-ts/core'
-import type { Meeting, MeetingDocument, RecordMap } from '@inlay-ts/core'
-import { MeetingCall, MeetingPanel, MeetingPrejoin } from '@inlay-ts/ember'
+import { createDoc, MemoryMap, registerTranscriber, transcriberAudio } from '@inlay-ts/core'
+import type {
+  Meeting,
+  MeetingDocument,
+  RecordMap,
+  TranscriptionConfig,
+  TranscriptText,
+} from '@inlay-ts/core'
+import {
+  ensureBrowserTranscriber,
+  MeetingCall,
+  MeetingPanel,
+  MeetingPrejoin,
+} from '@inlay-ts/ember'
 import type {
   CallLike,
   CallMediaTrack,
@@ -59,6 +70,14 @@ function canvasTrack(): MediaStreamTrack {
   canvas.height = 90
   const [track] = canvas.captureStream(1).getVideoTracks()
   if (!track) throw new Error('The canvas gave no video track.')
+  tracks.add(track)
+  return track
+}
+
+/** A microphone with no microphone: the audio track of a silent Web Audio node. */
+function silentTrack(): MediaStreamTrack {
+  const [track] = new AudioContext().createMediaStreamDestination().stream.getAudioTracks()
+  if (!track) throw new Error('Web Audio gave no audio track.')
   tracks.add(track)
   return track
 }
@@ -150,6 +169,11 @@ module('Guide | meeting', function (hooks) {
     // #region chat
     meeting.say({ id: 'm1', user: 'ana', name: 'Ana Lima', text: 'Hello', at: 1000 })
     meeting.messages() // [{ id: 'm1', user: 'ana', name: 'Ana Lima', text: 'Hello', at: 1000 }]
+    // #endregion
+    // #region transcript
+    meeting.setTranscribing('ana', true)
+    meeting.addLine({ id: 'l1', user: 'ana', name: 'Ana Lima', text: 'Hello all.', at: 1500 })
+    meeting.transcript() // [{ id: 'l1', user: 'ana', name: 'Ana Lima', text: 'Hello all.', at: 1500 }]
     // #endregion
     // #region hands
     meeting.raiseHand({ user: 'ben', name: 'Ben Okafor', at: 2000 })
@@ -279,6 +303,7 @@ module('Guide | meeting', function (hooks) {
       'Mute microphone',
       'Turn off camera',
       'Speaker view',
+      'More',
       'Leave',
     ])
     // #endregion
@@ -291,6 +316,71 @@ module('Guide | meeting', function (hooks) {
     await view.muteRequest.should.be.null()
   })
 
+  test('the call writes the words of the user into the transcript', async function () {
+    const call = new MemoryCall()
+    call.publish('audio', silentTrack())
+    call.join()
+    const meeting = memoryMeeting()
+    let heard: ((text: TranscriptText) => void) | undefined
+    // #region transcriber
+    const remove = registerTranscriber('acme-speech', {
+      audio: 'host',
+      create: () => ({
+        start(track, onText) {
+          heard = onText
+        },
+        stop() {
+          heard = undefined
+        },
+      }),
+    })
+    // #endregion
+    try {
+      // #region transcription
+      const transcription: TranscriptionConfig = { engine: 'acme-speech', language: 'en-US' }
+      await render(
+        <template>
+          <MeetingCall
+            @call={{call}}
+            @name='Ana Lima'
+            @meeting={{meeting}}
+            @user='ana'
+            @transcription={{transcription}}
+          />
+          <MeetingPanel @meeting={{meeting}} @user='ana' @name='Ana Lima' />
+        </template>,
+      )
+      // #endregion
+      // #region transcription-harness
+      const view = new MeetingCallHarness(ember())
+      const panel = new MeetingPanelHarness(ember())
+      await panel.open('Transcript')
+      await panel.toggleTranscript()
+      await view.transcribing.should.equal(
+        'The meeting writes a transcript of your words. The audio goes to the server of the meeting.',
+      )
+      heard?.({ text: 'Hello all.', final: true })
+      await settled()
+      await panel.transcript.should.deep.equal(['Ana Lima: Hello all.'])
+      // #endregion
+    } finally {
+      remove()
+    }
+    ensureBrowserTranscriber()
+    // #region remote
+    const remote: TranscriptionConfig = {
+      engine: 'remote',
+      language: 'en-US',
+      options: { url: 'wss://meet.example.com/speech' },
+    }
+    transcriberAudio(remote) // 'host'
+    // #endregion
+    // #region browser
+    const browser: TranscriptionConfig = { engine: 'browser', allowThirdParty: true }
+    transcriberAudio(browser) // 'third-party'
+    // #endregion
+  })
+
   test('the panel has the chat, the hands, the reactions and the agenda', async function () {
     const meeting = memoryMeeting()
     // #region panel
@@ -300,7 +390,14 @@ module('Guide | meeting', function (hooks) {
     // #endregion
     // #region panel-harness
     const panel = new MeetingPanelHarness(ember())
-    await panel.tabs.should.deep.equal(['Chat', 'Hands', 'Reactions', 'Agenda', 'Documents'])
+    await panel.tabs.should.deep.equal([
+      'Chat',
+      'Hands',
+      'Reactions',
+      'Agenda',
+      'Documents',
+      'Transcript',
+    ])
     await panel.send('Hello')
     await panel.messages.should.deep.equal(['Ana Lima: Hello'])
     await panel.open('Hands')
@@ -314,7 +411,7 @@ module('Guide | meeting', function (hooks) {
     // #endregion
   })
 
-  test('the panel opens the documents of the meeting and follows the presenter', async function () {
+  test('the panel opens the documents of the meeting and marks the presented one', async function () {
     const meeting = memoryMeeting()
     meeting.openDocument({ id: 'd1', doc: 'plan-2027', kind: 'board', title: 'The plan' })
     const opened = new Opened()
@@ -332,17 +429,64 @@ module('Guide | meeting', function (hooks) {
       </template>,
     )
     // #endregion
-    // #region follow-harness
+    // #region present-harness
     const panel = new MeetingPanelHarness(ember())
     meeting.present({ user: 'ben', name: 'Ben Okafor', document: 'd1', at: Date.now() })
     await settled()
-    await panel.presenter.should.equal('Ben Okafor presents The plan.')
-    await panel.toggleFollow()
-    await panel.following.should.be.true()
-    // #endregion
+    await panel.announcement.should.equal('Ben Okafor presents The plan.')
     await panel.open('Documents')
+    await panel.presenting.should.deep.equal(['The plan'])
+    // #endregion
     await panel.documents.should.deep.equal(['The plan'])
+    await panel.openDocument('The plan')
     await shown('opened').should.equal('plan-2027')
+  })
+
+  test('a host app with a stage decides each presentation, and disables Open', async function () {
+    const meeting = memoryMeeting()
+    meeting.openDocument({ id: 'd1', doc: 'plan-2027', kind: 'board', title: 'The plan' })
+    const opened = new Opened()
+    const openDocument = (document: MeetingDocument) => opened.add(document.doc)
+    const onStage = true
+    // #region stage-host
+    const present = (document: MeetingDocument) => opened.add(`present ${document.title}`)
+    await render(
+      <template>
+        <p data-test-opened>{{opened.docs}}</p>
+        <MeetingPanel
+          @meeting={{meeting}}
+          @user='ana'
+          @name='Ana Lima'
+          @tab='documents'
+          @onOpenDocument={{openDocument}}
+          @openDisabled={{onStage}}
+          @onPresent={{present}}
+        />
+      </template>,
+    )
+    // #endregion
+    const panel = new MeetingPanelHarness(ember())
+    await panel.canOpen('The plan').should.be.false()
+    await panel.present('The plan')
+    await shown('opened').should.equal('present The plan')
+    await panel.presenting.should.deep.equal([])
+  })
+
+  test('the call view marks the tile of the presenter', async function () {
+    const call = new MemoryCall()
+    call.join()
+    call.peers = [{ peer: 'ben', session: 's-ben', state: 'connected' }]
+    const nameOf = (peer: string) => NAMES[peer] ?? peer
+    // #region presenter-tile
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name='Ana Lima' @nameOf={{nameOf}} @presenter='ben' />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.presenting.should.deep.equal(['Ben Okafor'])
+    await view.presentingMark.should.equal('Presenting')
+    // #endregion
   })
 
   test('the livery of a host: texts and CSS custom properties', async function () {
@@ -358,7 +502,14 @@ module('Guide | meeting', function (hooks) {
     )
     // #endregion
     const panel = new MeetingPanelHarness(ember())
-    await panel.tabs.should.deep.equal(['Discussion', 'Hands', 'Reactions', 'Agenda', 'Documents'])
+    await panel.tabs.should.deep.equal([
+      'Discussion',
+      'Hands',
+      'Reactions',
+      'Agenda',
+      'Documents',
+      'Transcript',
+    ])
     await panel.text.should.contain('Envoyer')
     await panel.text.should.not.contain('Send')
   })

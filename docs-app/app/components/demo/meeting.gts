@@ -3,8 +3,9 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
+import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
-import { LatticeBoard } from '@ember-lattice/ember'
+import { Badge, Button } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
@@ -14,9 +15,10 @@ import type { Board, Card } from '@inlay-ts/lattice'
 import type { MeetingTexts } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
+import { PLAN_LANES, addCard, tagsOn } from './board-data.ts'
+import BoardLanes from './board-lanes.gts'
 import DemoMeetingCall from './meeting-call.gts'
 import DemoRoom from './room.gts'
-import './lattice-board.css'
 
 /** One meeting model for each document, so each pane keeps one listener. */
 const MEETINGS = new WeakMap<DocHandle, Meeting>()
@@ -62,10 +64,31 @@ function seedMeeting(handle: DocHandle): void {
   })
   meeting.openDocument({ id: 'plan', doc: 'plan-2027', kind: 'board', title: 'The plan' })
   const cards = planOf(handle)
-  cards.add({ id: 'p1', title: 'Book the venue', status: 'next' })
-  cards.add({ id: 'p2', title: 'Plan the January release', status: 'now' })
-  cards.add({ id: 'p3', title: 'Review the budget', status: 'now' })
-  cards.add({ id: 'p4', title: 'Choose the date', status: 'done' })
+  cards.add({
+    id: 'p1',
+    title: 'Book the venue',
+    status: 'next',
+    ...tagsOn('Site'),
+    assignee: 'Ali Ono',
+    due: '2027-01-12',
+  })
+  cards.add({
+    id: 'p2',
+    title: 'Plan the January release',
+    status: 'now',
+    ...tagsOn('Relay'),
+    assignee: 'Mara Kim',
+    due: '2027-01-08',
+  })
+  cards.add({ id: 'p3', title: 'Review the budget', status: 'now', assignee: 'Jo Grant' })
+  cards.add({
+    id: 'p4',
+    title: 'Choose the date',
+    status: 'done',
+    ...tagsOn('Docs'),
+    assignee: 'Rui Tan',
+    due: '2026-12-22',
+  })
 }
 
 /**
@@ -75,15 +98,10 @@ function seedMeeting(handle: DocHandle): void {
  */
 const planOf = (handle: DocHandle) => board(handle.map('demo:plan'), { lane: 'status' })
 
-const PLAN_LANES = ['next', 'now', 'done']
-const PLAN_LABELS: Record<string, string> = { next: 'Next', now: 'In progress', done: 'Done' }
-const planLane = (card: Card) => String(card['status'])
-const planLabel = (lane: string) => PLAN_LABELS[lane] ?? lane
-const planTitle = (card: Card) => String(card['title'])
-
 /**
- * The stage above the tiles: the document that a person presents, as each person sees it. The
- * demo can show a board. A different kind shows its title only.
+ * The stage above the tiles: the document that a person presents, as each person sees it. Only
+ * the presenter can change it: each other person sees it view only. The presenter stops the
+ * presentation here. The demo can show a board. A different kind shows its title only.
  */
 class Presented extends Component<{ Args: { handle: DocHandle; name: string } }> {
   readonly cards: Board
@@ -105,14 +123,24 @@ class Presented extends Component<{ Args: { handle: DocHandle; name: string } }>
     )
   }
 
+  /** Adds a card to a lane of the plan. */
+  add = (lane: string) => addCard(this.cards, lane)
+
   get presented() {
     void this.changes
     const meeting = meetingOf(this.args.handle)
     const presentation = meeting.presentation()
     const document = meeting.documents().find(open => open.id === presentation?.document)
     if (!presentation || !document) return undefined
-    return { by: presentation.name, title: document.title, board: document.kind === 'board' }
+    return {
+      by: presentation.name,
+      title: document.title,
+      board: document.kind === 'board',
+      viewOnly: presentation.user !== userOf(this.args.name),
+    }
   }
+
+  stop = () => meetingOf(this.args.handle).stopPresenting(userOf(this.args.name))
 
   <template>
     {{#if this.presented}}
@@ -121,20 +149,30 @@ class Presented extends Component<{ Args: { handle: DocHandle; name: string } }>
           <strong>{{this.presented.by}}</strong>
           presents
           {{this.presented.title}}
+          {{#if this.presented.viewOnly}}
+            <Badge @variant='outline' data-test-demo-meeting-view-only>View only</Badge>
+          {{else}}
+            <Button
+              @size='sm'
+              @variant='outline'
+              data-test-demo-meeting-stop
+              {{on 'click' this.stop}}
+            >Stop presenting</Button>
+          {{/if}}
         </p>
         {{#if this.presented.board}}
-          <LatticeBoard
-            @items={{this.items}}
-            @label='The plan of {{@name}}'
-            @lanes={{PLAN_LANES}}
-            @laneOf={{planLane}}
-            @laneLabel={{planLabel}}
-            @onMove={{this.cards.move}}
-            @cardLabel={{planTitle}}
-            as |card|
-          >
-            {{planTitle card}}
-          </LatticeBoard>
+          {{! Read-only for a person who does not present: the board has no @onMove and no add
+              button, so a card does not move. A screen reader reads the board. }}
+          <div data-test-demo-meeting-stage>
+            <BoardLanes
+              @cards={{this.cards}}
+              @items={{this.items}}
+              @label='The plan of {{@name}}'
+              @lanes={{PLAN_LANES}}
+              @readOnly={{this.presented.viewOnly}}
+              @onAdd={{unless this.presented.viewOnly this.add}}
+            />
+          </div>
         {{/if}}
       </section>
     {{/if}}

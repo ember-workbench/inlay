@@ -1,7 +1,7 @@
-// Meetings on each engine (ADR 0006): the agenda, the chat, the hands, the reactions, the
-// documents, the roles and the requests of two offline peers converge.
+// Meetings on each engine (ADR 0006): the agenda, the chat, the transcript, the hands, the
+// reactions, the documents, the roles and the requests of two offline peers converge.
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDoc, openDoc } from '@inlay-ts/core'
+import { createDoc, DEFAULT_LIVERY, openDoc } from '@inlay-ts/core'
 import type { Meeting } from '@inlay-ts/core'
 import type { DocEngine, DocHandle } from '@dovetail-ts/crdt'
 import { sync } from '../src/index.ts'
@@ -12,6 +12,8 @@ function view(meeting: Meeting, now: number) {
     info: meeting.info(),
     agenda: meeting.agendaItems().map(({ id, title, done }) => ({ id, title, done })),
     chat: meeting.messages(),
+    transcribing: meeting.transcribing(),
+    transcript: meeting.transcript(),
     hands: meeting.hands(),
     reactions: meeting.reactions(now),
     documents: meeting.documents().map(({ id, doc, kind, title }) => ({ id, doc, kind, title })),
@@ -122,6 +124,88 @@ export function meetingSuite(engine: () => DocEngine): void {
       sync(ana, ben)
       expect(openDoc(ana, 'meeting').presentation()).toBeNull()
       expect(openDoc(ben, 'meeting').presentation()).toBeNull()
+    })
+
+    it('converge on the time and the minutes of the agenda (2026-12-17)', () => {
+      const [ana, ben, chi] = three()
+      // The document of three() has no time and no minutes: an old document still reads.
+      expect(openDoc(ben, 'meeting').info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+      expect(openDoc(ben, 'meeting').agendaItems()[0]?.minutes).toBeUndefined()
+      openDoc(ana, 'meeting').setTime({
+        start: '2027-01-14T10:00',
+        minutes: 45,
+        zone: 'America/New_York',
+      })
+      openDoc(ben, 'meeting').setAgendaMinutes('news', 10)
+      openDoc(chi, 'meeting').addAgendaItem({ id: 'next', title: 'Next steps', minutes: 5 })
+      syncAll([ana, ben, chi])
+      const shown = [ana, ben, chi].map(handle => {
+        const meeting = openDoc(handle, 'meeting')
+        return {
+          info: meeting.info(),
+          agenda: meeting.agendaItems().map(({ id, minutes }) => ({ id, minutes })),
+        }
+      })
+      expect(shown[0]).toEqual({
+        info: {
+          title: 'Weekly',
+          tenant: 'acme',
+          start: '2027-01-14T10:00',
+          minutes: 45,
+          zone: 'America/New_York',
+        },
+        agenda: [
+          { id: 'news', minutes: 10 },
+          { id: 'next', minutes: 5 },
+        ],
+      })
+      expect(shown[1]).toEqual(shown[0])
+      expect(shown[2]).toEqual(shown[0])
+    })
+
+    it('converge on one livery of the room, and each peer ignores one that is not valid (2026-12-17)', () => {
+      const [ana, ben, chi] = three()
+      expect(openDoc(ben, 'meeting').livery()).toBeUndefined()
+      const acme = { ...DEFAULT_LIVERY, brand: 'Acme Legal', accent: '#1e3a5f', radius: '3px' }
+      const tide = { ...DEFAULT_LIVERY, brand: 'Tidewater', background: '#0b1720', radius: '14px' }
+      openDoc(ana, 'meeting').setLivery(acme)
+      openDoc(ben, 'meeting').setLivery(tide)
+      syncAll([ana, ben, chi])
+      const shown = [ana, ben, chi].map(handle => openDoc(handle, 'meeting').livery())
+      expect(['Acme Legal', 'Tidewater']).toContain(shown[0]?.brand)
+      expect(shown[1]).toEqual(shown[0])
+      expect(shown[2]).toEqual(shown[0])
+      // A peer writes a value by hand, with CSS in a colour. No peer reads it.
+      openDoc(chi, 'meeting').infoMap.set('livery', {
+        brand: 'Acme Legal',
+        accent: 'red; background: url(x)',
+        accentForeground: '#ffffff',
+        background: '#ffffff',
+        foreground: '#172026',
+        tile: '#f4f7f8',
+        radius: '3px',
+        font: 'Georgia, serif',
+      })
+      syncAll([ana, ben, chi])
+      for (const handle of [ana, ben, chi]) {
+        expect(openDoc(handle, 'meeting').livery()).toBeUndefined()
+        expect(openDoc(handle, 'meeting').info()).toEqual({ title: 'Weekly', tenant: 'acme' })
+      }
+    })
+
+    it('keep the lines of the transcript of three offline peers in one order', () => {
+      const [ana, ben, chi] = three()
+      openDoc(ana, 'meeting').setTranscribing('ana', true)
+      syncAll([ana, ben, chi])
+      openDoc(ana, 'meeting').addLine({ id: 'a1', user: 'ana', name: 'Ana', text: 'One', at: 1000 })
+      openDoc(ben, 'meeting').addLine({ id: 'b1', user: 'ben', name: 'Ben', text: 'Two', at: 1000 })
+      openDoc(chi, 'meeting').addLine({ id: 'c1', user: 'chi', name: 'Chi', text: 'Zero', at: 900 })
+      syncAll([ana, ben, chi])
+      const views = [ana, ben, chi].map(handle => view(openDoc(handle, 'meeting'), 2000))
+      expect(views[0]!.transcribing).toBe(true)
+      expect(views[0]!.transcript.map(line => line.id)).toEqual(['c1', 'a1', 'b1'])
+      expect(views[1]).toEqual(views[0])
+      expect(views[2]).toEqual(views[0])
     })
 
     it('converge when a peer lowers a hand and an other peer reads it', () => {

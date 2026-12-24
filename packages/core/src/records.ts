@@ -1,5 +1,14 @@
 // Records: JSON objects by id in one shared map, with a rank for the order and a parent for trees
 // (ADR 0001). The model uses only `RecordMap`, so it works on each Dovetail engine.
+import {
+  applyFields,
+  changedIds,
+  fieldKey,
+  fieldKeyParts,
+  withFields,
+  writeField,
+  writtenFields,
+} from './fields'
 import { compareRanks, isRank, rankBetween } from './rank'
 import type { JsonObject, JsonValue, RecordMap } from './map'
 
@@ -23,6 +32,12 @@ export interface Place {
   before?: string
 }
 
+/** The fields of a record with no field key. */
+const NO_FIELDS: ReadonlySet<string> = new Set()
+
+/** The fields that only `put` and `move` write. */
+const PLACE_FIELDS = new Set(['id', 'rank', 'parent'])
+
 function isRecord(key: string, value: JsonValue | undefined): value is DocRecord {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   return (
@@ -38,17 +53,38 @@ function byRank(a: DocRecord, b: DocRecord): number {
 
 /** The records in the map of a document. */
 export class Records {
+  /**
+   * The fields that have a field key, by record id (ADR 0013). The first `onChange` listener
+   * builds it from all the entries of the map, and the listeners keep it, so `get` reads only the
+   * keys of its record. `undefined` while no listener is on.
+   */
+  #fields: Map<string, Set<string>> | undefined
+  #listeners = 0
+
   constructor(readonly map: RecordMap) {}
 
-  /** The record `id`, or undefined. A map value that is not a record is ignored. */
+  /**
+   * The record `id` with its field writes, or undefined. A map value that is not a record is
+   * ignored.
+   */
   get(id: string): DocRecord | undefined {
     const value = this.map.get(id)
-    return isRecord(id, value) ? value : undefined
+    const fields = this.written(id)
+    const merged =
+      fields.size === 0
+        ? value
+        : applyFields(
+            value,
+            [...fields].map(field => [field, this.map.get(fieldKey(id, field))]),
+          )
+    return isRecord(id, merged) ? merged : undefined
   }
 
-  /** All records, in no fixed order. */
+  /** All records with their field writes, in no fixed order. */
   all(): DocRecord[] {
-    return this.map.entries().flatMap(([key, value]) => (isRecord(key, value) ? [value] : []))
+    return withFields(this.map.entries()).flatMap(([key, value]) =>
+      isRecord(key, value) ? [value] : [],
+    )
   }
 
   /**
@@ -85,41 +121,131 @@ export class Records {
   /** Adds a record at `place`. Throws when the id exists. */
   put(record: NewRecord, place: Place = {}, origin?: unknown): DocRecord {
     if (this.get(record.id)) throw new Error(`A record with the id "${record.id}" exists.`)
+    // A peer can write a field of a record that this peer removed. The new record does not get it.
+    this.deleteFields(record.id, origin)
     const value: DocRecord = { ...record, ...this.at(place, record.id) }
     this.map.set(record.id, value, origin)
     return value
   }
 
-  /** Changes fields of the record `id`. The id, rank and parent do not change. */
+  /**
+   * Changes fields of the record `id` in the value of the record: a parallel write of a different
+   * field or a parallel move of the record can remove the change. `setField` keeps it. A field
+   * that has a field write changes with a field write. The id, rank and parent do not change.
+   */
   patch(id: string, fields: JsonObject, origin?: unknown): DocRecord {
     const current = this.require(id)
-    const value: DocRecord = {
-      ...current,
-      ...fields,
-      id,
-      rank: current.rank,
-      parent: current.parent,
+    const written = new Set(this.written(id))
+    const own: JsonObject = {}
+    for (const [field, value] of Object.entries(fields)) {
+      if (PLACE_FIELDS.has(field)) continue
+      if (written.has(field)) this.writeField(id, field, value, origin)
+      else own[field] = value
     }
-    this.map.set(id, value, origin)
-    return value
+    if (Object.keys(own).length > 0) this.map.set(id, { ...this.base(id), ...own }, origin)
+    return { ...current, ...fields, id, rank: current.rank, parent: current.parent }
   }
 
-  /** Moves the record `id` to `place`. */
+  /**
+   * Writes one field of the record `id` in its own key of the map (ADR 0013). A parallel write of
+   * a different field, of the whole record or a move of the record does not remove it. `undefined`
+   * removes the field. The id, rank and parent are not fields: `move` writes them.
+   */
+  setField(id: string, field: string, value: JsonValue | undefined, origin?: unknown): DocRecord {
+    if (PLACE_FIELDS.has(field)) throw new Error(`setField cannot write the field "${field}".`)
+    this.require(id)
+    this.writeField(id, field, value, origin)
+    return this.require(id)
+  }
+
+  /** Moves the record `id` to `place`. Only the rank and the parent change. */
   move(id: string, place: Place, origin?: unknown): DocRecord {
-    const value: DocRecord = { ...this.require(id), ...this.at(place, id) }
+    this.require(id)
+    const value = { ...this.base(id), ...this.at(place, id) }
     this.map.set(id, value, origin)
-    return value
+    return this.require(id)
   }
 
   /** Removes the record `id`. Its children show under the root until a person moves them. */
   remove(id: string, origin?: unknown): void {
     this.require(id)
     this.map.delete(id, origin)
+    this.deleteFields(id, origin)
   }
 
-  /** Calls `listener` with the changed ids, for local and merged changes. */
+  /**
+   * Calls `listener` with the changed ids, for local and merged changes. While a listener is on,
+   * an index of the field keys makes each read of a record fast. With no listener, a read reads the
+   * map, so a short-lived `Records` leaves no listener on the map.
+   */
   onChange(listener: (ids: string[], origin: unknown) => void): () => void {
-    return this.map.onChange(listener)
+    if (this.#listeners++ === 0) {
+      this.#fields = new Map()
+      for (const [key] of this.map.entries()) this.noteKey(key)
+    }
+    const stop = this.map.onChange((keys, origin) => {
+      // The listener can read the changed records: the index has the changed keys first.
+      this.noteKeys(keys)
+      listener(changedIds(keys), origin)
+    })
+    let stopped = false
+    return () => {
+      if (stopped) return
+      stopped = true
+      stop()
+      if (--this.#listeners === 0) this.#fields = undefined
+    }
+  }
+
+  /** The fields of the record `id` that have a field key in the map. */
+  private written(id: string): ReadonlySet<string> {
+    if (!this.#fields) return writtenFields(this.map, id)
+    return this.#fields.get(id) ?? NO_FIELDS
+  }
+
+  /** Puts each changed key in the index of field keys, or takes it out. */
+  private noteKeys(keys: string[]): void {
+    if (this.#fields) for (const key of keys) this.noteKey(key)
+  }
+
+  private noteKey(key: string): void {
+    const parts = fieldKeyParts(key)
+    if (!parts || !this.#fields) return
+    const [id, field] = parts
+    const fields = this.#fields.get(id)
+    if (this.map.get(key) !== undefined) {
+      if (fields) fields.add(field)
+      else this.#fields.set(id, new Set([field]))
+    } else if (fields) {
+      fields.delete(field)
+      if (fields.size === 0) this.#fields.delete(id)
+    }
+  }
+
+  /** Writes one field key. The index has it at once, also when `onChange` comes later. */
+  private writeField(
+    id: string,
+    field: string,
+    value: JsonValue | undefined,
+    origin: unknown,
+  ): void {
+    writeField(this.map, id, field, value, origin)
+    this.noteKeys([fieldKey(id, field)])
+  }
+
+  /** Deletes each field key of the record `id`. */
+  private deleteFields(id: string, origin: unknown): void {
+    for (const field of [...this.written(id)]) {
+      this.map.delete(fieldKey(id, field), origin)
+      this.noteKeys([fieldKey(id, field)])
+    }
+  }
+
+  /** The value of the record `id` in the map, with no field writes. */
+  private base(id: string): DocRecord {
+    const value = this.map.get(id)
+    if (!isRecord(id, value)) throw new Error(`There is no record with the id "${id}".`)
+    return value
   }
 
   private require(id: string): DocRecord {
