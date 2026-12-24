@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { connect } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
 import { createTranscribeServer, encodeWav, SPEAK_MAX_CHARS } from '../src/server.ts'
@@ -158,6 +159,41 @@ test('renders the short words of the page when it starts', async () => {
     await post(url, { text: 'Okay.', voice: 'af_heart', speed: 1.1 }).then(r => r.arrayBuffer())
     assert.equal(said.length, 1)
   } finally {
+    await server.close()
+  }
+})
+
+test('a request that ends before its body does not reach the voice', async () => {
+  const server = createTranscribeServer({
+    decode: () => ({ write: () => undefined, end: () => undefined }),
+    recognizer: () => () => Promise.resolve(''),
+    speaker: {
+      voices: ['af_heart'],
+      speak: () => Promise.resolve({ samples: new Float32Array(1), rate: 24_000 }),
+    },
+  })
+  const rejected: unknown[] = []
+  const reject = (error: unknown) => rejected.push(error)
+  process.on('unhandledRejection', reject)
+  server.http.listen(0)
+  await once(server.http, 'listening')
+  const { port } = server.http.address() as AddressInfo
+  try {
+    const page = connect(port, 'localhost')
+    await once(page, 'connect')
+    const arrived = once(server.http, 'request')
+    page.write(
+      'POST /speak HTTP/1.1\r\nhost: a\r\norigin: http://localhost:4200\r\ncontent-length: 100\r\n\r\n{',
+    )
+    const [request] = (await arrived) as [NodeJS.EventEmitter]
+    const ended = new Promise(resolve => request.once('close', resolve))
+    page.destroy()
+    await ended
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.deepEqual(rejected, [])
+    assert.equal((await fetch(`http://localhost:${port}/health`)).status, 200)
+  } finally {
+    process.off('unhandledRejection', reject)
     await server.close()
   }
 })

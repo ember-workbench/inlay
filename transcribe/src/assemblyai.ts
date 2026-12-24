@@ -39,13 +39,13 @@ export function assemblyLive(options: AssemblyOptions): LiveOpen {
       for (const bytes of waiting.splice(0)) socket.send(bytes)
     })
     socket.on('message', data => {
-      let message: { type?: unknown; transcript?: unknown; end_of_turn?: unknown }
+      let message: { type?: unknown; transcript?: unknown; end_of_turn?: unknown } | null
       try {
         message = JSON.parse(String(data)) as typeof message
       } catch {
         return
       }
-      if (message.type !== 'Turn' || typeof message.transcript !== 'string') return
+      if (message?.type !== 'Turn' || typeof message.transcript !== 'string') return
       const text = message.transcript.trim()
       if (text !== '') said(text, message.end_of_turn === true)
     })
