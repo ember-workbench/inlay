@@ -6,7 +6,7 @@ import { createRelay } from '../src/relay.ts'
 import type { Relay } from '../src/relay.ts'
 import { CODE } from '../src/codes.ts'
 import { clock, database } from './helpers.ts'
-import { png } from './codes.test.ts'
+import { png } from './png.ts'
 
 const MEET = 'https://meet.inlay.ember-workbench.dev'
 const ROOM_ID = '3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'

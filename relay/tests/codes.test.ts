@@ -4,20 +4,10 @@ import type { PGlite } from '@electric-sql/pglite'
 import { CODE, Codes, MAX_AHEAD_MS, makeCode } from '../src/codes.ts'
 import { ROOM_LIFETIME_MS, Rooms } from '../src/rooms.ts'
 import { HOUR, clock, database } from './helpers.ts'
+import { png } from './png.ts'
 
 const ROOM_ID = '3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'
 const ROOM = `inlay-demo:${ROOM_ID}`
-
-/** A PNG of 1200 x 630: the signature and the IHDR chunk are what the relay checks. */
-export function png(width = 1200, height = 630): Buffer {
-  const head = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-  const ihdr = Buffer.alloc(25)
-  ihdr.writeUInt32BE(13, 0)
-  ihdr.write('IHDR', 4, 'ascii')
-  ihdr.writeUInt32BE(width, 8)
-  ihdr.writeUInt32BE(height, 12)
-  return Buffer.concat([head, ihdr, Buffer.alloc(40)])
-}
 
 const CARD = {
   room: ROOM_ID,
