@@ -85,6 +85,7 @@ function checkRange(range: TimeRange): void {
  * Throws an `INVALID_PAGE` error for a page that is not valid, and an `INVALID_INPUT` error for
  * a range that is not valid.
  */
+// skillsaw-exempt CQ-PARAM: an exported function, its parameters are the public API.
 export function openSlots(
   page: BookingPage,
   busy: readonly BusyBlock[],
