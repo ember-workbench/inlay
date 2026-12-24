@@ -81,7 +81,7 @@ test('readPreview reads each form of an attribute and of a tag', () => {
 
 test('readPreview reads the title until its end tag, and only in the head', () => {
   assert.equal(head('<title>A</b> <i>B</title>')?.title, 'A</b> <i>B')
-  assert.equal(head('<title>A')?.title, undefined)
+  assert.equal(head('<title>AB'), null)
   assert.equal(head('<title><title>A</title>')?.title, '<title>A')
   assert.equal(head('</head><title>A</title>'), null)
   assert.equal(head('<body><title>A</title>'), null)
