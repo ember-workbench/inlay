@@ -95,10 +95,12 @@ export function sharePage(index: string, info: CodeInfo, meetOrigin: string): st
         ]
       : [`<meta name="twitter:card" content="summary" />`]),
   ].join('\n    ')
-  return index
-    .replace(/<meta\s+(?:property|name)="(?:og|twitter):[^"]*"[^>]*>\s*/g, '')
-    // A function: a text has patterns, so a title with `$&` would change the page.
-    .replace(/<title>[^<]*<\/title>/, () => tags)
+  return (
+    index
+      .replace(/<meta\s+(?:property|name)="(?:og|twitter):[^"]*"[^>]*>\s*/g, '')
+      // A function: a text has patterns, so a title with `$&` would change the page.
+      .replace(/<title>[^<]*<\/title>/, () => tags)
+  )
 }
 
 type Route = (

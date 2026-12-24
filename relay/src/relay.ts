@@ -18,6 +18,7 @@ import type { RoomArchive } from './archive.ts'
 import { DOC, Rooms } from './rooms.ts'
 import { Codes } from './codes.ts'
 import { handleShare } from './share.ts'
+import type { ShareOptions } from './share.ts'
 
 /** The limits of the relay. */
 export const LIMITS = {
@@ -93,6 +94,13 @@ const NOT_FOUND = 'HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length
 /** An awareness state, as Dovetail gives it to `authorizeAwareness`. */
 type JsonObject = Parameters<NonNullable<DovetailServerOptions['authorizeAwareness']>>[2]
 
+/** True for the user of a state: an object, with a hex colour or no colour. */
+function isPerson(person: JsonObject[string]): person is JsonObject {
+  if (typeof person !== 'object' || person === null || Array.isArray(person)) return false
+  const color = person['color']
+  return color === undefined || (typeof color === 'string' && COLOR.test(color))
+}
+
 /**
  * The awareness state to relay, or false. It must be small, and the colour of its user must be a
  * hex colour. The user id is the id of the connection, as the default of Dovetail sets it.
@@ -101,9 +109,7 @@ export function checkAwareness(user: User | null, state: JsonObject): JsonObject
   if (Buffer.byteLength(JSON.stringify(state)) > MAX_AWARENESS_BYTES) return false
   const person = state['user']
   if (person === undefined) return state
-  if (typeof person !== 'object' || person === null || Array.isArray(person)) return false
-  const color = person['color']
-  if (color !== undefined && (typeof color !== 'string' || !COLOR.test(color))) return false
+  if (!isPerson(person)) return false
   return user ? { ...state, user: { ...person, id: user.id } } : state
 }
 
@@ -114,19 +120,11 @@ function sameSecret(given: string | undefined, secret: string | undefined): bool
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-export async function createRelay(options: RelayOptions): Promise<Relay> {
-  const { db, listener, cronSecret, now = Date.now, onError = console.error } = options
-  const iceServers = options.iceServers ?? []
-  const rooms = new Rooms(db, now, options.archive ? { archive: options.archive } : {})
-  const codes = new Codes(db, now)
-  await codes.migrate()
-  const share = {
-    codes,
-    meetOrigin: options.meetOrigin ?? 'https://meet.inlay.ember-workbench.dev',
-    meetIndex: options.meetIndex ?? (() => Promise.reject(new Error('No meet page.'))),
-    onError,
-  }
-  const bus = await PostgresServerBus.open({ db, listener, channel: 'inlay_relay', onError })
+type Bus = Awaited<ReturnType<typeof PostgresServerBus.open>>
+
+/** The Dovetail server of the relay, with the rules of the demo rooms. */
+function relayServer(options: RelayOptions, rooms: Rooms, bus: Bus): DovetailServer<User> {
+  const { db, iceServers = [], onError = console.error } = options
   const { maxDocBytes, maxDocsPerRoom, ...limits } = LIMITS
   const serverLimits: Partial<ServerLimits> = limits
   const docs = new LimitedDocs(
@@ -135,7 +133,7 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
     maxDocsPerRoom,
     rooms,
   )
-  const server = createDovetailServer<User>({
+  return createDovetailServer<User>({
     // Each connection is a new anonymous user. The token of the client is not used.
     authenticate: () => ({ id: randomUUID() }),
     allowAnonymous: true,
@@ -168,10 +166,59 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
     bus,
     onError,
   })
+}
 
+/** The routes of the relay. Only the health check, the purge and the share links are open. */
+function answer(req: IncomingMessage, res: ServerResponse, routes: Routes): void {
+  if (pathOf(req) === HEALTH_PATH) {
+    res.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
+    return
+  }
+  if (pathOf(req) === PURGE_PATH) {
+    purge(req, res, routes)
+    return
+  }
+  // The share links (share.ts). Each other route of Dovetail stays closed.
+  if (handleShare(req, res, routes.share)) return
+  res.writeHead(404).end()
+}
+
+/** What the routes use. */
+interface Routes {
+  rooms: Rooms
+  cronSecret: string | undefined
+  share: ShareOptions
+}
+
+/** Purges the rooms, then the codes. Vercel Cron sends no Origin. It sends the secret. */
+function purge(req: IncomingMessage, res: ServerResponse, routes: Routes): void {
+  const { rooms, cronSecret, share } = routes
+  if (!sameSecret(req.headers.authorization, cronSecret)) {
+    res.writeHead(401).end()
+    return
+  }
+  rooms
+    .purgeOld()
+    .then(async purged => {
+      await share.codes.purge()
+      return purged
+    })
+    .then(
+      purged =>
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ purged })),
+      error => {
+        share.onError(error)
+        res.writeHead(500).end()
+      },
+    )
+}
+
+/**
+ * The HTTP server of `server` with only the routes of the relay and the WebSocket. The Origin
+ * check comes before the WebSocket.
+ */
+function relayHttp(server: DovetailServer<User>, routes: Routes): Server {
   const http = nodeServer(server, { path: '/' }) as Server
-  // Only the health check, the purge and the WebSocket are open. The Origin check comes before
-  // the WebSocket.
   const upgrades = http.listeners('upgrade') as ((
     req: IncomingMessage,
     socket: Duplex,
@@ -180,40 +227,7 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   http.removeAllListeners('request')
   http.removeAllListeners('upgrade')
 
-  http.on('request', (req: IncomingMessage, res: ServerResponse) => {
-    if (pathOf(req) === HEALTH_PATH) {
-      res.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
-      return
-    }
-    if (pathOf(req) === PURGE_PATH) {
-      // Vercel Cron sends no Origin. It sends the secret.
-      if (!sameSecret(req.headers.authorization, cronSecret)) {
-        res.writeHead(401).end()
-        return
-      }
-      rooms
-        .purgeOld()
-        .then(async purged => {
-          await codes.purge()
-          return purged
-        })
-        .then(
-          purged =>
-            res
-              .writeHead(200, { 'content-type': 'application/json' })
-              .end(JSON.stringify({ purged })),
-          error => {
-            onError(error)
-            res.writeHead(500).end()
-          },
-        )
-      return
-    }
-    // The share links (share.ts). Each other route of Dovetail stays closed.
-    if (handleShare(req, res, share)) return
-    res.writeHead(404).end()
-  })
-
+  http.on('request', (req: IncomingMessage, res: ServerResponse) => answer(req, res, routes))
   http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     if (pathOf(req) !== SOCKET_PATH) {
       socket.end(NOT_FOUND)
@@ -227,6 +241,25 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
     }
     for (const listener of upgrades) listener.call(http, req, socket, head)
   })
+  return http
+}
+
+/** The options of the share links. */
+const shareOptions = (options: RelayOptions, codes: Codes): ShareOptions => ({
+  codes,
+  meetOrigin: options.meetOrigin ?? 'https://meet.inlay.ember-workbench.dev',
+  meetIndex: options.meetIndex ?? (() => Promise.reject(new Error('No meet page.'))),
+  onError: options.onError ?? console.error,
+})
+
+export async function createRelay(options: RelayOptions): Promise<Relay> {
+  const { db, listener, cronSecret, now = Date.now, onError = console.error } = options
+  const rooms = new Rooms(db, now, options.archive ? { archive: options.archive } : {})
+  const codes = new Codes(db, now)
+  await codes.migrate()
+  const bus = await PostgresServerBus.open({ db, listener, channel: 'inlay_relay', onError })
+  const server = relayServer(options, rooms, bus)
+  const http = relayHttp(server, { rooms, cronSecret, share: shareOptions(options, codes) })
 
   return {
     server,

@@ -112,47 +112,56 @@ export class Rooms {
    */
   async allow(room: string): Promise<boolean> {
     if (!ROOM.test(room)) return false
-    let created = this.#created.get(room)
-    if (created === undefined) {
-      // A new row only when the rooms of the last 24 hours are under the limit. The count is in
-      // the same statement, so all the instances share it.
-      const { rows } = await this.db.query<{
-        created_at: Date | string
-        keep_until: Date | string | null
-      }>(
-        `with inserted as (
-           insert into inlay_relay_rooms (room, created_at)
-           select $1, $2
-           where (select count(*) from inlay_relay_rooms where created_at > $3) < $4
-           on conflict (room) do nothing
-           returning created_at, keep_until
-         )
-         select created_at, keep_until from inserted
-         union all
-         select created_at, keep_until from inlay_relay_rooms where room = $1`,
-        [
-          room,
-          new Date(this.now()).toISOString(),
-          new Date(this.now() - ROOM_LIFETIME_MS).toISOString(),
-          this.maxRooms,
-        ],
-      )
-      if (!rows[0]) return false
-      created = new Date(rows[0].created_at).getTime()
-      this.#created.set(room, created)
-      if (rows[0].keep_until) this.#keepUntil.set(room, new Date(rows[0].keep_until).getTime())
-    }
-    if (this.now() - created < ROOM_LIFETIME_MS) return true
-    if (this.now() < (this.#keepUntil.get(room) ?? 0)) return true
+    const created = this.#created.get(room) ?? (await this.#open(room))
+    if (created === undefined) return false
+    if (this.#isOpen(room, created)) return true
     if (this.#purged.has(room)) return false
     // The room can have a share code since this instance read its row.
     await this.#readEnd(room)
-    if (this.now() < (this.#keepUntil.get(room) ?? 0)) return true
+    if (this.#isOpen(room, created)) return true
     if (!this.#purged.has(room)) {
       this.#purged.add(room)
       await this.purge(room)
     }
     return false
+  }
+
+  /** True before the 24 hours of the room and the end of its share code. */
+  #isOpen(room: string, created: number): boolean {
+    if (this.now() - created < ROOM_LIFETIME_MS) return true
+    return this.now() < (this.#keepUntil.get(room) ?? 0)
+  }
+
+  /** The time of the first join of `room`, from its row or a new row. Undefined: no more rooms. */
+  async #open(room: string): Promise<number | undefined> {
+    // A new row only when the rooms of the last 24 hours are under the limit. The count is in
+    // the same statement, so all the instances share it.
+    const { rows } = await this.db.query<{
+      created_at: Date | string
+      keep_until: Date | string | null
+    }>(
+      `with inserted as (
+         insert into inlay_relay_rooms (room, created_at)
+         select $1, $2
+         where (select count(*) from inlay_relay_rooms where created_at > $3) < $4
+         on conflict (room) do nothing
+         returning created_at, keep_until
+       )
+       select created_at, keep_until from inserted
+       union all
+       select created_at, keep_until from inlay_relay_rooms where room = $1`,
+      [
+        room,
+        new Date(this.now()).toISOString(),
+        new Date(this.now() - ROOM_LIFETIME_MS).toISOString(),
+        this.maxRooms,
+      ],
+    )
+    if (!rows[0]) return undefined
+    const created = new Date(rows[0].created_at).getTime()
+    this.#created.set(room, created)
+    if (rows[0].keep_until) this.#keepUntil.set(room, new Date(rows[0].keep_until).getTime())
+    return created
   }
 
   /** Reads the end of `room` that its share code gives. */
