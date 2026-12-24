@@ -48,7 +48,8 @@ npm, so Inlay cannot depend on it yet.
     **Changed on 2026-12-17:** an item can also have `minutes`, a whole number over 0
     (`setAgendaMinutes`). An old item has no minutes, and a reader ignores minutes that are not
     valid. The setup page adds the minutes of the items and compares the total with the length.
-  - `meeting:chat`: one key for each message: `{ id, user, name, text, at }`. Text only, with a
+  - `meeting:chat`: one key for each message: `{ id, user, name, text, at }`, and an
+    optional `document` ([ADR 0015](0015-poll-creator.md)). Text only, with a
     limit of 2000 characters. The order is the time `at` of the writer, then the id. Two
     messages at the same time keep one order on each peer.
   - `meeting:hands`: the key is the user id, so a user has one hand also after two offline

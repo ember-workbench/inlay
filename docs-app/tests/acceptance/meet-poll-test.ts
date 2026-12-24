@@ -13,7 +13,7 @@ import {
   MeetingPrejoinHarness,
   PollHarness,
 } from '@inlay-ts/test-support'
-import { createDoc, openDoc } from '@inlay-ts/core'
+import { createDoc, openDoc, peopleHere } from '@inlay-ts/core'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
@@ -201,6 +201,26 @@ module('Acceptance | the meet page | a poll', function (hooks) {
     await settled()
     await badge().self.waitFor('visible', { timeout: TIMEOUT })
     await badge().text.should.equal('1/2')
+  })
+
+  test('a person counts in a poll from the join to the leave, with the name of the join', async function () {
+    await join()
+    await button('New poll').self.click()
+    await writePoll()
+    await poll().press('Start the poll')
+    const { awareness } = pollHandle()
+    const names = () => peopleHere(awareness).map(({ name }) => name)
+    await visit('/')
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await settled()
+    // The page of a person on the join screen has the poll, and the person is not in it.
+    if (names().length) throw new Error(`The poll has ${names().join()} before the join.`)
+    await prejoin().fillName('Joe Gray')
+    await prejoin().join()
+    await tab('Poll 0/1').self.waitFor('visible', { timeout: TIMEOUT })
+    await badge().text.should.equal('0/1')
+    if (names().join() !== 'Joe Gray') throw new Error(`The poll has "${names().join()}".`)
   })
 
   test('after a reload, the person still has the vote and the control of the poll', async function () {

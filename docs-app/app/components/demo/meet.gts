@@ -1349,6 +1349,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #joinCall(): void {
     const choice = this.#choice
     if (!this.#room || !choice) return
+    for (const doc of this.#docs.values()) this.#introduce(doc)
     const user = { id: this.user, name: choice.name, color: '#047857' }
     const current = paneCall(
       { relay: relayUrl(this.location.search), room: roomName(this.#room) },
@@ -1430,6 +1431,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     choice?.audio?.stop()
     choice?.video?.stop()
     this.#choice = undefined
+    for (const doc of this.#docs.values()) this.#introduce(doc)
     this.#shell?.captureStopped()
   }
 
@@ -1609,18 +1611,24 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     }
     if (doc) {
       this.#docs.set(name, doc)
-      // A document shows whose cursor or selection it is. The color is from the id of the person.
-      doc.handle.awareness.setLocalStateField('user', {
-        id: this.user,
-        name: this.#choice?.name ?? '',
-        color: CURSOR_COLORS[this.user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399',
-      })
+      this.#introduce(doc)
       // The relay puts the id of the connection in the place of the id of the user. So the id
       // that the person has in the meeting goes in a field of its own: the stage finds the
       // presenter in the document with it.
       doc.handle.awareness.setLocalStateField('person', this.user)
     }
     return doc
+  }
+
+  /**
+   * Tells a document who the person is, for a cursor, a selection and the people of a poll. A
+   * person on the join screen has no name yet, and is not one of the people.
+   */
+  #introduce({ handle }: RoomDoc): void {
+    // The color is from the id of the person.
+    const color = CURSOR_COLORS[this.user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399'
+    const user = this.#choice ? { id: this.user, name: this.name, color } : null
+    handle.awareness.setLocalStateField('user', user)
   }
 
   /**

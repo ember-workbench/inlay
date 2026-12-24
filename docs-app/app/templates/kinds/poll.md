@@ -33,6 +33,23 @@ poll.vote('ana', 'thu')
 poll.tally() // { tue: 0, thu: 1 }
 ```
 
+## The creator and the settings
+
+`setup` clears the votes. It also keeps who wrote the poll, and if the results wait for the vote
+of the person. `relabel` changes the labels only, so the votes stay:
+
+```ts
+poll.setup('Which day?', [{ id: 'tue', label: 'Tusday' }], undefined, {
+  creator: { id: 'ana', name: 'Ana Lima' },
+  hideResults: true,
+})
+poll.vote('ana', 'tue')
+poll.relabel({ tue: 'Tuesday' }) // the vote stays
+```
+
+The two settings are for the component. The document does not stop a client that ignores them,
+and hidden results are in the document.
+
 `poll.close()` closes the poll, and the client then refuses new votes. `poll.open()` opens it
 again.
 
@@ -42,8 +59,30 @@ again.
 await render(<template><PollView @poll={{poll}} @user='ana' /></template>)
 ```
 
-`@user` is the id of the local user. The component shows each option with its votes, as a
-Joinery radio group, and a button that closes or opens the poll.
+`@user` is the id of the local user. Keep it the same after a reload, or the person loses the
+vote and the control of the poll. A click on an option votes, and a click on the vote takes it
+back. The creator edits and closes the poll. A poll with no creator is of each person.
+
+An empty poll shows a form. The draft is on the device of the person until the poll starts. An
+edit of a poll with votes asks first, because it deletes them.
+
+Give the awareness of the document to count the people here, and to show who writes a poll:
+
+```ts
+await render(
+  <template><PollView @poll={{poll}} @user='ana' @awareness={{awareness}} /></template>,
+)
+```
+
+When the creator is not here, each person can close the poll. A relay can replace the id of
+`user` in the awareness. If it does, write the id of the person in the field `person` also.
+
+| Argument      | What it does                                                                |
+| ------------- | --------------------------------------------------------------------------- |
+| `@showVoters` | Shows who voted for each option, and who did not vote. For a call.          |
+| `@draft`      | A `PollDraft` of your page. The text stays when the poll leaves the page.   |
+| `@onAnnounce` | Gets the question at the start of a poll, for example to tell it in a chat. |
+| `@readOnly`   | Shows the poll and its results. A person cannot change it.                  |
 
 ## Test it
 
@@ -53,4 +92,16 @@ Joinery radio group, and a button that closes or opens the poll.
 const view = new PollHarness(ember())
 await view.choose('Tuesday')
 await view.tally.should.deep.equal(['Tuesday: 1 vote', 'Thursday: 0 votes'])
+```
+
+It also writes a poll in the form:
+
+```ts
+const view = new PollHarness(ember())
+await view.press('Write the poll')
+await view.writeQuestion('Which room?')
+await view.writeOption(1, 'Room 1')
+await view.writeOption(2, 'Room 2')
+await view.press('Start the poll')
+await view.turnout.should.equal('0 of 1 voted')
 ```

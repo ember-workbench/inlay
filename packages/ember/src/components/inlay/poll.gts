@@ -268,7 +268,9 @@ export default class Poll extends Component<PollSignature> {
     const { voted, people, waiting } = this.args.poll.turnout(here.map(({ id }) => id))
     if (!here.length) return `${voted} voted`
     if (!this.args.showVoters) return `${voted} of ${people} voted`
-    const names = here.filter(({ id }) => waiting.includes(id)).map(({ name }) => firstName(name))
+    const names = here
+      .filter(({ id }) => waiting.includes(id))
+      .map(({ name }) => firstName(name) || 'a guest')
     const more = names.length - WAITING
     const shown = more > 0 ? [...names.slice(0, WAITING), `${more} more`] : names
     const wait = shown.length && !this.poll.closed ? ` · waiting for ${list(shown)}` : ''
@@ -338,8 +340,13 @@ export default class Poll extends Component<PollSignature> {
       ...option,
       number: index + 1,
       inputId: `${this.id}-draft-${option.id}`,
-      hint: HINTS[index] ?? `Option ${index + 1}`,
+      hint: this.args.showVoters ? 'Add an option' : (HINTS[index] ?? `Option ${index + 1}`),
     }))
+  }
+
+  /** In a call the form is shorter: the last row is always empty, and an empty row is no option. */
+  get hasRowTools(): boolean {
+    return this.draft.isWriting && !this.args.showVoters
   }
 
   get problem(): string | null {
@@ -509,7 +516,7 @@ export default class Poll extends Component<PollSignature> {
                     @value={{row.label}}
                     @onValueChange={{fn this.setOption row.id}}
                   />
-                  {{#if this.draft.isWriting}}
+                  {{#if this.hasRowTools}}
                     <Button
                       type='button'
                       class='inlay-poll-remove'
@@ -521,7 +528,7 @@ export default class Poll extends Component<PollSignature> {
                   {{/if}}
                 </div>
               {{/each}}
-              {{#if this.draft.isWriting}}
+              {{#if this.hasRowTools}}
                 <Button
                   type='button'
                   class='inlay-poll-add'
@@ -559,7 +566,7 @@ export default class Poll extends Component<PollSignature> {
               </Button>
               {{#if this.problem}}
                 <p class='inlay-poll-problem' role='alert'>{{this.problem}}</p>
-              {{else if this.draft.isWriting}}
+              {{else if this.hasRowTools}}
                 <p class='inlay-poll-tip'>Type in the last option to add one more. Two options at
                   least.</p>
               {{/if}}
@@ -588,6 +595,7 @@ export default class Poll extends Component<PollSignature> {
             <span class='inlay-poll-pill' data-quiet><Icon
                 @icon={{LOCK}}
                 @size={{13}}
+                @strokeWidth={{2.4}}
               />Closed</span>
           {{else}}
             <span class='inlay-poll-pill'><span class='inlay-poll-dot'></span>Open</span>
@@ -661,7 +669,7 @@ export default class Poll extends Component<PollSignature> {
         </RadioGroup>
         {{#if this.result}}
           <p class='inlay-poll-result' role='status' data-test-inlay-poll-result>
-            <Icon @icon={{CHECK}} @size={{18}} />{{this.result}}
+            <Icon @icon={{CHECK}} @size={{18}} @strokeWidth={{2.4}} />{{this.result}}
           </p>
         {{/if}}
         <div class='inlay-poll-foot'>
