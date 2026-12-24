@@ -56,6 +56,17 @@ describe('parseAgentTurn', () => {
     ).toThrow(/role/)
   })
 
+  it('takes an image of exactly 5 MB, and refuses one more byte', () => {
+    const sized = (bytes: number) => [
+      { mediaType: 'image/png', data: Buffer.alloc(bytes).toString('base64'), colours: [] },
+    ]
+    const five = 5 * 1024 * 1024
+    const read = (bytes: number) =>
+      parseAgentTurn(turn({ images: sized(bytes) as unknown as AgentTurn['images'] }))
+    expect(read(five).images).toHaveLength(1)
+    expect(() => read(five + 1)).toThrow(/5 MB/)
+  })
+
   it('takes up to four images of the allowed types, and refuses a large or unknown one', () => {
     const image = { mediaType: 'image/png', data: 'iVBORw0KGgo=', colours: ['#112233'] }
     expect(parseAgentTurn(turn({ images: [image] as AgentTurn['images'] })).images).toHaveLength(1)

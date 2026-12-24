@@ -223,6 +223,11 @@ function colour(value: unknown): string {
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 
+/** The number of bytes of base64 text. The `=` at the end are no bytes. */
+function bytesOf(data: string): number {
+  return Math.floor((data.replace(/=+$/, '').length * 3) / 4)
+}
+
 function image(value: unknown): AgentImage {
   const fields = object(value, 'image')
   if (!AGENT_IMAGE_TYPES.includes(fields['mediaType'] as AgentImageType))
@@ -230,7 +235,7 @@ function image(value: unknown): AgentImage {
   const data = fields['data']
   if (typeof data !== 'string' || !BASE64.test(data))
     throw new AgentProtocolError('The image is not base64.')
-  if (Math.floor((data.length * 3) / 4) > AGENT_LIMITS.imageBytes)
+  if (bytesOf(data) > AGENT_LIMITS.imageBytes)
     throw new AgentProtocolError('The image is larger than 5 MB.')
   const parsed: AgentImage = {
     mediaType: fields['mediaType'] as AgentImageType,
