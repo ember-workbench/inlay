@@ -67,6 +67,17 @@ describe('Codes', () => {
     assert.equal(await codes.find('abc-defg-hjk'), undefined)
   })
 
+  it('keeps only the fields of a card', async () => {
+    const more = { ...CARD, note: 'x'.repeat(1000), code: 'other', image: undefined }
+    const colours = { ...CARD.colours, more: 'x' }
+    const made = await codes.create({ ...more, colours, time: { ...CARD.time, more: 1 } } as never)
+    assert.ok(made.ok)
+    assert.deepEqual(await codes.find(made.code), { ...CARD, code: made.code, image: false })
+    const { time: _time, start: _start, end: _end, ...plain } = CARD
+    await codes.create(plain)
+    assert.deepEqual(await codes.find(made.code), { ...plain, code: made.code, image: false })
+  })
+
   it('keeps the card picture, and refuses one that is not a PNG of 1200 x 630', async () => {
     const made = await codes.create({ ...CARD, image: png() })
     assert.ok(made.ok)

@@ -107,6 +107,19 @@ function timeProblem(card: CodeCard, now: number): string | undefined {
   return undefined
 }
 
+/** The card as the relay keeps it: only the fields that `problem` checks, and not the room. */
+function cardJson({ title, brand, time, start, end, colours }: CodeCard): string {
+  const { background, foreground, accent } = colours
+  return JSON.stringify({
+    title,
+    brand,
+    time: time && { start: time.start, minutes: time.minutes, zone: time.zone },
+    start,
+    end,
+    colours: { background, foreground, accent },
+  })
+}
+
 /** Why the card is refused, or undefined. */
 function problem(card: CodeCard, now: number): string | undefined {
   if (!ROOM.test(`inlay-demo:${card.room}`)) return 'The room is not a room of the relay.'
@@ -136,8 +149,8 @@ export class Codes {
   async create(card: CodeCard): Promise<CodeResult> {
     const why = problem(card, this.now())
     if (why) return { ok: false, error: why }
-    const { image, ...rest } = card
-    const json = JSON.stringify({ ...rest, room: undefined })
+    const { image } = card
+    const json = cardJson(card)
     let code: string | undefined
     for (let attempt = 0; attempt < 5 && !code; attempt++) {
       const { rows } = await this.db
