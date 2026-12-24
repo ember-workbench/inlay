@@ -660,7 +660,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   /** Enter sends the message; Shift and Enter make a new line. */
   tellOnEnter = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.shiftKey) return
+    // An Enter of an input method ends a word, for example in Japanese: it does not send.
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
     void this.tellAgent(event)
   }
 

@@ -59,5 +59,5 @@ export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
   return people
 }
 
-/** The first letter of a name, for an avatar. */
-export const initialOf = (name: string): string => name.trim().charAt(0).toUpperCase()
+/** The first character of a name, for an avatar. */
+export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '').toUpperCase()
