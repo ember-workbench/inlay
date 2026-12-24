@@ -56,6 +56,11 @@ describe('the text and the colours of a card', () => {
     ['the longest brand', { brand: 'x'.repeat(80) }, undefined],
     ['a longer brand', { brand: 'x'.repeat(81) }, 'The brand is too long.'],
     ['a brand that is not text', { brand: undefined }, 'The brand is too long.'],
+    [
+      'the name of a colour',
+      { colours: { ...colours, accent: 'red' } },
+      'A colour is not a hex colour.',
+    ],
     ['no colours', { colours: undefined }, 'A colour is not a hex colour.'],
     [
       'a colour in a list',
