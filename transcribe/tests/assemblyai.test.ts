@@ -75,3 +75,28 @@ test('says that it failed when the service refuses the session', async () => {
     server.close()
   }
 })
+
+test('a message of the service that is not an object is ignored', async () => {
+  const service = new WebSocketServer({ port: 0 })
+  await once(service, 'listening')
+  service.on('connection', socket => {
+    for (const message of ['null', '5', 'not JSON', '{"type":"Turn","transcript":5}'])
+      socket.send(message)
+    socket.send(JSON.stringify({ type: 'Turn', transcript: 'It is Monday.', end_of_turn: true }))
+  })
+  const url = `ws://localhost:${(service.address() as AddressInfo).port}`
+  try {
+    const text = await new Promise(resolve => {
+      const live = assemblyLive({ key: 'secret', url })(
+        said => {
+          live.end()
+          resolve(said)
+        },
+        () => resolve('failed'),
+      )
+    })
+    assert.equal(text, 'It is Monday.')
+  } finally {
+    service.close()
+  }
+})
