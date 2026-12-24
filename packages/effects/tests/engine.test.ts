@@ -249,6 +249,16 @@ describe('a run', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('ends when the camera ended while the model loaded', async () => {
+    const camera = new FakeTrack()
+    const started = start('light', camera)
+    camera.stop()
+    const run = await started
+    expect(run.track.readyState).toBe('ended')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(() => run.stop()).not.toThrow()
+  })
+
   it('refuses a canvas with no track, and draws no more', async () => {
     tracks = []
     await expect(start()).rejects.toThrow('The canvas gives no video track.')

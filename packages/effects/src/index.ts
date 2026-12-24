@@ -167,6 +167,8 @@ async function run(
   }
   // A camera that ends (the person unplugs it) ends the run.
   camera.addEventListener('ended', stop, { once: true })
+  // The camera can end while the model loads, and then there is no event.
+  if (camera.readyState === 'ended') stop()
   return { track, stop }
 }
 
