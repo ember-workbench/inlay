@@ -700,6 +700,24 @@ describe('sheetCollab: the steps of the undo', () => {
     expect(readSheet(handle).names).toEqual([])
   })
 
+  it('has a step for the ops before an op that fails, and a new step ends the redo', async () => {
+    const sheet = await open()
+    await sheet.collab.apply([size(100)])
+    await sheet.collab.undo()
+    const broken = {
+      ...size(120),
+      get sizes(): Record<string, number> {
+        throw new Error('no sizes')
+      },
+    }
+    const note: SheetWireOp = { type: 'setNote', ...cell('r1', 'a'), note: 'x' }
+    await expect(sheet.collab.apply([note, broken])).rejects.toThrow('no sizes')
+    expect(readSheet(sheet.handle).sheets[0]!.cells).toHaveLength(1)
+    expect(await sheet.collab.redo()).toEqual([])
+    await sheet.collab.undo()
+    expect(readSheet(sheet.handle).sheets[0]!.cells).toEqual([])
+  })
+
   it('takes two applies with no group as two steps, also after a group', async () => {
     const sheet = await open()
     await sheet.collab.apply([size(100)], { group: 'drag' })

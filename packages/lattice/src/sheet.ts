@@ -1195,21 +1195,26 @@ export function sheetCollab(
       ]
     })
 
+  /** Applies `ops` one at a time, and pushes the ops that undo them, also when an op fails. */
   async function local(
     ops: readonly SheetWireOp[],
     history: SheetWireOp[][],
+    applied: SheetWireOp[] = [],
   ): Promise<SheetWireOp[]> {
-    const applied: SheetWireOp[] = []
     const inverse: SheetWireOp[] = []
-    for (const op of ops) {
-      const fit = fits(book, op)
-      if (!fit) continue
-      inverse.unshift(...inverseOf(book, fit))
-      await book.apply([fit])
-      writeSheetOps(handle, [fit], origin)
-      applied.push(fit)
+    try {
+      for (const op of ops) {
+        const fit = fits(book, op)
+        if (!fit) continue
+        const back = inverseOf(book, fit)
+        await book.apply([fit])
+        writeSheetOps(handle, [fit], origin)
+        inverse.unshift(...back)
+        applied.push(fit)
+      }
+    } finally {
+      if (applied.length) history.push(inverse)
     }
-    if (applied.length) history.push(inverse)
     return applied
   }
 
@@ -1316,10 +1321,15 @@ export function sheetCollab(
       serial(async () => {
         // A later apply of a group keeps the undo step of its first apply, with the old size.
         const same = options.group !== undefined && options.group === group
-        const applied = await local(ops, same ? [] : undoStack)
-        if (!applied.length) return
-        redoStack.length = 0
-        group = options.group
+        const applied: SheetWireOp[] = []
+        try {
+          await local(ops, same ? [] : undoStack, applied)
+        } finally {
+          if (applied.length) {
+            redoStack.length = 0
+            group = options.group
+          }
+        }
       }),
     undo: () => step(undoStack, redoStack),
     redo: () => step(redoStack, undoStack),
