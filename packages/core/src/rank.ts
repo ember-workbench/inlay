@@ -3,6 +3,8 @@
 
 /** The digits of a rank, in the order of their character codes. */
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+/** The last digit. */
+const LAST = 'z'
 const VALID = /^[0-9A-Za-z]*[1-9A-Za-z]$/
 
 /** True when `rank` is a valid rank: `rankBetween` can use it. A rank from a peer is not trusted. */
@@ -16,18 +18,31 @@ function check(rank: string): void {
   }
 }
 
-/** The midpoint of two fractions `0.a` and `0.b`. `b` null is 1. `a` < `b`. */
-function midpoint(a: string, b: string | null): string {
-  if (b !== null) {
-    let n = 0
-    while ((a[n] ?? '0') === b[n]) n++
-    if (n > 0) return b.slice(0, n) + midpoint(a.slice(n), b.slice(n))
-  }
+/** A digit after the first digit of `a` (0 when `a` is empty), or undefined with no such digit. */
+function digitBetween(a: string, end: number): string | undefined {
   const low = a ? DIGITS.indexOf(a[0]!) : 0
-  const high = b !== null ? DIGITS.indexOf(b[0]!) : DIGITS.length
-  if (high - low > 1) return DIGITS[Math.round((low + high) / 2)]!
-  if (b !== null && b.length > 1) return b.slice(0, 1)
-  return DIGITS[low]! + midpoint(a.slice(1), null)
+  return end - low > 1 ? DIGITS[Math.round((low + end) / 2)]! : undefined
+}
+
+/**
+ * A fraction between `0.a` and 1. It keeps each `z` at the start of `a`: a peer can write a rank
+ * with very many digits, so this is a loop and not a recursion.
+ */
+function above(a: string): string {
+  let n = 0
+  while (a[n] === LAST) n++
+  return a.slice(0, n) + digitBetween(a.slice(n), DIGITS.length)!
+}
+
+/** The midpoint of two fractions `0.a` and `0.b`. `a` < `b`. */
+function midpoint(a: string, b: string): string {
+  let n = 0
+  while ((a[n] ?? '0') === b[n]) n++
+  const [low, high] = [a.slice(n), b.slice(n)]
+  const digit = digitBetween(low, DIGITS.indexOf(high[0]!))
+  if (digit !== undefined) return b.slice(0, n) + digit
+  if (high.length > 1) return b.slice(0, n + 1)
+  return b.slice(0, n) + (low[0] ?? '0') + above(low.slice(1))
 }
 
 /**
@@ -41,7 +56,7 @@ export function rankBetween(before?: string | null, after?: string | null): stri
   if (before && after && before >= after) {
     throw new RangeError(`"${before}" is not before "${after}".`)
   }
-  return midpoint(before ?? '', after || null)
+  return after ? midpoint(before ?? '', after) : above(before ?? '')
 }
 
 /** Compares two ranks, for a sort. */
