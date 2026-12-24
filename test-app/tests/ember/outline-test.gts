@@ -110,6 +110,38 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     await tree.childCount('Plan').should.be.null()
   })
 
+  test('a key that has nothing to do changes nothing, and Tab opens a closed item', async function () {
+    const items = outline('Plan', 'Build')
+    items.put({ id: 'Spec', title: 'Spec' }, { parent: 'Plan' })
+    await render(<template><Outline @records={{items}} @label="Release" /></template>)
+    const tree = new OutlineHarness(ember())
+    const lines = ['Plan', '  Spec', 'Build']
+    for (const [item, key] of [
+      ['Plan', 'Tab'],
+      ['Plan', 'Shift+Tab'],
+      ['Plan', 'Alt+ArrowUp'],
+      ['Plan', 'ArrowUp'],
+      ['Build', 'Alt+ArrowDown'],
+      ['Build', 'ArrowDown'],
+      ['Build', 'ArrowRight'],
+      ['Build', 'ArrowLeft'],
+      ['Build', 'Enter'],
+    ] as const)
+      await tree.press(item, key)
+    await tree.lines.should.deep.equal(lines)
+    await tree.selected.should.equal('Build')
+    await tree.press('Plan', 'ArrowRight')
+    await tree.selected.should.equal('Spec')
+    await tree.press('Spec', 'ArrowUp')
+    await tree.selected.should.equal('Plan')
+    await tree.press('Plan', 'ArrowLeft')
+    await tree.lines.should.deep.equal(['Plan', 'Build'])
+    await tree.press('Build', 'Tab')
+    await tree.lines.should.deep.equal(['Plan', '  Spec', '  Build'])
+    await tree.press('Build', 'Alt+ArrowUp')
+    await tree.lines.should.deep.equal(['Plan', '  Build', '  Spec'])
+  })
+
   test('a remote change shows, and a record of a deleted parent shows under the root', async function () {
     const items = outline('P', 'C')
     await render(<template><Outline @records={{items}} @label="Letters" /></template>)
