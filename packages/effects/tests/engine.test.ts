@@ -259,6 +259,13 @@ describe('a run', () => {
     expect(() => run.stop()).not.toThrow()
   })
 
+  it('does not start when the first frame fails, and frees the camera', async () => {
+    model.broken = true
+    await expect(start()).rejects.toThrow('no segments')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(video.srcObject).toBeNull()
+  })
+
   it('refuses a canvas with no track, and draws no more', async () => {
     tracks = []
     await expect(start()).rejects.toThrow('The canvas gives no video track.')

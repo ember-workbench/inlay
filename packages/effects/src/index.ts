@@ -153,16 +153,24 @@ async function run(
   // hidden tab slows a timer to about one frame each second. Upgrade to a
   // MediaStreamTrackProcessor in a worker when the browsers that the call supports all have it.
   const timer = setInterval(draw, 1000 / fps)
-  draw()
+  const free = () => {
+    clearInterval(timer)
+    video.srcObject = null
+  }
+  try {
+    draw()
+  } catch (error) {
+    free()
+    throw error
+  }
   const [track] = out.element.captureStream(fps).getVideoTracks()
   if (!track) {
-    clearInterval(timer)
+    free()
     throw new Error('The canvas gives no video track.')
   }
   const stop = () => {
-    clearInterval(timer)
+    free()
     track.stop()
-    video.srcObject = null
     camera.removeEventListener('ended', stop)
   }
   // A camera that ends (the person unplugs it) ends the run.
