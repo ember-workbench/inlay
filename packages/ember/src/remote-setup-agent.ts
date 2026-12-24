@@ -22,6 +22,38 @@ export const REMOTE_FALLBACK =
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
+type OpOf<Name extends SetupOp['op']> = Extract<SetupOp, { op: Name }>
+
+/** Writes the fields that the change gives. */
+function setMeeting(fill: SetupFill, op: OpOf<'meeting'>): void {
+  if (op.name !== undefined) fill.setName(op.name)
+  if (op.date !== undefined) fill.setDate(op.date)
+  if (op.start !== undefined) fill.setStart(op.start)
+  if (op.minutes !== undefined) fill.setMinutes(op.minutes)
+  if (op.zone !== undefined) fill.setZone(op.zone)
+}
+
+function setAgenda(fill: SetupFill, op: OpOf<'agenda'>): void {
+  if (op.mode === 'replace') for (const item of fill.agenda) fill.removeAgendaItem(item.id)
+  for (const item of op.items) fill.addAgendaItem(item.title, item.minutes)
+}
+
+/** Links the document of the library with the id, or makes a new one. */
+function addDocument(
+  fill: SetupFill,
+  op: OpOf<'add_document'>,
+  library: readonly LibraryDocument[],
+): void {
+  const linked = op.doc ? library.find(entry => entry.doc === op.doc) : undefined
+  if (linked) fill.linkDocument(linked)
+  else fill.newDocument(op.kind, op.title)
+}
+
+function setLivery(fill: SetupFill, op: OpOf<'livery'>): void {
+  if (op.colours.length > 0) fill.dropColours(op.colours)
+  if (op.brand !== undefined) fill.setBrand(op.brand)
+}
+
 /** Applies one change of the agent through the functions of the form. */
 export function applyAgentOp(
   fill: SetupFill,
@@ -30,36 +62,23 @@ export function applyAgentOp(
 ): void {
   switch (op.op) {
     case 'meeting':
-      if (op.name !== undefined) fill.setName(op.name)
-      if (op.date !== undefined) fill.setDate(op.date)
-      if (op.start !== undefined) fill.setStart(op.start)
-      if (op.minutes !== undefined) fill.setMinutes(op.minutes)
-      if (op.zone !== undefined) fill.setZone(op.zone)
-      return
+      return setMeeting(fill, op)
     case 'agenda':
-      if (op.mode === 'replace') for (const item of fill.agenda) fill.removeAgendaItem(item.id)
-      for (const item of op.items) fill.addAgendaItem(item.title, item.minutes)
-      return
+      return setAgenda(fill, op)
     case 'remove_agenda_item': {
       const item = fill.agenda.find(entry => same(entry.title, op.title))
       if (item) fill.removeAgendaItem(item.id)
       return
     }
-    case 'add_document': {
-      const linked = op.doc ? library.find(entry => entry.doc === op.doc) : undefined
-      if (linked) fill.linkDocument(linked)
-      else fill.newDocument(op.kind, op.title)
-      return
-    }
+    case 'add_document':
+      return addDocument(fill, op, library)
     case 'remove_document': {
       const document = fill.documents.find(entry => same(entry.title, op.title))
       if (document) fill.removeDocument(document.id)
       return
     }
     case 'livery':
-      if (op.colours.length > 0) fill.dropColours(op.colours)
-      if (op.brand !== undefined) fill.setBrand(op.brand)
-      return
+      return setLivery(fill, op)
   }
 }
 
@@ -110,12 +129,17 @@ export function agentDraftOf(fill: SetupFill): AgentDraft {
 const hex = (r: number, g: number, b: number) =>
   `#${[r, g, b].map(value => Math.round(value).toString(16).padStart(2, '0')).join('')}`
 
-/**
- * The main colours of an image, the most used first: the pixels in RGBA order, as a canvas
- * gives them. A colour must cover 2% of the pixels that are not clear. Near colours are one.
- */
-export function mainColours(pixels: Uint8ClampedArray, most = 6): string[] {
-  const buckets = new Map<number, { count: number; r: number; g: number; b: number }>()
+/** A colour with the number of its pixels. */
+interface ColourCount {
+  count: number
+  r: number
+  g: number
+  b: number
+}
+
+/** The sums of the pixels that are not clear, in buckets of near colours. */
+function colourBuckets(pixels: Uint8ClampedArray): { buckets: ColourCount[]; total: number } {
+  const buckets = new Map<number, ColourCount>()
   let total = 0
   for (let at = 0; at + 3 < pixels.length; at += 4) {
     if (pixels[at + 3]! < 128) continue
@@ -129,8 +153,17 @@ export function mainColours(pixels: Uint8ClampedArray, most = 6): string[] {
     buckets.set(key, bucket)
     total += 1
   }
-  const found: { r: number; g: number; b: number; count: number }[] = []
-  for (const bucket of [...buckets.values()].sort((a, b) => b.count - a.count)) {
+  return { buckets: [...buckets.values()], total }
+}
+
+/**
+ * The main colours of an image, the most used first: the pixels in RGBA order, as a canvas
+ * gives them. A colour must cover 2% of the pixels that are not clear. Near colours are one.
+ */
+export function mainColours(pixels: Uint8ClampedArray, most = 6): string[] {
+  const { buckets, total } = colourBuckets(pixels)
+  const found: ColourCount[] = []
+  for (const bucket of buckets.sort((a, b) => b.count - a.count)) {
     if (bucket.count < total * 0.02) break
     const colour = {
       r: bucket.r / bucket.count,
@@ -160,6 +193,40 @@ export interface RemoteSetupAgentOptions {
   /** The time zone of the host. Default: the zone of this browser. */
   zone?: string
   fetch?: typeof globalThis.fetch
+}
+
+/** What a turn gave so far: the id of the entry of the reply, and if the draft changed. */
+interface TurnGave {
+  reply?: number
+  summary: boolean
+}
+
+type TurnEnd = 'ok' | 'fallback'
+
+/**
+ * Gives each event of the server to `take`, one JSON value on each line, until `take` ends the
+ * turn. Undefined when the server ends with no such event.
+ */
+async function readEvents(
+  reader: ReadableStreamDefaultReader<string>,
+  take: (event: AgentEvent) => TurnEnd | undefined,
+): Promise<TurnEnd | undefined> {
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) return undefined
+    buffer += value
+    let line: number
+    while ((line = buffer.indexOf('\n')) >= 0) {
+      const raw = buffer.slice(0, line).trim()
+      buffer = buffer.slice(line + 1)
+      const end = raw === '' ? undefined : take(parseAgentEvent(JSON.parse(raw)))
+      if (end) {
+        await reader.cancel()
+        return end
+      }
+    }
+  }
 }
 
 /** The first id of an entry of the fallback agent, so the ids do not meet. */
@@ -285,76 +352,62 @@ export class RemoteSetupAgent implements SetupAgent {
     )
   }
 
-  /** Runs one turn on the server. `fallback` when the scripted agent must take it. */
-  async #stream(turn: AgentTurn, fill: SetupFill, signal: AbortSignal): Promise<'ok' | 'fallback'> {
-    let response: Response
+  /** Sends one turn. Undefined when the server is not there, or when the person stopped. */
+  async #send(turn: AgentTurn, signal: AbortSignal): Promise<Response | undefined> {
     try {
-      response = await this.#fetch(`${this.#url}/turn`, {
+      return await this.#fetch(`${this.#url}/turn`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(turn),
         signal,
       })
     } catch {
-      return signal.aborted ? 'ok' : 'fallback'
+      return undefined
     }
+  }
+
+  /** Runs one turn on the server. `fallback` when the scripted agent must take it. */
+  async #stream(turn: AgentTurn, fill: SetupFill, signal: AbortSignal): Promise<TurnEnd> {
+    const response = await this.#send(turn, signal)
+    if (!response) return signal.aborted ? 'ok' : 'fallback'
     if (!response.body) return 'fallback'
-    let reply: number | undefined
-    let summary = false
-    let ended = false
-    const take = (event: AgentEvent): 'ok' | 'fallback' | undefined => {
-      switch (event.type) {
-        case 'text':
-          this.status = undefined
-          this.#endSteps()
-          if (reply === undefined) reply = this.#add({ from: 'agent', text: '' })
-          this.#change(reply, entry => ({ ...entry, text: entry.text + event.text }))
-          return undefined
-        case 'status':
-          this.status = event.text
-          this.#endSteps()
-          this.#add({ from: 'step', text: event.text })
-          return undefined
-        case 'op':
-          applyAgentOp(fill, event.op, this.#library)
-          if (!summary) this.#add({ from: 'summary', text: '' })
-          summary = true
-          return undefined
-        case 'done':
-          return 'ok'
-        case 'error':
-          if (event.fallback) return 'fallback'
-          this.#add({ from: 'agent', text: event.message })
-          return 'ok'
-      }
-    }
+    const gave: TurnGave = { summary: false }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-    let buffer = ''
     try {
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += value
-        let line: number
-        while ((line = buffer.indexOf('\n')) >= 0) {
-          const raw = buffer.slice(0, line).trim()
-          buffer = buffer.slice(line + 1)
-          if (raw === '') continue
-          const result = take(parseAgentEvent(JSON.parse(raw)))
-          if (result) {
-            ended = true
-            await reader.cancel()
-            // A failure after a reply or a change keeps them: the scripted agent does not repeat it.
-            return result === 'fallback' && (reply !== undefined || summary) ? 'ok' : result
-          }
-        }
-      }
+      if ((await readEvents(reader, event => this.#take(event, fill, gave))) === 'ok') return 'ok'
     } catch {
       if (signal.aborted) return 'ok'
-      if (reply === undefined && !summary) return 'fallback'
     }
-    if (!ended && reply === undefined && !summary) return 'fallback'
-    return 'ok'
+    // A failure after a reply or a change keeps them: the scripted agent does not repeat it.
+    return gave.reply !== undefined || gave.summary ? 'ok' : 'fallback'
+  }
+
+  /** Shows one event of the server. Gives how the turn ends, or undefined when it goes on. */
+  #take(event: AgentEvent, fill: SetupFill, gave: TurnGave): TurnEnd | undefined {
+    switch (event.type) {
+      case 'text':
+        this.status = undefined
+        this.#endSteps()
+        gave.reply ??= this.#add({ from: 'agent', text: '' })
+        this.#change(gave.reply, entry => ({ ...entry, text: entry.text + event.text }))
+        return undefined
+      case 'status':
+        this.status = event.text
+        this.#endSteps()
+        this.#add({ from: 'step', text: event.text })
+        return undefined
+      case 'op':
+        applyAgentOp(fill, event.op, this.#library)
+        if (!gave.summary) this.#add({ from: 'summary', text: '' })
+        gave.summary = true
+        return undefined
+      case 'done':
+        return 'ok'
+      case 'error':
+        if (event.fallback) return 'fallback'
+        this.#add({ from: 'agent', text: event.message })
+        return 'ok'
+    }
   }
 
   async #fallBack(message: string, fill: SetupFill, images: readonly AgentImage[]) {

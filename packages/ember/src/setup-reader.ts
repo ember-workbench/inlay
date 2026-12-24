@@ -118,74 +118,102 @@ interface Match {
   at: number
 }
 
-/** The date of a message: an ISO date, a day and a month, today, tomorrow, or a weekday. */
-function readDate(text: string, today: string): (Match & { date: string }) | undefined {
-  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text)
-  if (iso && isRealDate(iso[0])) return { at: iso.index, date: iso[0] }
-  const year = (value: string | undefined) => (value === undefined ? undefined : Number(value))
-  const dayMonth =
-    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,})\.?(?:,?\s+(\d{4}))?(?![a-z])/gi
-  for (const match of text.matchAll(dayMonth)) {
-    const month = monthOf(match[2]!)
-    const date = month >= 0 ? dateOf(+match[1]!, month, today, year(match[3])) : undefined
+type FoundDate = Match & { date: string }
+
+/** A pattern of a day and a month, with the groups of the day, the month and the year. */
+interface DayPattern {
+  pattern: RegExp
+  day: number
+  month: number
+}
+
+const DAY_PATTERNS: readonly DayPattern[] = [
+  {
+    pattern: /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,})\.?(?:,?\s+(\d{4}))?(?![a-z])/gi,
+    day: 1,
+    month: 2,
+  },
+  {
+    pattern: /\b([a-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!:)(?:,?\s+(\d{4}))?/gi,
+    day: 2,
+    month: 1,
+  },
+]
+
+/** The first day and month of `text` in the form of `pattern`. */
+function readDay(text: string, today: string, form: DayPattern): FoundDate | undefined {
+  for (const match of text.matchAll(form.pattern)) {
+    const month = monthOf(match[form.month]!)
+    const year = match[3] === undefined ? undefined : Number(match[3])
+    const date = month >= 0 ? dateOf(+match[form.day]!, month, today, year) : undefined
     if (date) return { at: match.index, date }
-  }
-  const monthDay = /\b([a-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!:)(?:,?\s+(\d{4}))?/gi
-  for (const match of text.matchAll(monthDay)) {
-    const month = monthOf(match[1]!)
-    const date = month >= 0 ? dateOf(+match[2]!, month, today, year(match[3])) : undefined
-    if (date) return { at: match.index, date }
-  }
-  const relative = /\b(today|tonight|this (?:morning|afternoon|evening)|tomorrow)\b/i.exec(text)
-  if (relative) {
-    const days = relative[1]!.toLowerCase() === 'tomorrow' ? 1 : 0
-    return { at: relative.index, date: addDays(today, days) }
-  }
-  const weekday = new RegExp(`\\b(next\\s+)?(${DAYS.join('|')})\\b`, 'i').exec(text)
-  if (weekday) {
-    const [y, m, d] = today.split('-').map(Number)
-    const now = new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay()
-    let days = (DAYS.indexOf(weekday[2]!.toLowerCase()) - now + 7) % 7
-    if (days === 0 && weekday[1]) days = 7
-    return { at: weekday.index, date: addDays(today, days) }
   }
   return undefined
 }
 
+function readRelativeDay(text: string, today: string): FoundDate | undefined {
+  const match = /\b(today|tonight|this (?:morning|afternoon|evening)|tomorrow)\b/i.exec(text)
+  if (!match) return undefined
+  const days = match[1]!.toLowerCase() === 'tomorrow' ? 1 : 0
+  return { at: match.index, date: addDays(today, days) }
+}
+
+function readWeekday(text: string, today: string): FoundDate | undefined {
+  const match = new RegExp(`\\b(next\\s+)?(${DAYS.join('|')})\\b`, 'i').exec(text)
+  if (!match) return undefined
+  const [y, m, d] = today.split('-').map(Number)
+  const now = new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay()
+  let days = (DAYS.indexOf(match[2]!.toLowerCase()) - now + 7) % 7
+  if (days === 0 && match[1]) days = 7
+  return { at: match.index, date: addDays(today, days) }
+}
+
+/** The date of a message: an ISO date, a day and a month, today, tomorrow, or a weekday. */
+function readDate(text: string, today: string): FoundDate | undefined {
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text)
+  if (iso && isRealDate(iso[0])) return { at: iso.index, date: iso[0] }
+  for (const form of DAY_PATTERNS) {
+    const day = readDay(text, today, form)
+    if (day) return day
+  }
+  return readRelativeDay(text, today) ?? readWeekday(text, today)
+}
+
+/** `HH:MM` of an hour and its minutes. With no period, an hour of the `evening` is after noon. */
+function clock(
+  hour: number,
+  minute: string | undefined,
+  period: string | undefined,
+  evening: boolean,
+): string | undefined {
+  let h = hour
+  const p = period?.toLowerCase().replace(/\./g, '') ?? (evening ? 'pm' : undefined)
+  if (p === 'pm' && h < 12) h += 12
+  if (p === 'am' && h === 12) h = 0
+  const m = minute ?? '00'
+  return h < 24 && +m < 60 ? `${pad(h)}:${m}` : undefined
+}
+
+/** The forms of a start before and after the words `noon` and `midnight`. */
+const WITH_PERIOD = /\b(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)(?![a-z])/i
+const AFTER_WORD =
+  /\b(?:at|from|to)\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(?:min|hour|hrs?\b|h\b|st\b|nd\b|rd\b|th\b|[/-]))/i
+const WITH_COLON = /\b(\d{1,2}):(\d{2})\b/
+
 /** The start of a message: `9 pm`, `at 10`, `14:30`, `noon`. */
 function readStart(text: string): (Match & { start: string }) | undefined {
   const evening = /\b(tonight|this (?:afternoon|evening))\b/i.test(text)
-  const clock = (hour: number, minute: string | undefined, period?: string) => {
-    let h = hour
-    const p = period?.toLowerCase().replace(/\./g, '')
-    if (p === 'pm' && h < 12) h += 12
-    if (p === 'am' && h === 12) h = 0
-    if (p === undefined && evening && h < 12) h += 12
-    const m = minute ?? '00'
-    return h < 24 && +m < 60 ? `${pad(h)}:${m}` : undefined
+  const read = (pattern: RegExp) => {
+    const match = pattern.exec(text)
+    const start = match ? clock(+match[1]!, match[2], match[3], evening) : undefined
+    return match && start ? { at: match.index, start } : undefined
   }
-  const withPeriod = /\b(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)(?![a-z])/i.exec(text)
-  if (withPeriod) {
-    const start = clock(+withPeriod[1]!, withPeriod[2], withPeriod[3])
-    if (start) return { at: withPeriod.index, start }
-  }
+  const withPeriod = read(WITH_PERIOD)
+  if (withPeriod) return withPeriod
   const word = /\b(noon|midday|midnight)\b/i.exec(text)
   if (word)
     return { at: word.index, start: word[1]!.toLowerCase() === 'midnight' ? '00:00' : '12:00' }
-  const after =
-    /\b(?:at|from|to)\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(?:min|hour|hrs?\b|h\b|st\b|nd\b|rd\b|th\b|[/-]))/i.exec(
-      text,
-    )
-  if (after) {
-    const start = clock(+after[1]!, after[2])
-    if (start) return { at: after.index, start }
-  }
-  const colon = /\b(\d{1,2}):(\d{2})\b/.exec(text)
-  if (colon) {
-    const start = clock(+colon[1]!, colon[2])
-    if (start) return { at: colon.index, start }
-  }
-  return undefined
+  return read(AFTER_WORD) ?? read(WITH_COLON)
 }
 
 /** The length of a message, in minutes: `for an hour`, `45 min`, `an hour and a half`. */
@@ -236,26 +264,35 @@ function agendaPart(text: string, topic: SetupTopic | undefined) {
   return undefined
 }
 
+interface ReadItem {
+  title: string
+  minutes?: number
+}
+
+/** Adds the item of `part` to `items`. Minutes alone are those of the item before. */
+function readItem(items: ReadItem[], part: string): void {
+  const only = /^(\d+)\s*(?:min(?:ute)?s?)?$/i.exec(part)
+  const last = items.at(-1)
+  if (only && last && last.minutes === undefined) {
+    last.minutes = +only[1]!
+    return
+  }
+  const minutes = /^(.*?)[\s:–-]+(\d+)\s*(?:min(?:ute)?s?)?$/i.exec(part)
+  if (minutes && minutes[1]!.trim() !== '')
+    items.push({ title: minutes[1]!.trim(), minutes: +minutes[2]! })
+  else if (!only) items.push({ title: part })
+}
+
 /** The items of an agenda: split at lines, commas and semicolons, with `10 min` or `10` at the end. */
 function readAgenda(text: string): { title: string; minutes: number }[] {
-  const items: { title: string; minutes?: number }[] = []
+  const items: ReadItem[] = []
   for (const raw of text.split(/\n|;|,/)) {
     const part = raw
       .trim()
       .replace(/^(?:[-*•]|\d+[.)])\s+/u, '')
       .replace(/\.$/, '')
       .trim()
-    if (part === '') continue
-    const only = /^(\d+)\s*(?:min(?:ute)?s?)?$/i.exec(part)
-    const last = items.at(-1)
-    if (only && last && last.minutes === undefined) {
-      last.minutes = +only[1]!
-      continue
-    }
-    const minutes = /^(.*?)[\s:–-]+(\d+)\s*(?:min(?:ute)?s?)?$/i.exec(part)
-    if (minutes && minutes[1]!.trim() !== '')
-      items.push({ title: minutes[1]!.trim(), minutes: +minutes[2]! })
-    else if (!only) items.push({ title: part })
+    if (part !== '') readItem(items, part)
   }
   return items.map(item => ({
     title: capital(item.title),
@@ -293,6 +330,60 @@ function readMade(text: string): (Match & { kind: Exclude<Kind, 'meeting'>; titl
 const SKIP =
   /^\s*(?:no|none|nope|nothing|skip|skip it|later|not now|no thanks|n\/a)\b|\bno (?:agenda|documents?|docs|files|colou?rs)\b|\b(?:usual|default|same|current|our|my)\s+colou?rs\b|\bkeep the colou?rs\b/i
 
+/** Writes the date, the start, the length and the zone of `text` in `found`. Gives their places. */
+function readTime(text: string, today: string, found: FoundFields): number[] {
+  const marks: number[] = []
+  const date = readDate(text, today)
+  if (date) {
+    found.date = date.date
+    marks.push(date.at)
+    // "Thursday 14 January": the weekday before the day ends the name too.
+    const weekday = new RegExp(`\\b(?:${DAYS.join('|')})\\b`, 'i').exec(text)
+    if (weekday) marks.push(weekday.index)
+  }
+  const start = readStart(text)
+  if (start) {
+    found.start = start.start
+    marks.push(start.at)
+  }
+  const length = readLength(text)
+  if (length) {
+    found.minutes = length.minutes
+    marks.push(length.at)
+  }
+  const zone = readZone(text)
+  if (zone) found.zone = zone.zone
+  return marks
+}
+
+/** The documents of the library that `text` names, in the order of the text. */
+function readLinked(text: string, library: readonly LibraryDocument[]): LibraryDocument[] {
+  const lower = text.toLowerCase()
+  return library
+    .map(document => ({ document, at: lower.indexOf(document.title.toLowerCase()) }))
+    .filter(entry => entry.at >= 0)
+    .sort((a, b) => a.at - b.at)
+    .map(entry => entry.document)
+}
+
+/** The names of the fields that `found` has. */
+function foundNames(found: FoundFields): string[] {
+  const names: [boolean, string][] = [
+    [found.name !== undefined, 'Name'],
+    [found.date !== undefined, 'Date'],
+    [found.start !== undefined, 'Start'],
+    [found.minutes !== undefined, 'Length'],
+    [found.zone !== undefined, 'Time zone'],
+    [found.agenda !== undefined, 'Agenda'],
+    [found.linked.length + found.made.length > 0, 'Documents'],
+    [found.colours.length > 0, 'Colours'],
+  ]
+  return names.filter(([has]) => has).map(([, name]) => name)
+}
+
+/** The topics that the host can skip with "no". */
+const SKIPPABLE: readonly (SetupTopic | undefined)[] = ['agenda', 'documents', 'colours']
+
 /**
  * Finds the fields of the meeting in a message of the host. `topic` is the question that the
  * agent asked last: a message with no other field is the name when the agent asked for the name,
@@ -306,28 +397,7 @@ export function readAnswer(message: string, context: ReadContext): FoundFields {
   const agenda = agendaPart(text, topic)
   // The other fields are in the text that is not the agenda, so "intros 10 min" is no length.
   const rest = agenda ? `${text.slice(0, agenda.at)} ${text.slice(agenda.end)}` : text
-  const marks: number[] = []
-
-  const date = readDate(rest, today)
-  if (date) {
-    found.date = date.date
-    marks.push(date.at)
-    // "Thursday 14 January": the weekday before the day ends the name too.
-    const weekday = new RegExp(`\\b(?:${DAYS.join('|')})\\b`, 'i').exec(rest)
-    if (weekday) marks.push(weekday.index)
-  }
-  const start = readStart(rest)
-  if (start) {
-    found.start = start.start
-    marks.push(start.at)
-  }
-  const length = readLength(rest)
-  if (length) {
-    found.minutes = length.minutes
-    marks.push(length.at)
-  }
-  const zone = readZone(rest)
-  if (zone) found.zone = zone.zone
+  const marks = readTime(rest, today, found)
   if (agenda) {
     const items = readAgenda(agenda.text)
     if (items.length > 0 && !(topic === 'agenda' && SKIP.test(text))) {
@@ -336,35 +406,30 @@ export function readAnswer(message: string, context: ReadContext): FoundFields {
     }
   }
 
-  const lower = rest.toLowerCase()
-  found.linked = (context.library ?? [])
-    .map(document => ({ document, at: lower.indexOf(document.title.toLowerCase()) }))
-    .filter(entry => entry.at >= 0)
-    .sort((a, b) => a.at - b.at)
-    .map(entry => entry.document)
+  found.linked = readLinked(rest, context.library ?? [])
   const made = readMade(rest)
   found.made = made.map(({ kind, title }) => ({ kind, title }))
   marks.push(...made.map(entry => entry.at))
   found.colours = text.match(HEX_CODE) ?? []
 
-  const skippable = topic === 'agenda' || topic === 'documents' || topic === 'colours'
-  found.skip = skippable && SKIP.test(text) && found.colours.length === 0
+  found.skip = SKIPPABLE.includes(topic) && SKIP.test(text) && found.colours.length === 0
 
   found.name = readName(text, topic, marks, found.skip)
 
-  const names: [boolean, string][] = [
-    [found.name !== undefined, 'Name'],
-    [found.date !== undefined, 'Date'],
-    [found.start !== undefined, 'Start'],
-    [found.minutes !== undefined, 'Length'],
-    [found.zone !== undefined, 'Time zone'],
-    [found.agenda !== undefined, 'Agenda'],
-    [found.linked.length + found.made.length > 0, 'Documents'],
-    [found.colours.length > 0, 'Colours'],
-  ]
-  found.found = names.filter(([has]) => has).map(([, name]) => name)
+  found.found = foundNames(found)
   return found
 }
+
+/** `value` without the punctuation, the small words and the quotes around a name. */
+const tidyName = (value: string) =>
+  value
+    .replace(/[\s,.;:—–-]+$/u, '')
+    .replace(/\s+(?:on|at|for|is|this|next|from)$/i, '')
+    .replace(/^["“'‘]|["”'’]$/gu, '')
+    .trim()
+
+/** The name in `text` up to the first sentence end, comma or line end. */
+const firstPart = (text: string) => tidyName(text.split(/[,.;\n]/)[0] ?? '')
 
 /**
  * The name of the meeting: after `called` or `named`, or, when the agent asked for the name, the
@@ -376,23 +441,17 @@ function readName(
   marks: readonly number[],
   skip: boolean,
 ): string | undefined {
-  const tidy = (value: string) =>
-    value
-      .replace(/[\s,.;:—–-]+$/u, '')
-      .replace(/\s+(?:on|at|for|is|this|next|from)$/i, '')
-      .replace(/^["“'‘]|["”'’]$/gu, '')
-      .trim()
   const called = /\b(?:called|named|titled)\s+(.+)/i.exec(text)
   if (called) {
     const after = called.index + called[0].length - called[1]!.length
     const next = marks.filter(mark => mark > after)
     const end = Math.min(after + called[1]!.length, ...next)
-    const name = tidy(text.slice(after, end).split(/[,.;\n]/)[0] ?? '')
+    const name = firstPart(text.slice(after, end))
     if (name !== '') return name
   }
   if (topic !== 'name' || skip) return undefined
   const end = Math.min(text.length, ...marks)
-  const name = tidy(text.slice(0, end).split(/[,.;\n]/)[0] ?? '')
+  const name = firstPart(text.slice(0, end))
   if (name === '' || /^(?:a|an|the|our|my)?\s*meeting$/i.test(name)) return undefined
   return name
 }
