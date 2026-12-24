@@ -1,5 +1,12 @@
 # @inlay-ts/meridian
 
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [bea332e]
+  - @inlay-ts/core@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

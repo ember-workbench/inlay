@@ -1,6 +1,6 @@
 {
   "name": "@inlay-ts/effects",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Video effects for Inlay meetings: a background blur that runs in the browser of the person.",
   "license": "MIT AND Apache-2.0",
   "author": "Joe Gaudet <joe@joegaudet.com>",
