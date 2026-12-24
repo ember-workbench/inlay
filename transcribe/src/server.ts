@@ -90,23 +90,33 @@ const WHISPER_LANGUAGES = new Set(
   ).split(' '),
 )
 
-/** The language of a correct start frame, `null` for none, or undefined for a frame that is not one. */
-function startLanguage(data: RawData, binary: boolean): string | null | undefined {
-  if (binary) return undefined
-  let frame: unknown
+/** The object of a JSON text, or undefined for a text that is not JSON or has no object. */
+function jsonObject(text: string): object | undefined {
+  let value: unknown
   try {
-    frame = JSON.parse(String(data))
+    value = JSON.parse(text)
   } catch {
     return undefined
   }
-  if (typeof frame !== 'object' || frame === null) return undefined
-  const { type, language } = frame as { type?: unknown; language?: unknown }
-  if (type !== 'start') return undefined
-  if (language === undefined || language === null) return null
+  return typeof value === 'object' && value !== null ? value : undefined
+}
+
+/** The code of Whisper for a language tag, or undefined for a language that it does not know. */
+function whisperLanguage(language: unknown): string | undefined {
   if (typeof language !== 'string' || !LANGUAGE.test(language)) return undefined
   // The model reads a language, not a region: `pt-BR` is `pt`.
   const base = language.split('-')[0]!.toLowerCase()
   return WHISPER_LANGUAGES.has(base) ? base : undefined
+}
+
+/** The language of a correct start frame, `null` for none, or undefined for a frame that is not one. */
+function startLanguage(data: RawData, binary: boolean): string | null | undefined {
+  if (binary) return undefined
+  const frame = jsonObject(String(data))
+  if (!frame) return undefined
+  const { type, language } = frame as { type?: unknown; language?: unknown }
+  if (type !== 'start') return undefined
+  return language === undefined || language === null ? null : whisperLanguage(language)
 }
 
 /** A WAV file of 16-bit mono samples. A sample past -1 or 1 stays at the edge. */
@@ -150,21 +160,89 @@ async function readBody(request: IncomingMessage, most: number): Promise<string 
   return Buffer.concat(chunks).toString('utf8')
 }
 
+const isSpeakText = (text: unknown): text is string =>
+  typeof text === 'string' && text.trim() !== '' && text.length <= SPEAK_MAX_CHARS
+
+const isSpeed = (speed: unknown): speed is number =>
+  typeof speed === 'number' && speed >= 0.5 && speed <= 2
+
 /** The text and the voice of a request to `/speak`, or undefined for a wrong request. */
 function speakRequest(body: string, voices: readonly string[]) {
-  let value: unknown
-  try {
-    value = JSON.parse(body)
-  } catch {
-    return undefined
-  }
-  if (typeof value !== 'object' || value === null) return undefined
+  const value = jsonObject(body)
+  if (!value) return undefined
   const { text, voice, speed = 1 } = value as { text?: unknown; voice?: unknown; speed?: unknown }
-  if (typeof text !== 'string' || text.trim() === '' || text.length > SPEAK_MAX_CHARS) return
+  if (!isSpeakText(text)) return undefined
   const name = voice ?? voices[0]
   if (typeof name !== 'string' || !voices.includes(name)) return undefined
-  if (typeof speed !== 'number' || !(speed >= 0.5 && speed <= 2)) return undefined
+  if (!isSpeed(speed)) return undefined
   return { text: text.trim(), voice: name, speed }
+}
+
+type WavOf = (text: string, voice: string, speed: number) => Promise<Buffer>
+
+/** The WAV files of a voice: it reads one text at a time, and keeps the short texts. */
+function voiceQueue(speaker: Speaker, preload: TranscribeOptions['preload']): WavOf {
+  // The voice has a queue of its own: the transcripts of a call do not wait for it.
+  let speaking: Promise<void> = Promise.resolve()
+  /**
+   * The WAV files of short texts. A page asks for the same short words ("Okay.") each time Talk
+   * starts: from memory they cost no CPU, so the microphone of the page does not wait. The map has
+   * at most SHORT_KEPT texts, so a page cannot fill the memory.
+   */
+  const short = new Map<string, Promise<Buffer>>()
+  const render: WavOf = (text, voice, speed) => {
+    const done = speaking.then(() => speaker.speak(text, voice, speed))
+    speaking = done.then(
+      () => undefined,
+      () => undefined,
+    )
+    return done.then(({ samples, rate }) => encodeWav(samples, rate))
+  }
+  const wavOf: WavOf = (text, voice, speed) => {
+    if (text.length > SHORT_TEXT) return render(text, voice, speed)
+    const key = `${voice} ${speed} ${text}`
+    const found = short.get(key)
+    if (found) return found
+    const made = render(text, voice, speed)
+    if (short.size < SHORT_KEPT) {
+      short.set(key, made)
+      // A failure is not kept: the next request tries again.
+      made.catch(() => short.delete(key))
+    }
+    return made
+  }
+  for (const word of preload ?? [])
+    wavOf(word.text, word.voice, word.speed).catch((error: unknown) =>
+      console.error('inlay-transcribe: a short word did not render', error),
+    )
+  return wavOf
+}
+
+/**
+ * Answers a request that asks for no text: a page that is not on the list, the preflight of a
+ * page, and a method that is not POST. Gives true when it answered.
+ */
+function answered(
+  request: IncomingMessage,
+  response: ServerResponse,
+  allowed: (origin: string | undefined) => boolean,
+): boolean {
+  const origin = request.headers.origin
+  if (!allowed(origin)) {
+    response.writeHead(403).end()
+    return true
+  }
+  response.setHeader('access-control-allow-origin', origin as string)
+  response.setHeader('vary', 'origin')
+  if (request.method === 'OPTIONS') {
+    response.setHeader('access-control-allow-methods', 'POST')
+    response.setHeader('access-control-allow-headers', 'content-type')
+    response.writeHead(204).end()
+    return true
+  }
+  if (request.method === 'POST') return false
+  response.writeHead(405).end()
+  return true
 }
 
 export function createTranscribeServer(options: TranscribeOptions): TranscribeServer {
@@ -182,60 +260,23 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
   // One model reads at a time: a second reader makes the two of them slow.
   let reading: Promise<void> = Promise.resolve()
 
-  // The voice has a queue of its own: the transcripts of a call do not wait for it.
-  let speaking: Promise<void> = Promise.resolve()
+  const wavOf = options.speaker && voiceQueue(options.speaker, options.preload)
   let waiting = 0
-  /**
-   * The WAV files of short texts. A page asks for the same short words ("Okay.") each time Talk
-   * starts: from memory they cost no CPU, so the microphone of the page does not wait. The map has
-   * at most SHORT_KEPT texts, so a page cannot fill the memory.
-   */
-  const short = new Map<string, Promise<Buffer>>()
-  const render = (speaker: Speaker, text: string, voice: string, speed: number) => {
-    const done = speaking.then(() => speaker.speak(text, voice, speed))
-    speaking = done.then(
-      () => undefined,
-      () => undefined,
-    )
-    return done.then(({ samples, rate }) => encodeWav(samples, rate))
-  }
-  const wavOf = (speaker: Speaker, text: string, voice: string, speed: number) => {
-    if (text.length > SHORT_TEXT) return render(speaker, text, voice, speed)
-    const key = `${voice} ${speed} ${text}`
-    const found = short.get(key)
-    if (found) return found
-    const made = render(speaker, text, voice, speed)
-    if (short.size < SHORT_KEPT) {
-      short.set(key, made)
-      // A failure is not kept: the next request tries again.
-      made.catch(() => short.delete(key))
-    }
-    return made
-  }
-  if (options.speaker)
-    for (const word of options.preload ?? [])
-      wavOf(options.speaker, word.text, word.voice, word.speed).catch((error: unknown) =>
-        console.error('inlay-transcribe: a short word did not render', error),
-      )
 
-  const speak = async (request: IncomingMessage, response: ServerResponse, speaker: Speaker) => {
-    const origin = request.headers.origin
-    if (!allowed(origin)) return void response.writeHead(403).end()
-    response.setHeader('access-control-allow-origin', origin as string)
-    response.setHeader('vary', 'origin')
-    if (request.method === 'OPTIONS') {
-      response.setHeader('access-control-allow-methods', 'POST')
-      response.setHeader('access-control-allow-headers', 'content-type')
-      return void response.writeHead(204).end()
-    }
-    if (request.method !== 'POST') return void response.writeHead(405).end()
+  const speak = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    speaker: Speaker,
+    wavOf: WavOf,
+  ) => {
+    if (answered(request, response, allowed)) return
     const body = await readBody(request, 8 * 1024)
     const asked = body === undefined ? undefined : speakRequest(body, speaker.voices)
     if (!asked) return void response.writeHead(400).end()
     if (waiting >= SPEAK_QUEUE) return void response.writeHead(503).end()
     waiting += 1
     try {
-      const wav = await wavOf(speaker, asked.text, asked.voice, asked.speed)
+      const wav = await wavOf(asked.text, asked.voice, asked.speed)
       response.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' })
       response.end(wav)
     } catch (error) {
@@ -247,8 +288,8 @@ export function createTranscribeServer(options: TranscribeOptions): TranscribeSe
   }
 
   const http = createServer((request, response) => {
-    if (request.url === '/speak' && options.speaker) {
-      void speak(request, response, options.speaker)
+    if (request.url === '/speak' && options.speaker && wavOf) {
+      void speak(request, response, options.speaker, wavOf)
       return
     }
     const health = request.url === '/health'
