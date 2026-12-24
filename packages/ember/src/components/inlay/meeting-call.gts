@@ -428,6 +428,9 @@ const SPOKEN_ON_SPEAKER_STYLE = htmlSafe(
 )
 /** A line of the transcript is a caption for this time, in milliseconds. */
 const CAPTION_LIFE = 8000
+/** One CSS colour: a hex colour, a name, a custom property, or a colour function with numbers. */
+const COLOUR =
+  /^(?:#[0-9a-f]{3,8}|[a-z]+|var\(--[\w-]+\)|(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\([\d\s.,%/a-z+-]+\))$/i
 const SHOW_SELF_STYLE = htmlSafe(
   'height: 2rem; padding: 0 0.75rem; border: 0; border-radius: 0.4375rem; ' +
     'background: #ffffff; color: #1f2430; font: inherit; cursor: pointer',
@@ -1528,8 +1531,11 @@ export default class MeetingCall
   #avatar(tile: CallTile, tiles: readonly CallTile[]): SafeString {
     if (tile.local) return INITIALS_STYLE
     const index = tiles.filter(other => !other.local).findIndex(other => other.id === tile.id)
+    const own = this.args.colourOf?.(tile.id)
     const colour =
-      this.args.colourOf?.(tile.id) ?? AVATAR_COLOURS[Math.max(0, index) % AVATAR_COLOURS.length]
+      own !== undefined && COLOUR.test(own)
+        ? own
+        : AVATAR_COLOURS[Math.max(0, index) % AVATAR_COLOURS.length]
     return htmlSafe(`${AVATAR_BASE}; background: ${colour}; color: #ffffff`)
   }
 
