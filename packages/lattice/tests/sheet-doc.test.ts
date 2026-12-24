@@ -207,6 +207,24 @@ describe('readSheet: the cells', () => {
   })
 })
 
+describe('readSheet: a value of a peer', () => {
+  it('drops a value that is not a cell value, and a sheet with no size has no sizes', () => {
+    const handle = sheetHandle()
+    const values: JsonValue[] = [{ value: [1] }, { value: { a: 1 } }, { value: { error: '#N/A' } }]
+    values.forEach((value, index) =>
+      handle.map('sheet:cells').set(key('s1', `r${index + 1}`, 'a'), value),
+    )
+    const { sheet } = sheetAfter([], handle)
+    expect(sheet.cells).toStrictEqual([
+      { row: 'r1', col: 'a' },
+      { row: 'r2', col: 'a' },
+      { row: 'r3', col: 'a', value: { error: '#N/A' } },
+    ])
+    expect(Object.keys(sheet)).not.toContain('colSizes')
+    expect(Object.keys(sheet)).not.toContain('rowSizes')
+  })
+})
+
 describe('writeSheetOps: the rows and the columns', () => {
   it('inserts rows and columns before a line, at the end, and at the end for an unknown line', () => {
     const { sheet } = sheetAfter([

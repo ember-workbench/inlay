@@ -265,6 +265,14 @@ function parseKey(key: string): string[] | null {
   }
 }
 
+/** The cell of a key of a cell map, or null for a key that this code did not write. */
+function parseCellKey(key: string): CellRef | null {
+  const parts = parseKey(key)
+  if (!parts || parts.length !== 3) return null
+  const [sheet = '', row = '', col = ''] = parts
+  return { sheet, row, col }
+}
+
 function isCellValue(value: JsonValue | undefined): value is CellValue {
   if (value === null || ['number', 'string', 'boolean'].includes(typeof value)) return true
   return isObject(value) && typeof value['error'] === 'string'
@@ -496,17 +504,20 @@ export function writeSheetOps(
   for (const op of ops) writeOp(writer, op)
 }
 
+/** Puts the formula or the value of a stored cell into `cell`. The formula wins. */
+function readContent(cell: Pick<SheetCell, 'value' | 'formula'>, stored: JsonValue | undefined) {
+  if (!isObject(stored)) return
+  if (typeof stored['formula'] === 'string') cell.formula = stored['formula']
+  else if (isCellValue(stored['value'])) cell.value = stored['value']
+}
+
 /** The fields of the cell at `key` from the four cell maps, with the style as JSON. */
 function readCell(
   handle: KindHandle,
   key: string,
 ): Omit<SheetCell, 'style'> & { style?: SheetStyle } {
   const cell: Omit<SheetCell, 'style'> & { style?: SheetStyle } = {}
-  const stored = handle.map(CELLS).get(key)
-  if (isObject(stored)) {
-    if (typeof stored['formula'] === 'string') cell.formula = stored['formula']
-    else if (isCellValue(stored['value'])) cell.value = stored['value']
-  }
+  readContent(cell, handle.map(CELLS).get(key))
   const note = handle.map(NOTES).get(key)
   if (typeof note === 'string') cell.note = note
   const format = handle.map(FORMATS).get(key)
@@ -553,7 +564,7 @@ function readFrozen(frozen: Settings['frozen'], sheet: string, value: JsonValue)
 /** Reads the size of one line. `parts` is the key: `size`, the sheet, the axis and the line. */
 function readSize(sizes: Settings['sizes'], parts: string[], value: JsonValue): void {
   if (parts.length !== 4 || !isSize(value)) return
-  const [, a = '', axis, id = ''] = parts
+  const [, a, axis, id] = parts as [string, string, string, string]
   if (axis !== 'rows' && axis !== 'cols') return
   const sheet = sizes.get(a) ?? { rows: {}, cols: {} }
   // The limits of Lattice: the workbook keeps the same size, so no diff sends it again.
@@ -564,7 +575,7 @@ function readSize(sizes: Settings['sizes'], parts: string[], value: JsonValue): 
 /** Reads one merge. `parts` is the key: `merge`, the sheet and the four lines of the area. */
 function readMerge(merges: Settings['merges'], parts: string[], value: JsonValue): void {
   if (value !== true || parts.length !== 6) return
-  const [, a = '', r1 = '', c1 = '', r2 = '', c2 = ''] = parts
+  const [, a, r1, c1, r2, c2] = parts as [string, string, string, string, string, string]
   merges.set(a, [
     ...(merges.get(a) ?? []),
     { start: { row: r1, col: c1 }, end: { row: r2, col: c2 } },
@@ -617,15 +628,24 @@ function readSettings(handle: KindHandle): Settings {
   return { ...settings, names: uniqueNames(settings.names) }
 }
 
-/**
- * The document as a Lattice `WorkbookDoc`. A cell, a merge or a frozen pane of a row, a column or
- * a sheet that is not there is not in it.
- */
-export function readSheet(handle: KindHandle): SheetDoc {
-  const axes = readAxes(new Records(handle.map(RECORDS)))
-  const settings = readSettings(handle)
+/** Gives each different style of the document an id, and keeps the styles by id. */
+function styleSheet() {
   const styles: Record<string, SheetStyle> = {}
-  const styleIds = new Map<string, string>()
+  const ids = new Map<string, string>()
+  return {
+    styles,
+    idOf(style: SheetStyle): string {
+      const json = JSON.stringify(style)
+      const id = ids.get(json) ?? `s${ids.size + 1}`
+      ids.set(json, id)
+      styles[id] = style
+      return id
+    },
+  }
+}
+
+/** The keys of the cells of each sheet, with the row and the column of each key. */
+function cellKeys(handle: KindHandle): Map<string, { key: string; row: string; col: string }[]> {
   const keys = new Set(
     CELL_MAPS.flatMap(name =>
       handle
@@ -634,50 +654,61 @@ export function readSheet(handle: KindHandle): SheetDoc {
         .map(([key]) => key),
     ),
   )
+  const sheets = new Map<string, { key: string; row: string; col: string }[]>()
+  for (const key of keys) {
+    const ref = parseCellKey(key)
+    if (!ref) continue
+    const cells = sheets.get(ref.sheet) ?? []
+    cells.push({ key, row: ref.row, col: ref.col })
+    sheets.set(ref.sheet, cells)
+  }
+  return sheets
+}
+
+/** The place of each id of an axis. */
+const places = (ids: readonly string[]) => new Map(ids.map((id, index) => [id, index]))
+
+/** The frozen panes, the sizes and the merges of a sheet, for the lines that the sheet has. */
+function areasOf(settings: Settings, { id, rows, cols }: Axes['sheets'][number]) {
+  const live = { rows: new Set(rows), cols: new Set(cols) }
+  const inSheet = ({ start, end }: Area) =>
+    [start.row, end.row].every(row => live.rows.has(row)) &&
+    [start.col, end.col].every(col => live.cols.has(col))
+  const frozen = settings.frozen.get(id) ?? { rows: 0, cols: 0 }
+  const sizes = settings.sizes.get(id)
+  const colSizes = sizesOf(sizes?.cols, live.cols)
+  const rowSizes = sizesOf(sizes?.rows, live.rows)
+  return {
+    sizes: { ...(colSizes && { colSizes }), ...(rowSizes && { rowSizes }) },
+    frozen: { rows: clamp(frozen.rows, rows.length), cols: clamp(frozen.cols, cols.length) },
+    merges: (settings.merges.get(id) ?? []).filter(inSheet),
+  }
+}
+
+/**
+ * The document as a Lattice `WorkbookDoc`. A cell, a merge or a frozen pane of a row, a column or
+ * a sheet that is not there is not in it.
+ */
+export function readSheet(handle: KindHandle): SheetDoc {
+  const axes = readAxes(new Records(handle.map(RECORDS)))
+  const settings = readSettings(handle)
+  const { styles, idOf } = styleSheet()
+  const keys = cellKeys(handle)
   const sheets = axes.sheets.map((sheet): SheetData => {
-    const rows = new Set(sheet.rows)
-    const cols = new Set(sheet.cols)
-    const rowIndex = new Map(sheet.rows.map((id, index) => [id, index]))
-    const colIndex = new Map(sheet.cols.map((id, index) => [id, index]))
-    const cells = [...keys]
-      .flatMap(key => {
-        const parts = parseKey(key)
-        if (!parts || parts.length !== 3) return []
-        const [id, row = '', col = ''] = parts
-        if (id !== sheet.id || !rows.has(row) || !cols.has(col)) return []
-        const { style, ...fields } = readCell(handle, key)
-        const cell: SheetData['cells'][number] = { row, col, ...fields }
-        if (style) {
-          const json = JSON.stringify(style)
-          const styleId = styleIds.get(json) ?? `s${styleIds.size + 1}`
-          styleIds.set(json, styleId)
-          styles[styleId] = style
-          cell.style = styleId
-        }
-        return [cell]
-      })
-      .sort((a, b) => {
-        const row = (rowIndex.get(a.row) ?? 0) - (rowIndex.get(b.row) ?? 0)
-        return row || (colIndex.get(a.col) ?? 0) - (colIndex.get(b.col) ?? 0)
-      })
-    const inSheet = (area: Area) =>
-      [area.start.row, area.end.row].every(id => rows.has(id)) &&
-      [area.start.col, area.end.col].every(id => cols.has(id))
-    const frozen = settings.frozen.get(sheet.id) ?? { rows: 0, cols: 0 }
-    const sizes = settings.sizes.get(sheet.id)
-    const colSizes = sizesOf(sizes?.cols, cols)
-    const rowSizes = sizesOf(sizes?.rows, rows)
-    return {
-      ...sheet,
-      ...(colSizes && { colSizes }),
-      ...(rowSizes && { rowSizes }),
-      cells,
-      frozen: {
-        rows: clamp(frozen.rows, sheet.rows.length),
-        cols: clamp(frozen.cols, sheet.cols.length),
-      },
-      merges: (settings.merges.get(sheet.id) ?? []).filter(inSheet),
+    const rows = places(sheet.rows)
+    const cols = places(sheet.cols)
+    const cells: { place: [row: number, col: number]; cell: SheetData['cells'][number] }[] = []
+    for (const { key, row, col } of keys.get(sheet.id) ?? []) {
+      const place = [rows.get(row), cols.get(col)] as const
+      if (place[0] === undefined || place[1] === undefined) continue
+      const { style, ...fields } = readCell(handle, key)
+      const cell: SheetData['cells'][number] = { row, col, ...fields }
+      if (style) cell.style = idOf(style)
+      cells.push({ place: [place[0], place[1]], cell })
     }
+    cells.sort((a, b) => a.place[0] - b.place[0] || a.place[1] - b.place[1])
+    const { sizes, frozen, merges } = areasOf(settings, sheet)
+    return { ...sheet, ...sizes, cells: cells.map(({ cell }) => cell), frozen, merges }
   })
   const names = [...settings.names].map(([name, ref]) => ({ name, ref }))
   return { sheets, names, styles }
@@ -891,6 +922,17 @@ function inserts(
   return ops
 }
 
+/** The op that deletes the lines of `current` that `next` does not have, or no op. */
+function deletes(
+  { sheet, axis }: { sheet: string; axis: Axis },
+  current: readonly string[],
+  next: readonly string[],
+): SheetWireOp[] {
+  const stay = new Set(next)
+  const ids = current.filter(id => !stay.has(id))
+  return ids.length ? [{ type: axis === 'rows' ? 'deleteRows' : 'deleteCols', sheet, ids }] : []
+}
+
 /** The document and the workbook of one `sheetCollab`. */
 interface Sync {
   handle: KindHandle
@@ -994,15 +1036,7 @@ function lineOps(diff: Diff, model: SheetModel, sheet: SheetData): void {
   for (const axis of ['rows', 'cols'] as const) {
     const added = inserts({ sheet: sheet.id, axis }, model[axis], sheet[axis])
     diff.adds.push(...added)
-    const next = new Set(sheet[axis])
-    const gone = model[axis].filter(id => !next.has(id))
-    if (gone.length) {
-      diff.deletes.push({
-        type: axis === 'rows' ? 'deleteRows' : 'deleteCols',
-        sheet: sheet.id,
-        ids: gone,
-      })
-    }
+    diff.deletes.push(...deletes({ sheet: sheet.id, axis }, model[axis], sheet[axis]))
     if (added.length) touchLines(diff, sheet, { axis, added })
   }
 }
@@ -1034,7 +1068,11 @@ function areaOps(settings: SheetWireOp[], model: SheetModel | undefined, sheet: 
   const frozen = model?.frozen ?? { rows: 0, cols: 0 }
   if (!sameJson(frozen, sheet.frozen))
     settings.push({ type: 'freeze', sheet: sheet.id, ...sheet.frozen })
-  const merges = model?.merges ?? []
+  mergeOps(settings, model?.merges ?? [], sheet)
+}
+
+/** The ops for the merges that differ. */
+function mergeOps(settings: SheetWireOp[], merges: readonly Area[], sheet: SheetData): void {
   for (const area of sheet.merges) {
     if (!merges.some(m => sameArea(m, area)))
       settings.push({ type: 'merge', range: { sheet: sheet.id, ...area } })
@@ -1075,12 +1113,10 @@ type Lines = Map<string, { rows: Set<string>; cols: Set<string> }>
 function touchedOps(sync: Sync, lines: Lines, touched: Diff['touched']): SheetWireOp[] {
   const cells: SheetWireOp[] = []
   for (const [key, maps] of touched) {
-    const parts = parseKey(key)
-    if (!parts || parts.length !== 3) continue
-    const [sheet = '', row = '', col = ''] = parts
-    const sheetLines = lines.get(sheet)
-    if (!sheetLines?.rows.has(row) || !sheetLines.cols.has(col)) continue
-    cells.push(...cellOps(sync, { sheet, row, col }, maps))
+    const ref = parseCellKey(key)
+    const sheet = ref && lines.get(ref.sheet)
+    if (!ref || !sheet?.rows.has(ref.row) || !sheet.cols.has(ref.col)) continue
+    cells.push(...cellOps(sync, ref, maps))
   }
   return cells
 }
@@ -1118,23 +1154,19 @@ function readCellRef(value: JsonValue | undefined): CellRef | null {
     : null
 }
 
+/** A corner of a range from JSON, or null. */
+function readCorner(value: JsonValue | undefined): Area['start'] | null {
+  if (!isObject(value)) return null
+  const { row, col } = value
+  return typeof row === 'string' && typeof col === 'string' ? { row, col } : null
+}
+
 /** A range from JSON, or null. */
 function readRange(value: JsonValue | undefined): RangeRef | null {
   if (!isObject(value) || typeof value['sheet'] !== 'string') return null
-  const start = readCellRef({
-    ...(isObject(value['start']) ? value['start'] : {}),
-    sheet: value['sheet'],
-  })
-  const end = readCellRef({
-    ...(isObject(value['end']) ? value['end'] : {}),
-    sheet: value['sheet'],
-  })
-  if (!start || !end) return null
-  return {
-    sheet: value['sheet'],
-    start: { row: start.row, col: start.col },
-    end: { row: end.row, col: end.col },
-  }
+  const start = readCorner(value['start'])
+  const end = readCorner(value['end'])
+  return start && end && { sheet: value['sheet'], start, end }
 }
 
 /** The cursor, the range and the edited cell of a person. */
@@ -1148,6 +1180,44 @@ function readPresence(value: JsonValue): Presence | null {
     cursor: readCellRef(presence['cursor']),
     selection: readRange(presence['selection']),
     editing: readCellRef(presence['editing']),
+  }
+}
+
+/** Makes a function that runs each work after the work before it, also when that one fails. */
+function serialQueue(): <T>(work: () => Promise<T>) => Promise<T> {
+  let queue: Promise<unknown> = Promise.resolve()
+  return work => {
+    const next = queue.then(work)
+    queue = next.catch(() => undefined)
+    return next
+  }
+}
+
+const cellJson = (ref: CellRef | null): JsonValue =>
+  ref && { sheet: ref.sheet, row: ref.row, col: ref.col }
+const rangeJson = (ref: RangeRef | null): JsonValue =>
+  ref && { sheet: ref.sheet, start: { ...ref.start }, end: { ...ref.end } }
+
+/** The two functions of a collab that write the presence of the user to the view. */
+function presenceWriter(handle: SheetHandle): Pick<SheetCollab, 'setPresence' | 'setEditing'> {
+  let me: Presence = { cursor: null, selection: null, editing: null }
+  const write = () =>
+    handle.awareness.setLocalStateField('view', {
+      sheet: {
+        cursor: cellJson(me.cursor),
+        selection: rangeJson(me.selection),
+        editing: cellJson(me.editing),
+      },
+    })
+  return {
+    setPresence(state) {
+      me = { ...me, cursor: state.cursor, selection: state.selection }
+      write()
+    },
+    setEditing(cell) {
+      me = { ...me, editing: cell }
+      write()
+    },
   }
 }
 
@@ -1167,18 +1237,12 @@ export function sheetCollab(
   const origin = Symbol('sheetCollab')
   const undoStack: SheetWireOp[][] = []
   const redoStack: SheetWireOp[][] = []
-  let queue: Promise<unknown> = Promise.resolve()
   let changed = new Map<string, Set<CellMap>>()
   let scheduled = false
   /** The group of the last apply: Lattice gives each op of one resize drag the same group. */
   let group: string | undefined
-  let me: Presence = { cursor: null, selection: null, editing: null }
-  /** Runs `work` after the work before it, so a diff never reads a workbook in an apply. */
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = queue.then(work)
-    queue = next.catch(() => undefined)
-    return next
-  }
+  // A diff never reads a workbook in an apply.
+  const serial = serialQueue()
 
   const readPeers = (): SheetPeer[] =>
     views(handle.awareness).flatMap(peer => {
@@ -1300,19 +1364,6 @@ export function sheetCollab(
 
   const stops = listen()
 
-  const cellJson = (ref: CellRef | null): JsonValue =>
-    ref && { sheet: ref.sheet, row: ref.row, col: ref.col }
-  const rangeJson = (ref: RangeRef | null): JsonValue =>
-    ref && { sheet: ref.sheet, start: { ...ref.start }, end: { ...ref.end } }
-  const writePresence = () =>
-    handle.awareness.setLocalStateField('view', {
-      sheet: {
-        cursor: cellJson(me.cursor),
-        selection: rangeJson(me.selection),
-        editing: cellJson(me.editing),
-      },
-    })
-
   const collab: InlaySheetCollab & { peers: SheetPeer[] } = {
     peers: readPeers(),
     onPresence: undefined,
@@ -1333,14 +1384,7 @@ export function sheetCollab(
       }),
     undo: () => step(undoStack, redoStack),
     redo: () => step(redoStack, undoStack),
-    setPresence(state) {
-      me = { ...me, cursor: state.cursor, selection: state.selection }
-      writePresence()
-    },
-    setEditing(cell) {
-      me = { ...me, editing: cell }
-      writePresence()
-    },
+    ...presenceWriter(handle),
     settled: () => serial(() => Promise.resolve()),
     destroy: () => stops.forEach(stop => stop()),
   }
