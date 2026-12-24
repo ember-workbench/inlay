@@ -13,13 +13,13 @@ const WIDE = typeof matchMedia === 'function' && matchMedia('(min-width: 861px)'
 
 /**
  * The guide's chrome: header, contents and the shared Ember Workbench footer. The hero route and the
- * embed route (the live demos of the landing page, in frames) have no chrome.
+ * embed route (the live demos of the landing page, in frames) and the meet route have no chrome.
  */
 export default class Application extends Component {
   @service declare router: RouterService
 
   get bare(): boolean {
-    return this.router.currentRouteName === 'hero' || this.router.currentRouteName === 'embed'
+    return ['hero', 'embed', 'meet', 'meet-link'].includes(this.router.currentRouteName ?? '')
   }
 
   <template>

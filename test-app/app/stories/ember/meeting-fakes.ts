@@ -2,8 +2,8 @@
 // A camera is a canvas stream with a colour and a name. A microphone is the stream of a silent
 // Web Audio node. The call is a `CallLike` in memory.
 import { tracked } from '@glimmer/tracking'
-import { Meeting, MemoryMap } from '@inlay-ts/core'
-import type { RecordMap } from '@inlay-ts/core'
+import { Meeting, MemoryMap, registerTranscriber } from '@inlay-ts/core'
+import type { AudioPlace, RecordMap, TranscriptText } from '@inlay-ts/core'
 import type {
   CallLike,
   CallMediaTrack,
@@ -112,7 +112,10 @@ export class FakeDevices implements MeetingDevices {
     }
     if (constraints.video) {
       const camera = id(constraints.video)
-      this.log = [...this.log, `video ${camera}`]
+      // The height that the page asked for, when it asked for one: `video cam-usb 720`.
+      const height = typeof constraints.video === 'object' ? constraints.video.height : undefined
+      const ideal = typeof height === 'object' ? ` ${height.ideal ?? ''}` : ''
+      this.log = [...this.log, `video ${camera}${ideal}`]
       const label = camera === 'cam-usb' ? 'USB camera' : 'Front camera'
       tracks.push(fakeVideo(label, COLOURS[camera] ?? '#1e3a8a'))
     }
@@ -217,6 +220,12 @@ export class FakeCall implements CallLike {
     this.#emit()
   }
 
+  /** Sets the state of the link to an other peer, for example `disconnected`. */
+  setLink(peer: string, state: CallPeerLike['state']): void {
+    this.peers = this.peers.map(entry => (entry.peer === peer ? { ...entry, state } : entry))
+    this.#emit()
+  }
+
   /** Removes an other peer and its tracks. */
   removePeer(peer: string): void {
     this.peers = this.peers.filter(entry => entry.peer !== peer)
@@ -230,6 +239,51 @@ export class FakeCall implements CallLike {
 
   #emit() {
     for (const listener of [...this.#listeners]) listener()
+  }
+}
+
+/**
+ * A transcriber in memory, registered as the engine `id`. `say` gives a text, as an engine does
+ * for the words of the user. `end` is an error of the engine. `log` has `start` and `stop`. `remove` takes the engine out of the
+ * registry.
+ */
+export class FakeTranscriber {
+  @tracked log: string[] = []
+  readonly remove: () => void
+  // A render can start the engine, and a render must not read a tracked field before it writes it.
+  #log: string[] = []
+  #onText: ((text: TranscriptText) => void) | undefined
+  #onEnd: (() => void) | undefined
+
+  constructor(id: string, audio: AudioPlace = 'device') {
+    this.remove = registerTranscriber(id, {
+      audio,
+      create: () => ({
+        start: (_track, onText, onEnd) => {
+          this.#add('start')
+          this.#onText = onText
+          this.#onEnd = onEnd
+        },
+        stop: () => {
+          this.#add('stop')
+          this.#onText = undefined
+        },
+      }),
+    })
+  }
+
+  #add(entry: string): void {
+    this.#log.push(entry)
+    this.log = [...this.#log]
+  }
+
+  /** The engine ends with an error, as when a server closes the connection. */
+  end(): void {
+    this.#onEnd?.()
+  }
+
+  say(text: string, final = true): void {
+    this.#onText?.({ text, final })
   }
 }
 
@@ -253,6 +307,7 @@ export const NAMES: Record<string, string> = {
   ben: 'Ben Okafor',
   chi: 'Chi Nguyen',
   dan: 'Dan Ross',
+  eve: 'Eve Stone',
 }
 
 export const nameOf = (peer: string): string => NAMES[peer] ?? peer

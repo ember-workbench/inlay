@@ -1,4 +1,4 @@
-import { Harness, testId } from '@harnessed-ts/core'
+import { Harness, role, testId } from '@harnessed-ts/core'
 import { InlayHarness } from './inlay-harness'
 
 /**
@@ -33,6 +33,20 @@ export class SlidesHarness extends InlayHarness {
   /** Presses `key` (for example `Alt+ArrowUp`) on the slide `title`. */
   async press(title: string, key: string): Promise<void> {
     await (await this.#slide(title)).press(key)
+  }
+
+  /** False for the stage form of the deck (`@presenter`), which has no list of slides. */
+  async hasList(): Promise<boolean> {
+    return (await this.elementBy(role('list')).count()) > 0
+  }
+
+  /** The place of the shown slide in the deck, as `{ slide: 2, of: 3 }`. */
+  async place(): Promise<{ slide: number; of: number }> {
+    const body = this.elementBy(testId('inlay-slides-body'))
+    return {
+      slide: Number(await body.attribute('data-slide')),
+      of: Number(await body.attribute('data-slides')),
+    }
   }
 
   /** The names of the people that the user can follow. */

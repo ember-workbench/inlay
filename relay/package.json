@@ -2,7 +2,7 @@
   "name": "inlay-relay",
   "version": "0.0.0",
   "private": true,
-  "description": "The demo relay of Inlay: a Dovetail server on Vercel Functions (ADR 0003).",
+  "description": "The demo relay of Inlay: a Dovetail server on Vercel Functions or as one Node server (ADR 0003).",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -14,11 +14,15 @@
     "build": "node scripts/vercel-build.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@dovetail-ts/crdt-yjs": "^2.3.1",
     "@dovetail-ts/server": "^2.3.1",
+    "@inlay-ts/storage": "workspace:*",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@inlay-ts/core": "workspace:*",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.27.7"
   }

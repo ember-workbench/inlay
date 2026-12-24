@@ -71,10 +71,16 @@ bus (Lumberyard ADR-0007).
 - **Paths.** Only two paths are open: the WebSocket upgrade on `/ws` and the purge. Each other
   request and upgrade gets 404, so the HTTP routes of Dovetail (`/sse`, the notifications) stay
   closed. A client can forge an `Origin` header, so the Origin check does not protect them.
-- **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev` and
+- **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev`,
+  `https://meet.inlay.ember-workbench.dev` (the meet page, see below) and
   `http://localhost:<port>` can open the WebSocket. An upgrade with no `Origin` or a different
   one gets 403. The purge has no Origin check, because Vercel Cron sends none, and it needs the
   secret.
+- **The relay of a page (added on 2026-12-16, the owner asked for it).** A demo page uses the
+  relay `wss://inlay-relay.ember-workbench.dev`. The query parameter `relay` gives a different
+  one only when it is a `ws:` or `wss:` address on `localhost`, `127.0.0.1` or `[::1]`, for a
+  local relay. The page ignores each other value. A link can come from anyone, and the relay
+  of a page gets the documents and the call signals of its room.
 - **Settings.** The function does not start without `DATABASE_URL` and `DATABASE_LISTEN_URL`.
 - **Calls (added on 2026-12-15, the owner asked for it).** The relay turns on `signals` of
   `createDovetailServer` (`@dovetail-ts/server` 2.3.0, protocol version 2). It relays the WebRTC
@@ -83,9 +89,150 @@ bus (Lumberyard ADR-0007).
   optional JSON list of STUN and TURN servers, for `welcome.iceServers`. The default is no
   server: a call then works on one network only. A bad value stops the start, with the name of
   the variable. TURN credentials in this variable are static, and each client can read them.
+- **Archive of a meeting room (added on 2026-12-17, ADR 0009, D5).** Before the purge deletes
+  the documents of a room that has a `meeting` document, the relay saves the meeting and its
+  documents into `@inlay-ts/storage`, in the table `inlay_storage_blobs` of the same database.
+  The owner is the room id. `INLAY_ARCHIVE_RETENTION_DAYS` (7 by default) is the time that an
+  archive stays after its room ends; the row of the room stays as long, so the name stays
+  refused. `INLAY_ARCHIVE_MAX_BYTES` (200 MB by default) limits all archives together, and one
+  room keeps 5 MB. When an archive fails, the documents of the room stay for the next purge.
+- **A bucket for the archives (added on 2026-12-17, the owner asked for it).** With
+  `INLAY_ARCHIVE_BUCKET`, the archives go into a bucket of S3 or of an S3-compatible service, and
+  not into Postgres. See the section "The bucket of the archives".
+- **A room with documents keeps its row (added on 2026-12-17).** The purge deletes the row of a
+  room only when the room has no documents. Before, an archive that failed until the row went left
+  documents that no purge found, and a client could open the room again.
 - **Tests.** The tests use PGlite for Postgres, and a real HTTP server on a free port. They run
   with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
   gate script is a shared file. `pnpm gate` type-checks the relay.
+
+## Railway (added on 2026-12-15, the owner asked for it)
+
+The relay can also run as one Node server, so that a call keeps its WebSocket. On Vercel, the
+function stops after 300 s, and a call then loses its signal path. The owner wants to try the
+call on Railway first. The Vercel relay and its domain do not change for now.
+
+- `src/start.ts` makes the pool, the tables, the `LISTEN` connection and the relay. The Vercel
+  entry (`api/index.ts`) and the Node server (`src/main.ts`) both use it.
+- `src/main.ts` listens on `PORT` (default 8080). On `SIGTERM` it closes the relay and the pool,
+  and it stops after 10 s at the latest.
+- `GET /healthz` gives 200 and `ok`. It needs no Origin and no secret, and it tells nothing
+  about the rooms.
+- `relay/Dockerfile` builds the server from the root of the repo with `node:24-slim`. It installs
+  only the packages of the relay. The service `inlay-relay` of `.railway/railway.ts` uses it.
+- On Railway, `DATABASE_URL` and `DATABASE_LISTEN_URL` are the same URL, because Railway Postgres
+  has no pooler.
+- The demo pages use a different relay with `?relay=wss://<host>`. So a trial needs no change of
+  the domain.
+
+## All of the meeting on Railway (added on 2026-12-19, the owner asked for it)
+
+`.railway/railway.ts` describes the Railway project `workbench`: the relay, the meet page, the
+setup agent, the transcription and Postgres. `railway config plan` shows the changes, and
+`railway config apply` makes them. Each service deploys from main through Railway's own GitHub
+connection, when a file of its watch paths changes. The GitHub workflow `meet.yml` and its token
+are gone.
+
+- The service `inlay-relay-purge` calls the purge once a day (`17 3 * * *`) over the private
+  network, in place of Vercel Cron.
+- The domain `inlay-relay.ember-workbench.dev` moves from the Vercel project to `inlay-relay`.
+  The rooms in the Postgres of Vercel do not move: they are demo rooms.
+- Secret values (`CRON_SECRET`, `ANTHROPIC_API_KEY`, `INLAY_ICE_SERVERS`) stay in Railway. The
+  file keeps them with `preserve()`.
+
+## The bucket of the archives (added on 2026-12-17, the owner asked for it)
+
+The bytes of an archive do not have to be in Postgres. The relay uses the `s3Target` of
+`@inlay-ts/storage` ([ADR 0008](0008-storage-module.md)). The owner approved the dependency
+`@aws-sdk/client-s3` of `relay`.
+
+| Variable                          | Value                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------- |
+| `INLAY_ARCHIVE_BUCKET`            | The name of the bucket. Without it, the archives are in Postgres.             |
+| `INLAY_ARCHIVE_REGION`            | The region. The default is `us-east-1`.                                       |
+| `INLAY_ARCHIVE_ENDPOINT`          | The address of R2, MinIO or a different service. Leave it out for S3.         |
+| `INLAY_ARCHIVE_ACCESS_KEY_ID`     | The credentials. Set the two together, or none.                               |
+| `INLAY_ARCHIVE_SECRET_ACCESS_KEY` | Without them, the AWS SDK finds the credentials, for example the role of AWS. |
+
+- **Bad settings stop the start.** A setting of the bucket without `INLAY_ARCHIVE_BUCKET` is an
+  error, so a wrong name of a variable does not send the archives to Postgres. The endpoint must be
+  an `https:` address. Only an address of the same computer can use `http:`.
+- **Postgres keeps a list of the objects.** The table `inlay_relay_archive_objects` has the key,
+  the owner and the size of each object, and no bytes of a document. So the limit of all archives
+  and the end of the retention time need no list of the bucket.
+- **The row comes first and goes last.** The relay writes the row before the object, and deletes
+  it after the object. So each object has a row, also after a stop between the two steps. A write
+  that failed can leave a row with no object. It counts for the limit until the archive ends.
+- **When the bucket fails,** the documents of the room stay in Postgres for the next purge. A
+  delete that fails keeps the row of the room, and the next purge tries again. A request to the
+  bucket stops after 30 s.
+- **A change from Postgres to a bucket** needs no step. The relay still counts and deletes the
+  archives that are in Postgres, and it does not move them.
+- **A change from a bucket to Postgres, or to a different bucket,** leaves the objects in the old
+  bucket. Delete them by hand, or wait for the retention time before the change.
+
+The rules for the host:
+
+- Keep the bucket private, and give the credentials only the permissions to put, get, delete and
+  list objects in this bucket.
+- Turn on the encryption of the bucket. Inlay does not encrypt the bytes.
+- Keep the versioning of the bucket off, or add a lifecycle rule for old versions. With
+  versioning, a delete of the relay keeps the old bytes.
+
+The live documents of a room stay in Postgres for 24 hours. A bucket for them is step 2 of
+[ADR 0010](0010-short-ranks-and-snapshot-store.md), and it needs its own ADR.
+
+## The meet page (added on 2026-12-15, the owner asked for it)
+
+`https://meet.inlay.ember-workbench.dev` is a page where a person starts a room, sends its link,
+and joins a call. One person uses each browser.
+
+- The page is the route `meet` of the guide app, with no guide chrome. It uses the pre-join check
+  and the call view of the meeting demo, and a room of the relay. It has no document, so it has
+  no chat and no panel.
+- A Railway service builds `docs-app/meet/Dockerfile`: the guide at `/`, served by Caddy. Caddy
+  sends `/` to `/meet`.
+- The build variable `VITE_INLAY_RELAY` gives the relay of the build. The meet page uses the
+  Railway relay, because a call needs a WebSocket that stays open.
+- Railway has no public UDP, so a TURN server stays outside Railway (`INLAY_ICE_SERVERS`).
+  Without one, a call between two networks can fail.
+
+### The modes of the meet page (added on 2026-12-16, the owner asked for it)
+
+The page has three modes, and the hash keeps the mode of each person (`&mode=stage`).
+
+- `grid`: the call. `stage`: the call and the meeting panel. `workspace`: a document of the
+  meeting, with the call and the panel in a column.
+- The page now has a `meeting` document of the room, so it has the chat, the hands, the agenda
+  and the documents. The first person in the room writes the meeting and is the host. This
+  replaces the earlier line "It has no document".
+- A person makes a board or a deck of slides in the workspace. Each one is a document of the
+  room, with the name `d-<id>`. The relay keeps 16 documents in a room.
+- The page has the Inlay colours of the guide (the emerald of the gem), in the light and the dark
+  scheme. `meet.css` gives the Joinery tokens the tokens of the guide.
+- The page is in the Joinery `AppShell` (Joinery 2.4.0), so it has the layout of the device. The
+  mode switch is a `RailTabs` in `ShellToolbarItems`: in place on a desktop, floating on a phone,
+  and in the rail of the strip on the iPhone Duo.
+- When a person joins with a camera or a microphone, the page calls `captureStarted` of the
+  shell, and `captureStopped` when the person leaves. The shell then gives the controls room for
+  the larger island. Joinery measured that room (52 px) only with the Duo open in landscape.
+- The host controls are client checks only (WI-B3). Send a room link only to people that you
+  trust.
+- The call view reads its layout only at the start, and it draws its own controls. So a change
+  of mode after the person joins keeps the layout of the call.
+
+### The setup of a meeting on the meet page (added on 2026-12-17, the maintainer approved it)
+
+- The start screen has "Set up a meeting" next to "Start a room". It shows the setup page of a
+  meeting by hand (`<MeetingSetup>`, no agent).
+- "Open the room" makes a new room, as "Start a room" does. Before the kind of the meeting
+  document, the page makes each new document of the setup in the room (`d-<id>`, as the
+  workspace does) and writes the name, the time, the livery, the agenda and the documents. So a
+  guest of the link reads the full meeting.
+- The relay keeps 16 documents in a room, with its meeting. So the setup page takes up to 15
+  documents. The relay, its limits and its origin rules do not change.
+- The room screens take the livery of the meeting (ADR 0006), and the header shows its brand. A
+  livery that is not valid gives no style.
 
 ## Consequences
 

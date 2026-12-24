@@ -120,6 +120,21 @@ describe('speakerTile', () => {
     expect(speakerTile([local])?.id).toBe('local')
     expect(speakerTile([])).toBeUndefined()
   })
+
+  it('is the pinned tile first, then a screen share, then the other person who spoke last', () => {
+    const local = { id: 'local', name: 'Ana', local: true }
+    const ben = { id: 'ben', name: 'Ben', local: false }
+    const chi = { id: 'chi', name: 'Chi', local: false }
+    const dan = { id: 'dan', name: 'Dan', local: false, screen: track('s') }
+    expect(speakerTile([local, ben, chi], { speaker: 'chi' })?.id).toBe('chi')
+    expect(speakerTile([local, ben, chi, dan], { speaker: 'chi' })?.id).toBe('dan')
+    expect(speakerTile([local, ben, chi, dan], { pinned: 'ben', speaker: 'chi' })?.id).toBe('ben')
+    // The user can pin the own tile. The speech of the user does not make the own tile large.
+    expect(speakerTile([local, ben], { pinned: 'local' })?.id).toBe('local')
+    expect(speakerTile([local, ben, chi], { speaker: 'local' })?.id).toBe('ben')
+    // A pin or a speaker that is not in the call has no effect.
+    expect(speakerTile([local, ben], { pinned: 'gone', speaker: 'gone' })?.id).toBe('ben')
+  })
 })
 
 describe('deviceOptions', () => {

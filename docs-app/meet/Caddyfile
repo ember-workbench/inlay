@@ -1,0 +1,32 @@
+# The meet page. `/` goes to the meet route. A path with no file gets the app, which has the
+# route. Railway gives the port.
+:{$PORT:8080} {
+	root * /srv
+	redir / /meet
+
+	# The name of each file in `/assets` has a hash of its contents, so a browser can keep it.
+	# The page names those files, so a browser must ask for the page again after each deploy.
+	# Without this header a browser keeps the old page, and shows the old site.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@page not path /assets/*
+	header @page Cache-Control "no-cache"
+
+	# A share link (`/kqz-mwtr-pfa`) and its card picture come from the relay, which puts the card
+	# of the meeting into the head of the page (relay/src/share.ts). INLAY_RELAY_HTTP is the
+	# relay on the private network, for example http://inlay-relay.railway.internal:8080.
+	@share path_regexp code ^/([a-hj-km-np-z]{3}-[a-hj-km-np-z]{4}-[a-hj-km-np-z]{3})/?$
+	handle @share {
+		rewrite * /share/{re.code.1}
+		reverse_proxy {$INLAY_RELAY_HTTP:http://inlay-relay.railway.internal:8080}
+	}
+	@card path_regexp ^/og/[a-z-]+\.png$
+	handle @card {
+		reverse_proxy {$INLAY_RELAY_HTTP:http://inlay-relay.railway.internal:8080}
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

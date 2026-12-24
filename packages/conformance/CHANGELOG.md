@@ -1,5 +1,57 @@
 # @inlay-ts/conformance
 
+## 0.12.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.12.0
+
+## 0.11.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.11.0
+
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies [13bdef1]
+  - @inlay-ts/core@0.10.0
+
+## 0.9.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [aa775bc]
+- Updated dependencies [e513db8]
+  - @inlay-ts/core@0.8.0
+
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [05027b7]
+- Updated dependencies [97907ee]
+- Updated dependencies [44b4d09]
+  - @inlay-ts/core@0.7.0
+
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [873df6e]
+- Updated dependencies [e21df14]
+- Updated dependencies [e21df14]
+- Updated dependencies [e21df14]
+  - @inlay-ts/core@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

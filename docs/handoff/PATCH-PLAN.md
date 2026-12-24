@@ -173,9 +173,9 @@ Tests in `packages/crdt/tests/`:
 
 ## Work outside this repo
 
-- **B1. Spline** (`joegaudet/spline` at `8629787`): the README says "It is not released yet."
+- **B1. Spline** (`ember-workbench/spline` at `8629787`): the README says "It is not released yet."
   0026 waits for a release.
-- **B2. Meridian Draw** (`joegaudet/meridian` at `a02acc4`): `@features` "A new array replaces
+- **B2. Meridian Draw** (`ember-workbench/meridian` at `a02acc4`): `@features` "A new array replaces
   all features" (`packages/draw/src/draw.gts:25`). Types WI-10 changes it to add, update and
   remove by id, in the Meridian repo.
 - **B3. Lattice:** the Sheets PRD puts the workbook writer in `@ember-lattice/export`.

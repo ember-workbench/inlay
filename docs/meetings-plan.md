@@ -107,7 +107,8 @@ Where an answer and an older section differ, the answer wins.
 | Host mutes or removes a person             | Yes                           |                              |
 | Open an Inlay document in the meeting      | Yes                           |                              |
 | Background blur                            |                               | Yes                          |
-| Captions and transcripts                   |                               | Yes                          |
+| Transcripts (text of each person)          | Yes (WI-B15)                  |                              |
+| Live captions on the video                 |                               | Yes                          |
 | Recording                                  |                               | Yes (needs the media server) |
 | Breakout rooms, dial-in by phone           |                               | Not planned                  |
 
@@ -131,25 +132,86 @@ The booking module also has these requirements of Track A:
 
 ## Work items and their status (2026-12-14)
 
-| Item   | Work                                                                                                                                                     | Status      | What the branches have                                                                                                                                                                                                               |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| WI-B1  | The meeting core: the `meeting` kind on the call core of Dovetail (WI-C3).                                                                               | In progress | The `meeting` kind is in `@inlay-ts/core`, with a conformance suite on Yjs, Loro and Automerge (ADR 0006). The call is typed as `CallLike`. The real `@dovetail-ts/call` is not connected, because it is not on npm yet.             |
-| WI-B2  | Ember components and harnesses: the pre-join check, the grid, the controls, chat, hands.                                                                 | Done        | `<MeetingPrejoin>`, `<MeetingCall>` and `<MeetingPanel>` in `@inlay-ts/ember`, their harnesses, and 8 Jig stories.                                                                                                                   |
-| WI-B3  | Knock and admit, host controls, and the auth hook that enforces them on the server.                                                                      | Not started | The host controls are requests that only the client checks. Do not make a meeting public before WI-B3.                                                                                                                               |
-| WI-B4  | Documents in a meeting, and present with follow mode.                                                                                                    | In progress | The panel lists the documents. A person can present one, and the others can follow (`meeting:present`). The call view does not show the document: the host app shows it.                                                             |
-| WI-B5  | LiveKit transport and the token endpoint.                                                                                                                | Not started | It needs a new dependency (`livekit-client`).                                                                                                                                                                                        |
-| WI-B6  | `@inlay-ts/booking`: the components, the server part, the policy, the emails, and the harnesses. Both parts of ANS-2.                                    | In progress | The host part with no round-robin and no payments: open slots, the booking service with an atomic claim, the public routes, a PostgreSQL store, `<Inlay::BookingPage>` and its harness (ADR 0007). No owner pages and no emails yet. |
-| WI-B7  | Inlay as the meeting provider of the booking module, and a Biscuit connector for Inlay meetings.                                                         | Not started | The booking service has a port for a meeting provider. No provider uses the meeting kind yet.                                                                                                                                        |
-| WI-B8  | Livery for meetings and booking: tokens, the text catalog, the theme file, email templates, the tenant id on each record, and a test for a themed build. | In progress | The components take a text catalog and `--inlay-meeting-*` and booking CSS custom properties. A meeting has a tenant id. There is no theme file, no email template and no themed build test.                                         |
-| WI-B9  | The reference host app and the deployment unit (DEC-10), with two hosting recipes.                                                                       | Not started |                                                                                                                                                                                                                                      |
-| WI-B10 | A test that a meeting page makes no request to a host outside the deployment.                                                                            | Not started |                                                                                                                                                                                                                                      |
-| WI-B11 | Guide pages, demo and site updates, in the Inlay repo.                                                                                                   | In progress | The guide has the meeting pages, a meeting demo, six booking pages and a live booking demo. The landing page has a Meetings section and a Booking section. Later items add their pages.                                              |
-| WI-B12 | Meeting bookings: find a time for a set of people (on WI-A5), reserve the room, and write the event.                                                     | Not started | It needs WI-A5 of Biscuit.                                                                                                                                                                                                           |
-| WI-B13 | Round-robin for host bookings: a pool of hosts and a fair assignment rule.                                                                               | Not started |                                                                                                                                                                                                                                      |
-| WI-B14 | Payments for host bookings, behind a provider interface, with a slot hold that has a time limit.                                                         | Not started | The payment provider, the refund rule and the hold time need a decision first.                                                                                                                                                       |
+| Item   | Work                                                                                                                                                     | Status      | What the branches have                                                                                                                                                                                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| WI-B1  | The meeting core: the `meeting` kind on the call core of Dovetail (WI-C3).                                                                               | In progress | The `meeting` kind is in `@inlay-ts/core`, with a conformance suite on Yjs, Loro and Automerge (ADR 0006). The call is typed as `CallLike`. The real `@dovetail-ts/call` is not connected, because it is not on npm yet.                                                             |
+| WI-B2  | Ember components and harnesses: the pre-join check, the grid, the controls, chat, hands.                                                                 | Done        | `<MeetingPrejoin>`, `<MeetingCall>` and `<MeetingPanel>` in `@inlay-ts/ember`, their harnesses, and 8 Jig stories.                                                                                                                                                                   |
+| WI-B3  | Knock and admit, host controls, and the auth hook that enforces them on the server.                                                                      | Not started | The host controls are requests that only the client checks. Do not make a meeting public before WI-B3.                                                                                                                                                                               |
+| WI-B4  | Documents in a meeting, and present with follow mode.                                                                                                    | In progress | The panel lists the documents. A person can present one, and the others can follow (`meeting:present`). The call view does not show the document: the host app shows it.                                                                                                             |
+| WI-B5  | LiveKit transport and the token endpoint.                                                                                                                | Not started | It needs a new dependency (`livekit-client`).                                                                                                                                                                                                                                        |
+| WI-B6  | `@inlay-ts/booking`: the components, the server part, the policy, the emails, and the harnesses. Both parts of ANS-2.                                    | In progress | The host part with no round-robin and no payments: open slots, the booking service with an atomic claim, the public routes, a PostgreSQL store, `<Inlay::BookingPage>` and its harness (ADR 0007). No owner pages and no emails yet.                                                 |
+| WI-B7  | Inlay as the meeting provider of the booking module, and a Biscuit connector for Inlay meetings.                                                         | Not started | The booking service has a port for a meeting provider. No provider uses the meeting kind yet.                                                                                                                                                                                        |
+| WI-B8  | Livery for meetings and booking: tokens, the text catalog, the theme file, email templates, the tenant id on each record, and a test for a themed build. | In progress | The components take a text catalog and `--inlay-meeting-*` and booking CSS custom properties. A meeting has a tenant id. On 2026-12-17: the theme as data, the theme file, the contrast check and the proposal from dropped colours. No email template and no themed build test yet. |
+| WI-B9  | The reference host app and the deployment unit (DEC-10), with two hosting recipes.                                                                       | Not started |                                                                                                                                                                                                                                                                                      |
+| WI-B10 | A test that a meeting page makes no request to a host outside the deployment.                                                                            | Not started |                                                                                                                                                                                                                                                                                      |
+| WI-B11 | Guide pages, demo and site updates, in the Inlay repo.                                                                                                   | In progress | The guide has the meeting pages, a meeting demo, six booking pages and a live booking demo. The landing page has a Meetings section and a Booking section. Later items add their pages.                                                                                              |
+| WI-B12 | Meeting bookings: find a time for a set of people (on WI-A5), reserve the room, and write the event.                                                     | Not started | It needs WI-A5 of Biscuit.                                                                                                                                                                                                                                                           |
+| WI-B13 | Round-robin for host bookings: a pool of hosts and a fair assignment rule.                                                                               | Not started |                                                                                                                                                                                                                                                                                      |
+| WI-B14 | Payments for host bookings, behind a provider interface, with a slot hold that has a time limit.                                                         | Not started | The payment provider, the refund rule and the hold time need a decision first.                                                                                                                                                                                                       |
+| WI-B15 | Transcripts: lines in the meeting document, a transcriber for each person, and the engine in configuration with a privacy guard.                         | In progress | The records, the registry, the `remote` and `browser` engines, the Transcript tab and the call view are built. No engine on the device, no live captions, no server check (WI-B3).                                                                                                   |
 
 Order: B1 → B2 → B3 → B4, after WI-C3 of Dovetail. B5 follows. B6 needs WI-A5 and WI-A7 of
 Biscuit. B7 to B11 come last.
+
+## Changes
+
+- **2026-12-17: the meeting setup page.** The maintainer approved the plan and the design
+  (`docs/design/meeting-setup/`). The changes:
+  - The model (WI-B1): `meeting:info` has the start, the length in minutes and the time zone,
+    and an agenda item has minutes. Old documents still read. [ADR 0006](adr/0006-meeting-kind.md)
+    records the change.
+  - The livery (part of WI-B8): a theme as data for one tenant (`Livery` in `@inlay-ts/core`),
+    the function that writes the theme file, a contrast check (4.5:1) and a function that
+    proposes a livery from dropped colours. One accent only.
+  - `<MeetingSetup>` in `@inlay-ts/ember`: an interview and a form that write the same draft,
+    a preview of the room of the guest, and the theme file. The interview is a port
+    (`SetupAgent`). The package ships a scripted agent; it calls no model and needs no network.
+  - "Open the room" writes the title, the time, the agenda with minutes and the documents into
+    the meeting before the first person joins. `<MeetingPrejoin>` shows the title and the time;
+    `<MeetingPanel>` shows the minutes of each agenda item.
+  - A document of the setup is an existing Inlay document or a new empty one. There is no import
+    of outside files.
+
+- **2026-12-17: the setup page on the meet page, and the livery of a room.** The maintainer
+  approved it. The changes:
+  - The meet page has "Set up a meeting" next to "Start a room". It shows `<MeetingSetup>` by
+    hand only. "Open the room" makes a new room on the demo relay, makes each new document of the
+    setup in the room, and writes the setup with `openRoom`. A setup has up to 15 documents
+    (`@maxDocuments`), because the relay keeps 16 documents in a room with its meeting.
+  - A livery for each room. This goes one step past DEC-9 ("one brand for each deployment"):
+    `meeting:info` can keep the livery of the room, and the page of each guest applies it with
+    `liveryStyle`. A reader takes only hex colours, the corners and the fonts of the setup page,
+    and a brand of plain text; for any other value it reads no livery.
+    [ADR 0006](adr/0006-meeting-kind.md) records the change.
+
+- **2026-12-19: the conversation of the setup page, and the start screen of the meet page.** The
+  maintainer asked for it: the agent must read text, and the conversation must not show the form.
+  The design is the canvas "Inlay Meet: start screen and agent setup redesign". The changes:
+  - `ScriptedSetupAgent` reads each message for all the fields (`readAnswer`): the name, the day
+    (also with a typo in the month), the start, the length, the time zone, the agenda, the
+    documents and the colours. It asks only for what is missing, and it takes a change after the
+    interview ("make it an hour"). The `SetupAgent` port does not change. A transcript entry
+    `{ from: 'summary' }` shows the meeting so far.
+  - With the agent, `<MeetingSetup>` shows the conversation only, in one column. "Check the
+    meeting" shows the summary and what the guest sees; "Change it by hand" shows the form.
+    `@appearance` (`light`, `dark` or `auto`) sets the colours of the page.
+  - The start screen of the meet page has "Start a room", "Set up a meeting" and a box: "Or tell
+    the agent about the meeting". A message in the box is the first answer to the agent.
+
+- **2026-12-19: a model-backed setup agent.** The maintainer approved it. The scripted agent
+  failed on ordinary messages on the live meet page, and it cannot read a site. The changes:
+  - A private app, `meet-agent/`, runs a Claude tool loop for the interview. It reads a free
+    conversation, the address of a site (`inspect_site`, a headless Chromium) and dropped
+    screenshots, and changes the draft only through the functions of the form.
+  - The protocol is in `@inlay-ts/core`. `RemoteSetupAgent` of `@inlay-ts/ember` uses it. The
+    meet page uses it when `VITE_MEET_AGENT` is set, and the scripted agent otherwise.
+  - [ADR 0011](adr/0011-setup-agent.md) records the design, the limits and the safety rules.
+- **2026-12-19: talk to the setup agent, and a conversation that scrolls.** The maintainer asked
+  for it after the designs of boards 4 to 7. The changes:
+  - Only the conversation scrolls; "New reply" goes to the end when the host scrolled up.
+  - Each step of the agent shows, and "Stop" ends a turn.
+  - "Talk": the engines of the transcript make the message, and the browser reads the reply.
+  - [ADR 0012](adr/0012-setup-talk-and-chat.md) records the decisions.
 
 ## Where the tracks meet
 

@@ -13,7 +13,10 @@ import type { PgListener, PgQueryable } from '@dovetail-ts/server/postgres'
 import { LimitedDocs } from './docs.ts'
 import type { IceServer } from './env.ts'
 import { allowedOrigin } from './origin.ts'
+import type { RoomArchive } from './archive.ts'
 import { DOC, Rooms } from './rooms.ts'
+import { Codes } from './codes.ts'
+import { handleShare } from './share.ts'
 
 /** The limits of the relay. */
 export const LIMITS = {
@@ -40,6 +43,9 @@ export const PURGE_PATH = '/api/cron/purge'
 /** The path of the WebSocket of the demo rooms (`${url}/ws` in `docs-app/app/demos/room.ts`). */
 export const SOCKET_PATH = '/ws'
 
+/** The health check of a host such as Railway. It tells nothing about the rooms. */
+export const HEALTH_PATH = '/healthz'
+
 /** The bytes of one awareness state, as JSON. A demo state is about 200 bytes. */
 export const MAX_AWARENESS_BYTES = 2048
 
@@ -62,6 +68,12 @@ export interface RelayOptions {
    * none: the calls then use host candidates only, which work on one network only.
    */
   iceServers?: readonly IceServer[]
+  /** The archive of the meeting rooms (ADR 0009). Without it, the purge keeps nothing. */
+  archive?: RoomArchive
+  /** The site of the share links (`MEET_ORIGIN`). Default the meet page. */
+  meetOrigin?: string
+  /** The `index.html` of the meet page, for the page of a share link. Without it, no such page. */
+  meetIndex?: () => Promise<string>
   onError?: (error: unknown) => void
 }
 
@@ -70,6 +82,7 @@ export interface Relay {
   /** The Node HTTP server. It does not listen: Vercel calls it, or a test calls `listen`. */
   http: Server
   rooms: Rooms
+  codes: Codes
   close(): Promise<void>
 }
 
@@ -105,7 +118,15 @@ function sameSecret(given: string | undefined, secret: string | undefined): bool
 export async function createRelay(options: RelayOptions): Promise<Relay> {
   const { db, listener, cronSecret, now = Date.now, onError = console.error } = options
   const iceServers = options.iceServers ?? []
-  const rooms = new Rooms(db, now)
+  const rooms = new Rooms(db, now, options.archive ? { archive: options.archive } : {})
+  const codes = new Codes(db, now)
+  await codes.migrate()
+  const share = {
+    codes,
+    meetOrigin: options.meetOrigin ?? 'https://meet.inlay.ember-workbench.dev',
+    meetIndex: options.meetIndex ?? (() => Promise.reject(new Error('No meet page.'))),
+    onError,
+  }
   const bus = await PostgresServerBus.open({ db, listener, channel: 'inlay_relay', onError })
   const { maxDocBytes, maxDocsPerRoom, ...limits } = LIMITS
   const serverLimits: Partial<ServerLimits> = limits
@@ -150,7 +171,8 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   })
 
   const http = nodeServer(server, { path: '/' }) as Server
-  // Only the purge and the WebSocket are open. The Origin check comes before the WebSocket.
+  // Only the health check, the purge and the WebSocket are open. The Origin check comes before
+  // the WebSocket.
   const upgrades = http.listeners('upgrade') as ((
     req: IncomingMessage,
     socket: Duplex,
@@ -160,25 +182,36 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   http.removeAllListeners('upgrade')
 
   http.on('request', (req: IncomingMessage, res: ServerResponse) => {
+    if (pathOf(req) === HEALTH_PATH) {
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
+      return
+    }
     if (pathOf(req) === PURGE_PATH) {
       // Vercel Cron sends no Origin. It sends the secret.
       if (!sameSecret(req.headers.authorization, cronSecret)) {
         res.writeHead(401).end()
         return
       }
-      rooms.purgeOld().then(
-        purged =>
-          res
-            .writeHead(200, { 'content-type': 'application/json' })
-            .end(JSON.stringify({ purged })),
-        error => {
-          onError(error)
-          res.writeHead(500).end()
-        },
-      )
+      rooms
+        .purgeOld()
+        .then(async purged => {
+          await codes.purge()
+          return purged
+        })
+        .then(
+          purged =>
+            res
+              .writeHead(200, { 'content-type': 'application/json' })
+              .end(JSON.stringify({ purged })),
+          error => {
+            onError(error)
+            res.writeHead(500).end()
+          },
+        )
       return
     }
-    // The demos use the WebSocket only. Each other route of Dovetail stays closed.
+    // The share links (share.ts). Each other route of Dovetail stays closed.
+    if (handleShare(req, res, share)) return
     res.writeHead(404).end()
   })
 
@@ -200,11 +233,14 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
     server,
     http,
     rooms,
+    codes,
     close: async () => {
       server.close()
       await bus.close()
-      await new Promise<void>(done => http.close(() => done()))
+      // `close` waits for each connection to end, so the idle ones must close first.
+      const closed = new Promise<void>(done => http.close(() => done()))
       http.closeAllConnections()
+      await closed
     },
   }
 }

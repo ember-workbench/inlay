@@ -175,9 +175,12 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     this.mode = room ? 'connecting' : 'page'
     const left = await createHandle(this.engine)
     const right = await createHandle(this.engine)
-    PEOPLE.forEach((user, index) =>
-      [left, right][index]?.awareness.setLocalStateField('user', user),
-    )
+    PEOPLE.forEach((user, index) => {
+      const awareness = [left, right][index]?.awareness
+      awareness?.setLocalStateField('user', user)
+      // The relay replaces the id of `user`. A poll keeps the vote and the creator with this one.
+      awareness?.setLocalStateField('person', `${user.id}-${crypto.randomUUID()}`)
+    })
     const stale = () => load !== this.#load || isDestroying(this)
     /** A newer open or the destructor won: this open stops what it started. */
     const drop = (started: PaneLink | null) => {

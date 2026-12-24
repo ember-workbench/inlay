@@ -14,6 +14,31 @@ export interface PollState {
   question: string
   options: PollOption[]
   closed: boolean
+  /** Who wrote the poll. A poll from before 2026-12-23, or a poll that code made, can have none. */
+  creator?: PollCreator
+  /** True: a component shows the results to a person only after the vote of that person. */
+  hideResults?: boolean
+}
+
+/** The person who wrote a poll. The name is a copy, so it shows also when the person is away. */
+export interface PollCreator {
+  id: string
+  name: string
+}
+
+/** The settings of a poll. */
+export interface PollSettings {
+  creator?: PollCreator | undefined
+  hideResults?: boolean | undefined
+}
+
+/** How many people voted, of the people who can vote. */
+export interface PollTurnout {
+  voted: number
+  /** The people here, and the voters who left. */
+  people: number
+  /** The ids of the people here who did not vote. */
+  waiting: string[]
 }
 
 /** The parts of a Dovetail `DocHandle` that a poll uses. */
@@ -28,6 +53,12 @@ function readOptions(value: JsonValue | undefined): PollOption[] {
     const { id, label } = option
     return typeof id === 'string' && typeof label === 'string' ? [{ id, label }] : []
   })
+}
+
+function readCreator(value: JsonValue | undefined): PollCreator | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { id, name } = value
+  return typeof id === 'string' && typeof name === 'string' ? { id, name } : undefined
 }
 
 /** One poll of a document: its question and options in `poll:<id>`, its votes in `votes:<id>`. */
@@ -47,16 +78,51 @@ export class Poll {
    * Writes the question and the options as one value (`setup`), so two setups at the same time
    * do not mix. It clears the votes and opens the poll.
    */
-  setup(question: string, options: PollOption[], origin?: unknown): void {
+  setup(
+    question: string,
+    options: PollOption[],
+    origin?: unknown,
+    { creator, hideResults }: PollSettings = {},
+  ): void {
     const ids = new Set(options.map(option => option.id))
     if (ids.size !== options.length) throw new Error('Each option of a poll needs its own id.')
     for (const [user] of this.votes.entries()) this.votes.delete(user, origin)
+    this.#write({ question, options, creator, hideResults }, origin)
+    this.definition.set('closed', false, origin)
+  }
+
+  #write(
+    {
+      question,
+      options,
+      creator,
+      hideResults,
+    }: Pick<PollState, 'question' | 'options'> & PollSettings,
+    origin: unknown,
+  ): void {
     this.definition.set(
       'setup',
-      { question, options: options.map(({ id, label }): JsonObject => ({ id, label })) },
+      {
+        question,
+        options: options.map(({ id, label }): JsonObject => ({ id, label })),
+        ...(creator ? { creator: { id: creator.id, name: creator.name } } : {}),
+        ...(hideResults ? { hideResults } : {}),
+      },
       origin,
     )
-    this.definition.set('closed', false, origin)
+  }
+
+  /**
+   * Changes the labels of the options, by the id of the option. The votes stay: a vote is for the
+   * id. An id that the poll does not have changes nothing.
+   */
+  relabel(labels: Readonly<Record<string, string>>, origin?: unknown): void {
+    const state = this.state()
+    const options = state.options.map(({ id, label }) => ({
+      id,
+      label: Object.hasOwn(labels, id) ? labels[id]! : label,
+    }))
+    this.#write({ ...state, options }, origin)
   }
 
   /** The question, the options and the state of the poll now. */
@@ -68,10 +134,13 @@ export class Poll {
         ? setup[key]
         : this.definition.get(key)
     const question = value('question')
+    const creator = readCreator(value('creator'))
     return {
       question: typeof question === 'string' ? question : '',
       options: readOptions(value('options')),
       closed: this.definition.get('closed') === true,
+      ...(creator ? { creator } : {}),
+      ...(value('hideResults') === true ? { hideResults: true } : {}),
     }
   }
 
@@ -97,15 +166,32 @@ export class Poll {
     return typeof option === 'string' ? option : null
   }
 
+  /** The users who voted for each option. A vote for an option that is not there is not counted. */
+  voters(): Record<string, string[]> {
+    // No prototype: an id from a peer can be `constructor` or `__proto__`.
+    const voters: Record<string, string[]> = Object.create(null)
+    for (const option of this.state().options) voters[option.id] = []
+    for (const [user, option] of this.votes.entries()) {
+      if (typeof option === 'string' && Object.hasOwn(voters, option)) voters[option]!.push(user)
+    }
+    return voters
+  }
+
   /** The number of votes for each option. A vote for an option that is not there is not counted. */
   tally(): Record<string, number> {
-    // No prototype: an id from a peer can be `constructor` or `__proto__`.
     const counts: Record<string, number> = Object.create(null)
-    for (const option of this.state().options) counts[option.id] = 0
-    for (const [, option] of this.votes.entries()) {
-      if (typeof option === 'string' && Object.hasOwn(counts, option)) counts[option]! += 1
-    }
+    for (const [option, users] of Object.entries(this.voters())) counts[option] = users.length
     return counts
+  }
+
+  /** The turnout, when the people with the ids `here` are in the document. */
+  turnout(here: readonly string[]): PollTurnout {
+    const voters = new Set(Object.values(this.voters()).flat())
+    return {
+      voted: voters.size,
+      people: new Set([...here, ...voters]).size,
+      waiting: [...new Set(here)].filter(id => !voters.has(id)),
+    }
   }
 
   /** Closes the poll: the client refuses new votes. */

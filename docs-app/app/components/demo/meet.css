@@ -1,0 +1,2236 @@
+/* The Inlay colours: the Joinery tokens take the tokens of the guide (styles/app.css), so the
+   page has the emerald of the Inlay gem in the light and the dark scheme. */
+body:has(.meet-page) {
+  --background: var(--g-bg);
+  --foreground: var(--g-fg);
+  --card: var(--g-surface);
+  --card-foreground: var(--g-fg);
+  --popover: #ffffff;
+  --popover-foreground: var(--g-fg);
+  --primary: var(--g-accent);
+  --primary-foreground: var(--g-bg);
+  --secondary: var(--g-surface);
+  --secondary-foreground: var(--g-fg);
+  --muted: var(--g-surface);
+  --muted-foreground: var(--g-muted);
+  /* The highlight of a menu row: it must be different from --popover, --card and --background. */
+  --accent: #e6ecef;
+  --accent-foreground: var(--g-fg);
+  --destructive: var(--g-coral);
+  --border: var(--g-border);
+  --input: var(--g-border);
+  --ring: var(--g-accent);
+}
+
+:root.dark body:has(.meet-page) {
+  --popover: #18242a;
+  --accent: #2d383e;
+}
+
+/* The page sets its own colours: it does not depend on the colour that it inherits. */
+.meet-page {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Joinery draws a tab that is not chosen at 60% of the foreground. With the Inlay foreground on
+   the Inlay surface, that text has too little contrast, so it takes the muted text colour. */
+.meet-page .jn-tabs-trigger[data-state='inactive'] {
+  color: var(--muted-foreground);
+}
+
+/* The tabs of the documents and of the panel show the open tab the same way: its name is bold, and
+   it has a line in the accent colour at its lower edge. The line and the focus ring are inside
+   the tab, so the scroll box of a tab bar does not cut them. */
+.meet-page .meet-doc-tabs [role='tab'],
+.meet-page .meet-panel [role='tab'] {
+  position: relative;
+  height: 3rem;
+  font-weight: 600;
+  border-radius: 8px 8px 0 0;
+  outline-offset: -3px;
+  /* The weight changes at once, so the names do not move for a moment. */
+  transition-property: color, background-color;
+}
+
+/* Five tabs are in the narrow side of the workspace and in the panel of a phone: a tab with a
+   long name is wider than a tab with a short name. */
+.meet-page .meet-panel [role='tab'] {
+  /* The panel sets equal widths in the style of each tab. */
+  flex-basis: auto !important;
+}
+
+.meet-page .meet-doc-tabs [role='tab']:hover,
+.meet-page .meet-panel [role='tab']:hover {
+  background: var(--meet-raised);
+  color: var(--foreground);
+}
+
+.meet-page .meet-doc-tabs [role='tab']::after,
+.meet-page .meet-panel [role='tab']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: transparent;
+  border-radius: 2px 2px 0 0;
+  opacity: 1;
+}
+
+.meet-page .meet-doc-tabs [role='tab'][aria-selected='true'],
+.meet-page .meet-panel [role='tab'][aria-selected='true'] {
+  font-weight: 700;
+}
+
+.meet-page .meet-doc-tabs [role='tab'][aria-selected='true']::after,
+.meet-page .meet-panel [role='tab'][aria-selected='true']::after {
+  background: var(--primary);
+}
+
+/* The page fills the window: the header, the room, and in a call the bar of controls at the end. */
+.meet-page {
+  --meet-raised: color-mix(in srgb, var(--foreground) 9%, var(--card));
+  --inlay-meeting-radius: 10px;
+  --inlay-meeting-tile-background: var(--card);
+  --inlay-meeting-tile-border: 1px solid var(--border);
+  --inlay-meeting-video-fit: cover;
+}
+
+.meet-page [data-jn-app-shell] {
+  height: 100dvh;
+}
+
+.meet-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  /* The shell gives the header its height. Each part is lower than it, and in its centre. */
+  padding: 0 1.5rem;
+}
+
+.meet-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.meet-mark {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.meet-title {
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--border);
+  line-height: 1.375rem;
+}
+
+.meet-room-id {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.meet-people {
+  padding-inline-end: 0.25rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+/* The tiles of the grid and of the stage have some room below the header. */
+.meet-page .meet-layout:not([data-state='workspace']) > .meet-call {
+  padding-block-start: 0.75rem !important;
+}
+
+.meet-grow {
+  flex: 1;
+}
+
+.meet-page .meet-scheme {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 8px;
+}
+
+/* The picture quality of the camera. A phone has this choice on the join screen only. */
+.meet-page .meet-quality {
+  width: auto;
+  height: 2.25rem;
+  font-size: 0.875rem;
+}
+
+@media (width < 48rem) {
+  .meet-page .meet-quality {
+    display: none;
+  }
+}
+
+.meet-page .meet-copy {
+  height: 2.25rem;
+  gap: 0.5rem;
+  padding-inline: 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  border-radius: 8px;
+}
+
+.meet-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.meet-main .demo-room {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+/* A room in the livery of its meeting (2026-12-17): the host chose it on the setup page. The
+   style of the room has the tokens of the livery, so the room takes its colours and its font. */
+.meet-main .demo-room[data-livery] {
+  --meet-raised: color-mix(in srgb, var(--foreground) 9%, var(--card));
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--inlay-meeting-font);
+}
+
+/* The brand of a room is a name, so it is smaller than the Inlay mark, and it stays on one line. */
+.meet-brand {
+  max-width: 18ch;
+  overflow: hidden;
+  font-size: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The start screen: Start a room, Set up a meeting, and a box for a message to the agent. All
+   on one column in the middle of the page. (`.meet-start` is the start menu of the documents.) */
+.meet-home {
+  width: min(40rem, 100%);
+  margin: auto;
+  padding: 3rem 1.5rem;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2rem;
+  text-align: center;
+}
+
+.meet-home-title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.meet-home-lead {
+  max-width: 30rem;
+  margin: -1.25rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.meet-home-choices {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  text-align: left;
+}
+
+/* A card: its button names it in a few words, and the click area of the button covers the card
+   (::after), so the note is a description and not a part of the name of the button. */
+.meet-home-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-height: 9.5rem;
+  padding: 1.5rem;
+  box-sizing: border-box;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.meet-home-choice svg {
+  color: var(--primary);
+}
+
+.meet-home-choice:hover {
+  border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
+}
+
+.meet-home-choice:has(.meet-home-choice-title:focus-visible),
+.meet-home-send:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.meet-home-choice-main {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+
+.meet-home-choice-main svg {
+  color: currentcolor;
+}
+
+.meet-home-choice-main:hover {
+  background: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+}
+
+.meet-home-choice-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.meet-home-choice-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+
+.meet-home-choice-title:focus-visible {
+  outline: none;
+}
+
+.meet-home-choice-note {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.meet-home-choice-main .meet-home-choice-note {
+  color: color-mix(in srgb, var(--primary-foreground) 80%, var(--primary));
+}
+
+.meet-home-tell {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  text-align: left;
+}
+
+.meet-home-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.meet-home-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.meet-home-box:focus-within {
+  border-color: var(--ring);
+}
+
+.meet-home-box textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 0.375rem 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  resize: none;
+}
+
+.meet-home-box textarea::placeholder {
+  color: color-mix(in srgb, var(--muted-foreground) 85%, var(--card));
+}
+
+/* Speak into the box: the microphone beside Send, and Stop with a level while the host talks. */
+.meet-home-box[data-listening] {
+  border-color: #e5484d;
+}
+
+.meet-home-box textarea[readonly] {
+  cursor: default;
+}
+
+.meet-home-mic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.meet-home-mic[data-failed] {
+  border-style: dashed;
+  color: var(--muted-foreground);
+}
+
+.meet-home-mic:hover {
+  background: var(--accent);
+}
+
+.meet-home-stop {
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid #e5484d;
+  border-radius: 10px;
+  background: color-mix(in srgb, #e5484d 14%, var(--card));
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meet-home-mic:focus-visible,
+.meet-home-stop:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.meet-home-level {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+
+/* The bars follow the level of the microphone (the page sets each scale). */
+.meet-home-level span {
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: #e5484d;
+  transform-origin: center;
+  transform: scaleY(0.15);
+  transition: transform 80ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meet-home-level span {
+    transition: none;
+  }
+}
+
+.meet-home-under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.meet-home-microphone {
+  max-width: 16rem;
+  height: 2rem;
+  font-size: 0.8125rem;
+}
+
+.meet-home-hint {
+  margin: 0;
+  min-height: 1.25rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+/* The message of a blocked microphone is in the text colour: red text is too faint on a light page. */
+.meet-home-hint[data-state='failed'] {
+  color: var(--foreground);
+}
+
+.meet-home-send {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  cursor: pointer;
+}
+
+/* The setup page of a meeting. Its header has Back. */
+.meet-setup {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The setup page fills the rest of the window: in the conversation only the conversation scrolls,
+   and the header and the composer stay (ADR 0012). The form and the check step scroll the page. */
+.meet-setup-page {
+  flex: 1;
+  min-height: 0;
+  --inlay-setup-height: auto;
+}
+
+.meet-setup:has(.meet-setup-page[data-step='talk'][data-mode='agent']) {
+  overflow: hidden;
+}
+
+/* The notices are above the room. */
+.meet-main .demo-room > .jn-alert,
+.meet-main .demo-room > .meet-link {
+  margin: 0 1.5rem 0.5rem;
+}
+
+.meet-layout {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* `safe`: a screen that is higher than the window starts at the top, and the page scrolls. */
+  justify-content: safe center;
+}
+
+/* The join screen: the camera and the form, in the centre of the page. */
+.meet-join {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.meet-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.meet-link {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.meet-join label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+/* The call. A tile shows the picture of a person, or the initials on a raised square. */
+.meet-call {
+  position: relative;
+}
+
+.meet-call figure > span[aria-hidden] {
+  position: absolute;
+  inset: 0;
+  width: min(8rem, 60%);
+  height: auto !important;
+  aspect-ratio: 1;
+  margin: auto;
+  background: var(--meet-raised);
+  border-radius: 8px;
+  font-size: clamp(1.5rem, 6cqi, 4.5rem) !important;
+  font-weight: 700 !important;
+}
+
+.meet-call figure {
+  container-type: inline-size;
+}
+
+/* The state of the call ("Joining the meeting.") is a label on the tiles. */
+.meet-call > p,
+.meet-call > .jn-alert {
+  position: absolute;
+  z-index: 1;
+  top: 0.75rem;
+  inset-inline-start: 2.25rem;
+  width: auto;
+  padding: 0.375rem 0.625rem;
+  background: var(--background);
+  border-radius: 8px;
+  font-size: 0.9375rem;
+}
+
+.meet-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* A document fills its pane: the window of a kind has no frame of its own here. */
+.meet-document {
+  display: flex;
+  flex-direction: column;
+}
+
+.meet-document > * {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The page of a doc has no desk and no paper edge here: the text fills the pane. */
+.meet-page .meet-document .demo-docs-desk {
+  padding: 0;
+  background: var(--background);
+}
+
+.meet-page .meet-document .demo-docs-page {
+  max-width: none;
+  padding: 2rem 2.5rem;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.meet-page .meet-document .demo-window {
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* A kind with no window is plain content, so it has room at its sides. */
+.meet-document[data-kind='outline'],
+.meet-document[data-kind='poll'],
+.meet-document[data-kind='form'] {
+  padding: 1.5rem;
+}
+
+/* The card of the poll has the height of its content. */
+.meet-document[data-kind='poll'] {
+  padding: 3rem 2rem;
+}
+
+.meet-document > .inlay-poll {
+  flex: none;
+}
+
+/* The code editor takes the height of the pane. The component has no class of its own. */
+.meet-document [data-test-inlay-code] {
+  display: flex;
+  flex-direction: column;
+}
+
+.meet-page .meet-document [data-test-inlay-code-editor] {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.meet-page .meet-document .cm-editor {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.meet-page .meet-document .demo-pane-canvas.maplibregl-map {
+  height: 100%;
+  border-radius: 0;
+}
+
+.meet-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The documents of the meeting are tabs, with the control that starts a document at the end. */
+.meet-doc-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.meet-doc-tabs {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* The list is as high as its tabs, so the scroll box cuts no tab and no line. */
+.meet-page .meet-doc-tabs [role='tablist'] {
+  height: auto;
+  padding: 0;
+}
+
+.meet-doc-tabs [role='tablist'] {
+  gap: 0.25rem;
+}
+
+.meet-doc-tabs [role='tab'] {
+  flex: none;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+/* The control is lower than the tabs, so it has room above the line of the bar. */
+.meet-page .meet-doc-new {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-block: 0.5rem;
+}
+
+.meet-document {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* No document yet: the start menu is the page. */
+.meet-doc-empty {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 38rem;
+  margin: auto;
+  padding-block: 1rem;
+}
+
+.meet-doc-empty h3 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.meet-doc-empty p {
+  margin: 0 0 1rem;
+  color: var(--muted-foreground);
+}
+
+/* The start menu: a tile for each kind of document. */
+.meet-start {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A menu of the page (the reactions, the start menu): one surface, with an arrow that points at
+   its control. The machine opens and closes each menu (`Menu`). */
+.meet-page .meet-menu,
+.meet-menu {
+  padding: 0.75rem;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+}
+
+.meet-menu-arrow {
+  fill: var(--card);
+  stroke: var(--border);
+}
+
+.meet-start-menu {
+  width: min(30rem, calc(100vw - 2rem));
+}
+
+/* The menu is below the header and the tabs. In a low window its list scrolls. */
+.meet-start-menu .meet-start {
+  max-height: calc(100dvh - 10rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.meet-start-kind {
+  display: grid;
+  justify-items: start;
+  gap: 0.125rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.875rem;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color 120ms,
+    background-color 120ms;
+}
+
+.meet-start-kind:hover,
+.meet-start-kind:focus-visible {
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  border-color: var(--primary);
+}
+
+.meet-start-kind:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.meet-start-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block-end: 0.5rem;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary);
+  border-radius: 8px;
+}
+
+.meet-start-name {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.meet-start-hint {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+/* The reactions of the React control: a row of symbols in a menu. */
+.meet-page .meet-reactions-menu {
+  width: auto;
+  padding: 0.375rem;
+  border-radius: 999px;
+}
+
+.meet-reactions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.meet-page .meet-reactions-menu .meet-reactions button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  font-size: 1.5rem;
+  cursor: pointer;
+  transition:
+    scale 120ms,
+    background-color 120ms;
+}
+
+.meet-reactions button:hover,
+.meet-reactions button:focus-visible {
+  background: var(--meet-raised);
+  scale: 1.25;
+}
+
+.meet-page .meet-reactions button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* The size is on the symbol: the button text of the page is small. */
+.meet-reactions button span {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+/* A reaction goes up the side of the screen with the name of its person, then it fades. */
+.meet-floats {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 6rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.meet-float {
+  position: absolute;
+  inset-block-end: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  opacity: 0;
+  animation: meet-float var(--meet-life, 4s) ease-out forwards;
+}
+
+.meet-float-symbol {
+  font-size: 2.5em;
+  line-height: 1;
+}
+
+/* The confetti of the party reaction, over the full window. `confetti.ts` moves each piece. */
+.meet-confetti-layer {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.meet-confetti {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 0.5rem;
+  height: 0.875rem;
+  border-radius: 2px;
+}
+
+.meet-float-name {
+  padding: 0.125rem 0.5rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+@keyframes meet-float {
+  0% {
+    opacity: 0;
+    translate: 0 1rem;
+    scale: 0.6;
+  }
+
+  12% {
+    opacity: 1;
+    scale: 1.15;
+  }
+
+  20% {
+    scale: 1;
+  }
+
+  50% {
+    translate: var(--meet-sway, 0) -30vh;
+    rotate: var(--meet-turn, 0deg);
+  }
+
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    translate: calc(var(--meet-sway, 0rem) * -0.5) -62vh;
+    rotate: calc(var(--meet-turn, 0deg) * -1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meet-float {
+    animation-name: meet-fade;
+  }
+}
+
+@keyframes meet-fade {
+  0%,
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The clock of the bar, in a wide window. */
+.meet-clock {
+  display: none;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+/* The controls. In each mode a control is the same: an icon with its name below it. A control
+   that is on, or that has its menu open, has the accent colour. Leave is red. */
+.meet-controls {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+/* On a phone the controls are in the toolbar of the shell, not here. */
+.meet-controls:not(:has(button)) {
+  display: none;
+}
+
+.meet-page .meet-controls button {
+  flex: none;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 4.5rem;
+  height: 4rem;
+  padding: 0;
+  background: transparent;
+  color: var(--foreground);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.meet-page .meet-controls button:hover {
+  background: var(--meet-raised);
+}
+
+.meet-controls button svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.meet-page .meet-controls button[aria-pressed='true'],
+.meet-page .meet-controls button[aria-expanded='true'] {
+  background: var(--primary);
+  color: var(--background);
+}
+
+.meet-page .meet-controls .meet-leave {
+  margin-inline-start: 0.75rem;
+  background: var(--destructive);
+  color: var(--background);
+}
+
+/* A control with its device menu: the arrow is at the side of the control. */
+.meet-split {
+  position: relative;
+  display: inline-flex;
+}
+
+.meet-page .meet-controls .meet-split > button:first-child {
+  width: 4rem;
+  border-radius: 10px 0 0 10px;
+}
+
+.meet-page .meet-controls .meet-split .meet-devices {
+  width: 1.75rem;
+  height: 4rem;
+  background: var(--meet-raised);
+  border-radius: 0 10px 10px 0;
+}
+
+/* In the rail of the workspace the controls are in a column: the arrow is on the corner. */
+.meet-page .meet-layout[data-state='workspace'] .meet-controls .meet-split > button:first-child {
+  width: 4.5rem;
+  border-radius: 10px;
+}
+
+.meet-page .meet-layout[data-state='workspace'] .meet-controls .meet-split .meet-devices {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+}
+
+/* The panel of the meeting: the chat, the hands, the agenda and the documents. */
+/* It is a column: the open tab takes the free height, so the message field is at the end. */
+.meet-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem 1.25rem 1.25rem;
+  --inlay-meeting-background: transparent;
+  --inlay-meeting-padding: 0;
+
+  overflow: hidden;
+  background: var(--card);
+}
+
+.meet-panel > [data-test-inlay-meeting-panel] {
+  flex: 1;
+}
+
+/* The control that closes the panel, at the end of the row of tabs (the artboard TP). */
+.meet-panel-close {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+/* A narrow window: the call, the document and the panel are in one column. */
+.meet-layout[data-state='grid'] > .meet-doc,
+.meet-layout[data-state='stage'] > .meet-doc {
+  display: none;
+}
+
+.meet-layout[data-view] {
+  justify-content: flex-start;
+}
+
+/* A wide window. The call and the page share one grid, so the bar of controls is as wide as the
+   page and the panel is beside the tiles. The call is the first child: it takes all the cells,
+   and the document and the panel are on it. */
+@media (min-width: 861px) {
+  .meet-layout[data-view] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    min-height: 26rem;
+  }
+
+  .meet-layout[data-view] > .meet-call {
+    --inlay-meeting-padding: 0;
+    --inlay-meeting-gap: 0;
+    --inlay-meeting-background: transparent;
+    --inlay-meeting-tile-ratio: auto;
+    --inlay-meeting-tile-rows: minmax(0, 1fr);
+
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    min-height: 0;
+  }
+
+  /* The grid: the tiles fill the page. */
+  .meet-call > [data-columns] {
+    grid-area: 1 / 1 / 3 / 2;
+    min-height: 0;
+    padding-inline: 1.5rem;
+  }
+
+  /* The large tile (the stage, or a shared screen in each mode), with the other people in a
+     strip above it. */
+  /* The speaker rules are also for a pin and for a narrow call: then the call has a large tile
+     (`data-layout='speaker'`) in the grid mode of the page. */
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker']))
+    .meet-call
+    > [data-columns] {
+    --inlay-meeting-strip-columns: repeat(auto-fit, minmax(9.5rem, 13.75rem));
+
+    grid-area: 1 / 1 / 2 / 2;
+    grid-auto-rows: 7rem;
+    justify-content: center;
+    padding-block-end: 0.5rem;
+  }
+
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker']))
+    .meet-call
+    > [data-columns]:empty {
+    padding: 0;
+  }
+
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker']))
+    .meet-call
+    > [data-columns]
+    figure
+    > span[aria-hidden] {
+    background: none;
+    font-size: 2.5rem !important;
+  }
+
+  .meet-call > figure {
+    grid-area: 2 / 1 / 3 / 2;
+    margin-inline: 1.5rem !important;
+  }
+
+  .meet-call > [role='group'] {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  /* The bar of controls, in the grid and in the stage. */
+  .meet-call > [role='group'] {
+    padding: 0.5rem 1.5rem;
+    background: var(--card);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .meet-layout[data-state='grid'] .meet-clock,
+  .meet-layout[data-state='stage'] .meet-clock {
+    display: block;
+    position: absolute;
+    inset-inline-start: 0;
+  }
+
+  /* An open panel is beside the call, in the grid and in the stage. The tiles keep the rest. */
+  .meet-layout[data-panel='open']:not([data-state='workspace']) {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  }
+
+  .meet-layout:not([data-state='workspace']) > .meet-panel {
+    grid-area: 1 / 2 / 3 / 3;
+    border-inline-start: 1px solid var(--border);
+  }
+
+  /* The workspace: the controls are a rail, the document has the page, and the people and the
+     panel are at the side. */
+  .meet-layout[data-state='workspace'] {
+    grid-template-columns: 5rem minmax(0, 1fr) minmax(18rem, 22.5rem);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call {
+    --inlay-meeting-tile-ratio: 4 / 3;
+    --inlay-meeting-tile-rows: auto;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [role='group'] {
+    grid-area: 1 / 1 / -1 / 2;
+    align-items: stretch;
+    padding: 0.75rem 0;
+    background: none;
+    border-block-start: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+
+  .meet-layout[data-state='workspace'] .meet-controls {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  .meet-page .meet-layout[data-state='workspace'] .meet-controls .meet-leave {
+    margin: auto 0 0;
+  }
+
+  /* The call takes all the cells, so the document must be above it to get the clicks. */
+  .meet-layout[data-state='workspace'] > .meet-doc {
+    position: relative;
+    z-index: 1;
+    grid-area: 1 / 2 / -1 / 3;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  /* The start menu can be higher than the window. Then it scrolls, as an open document does. */
+  .meet-layout[data-state='workspace'] > .meet-doc:has(> .meet-doc-empty) {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* The document is full bleed: only the tabs and the start menu have room at their sides. */
+  .meet-layout[data-state='workspace'] .meet-doc-bar {
+    padding-inline: 1rem;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-doc-empty {
+    padding: 1.5rem;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-document {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > figure {
+    grid-area: 1 / 3 / 2 / 4;
+    aspect-ratio: 16 / 9 !important;
+    margin: 1rem 1rem 0 !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] {
+    grid-area: 2 / 3 / 3 / 4;
+    grid-auto-rows: auto;
+    padding: 1rem 1rem 0;
+  }
+
+  /* The workspace has a large tile always: the other people are a strip of three below it. */
+  .meet-layout[data-state='workspace'][data-view='speaker'] > .meet-call {
+    --inlay-meeting-tile-ratio: 16 / 9;
+  }
+
+  .meet-layout[data-state='workspace'][data-view='speaker'] .meet-call > [data-columns] {
+    --inlay-meeting-strip-columns: repeat(3, minmax(0, 1fr));
+
+    justify-content: stretch;
+    padding-block-start: 0.5rem;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] figure > span[aria-hidden] {
+    background: none;
+    font-size: 3rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] > .meet-panel {
+    grid-area: 3 / 3 / 4 / 4;
+  }
+
+  /* The side of the workspace has one surface, behind the people and the panel. */
+  .meet-layout[data-state='workspace']::before {
+    content: '';
+    grid-area: 1 / 3 / -1 / 4;
+    background: var(--card);
+    border-inline-start: 1px solid var(--border);
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > p {
+    inset-inline-start: 5.5rem;
+  }
+
+  /* The note of the transcript is one quiet line above the people, with a dot in the accent
+     colour (the artboards TA, TB and TC). On a phone it stays a label on the tile. */
+  .meet-call > p[data-test-inlay-meeting-transcribing] {
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0;
+    background: none;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+
+  .meet-call > p[data-test-inlay-meeting-transcribing]::before {
+    content: '';
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--primary);
+  }
+
+  .meet-call:has(> p[data-test-inlay-meeting-transcribing]) > :is([data-columns], figure) {
+    margin-block-start: 1.75rem;
+  }
+}
+
+/* A wide and low window, for example a phone that is open flat. The people are small, so the panel
+   has most of the side, and the controls of the rail are lower. */
+@media (min-width: 861px) and (max-height: 700px) {
+  /* The header stays one row: the id of the room gets shorter first. */
+  .meet-header,
+  .meet-header h1 {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .meet-header > * {
+    flex: none;
+  }
+
+  .meet-header > :has(.meet-room-id) {
+    flex: 0 1 auto;
+  }
+
+  .meet-room-id {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meet-layout[data-state='workspace'] {
+    min-height: 0;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call {
+    --inlay-meeting-tile-ratio: 16 / 9;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    padding: 0.75rem 1rem 0;
+  }
+
+  .meet-layout[data-state='workspace'][data-view='speaker'] .meet-call > [data-columns] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] figure > span[aria-hidden] {
+    font-size: 1.5rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > figure {
+    aspect-ratio: auto !important;
+    height: 8rem;
+    margin-block-start: 0.75rem !important;
+  }
+
+  /* In a window that is lower than the rail, the rail scrolls, so a person can always leave. */
+  .meet-layout[data-state='workspace'] .meet-call > [role='group'] {
+    min-height: 0;
+    padding-block: 0.5rem;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+
+  .meet-page .meet-layout[data-state='workspace'] .meet-controls button {
+    height: 3.25rem;
+    gap: 0.125rem;
+  }
+
+  .meet-layout[data-state='workspace'] > .meet-panel {
+    padding-block-end: 0.75rem;
+  }
+
+  /* The five tabs stay in one row: a second row takes the height of the panel. */
+  .meet-layout[data-state='workspace'] > .meet-panel [role='tab'] {
+    padding-inline: 0.25rem !important;
+  }
+}
+
+/* The modes are in the header. On a phone they are a row below it (see the narrow window). */
+.meet-modes {
+  display: contents;
+}
+
+/* A narrow window (a phone). The page is one column: the header, the modes, the people, the
+   document or the panel, the reactions, and the bar of controls at the end. The call takes all
+   the rows, as in the wide window, so the bar that it owns is the last row. */
+@media (max-width: 860px) {
+  /* The note of the transcript is a small label on the tile (the artboard TP). */
+  .meet-call > p[data-test-inlay-meeting-transcribing] {
+    inset-inline: 1.5rem;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
+  .meet-header {
+    position: relative;
+    flex-wrap: nowrap;
+    gap: 0.625rem;
+    padding: 0 1rem;
+  }
+
+  .meet-header h1 {
+    gap: 0.625rem;
+    font-size: 0.9375rem;
+  }
+
+  .meet-title {
+    padding-inline-start: 0.625rem;
+  }
+
+  .meet-room-id {
+    display: none;
+  }
+
+  /* The copy control is an icon. Its name stays for a screen reader. */
+  .meet-page .meet-copy {
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+  }
+
+  .meet-copy-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .meet-modes {
+    display: block;
+    position: absolute;
+    z-index: 2;
+    inset-block-start: calc(100% + 0.5rem);
+    inset-inline: 1rem;
+  }
+
+  .meet-modes [role='tablist'] {
+    display: flex;
+    width: 100%;
+  }
+
+  .meet-modes [role='tab'] {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 2.25rem;
+  }
+
+  .meet-join {
+    padding: 1rem;
+  }
+
+  .meet-layout[data-view] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto auto auto;
+    /* The room of the modes. */
+    padding-block-start: 3.25rem;
+  }
+
+  /* An open panel has the free height, and the people are above it. */
+  .meet-layout[data-view]:has(> .meet-panel),
+  .meet-layout[data-state='workspace'] {
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  }
+
+  .meet-page .meet-layout[data-view] > .meet-call {
+    --inlay-meeting-padding: 0;
+    --inlay-meeting-gap: 0;
+    --inlay-meeting-background: transparent;
+    --inlay-meeting-tile-ratio: auto;
+    --inlay-meeting-tile-rows: minmax(0, 1fr);
+
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    min-height: 0;
+    padding-block-start: 0 !important;
+  }
+
+  .meet-call > [data-columns] {
+    grid-area: 1 / 1 / 2 / 2;
+    min-height: 0;
+    padding: 0.5rem 1rem;
+  }
+
+  /* Two people are one above the other: a phone is higher than it is wide. */
+  .meet-layout[data-view='grid']:not(:has(> .meet-call[data-layout='speaker'])):not(
+      [data-state='workspace']
+    )
+    .meet-call
+    > [data-columns]:has(> :nth-child(2):last-child) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .meet-layout[data-view='grid']:not(:has(> .meet-call[data-layout='speaker'])):not(
+      [data-state='workspace']
+    ):has(> .meet-panel)
+    .meet-call
+    > [data-columns] {
+    height: min(30dvh, 14rem);
+  }
+
+  /* The large tile, with the other people in a strip below it. */
+  .meet-call > figure {
+    grid-area: 1 / 1 / 2 / 2;
+    min-height: 0;
+    margin: 0.5rem 1rem !important;
+  }
+
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker']))
+    .meet-call
+    > [data-columns] {
+    --inlay-meeting-strip-columns: repeat(3, minmax(0, 1fr));
+
+    grid-area: 2 / 1 / 3 / 2;
+    grid-auto-rows: 5.25rem;
+    padding-block-start: 0;
+  }
+
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker']))
+    .meet-call
+    > [data-columns]:empty {
+    padding: 0;
+  }
+
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker']))
+    .meet-call
+    > [data-columns]
+    figure
+    > span[aria-hidden] {
+    background: none;
+    font-size: 1.625rem !important;
+  }
+
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker'])):has(
+      > .meet-panel
+    )
+    .meet-call
+    > figure {
+    aspect-ratio: 16 / 9 !important;
+  }
+
+  .meet-layout:is([data-view='speaker'], :has(> .meet-call[data-layout='speaker'])):has(
+      > .meet-panel
+    )
+    .meet-call
+    > [data-columns] {
+    display: none !important;
+  }
+
+  /* The workspace: the people are a strip of small tiles above the document. */
+  .meet-layout[data-state='workspace'][data-view='grid'] .meet-call > [data-columns] {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-auto-rows: 3.75rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > [data-columns] figure > span[aria-hidden] {
+    width: auto;
+    background: none;
+    font-size: 1.125rem !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > figure {
+    aspect-ratio: 16 / 9 !important;
+  }
+
+  .meet-layout[data-state='workspace'] > .meet-doc {
+    position: relative;
+    z-index: 1;
+    grid-area: 3 / 1 / 4 / 2;
+    gap: 0.5rem;
+    min-height: 0;
+    padding: 0.25rem 1rem 0.75rem;
+    overflow: auto;
+    border-block-start: 1px solid var(--border);
+  }
+
+  .meet-layout[data-state='workspace']:has(> .meet-panel) > .meet-doc {
+    display: none;
+  }
+
+  .meet-layout > .meet-panel {
+    position: relative;
+    z-index: 1;
+    grid-area: 3 / 1 / 4 / 2;
+    padding: 0.5rem 1rem 0.75rem;
+    border-block-start: 1px solid var(--border);
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  /* The bar of controls: round controls in one row, and Leave at the end. */
+  .meet-call > [role='group'] {
+    grid-area: 5 / 1 / 6 / 2;
+    padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .meet-controls {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+
+  /* A phone has no room for the names: a control is a round icon. Its name stays for a screen
+     reader. A control that is on is light. */
+  .meet-page .meet-controls button {
+    width: clamp(2.75rem, 12vw, 3rem);
+    height: clamp(2.75rem, 12vw, 3rem);
+    background: var(--meet-raised);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+  }
+
+  .meet-page .meet-controls button[aria-pressed='true'],
+  .meet-page .meet-controls button[aria-expanded='true'] {
+    background: var(--foreground);
+    color: var(--background);
+    border-color: var(--foreground);
+  }
+
+  .meet-controls [data-jn-rail-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .meet-page .meet-controls .meet-leave {
+    width: 3.5rem;
+    margin: 0;
+    background: var(--destructive);
+    border: 0;
+    border-radius: 1.5rem;
+  }
+
+  /* The start menu: two columns, with the icon beside the name. */
+  .meet-doc-empty {
+    margin: 0 auto;
+    padding-block: 0.5rem 0;
+  }
+
+  .meet-doc-empty h3 {
+    font-size: 1.375rem;
+  }
+
+  .meet-doc-empty p {
+    margin-block-end: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .meet-start {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .meet-start-kind {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.625rem;
+    padding: 0.5rem 0.625rem;
+  }
+
+  .meet-start-icon {
+    grid-row: 1 / 3;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: 0;
+  }
+
+  .meet-start-name {
+    align-self: end;
+    font-size: 0.9375rem;
+  }
+
+  .meet-start-hint {
+    align-self: start;
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+}
+
+/* The device menus are as wide as the name field. */
+.meet-join form :has(> select),
+.meet-join form select {
+  width: 100%;
+}
+
+/* The room link of the join screen, with its copy control. */
+.meet-link-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.meet-link-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A microphone or a camera that is off is red, as Leave is. The rule is last, so it wins over the
+   pressed colours of the wide and the narrow window. */
+.meet-page .meet-controls button.meet-off {
+  background: var(--destructive);
+  color: var(--background);
+  border-color: var(--destructive);
+}
+
+/* The share sheet (meet-share-sheet.gts): the link and Copy, the calendar, Go to the room. */
+.meet-share {
+  max-width: 30rem;
+  display: grid;
+  gap: 1.125rem;
+}
+
+.meet-share-ready {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.meet-share-link {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.meet-share-link input {
+  flex: 1;
+  min-width: 0;
+  /* The sheet is in the top layer, out of the page: it takes the font of the page here. */
+  font-family: var(--g-font);
+  font-size: 0.8125rem;
+}
+
+.meet-share-link button {
+  flex: none;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.meet-share-invite {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.meet-share-label {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.meet-share-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.meet-share-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.meet-share-option:hover {
+  background: var(--accent);
+}
+
+.meet-share-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.meet-unknown-start {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Full screen: the tiles fill the screen and the controls are a bar at the bottom, in each mode. */
+.meet-page .meet-layout .meet-call[data-stage='full'] {
+  padding: 1rem !important;
+  background: var(--background) !important;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] > figure {
+  flex: 1;
+  min-height: 0;
+  margin: 0 !important;
+  aspect-ratio: auto !important;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] > [data-columns] {
+  padding: 0;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] > [role='group'] {
+  align-items: center;
+  padding: 0;
+  border: 0;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] .meet-controls {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.meet-page .meet-layout .meet-call[data-stage='full'] .meet-controls .meet-leave {
+  margin: 0;
+}
+/*
+ * Present a document on the stage (docs/design/meet-present). The stage is dark in each scheme,
+ * as a shared screen is: these are its colours.
+ */
+.meet-page {
+  --meet-stage: #0f171c;
+  --meet-stage-foreground: #e5eef1;
+  --meet-stage-muted: #a9b8be;
+  --meet-stage-border: #3a4c55;
+  --meet-presenter: #b45309;
+  --meet-presenter-foreground: #fff;
+}
+
+/* The menu "Present to the meeting": the documents of the meeting, then the screen. */
+.meet-page .meet-present-menu,
+.meet-present-menu {
+  width: min(22.5rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  padding: 1rem;
+  background: var(--background);
+  box-shadow: 0 14px 36px rgb(23 32 38 / 0.2);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.meet-present {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.meet-present-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.meet-present-lead {
+  margin: 0 0 0.5rem;
+  color: var(--muted-foreground);
+  line-height: 1.45;
+}
+
+.meet-present-group {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.meet-present-rows {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The menu is in the bar of the controls, so each rule here is stronger than a rule of a control. */
+.meet-page .meet-present .meet-present-row.jn-button,
+.meet-present .meet-present-row.jn-button {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  height: auto;
+  min-height: 3rem;
+  padding: 0.375rem 0.625rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+  text-align: start;
+  white-space: normal;
+}
+
+.meet-page .meet-present .meet-present-row.jn-button:hover,
+.meet-page .meet-present .meet-present-row.jn-button[data-open='true'],
+.meet-present .meet-present-row.jn-button:hover,
+.meet-present .meet-present-row.jn-button[data-open='true'] {
+  background: var(--meet-raised);
+}
+
+.meet-page .meet-present .meet-present-row.jn-button svg,
+.meet-present .meet-present-row.jn-button svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+
+.meet-present-text {
+  display: grid;
+}
+
+.meet-present-note {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.meet-present-line {
+  margin: 0.375rem 0;
+}
+
+/* The mark of the presented document, in its tab. */
+.meet-page .meet-live {
+  margin-inline-start: 0.25rem;
+  padding: 0.0625rem 0.4375rem;
+  height: auto;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: inherit;
+}
+
+/* The mark of a poll, in its tab: the votes, or Draft or Closed. */
+.meet-page .meet-poll-badge {
+  height: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #12352a;
+  color: #6ee7b7;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.21;
+}
+
+.meet-page .meet-poll-badge:is([data-state='Draft'], [data-state='Closed']) {
+  background: #2a2f33;
+  color: #cbd5db;
+}
+
+/* The bar of the presenter, below the document tabs. */
+.meet-presenter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  background: color-mix(in srgb, var(--primary) 9%, var(--background));
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  font-size: 0.875rem;
+}
+
+.meet-presenter-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The stage of the audience, in the place of the workspace. */
+.meet-page .meet-layout > .meet-doc[data-stage='true'] {
+  gap: 0;
+  background: var(--meet-stage);
+}
+
+.meet-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.meet-stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  color: var(--meet-stage-foreground);
+  font-size: 0.9375rem;
+}
+
+.meet-page .meet-stage-face {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 2px solid var(--background);
+  border-radius: 50%;
+  background: var(--meet-presenter);
+  color: var(--meet-presenter-foreground);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.meet-page .meet-stage-face > * {
+  background: none;
+  color: inherit;
+}
+
+.meet-stage-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.meet-stage-note {
+  color: var(--meet-stage-muted);
+}
+
+.meet-page .meet-stage-mark {
+  height: auto;
+  padding: 0.1875rem 0.625rem;
+  border: 1px solid var(--meet-stage-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--meet-stage-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: inherit;
+  white-space: nowrap;
+}
+
+.meet-stage-message {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 3rem 1.25rem;
+  color: var(--meet-stage-foreground);
+  text-align: center;
+}
+
+.meet-stage-message p {
+  margin: 0;
+}
+
+.meet-page .meet-layout .meet-stage-document {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* The deck on the stage: the slide of the presenter, with no window and no list. */
+.meet-page .demo-room .meet-stage-deck {
+  --demo-app: oklch(0.65 0.16 60);
+
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  min-height: 0;
+  padding: 0 1.25rem 1.25rem;
+  background: none;
+}
+
+.meet-page .demo-room .meet-stage-deck > div {
+  grid-column: 1;
+}
+
+.meet-page .meet-stage-slide {
+  position: relative;
+  max-width: none;
+}
+
+.meet-stage-pointer {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.meet-stage-pointer svg {
+  fill: var(--meet-presenter);
+  stroke: var(--meet-presenter-foreground);
+  stroke-width: 1.5;
+}
+
+.meet-stage-pointer span {
+  margin-top: 14px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--meet-presenter);
+  color: var(--meet-presenter-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* A kind that is not slides: its content on a page of the stage, with no tools. */
+.meet-stage-view {
+  display: flex;
+  flex-direction: column;
+  margin: 0 1.25rem 1.25rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.meet-stage-view > .meet-document {
+  flex: 1;
+}
+
+/* The frame of the window does not show. The features of a map are its content, so they show. */
+.meet-page
+  .meet-stage-view
+  [data-jn-window-frame]
+  > :not([data-jn-window-frame-body], [data-app='Map'] > [data-jn-window-frame-sidebar]),
+.meet-page .meet-stage-view :is([role='toolbar'], .demo-pane-tools, .demo-slides-tools) {
+  display: none;
+}
+
+/* The take-over question. */
+.meet-page .meet-take-over,
+.meet-take-over {
+  width: 27rem;
+  max-width: calc(100vw - 2rem);
+}
+
+@media (max-width: 860px) {
+  .meet-page .meet-layout[data-state='workspace'] > .meet-doc[data-stage='true'] {
+    padding: 0;
+    overflow: hidden;
+    border-block-start: 0;
+  }
+
+  .meet-stage-bar {
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  .meet-page .meet-stage-face {
+    border-color: var(--meet-stage);
+  }
+
+  /* The place is on its own line, and "controls the view" does not show. */
+  .meet-stage-note {
+    display: block;
+  }
+
+  .meet-stage-wide {
+    display: none;
+  }
+
+  /* The slide on a narrow stage: less space around it. The rule below its title shows. */
+  .meet-page .demo-room .meet-stage-deck {
+    padding: 0 1rem 1rem;
+  }
+
+  /* The tiles of the strip are small, so the mark of the presenter is small. */
+  .meet-layout[data-state='workspace'] .meet-call {
+    --inlay-meeting-mark-inset: 0.25rem;
+    --inlay-meeting-mark-padding: 0.0625rem 0.375rem;
+    --inlay-meeting-mark-size: 0.6875rem;
+  }
+
+  .meet-stage-view {
+    margin: 0 1rem 1rem;
+  }
+
+  /* The stage shows also while the panel is closed and while it is open: the call is above. */
+  .meet-presenter-bar {
+    flex-wrap: wrap;
+  }
+}

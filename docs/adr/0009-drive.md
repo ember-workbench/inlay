@@ -24,7 +24,7 @@ Four facts shape the design:
 - The relay permits a document name of 40 characters or fewer, and 16 documents in a room
   ([ADR 0003](0003-demo-relay.md)).
 
-The meet page is not on `main`. It is in the pull request 42.
+The meet page is on `main` (the pull request 42, merged).
 
 ## Decisions
 
@@ -82,6 +82,9 @@ The meet page is not on `main`. It is in the pull request 42.
     `meeting:documents` and `inlay:meta`, it needs a CRDT engine. The owner approved `@dovetail-ts/crdt-yjs` for the relay on
     2026-12-17 (D7). The meet page makes each document with Yjs. When the `meeting` document of a room is not a Yjs meeting, the relay keeps
     nothing, writes a log line, and the purge deletes the room as before.
+  - **A bucket in place of Postgres (added on 2026-12-24).** With `INLAY_ARCHIVE_BUCKET`, the
+    relay keeps the archives in a bucket of S3, and not in Postgres (the pull request 58,
+    [ADR 0003](0003-demo-relay.md), section "The bucket of the archives").
   - This archive is in addition to the browser Drive. It does not replace D1.
 - **A finished meeting puts its documents in the Drive.** The meet page calls `archiveMeeting`
   when the host ends the meeting and when a person leaves. It also calls it on `pagehide`, so a
@@ -125,16 +128,19 @@ The meet page is not on `main`. It is in the pull request 42.
 
 ## Work items
 
-| #    | Item                                                                                                                       | Depends on                      |
-| ---- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| DR-1 | `put` and `get` with bytes in the catalog                                                                                  | This ADR                        |
-| DR-2 | The IndexedDB target, with the behaviour suite in the browser tests                                                        | This ADR                        |
-| DR-3 | `<Inlay::Drive>`, `DriveHarness`, the stories and the guide page                                                           | This ADR                        |
-| DR-4 | `addToMeeting`, and "Add from Drive" in the meeting panel                                                                  | DR-1, DR-3                      |
-| DR-5 | The meet page: the archive when a meeting ends, the end screen, and the Drive in the workspace                             | DR-2, DR-4, the pull request 42 |
-| DR-6 | The HTTP handler and client, with a security page in the guide                                                             | DR-1                            |
-| DR-7 | The site section and a Drive demo                                                                                          | DR-3                            |
-| DR-8 | The relay: `migrateStorage` at the start, the archive before the purge, the limits and the retention time, then the deploy | DR-1, D6, D7                    |
+| #    | Item                                                                                                                       | Depends on   |
+| ---- | -------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| DR-1 | `put` and `get` with bytes in the catalog                                                                                  | This ADR     |
+| DR-2 | The IndexedDB target, with the behaviour suite in the browser tests                                                        | This ADR     |
+| DR-3 | `<Inlay::Drive>`, `DriveHarness`, the stories and the guide page                                                           | This ADR     |
+| DR-4 | `addToMeeting`, and "Add from Drive" in the meeting panel                                                                  | DR-1, DR-3   |
+| DR-5 | The meet page: the archive when a meeting ends, the end screen, and the Drive in the workspace                             | DR-2, DR-4   |
+| DR-6 | The HTTP handler and client, with a security page in the guide                                                             | DR-1         |
+| DR-7 | The site section and a Drive demo                                                                                          | DR-3         |
+| DR-8 | The relay: `migrateStorage` at the start, the archive before the purge, the limits and the retention time, then the deploy | DR-1, D6, D7 |
+
+The relay archive of DR-8 is on `main` (the pull requests 52 and 58). The deploy is not part of
+that work.
 
 ## Alternatives
 

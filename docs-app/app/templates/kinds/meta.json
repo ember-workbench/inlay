@@ -11,6 +11,7 @@
     "map",
     "sheet",
     "meeting",
-    "meeting-components"
+    "meeting-components",
+    "meeting-setup"
   ]
 }

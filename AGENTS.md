@@ -18,8 +18,9 @@ volta run --node 24.11.1 pnpm gate
 ```
 
 `pnpm gate` runs each check that CI runs, in the same order: format, build, lint, typecheck,
-unit tests, Ember tests (headless Chrome), guide tests, conformance and the site build (the
-guide, the stories and the site, as `pages.yml` builds them). CI runs `pnpm gate` and nothing
+unit tests, Ember tests (headless Chrome), guide tests, conformance, the site build (the
+guide, the stories and the site, as `pages.yml` builds them) and the end-to-end tests on that site
+(`e2e/`, Playwright). CI runs `pnpm gate` and nothing
 else. [docs/gate.md](docs/gate.md) has the details.
 
 ## Shared files: do not edit them
@@ -38,9 +39,9 @@ If a change to a shared file is necessary, stop and tell the maintainer.
 
 A package that needs a new dependency must ask the maintainer, because a new dependency changes
 the lockfile. The maintainer approved these on 2026-12-07: `fast-check`, `@ember-lattice/*`,
-`@codemirror/*` and `y-codemirror.next`. On 2026-12-17 the maintainer approved
-`@inlay-ts/storage` and `@dovetail-ts/crdt-yjs` as dependencies of `relay` (ADR 0009, D5
-and D7).
+`@codemirror/*` and `y-codemirror.next`. The maintainer approved `@fontsource-variable/inter` for
+`@inlay-ts/ember` on 2026-12-22. On 2026-12-17 the maintainer approved `@inlay-ts/storage` and
+`@dovetail-ts/crdt-yjs` as dependencies of `relay` (ADR 0009, D5 and D7).
 
 ## The packages
 

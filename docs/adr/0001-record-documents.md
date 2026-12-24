@@ -15,7 +15,7 @@ at Dovetail `a6fade0`). Dovetail
 [ADR 0031](https://github.com/ember-workbench/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/docs/adr/0031-lattice-map-source.md)
 orders the cards of a board with a number rank, and names a string rank as the alternative.
 
-Inlay is a separate repo (`joegaudet/inlay`). Dovetail never depends on Inlay. Inlay owns all
+Inlay is a separate repo (`ember-workbench/inlay`). Dovetail never depends on Inlay. Inlay owns all
 the document kinds and the Lattice board binding (decision G3 of [the plan](../plan.md)).
 
 ## Decisions
@@ -60,6 +60,8 @@ the document kinds and the Lattice board binding (decision G3 of [the plan](../p
 
 - Each record is one value, and the last write wins. Two people who change two fields of one
   record at the same time keep only one of the two changes.
+  [ADR 0013](0013-field-writes.md) adds field writes: a field write keeps the change of one field
+  when a different person moves the record or changes a different field at the same time.
 - A record never disappears because of a concurrent move and delete: it shows under the root.
 - Rank strings get longer with many moves to one place. The size benchmark of the PRD records it.
 - `EngineCapabilities` of Dovetail gets `code`, which is a major change, in the same 2.0 release

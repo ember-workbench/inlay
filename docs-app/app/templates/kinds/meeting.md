@@ -1,7 +1,7 @@
 # Meeting
 
-A meeting document keeps the shared parts of a call: the agenda, the chat, the raised hands, the
-reactions, the documents of the meeting, the roles and the requests of the hosts. The call
+A meeting document keeps the shared parts of a call: the agenda, the chat, the transcript, the
+raised hands, the reactions, the documents of the meeting, the roles and the requests of the hosts. The call
 carries the audio, the video and the screen. **Media is never in the document.**
 
 **This kind is a preview.** It is on the meeting branch, not in a release on npm. ADR 0006
@@ -49,6 +49,28 @@ meeting.messages() // [{ id: 'm1', user: 'ana', name: 'Ana Lima', text: 'Hello',
 The order is the time `at` of the writer, then the id. So two messages at the same time keep one
 order on each peer. A peer with a wrong clock puts its messages in a wrong place.
 
+A message can have a `document`: the id of a document of the meeting. The panel shows that
+message as a card, with a button that opens the document.
+
+## The transcript
+
+The transcript keeps one key for each line: a sentence of one person, as plain text. A line has
+the fields of a chat message, and a limit of 2000 characters (`TRANSCRIPT_LIMIT`). A host or a
+co-host turns the transcript on. `addLine` throws while it is off:
+
+```ts
+meeting.setTranscribing('ana', true)
+meeting.addLine({ id: 'l1', user: 'ana', name: 'Ana Lima', text: 'Hello all.', at: 1500 })
+meeting.transcript() // [{ id: 'l1', user: 'ana', name: 'Ana Lima', text: 'Hello all.', at: 1500 }]
+```
+
+`transcribing()` is the switch. It is in the document, so each person sees that the meeting
+writes the words down. The lines stay when the transcript goes off. The switch is a client
+check, as each host control is (WI-B3).
+
+The document has the text only. A transcriber makes the text from the microphone of each
+person: see [Meeting components](meeting-components.md).
+
 ## Raised hands
 
 The key of a hand is the user id. So a user has one hand, also after two offline writes:
@@ -87,8 +109,8 @@ A meeting cannot open in a meeting. The host app shows a document beside the cal
 
 ### Present a document
 
-A person can present an open document. The others can then follow the presenter (work item
-WI-B4). The meeting keeps one presenter, in the map `meeting:present`:
+A person can present an open document (work item WI-B4). The meeting keeps one presenter, in
+the map `meeting:present`. The host app shows the presented document to the other people:
 
 ```ts
 meeting.present({ user: 'ana', name: 'Ana Lima', document: 'd1', at: 2500 })
@@ -97,9 +119,17 @@ meeting.stopPresenting('ana')
 ```
 
 `document` is the id of the record in `meeting:documents`. A new presenter replaces the old one.
-When two people present at the same time, each peer shows the same presenter. Only the presenter
-can stop. When the document closes, the presentation ends. To follow is local state of each
-client: it is not in the document.
+When two people present at the same time, each peer shows the same presenter. `stopPresenting`
+takes the id of the presenter, and does nothing for a different person. When the document
+closes, the presentation ends.
+
+The meeting does not know who is in the call. A host app that sees that the presenter is no
+longer in the call stops the presentation with the id of the presenter. The meet page does this.
+
+On the meet page, a presentation puts each other person on a stage: the presented document
+shows in the place of the workspace, and only the presenter can change it. A slides document
+shows the slide and the pointer of the presenter. Each other kind shows its content, and each
+person scrolls on their own.
 
 ## Roles and requests
 
