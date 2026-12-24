@@ -126,6 +126,8 @@ export default class BookingPage extends Component<BookingPageSignature> {
   @tracked offered: BookingSlot[] = []
   @tracked booking: BookingConfirmation | undefined
   @tracked bookedName = ''
+  /** The last request of a booking, and its key. */
+  #sent: { request: string; key: string } | undefined
 
   constructor(owner: Owner, args: BookingPageSignature['Args']) {
     super(owner, args)
@@ -323,7 +325,7 @@ export default class BookingPage extends Component<BookingPageSignature> {
     this.status = 'submitting'
     try {
       const booking = await this.args.client.book(this.args.pageId, start, visitor, {
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: this.#keyOf(start, visitor),
       })
       if (isDestroying(this)) return
       this.booking = booking
@@ -332,6 +334,16 @@ export default class BookingPage extends Component<BookingPageSignature> {
     } catch (error) {
       if (!isDestroying(this)) await this.#failed(error, start)
     }
+  }
+
+  /**
+   * The key of a booking request. The same request has the same key: when the answer of the first
+   * one was lost, the server gives the booking that it made, and does not refuse the taken slot.
+   */
+  #keyOf(start: number, visitor: BookingVisitor): string {
+    const request = JSON.stringify([this.args.pageId, start, visitor])
+    if (this.#sent?.request !== request) this.#sent = { request, key: crypto.randomUUID() }
+    return this.#sent.key
   }
 
   async #failed(error: unknown, start: number) {
