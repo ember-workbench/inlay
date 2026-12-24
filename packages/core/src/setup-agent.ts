@@ -464,7 +464,9 @@ export function missingFields(draft: AgentDraft): MissingField[] {
   return missing
 }
 
-const PRIVATE_SUFFIX = /(?:^|\.)(?:localhost|local|internal|lan|home|corp|intranet)$/i
+const PRIVATE_SUFFIX = /(?:(?:^|\.)(?:localhost|local|internal|lan|home|corp|intranet)|\.)$/i
+/** The dot of the root: `example.com.` is the same name as `example.com`. */
+const ROOT_DOT = /\.$/
 const IP_LITERAL = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/i
 
 /**
@@ -483,7 +485,7 @@ export function publicSiteAddress(value: string): URL | undefined {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined
   if (url.username !== '' || url.password !== '') return undefined
   if (url.port !== '' && url.port !== '80' && url.port !== '443') return undefined
-  const host = url.hostname
+  const host = url.hostname.replace(ROOT_DOT, '')
   if (!host.includes('.') || IP_LITERAL.test(host) || PRIVATE_SUFFIX.test(host)) return undefined
   return url
 }

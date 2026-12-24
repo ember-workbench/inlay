@@ -220,6 +220,7 @@ describe('publicSiteAddress', () => {
       'https://www.throughline.run/',
     )
     expect(publicSiteAddress('throughline.run')?.href).toBe('https://throughline.run/')
+    expect(publicSiteAddress('https://throughline.run./')?.href).toBe('https://throughline.run./')
   })
 
   it('refuses a local, private or odd address', () => {
@@ -237,6 +238,10 @@ describe('publicSiteAddress', () => {
       'https://user:pw@example.com/',
       'http://example.com:22/',
       'http://printer.local/',
+      'http://localhost./',
+      'http://printer.local./',
+      'http://intranet./',
+      'http://localhost../',
     ])
       expect(publicSiteAddress(bad), bad).toBeUndefined()
   })
