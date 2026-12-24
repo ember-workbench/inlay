@@ -51,6 +51,17 @@ function byRank(a: DocRecord, b: DocRecord): number {
   return compareRanks(a.rank, b.rank) || compareRanks(a.id, b.id)
 }
 
+/**
+ * A rank for the place `index` of `siblings`. Two peers can give two records the same rank. There
+ * is no rank between equal ranks, so the place is after all records with the rank before it.
+ */
+function rankAt(siblings: DocRecord[], index: number): string {
+  const before = siblings[index - 1]?.rank
+  let next = index
+  while (before !== undefined && next < siblings.length && siblings[next]!.rank <= before) next++
+  return rankBetween(before, siblings[next]?.rank)
+}
+
 /** The records in the map of a document. */
 export class Records {
   /**
@@ -259,16 +270,16 @@ export class Records {
     const anchorId = place.after ?? place.before
     const anchor = anchorId === undefined ? undefined : this.require(anchorId)
     const parent = anchor ? this.parentOf(anchor.id) : (place.parent ?? null)
-    const siblings = this.children(parent).filter(record => record.id !== self)
-    const index = anchor
-      ? siblings.findIndex(record => record.id === anchor.id) + (place.after ? 1 : 0)
-      : siblings.length
-    // Two peers can give two records the same rank. There is no rank between equal ranks, so
-    // the record goes after all records with the rank before it.
-    const before = siblings[index - 1]?.rank
-    let next = index
-    while (before !== undefined && next < siblings.length && siblings[next]!.rank <= before) next++
-    return { rank: rankBetween(before, siblings[next]?.rank), parent }
+    const shown = this.children(parent)
+    const siblings = shown.filter(record => record.id !== self)
+    let index = siblings.length
+    if (anchor) {
+      // A record that moves before or after itself keeps its place.
+      const list = anchor.id === self ? shown : siblings
+      index = list.findIndex(record => record.id === anchor.id)
+      if (place.after && anchor.id !== self) index++
+    }
+    return { rank: rankAt(siblings, index), parent }
   }
 
   /** The parent that a client shows for each record (the read rule of ADR 0001). */

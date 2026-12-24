@@ -89,6 +89,21 @@ describe('field writes', () => {
     expect(items.get('a')).toMatchObject({ title: 'A2' })
   })
 
+  it('a record that moves before or after itself keeps its place', () => {
+    const items = records(new MemoryMap())
+    for (const id of ['a', 'b', 'c']) items.put({ id })
+    items.put({ id: 'd' }, { parent: 'a' })
+    const order = () => items.children(null).map(record => record.id)
+    for (const id of ['a', 'b', 'c']) {
+      items.move(id, { after: id })
+      expect(order(), `${id} after itself`).toEqual(['a', 'b', 'c'])
+      items.move(id, { before: id })
+      expect(order(), `${id} before itself`).toEqual(['a', 'b', 'c'])
+    }
+    items.move('d', { after: 'd' })
+    expect(items.parentOf('d')).toBe('a')
+  })
+
   it('patch writes a field that has a field write in the key of that field', () => {
     const items = records(new MemoryMap())
     items.put({ id: 'a', title: 'A', step: 1 })
