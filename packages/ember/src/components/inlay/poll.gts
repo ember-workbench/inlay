@@ -378,7 +378,9 @@ export default class Poll extends Component<PollSignature> {
 
   get askText(): string {
     const people = plural(this.voteCount, 'person', 'people')
-    return `${people} voted. A change to the question or the options deletes their votes, and the poll starts again. To fix a spelling mistake only, edit the label: label edits keep the votes.`
+    const ask = `${people} voted. A change to the question or the options deletes their votes, and the poll starts again.`
+    if (this.draft.isInterrupted) return ask
+    return `${ask} To fix a spelling mistake only, edit the label: label edits keep the votes.`
   }
 
   // What the person does.

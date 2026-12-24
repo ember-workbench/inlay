@@ -419,6 +419,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     await view.press('Start the poll')
     // The labels of the poll would replace the draft, so that choice is not here.
     await view.buttons.should.deep.equal(['Delete the votes and edit', 'Cancel'])
+    await view.text.should.not.contain('label edits keep the votes')
     await view.press('Cancel')
     await view.state.should.equal('writing')
     await view.draftQuestion.should.equal('Which day for dinner?')
