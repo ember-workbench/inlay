@@ -690,6 +690,10 @@ const sameArea = (a: Area, b: Area) =>
   a.end.row === b.end.row &&
   a.end.col === b.end.col
 
+/** The ref of a name. A name can be `constructor`, which each object has. */
+const nameOf = (book: SheetBook, name: string): string | undefined =>
+  Object.hasOwn(book.names, name) ? book.names[name] : undefined
+
 const findSheet = (book: SheetBook, id: string) => book.sheets.find(s => s.id === id)
 const hasCell = (s: SheetModel | undefined, row: string, col: string) =>
   !!s && s.rows.includes(row) && s.cols.includes(col)
@@ -847,7 +851,7 @@ function inverseOfSettingOp(book: SheetBook, op: Exclude<SheetWireOp, CellOp>): 
     case 'unmerge':
       return inverseOfMerge(book, op)
     case 'setName':
-      return [{ type: 'setName', name: op.name, ref: book.names[op.name] ?? null }]
+      return [{ type: 'setName', name: op.name, ref: nameOf(book, op.name) ?? null }]
     default:
       return inverseOfLineOp(book, op)
   }
@@ -1058,7 +1062,7 @@ function sheetOps(diff: Diff, book: SheetBook, sheet: SheetData): void {
 function nameOps(settings: SheetWireOp[], book: SheetBook, doc: SheetDoc): void {
   const names = new Map(doc.names.map(({ name, ref }) => [name, ref]))
   for (const [name, ref] of names) {
-    if (book.names[name] !== ref) settings.push({ type: 'setName', name, ref })
+    if (nameOf(book, name) !== ref) settings.push({ type: 'setName', name, ref })
   }
   for (const name of Object.keys(book.names)) {
     if (!names.has(name)) settings.push({ type: 'setName', name, ref: null })

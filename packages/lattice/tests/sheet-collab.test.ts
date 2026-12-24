@@ -693,6 +693,13 @@ describe('sheetCollab: the steps of the undo', () => {
     expect(width(sheet)).toBeUndefined()
   })
 
+  it('removes a new name that is also the name of a property of each object', async () => {
+    const { collab, handle } = await open()
+    await collab.apply([{ type: 'setName', name: 'constructor', ref: 's1!a1' }])
+    expect(await collab.undo()).toEqual([{ type: 'setName', name: 'constructor', ref: null }])
+    expect(readSheet(handle).names).toEqual([])
+  })
+
   it('takes two applies with no group as two steps, also after a group', async () => {
     const sheet = await open()
     await sheet.collab.apply([size(100)], { group: 'drag' })
