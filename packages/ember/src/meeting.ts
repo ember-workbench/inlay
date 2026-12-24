@@ -466,7 +466,7 @@ export type CameraQuality = keyof typeof CAMERA_QUALITIES
 export const DEFAULT_CAMERA_QUALITY: CameraQuality = '720'
 
 export const isCameraQuality = (value: unknown): value is CameraQuality =>
-  typeof value === 'string' && value in CAMERA_QUALITIES
+  typeof value === 'string' && Object.hasOwn(CAMERA_QUALITIES, value)
 
 /**
  * The constraints of the camera for `quality`. The sizes are `ideal`, so a camera that cannot
@@ -498,7 +498,7 @@ export function initials(name: string): string {
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map(word => word[0]!.toUpperCase())
+    .map(word => Array.from(word)[0]!.toUpperCase())
     .join('')
   return letters || '?'
 }

@@ -57,6 +57,7 @@ describe('initialsOf', () => {
     expect(initialsOf('ana')).toBe('A')
     expect(initialsOf('  Mara  de la Kim ')).toBe('MD')
     expect(initialsOf('')).toBe('')
+    expect(initialsOf('🚀 rocket')).toBe('🚀R')
   })
 })
 
