@@ -503,16 +503,8 @@ interface Attachment {
 /** The longest side of the copy of an image that the page counts colours on. */
 const COUNT_SIDE = 160
 
-/** Reads a dropped or pasted image: its bytes in base64, and its main colours. */
-async function readImage(file: File): Promise<AgentImage | string> {
-  if (!AGENT_IMAGE_TYPES.includes(file.type as AgentImageType))
-    return `${file.name || 'The file'} is not a PNG, JPEG, WebP or GIF image.`
-  if (file.size > AGENT_LIMITS.imageBytes) return `${file.name || 'The image'} is larger than 5 MB.`
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''
-  for (let at = 0; at < bytes.length; at += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-  let colours: string[] = []
+/** The main colours of an image, on a small copy. None when the browser cannot read it. */
+async function coloursOf(file: File): Promise<string[]> {
   try {
     const bitmap = await createImageBitmap(file)
     const scale = Math.min(1, COUNT_SIDE / Math.max(bitmap.width, bitmap.height))
@@ -522,10 +514,22 @@ async function readImage(file: File): Promise<AgentImage | string> {
     const context = canvas.getContext('2d')
     context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     bitmap.close()
-    if (context) colours = mainColours(context.getImageData(0, 0, canvas.width, canvas.height).data)
+    return context ? mainColours(context.getImageData(0, 0, canvas.width, canvas.height).data) : []
   } catch {
-    colours = []
+    return []
   }
+}
+
+/** Reads a dropped or pasted image: its bytes in base64, and its main colours. */
+async function readImage(file: File): Promise<AgentImage | string> {
+  if (!AGENT_IMAGE_TYPES.includes(file.type as AgentImageType))
+    return `${file.name || 'The file'} is not a PNG, JPEG, WebP or GIF image.`
+  if (file.size > AGENT_LIMITS.imageBytes) return `${file.name || 'The image'} is larger than 5 MB.`
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  const colours = await coloursOf(file)
   return {
     mediaType: file.type as AgentImageType,
     data: btoa(binary),

@@ -957,19 +957,22 @@ const TileActionBar = <template>
   Args: { tile: string; pinned: boolean; actions: TileActions; texts: MeetingTexts }
 }>
 
+/** The value of a data attribute that is there only when `on` is true. */
+const flag = (on: boolean | undefined) => (on ? 'true' : undefined)
+
 /** One tile: the picture or the initials of a person, the name label and the marks. */
 const Tile = <template>
   <figure
     data-test-inlay-meeting-tile
     data-show={{@tile.show}}
-    data-mirrored={{if @tile.mirrored 'true'}}
-    data-host={{if @tile.host 'true'}}
-    data-muted={{if @tile.muted 'true'}}
-    data-speaking={{if @tile.speaking 'true'}}
+    data-mirrored={{flag @tile.mirrored}}
+    data-host={{flag @tile.host}}
+    data-muted={{flag @tile.muted}}
+    data-speaking={{flag @tile.speaking}}
     data-link={{@tile.link}}
     data-quality={{@tile.quality}}
-    data-pinned={{if @tile.pinned 'true'}}
-    data-presenting={{if @tile.presenting 'true'}}
+    data-pinned={{flag @tile.pinned}}
+    data-presenting={{flag @tile.presenting}}
     data-inlay-meeting-tile
     aria-label={{@tile.label}}
     style={{frame @style @tile.speaking}}
@@ -2022,30 +2025,32 @@ export default class MeetingCall
   /** Starts or stops the transcriber, so it runs only while the meeting can have the words. */
   #syncTranscriber() {
     if (isDestroying(this)) return
-    const call = this.#call
-    const { meeting, user, transcription } = this.args
+    const { meeting, transcription } = this.args
     this.#follow(meeting)
-    const track = call.local('audio')
-    const wanted =
-      transcription !== undefined &&
-      user !== undefined &&
-      meeting?.transcribing() === true &&
-      callStatus(call) === 'connected' &&
-      !call.muted('audio') &&
-      track instanceof MediaStreamTrack
+    const track = this.#trackToHear()
     // A new configuration or a new microphone needs a new engine.
     const heardWith = this.#heardWith
     const same = heardWith?.config === transcription && heardWith?.track === track
-    if (this.#transcriber && !(wanted && same)) this.#stopTranscriber()
+    if (this.#transcriber && !(track && same)) this.#stopTranscriber()
     // The next start, or an other configuration, tries the engine again.
-    if (this.#failedWith && !(wanted && this.#failedWith === transcription)) {
+    if (this.#failedWith && !(track && this.#failedWith === transcription)) {
       this.#failedWith = undefined
       if (this.m.can.transcriberStopped) this.m.transcriberStopped()
     }
-    if (wanted && !this.#transcriber && !this.#failedWith) {
+    if (track && transcription && !this.#transcriber && !this.#failedWith) {
       this.#startTranscriber(transcription, track, 0)
     }
     this.#tellTranscriber()
+  }
+
+  /** The microphone track of the user, while the meeting can have the words of the user. */
+  #trackToHear(): MediaStreamTrack | undefined {
+    const call = this.#call
+    const { meeting, user, transcription } = this.args
+    const track = call.local('audio')
+    if (transcription === undefined || user === undefined) return undefined
+    if (meeting?.transcribing() !== true || callStatus(call) !== 'connected') return undefined
+    return !call.muted('audio') && track instanceof MediaStreamTrack ? track : undefined
   }
 
   /**
