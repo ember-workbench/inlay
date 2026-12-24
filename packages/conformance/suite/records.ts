@@ -246,6 +246,12 @@ export function recordsSuite(engine: () => DocEngine): void {
   }
 }
 
+/** Moves the record `id` under `next` or before it. To itself is a move to the end of the root. */
+function moveTo(items: Records, id: string, to: { next: string | undefined; under: boolean }) {
+  const next = to.next === id ? undefined : to.next
+  items.move(id, to.under && next !== undefined ? { parent: next } : { before: next })
+}
+
 /** Runs the write of one random step. With no record, each step adds one. */
 function write(items: Records, action: Step, index: number): void {
   const live = items.all().map(record => record.id)
@@ -255,13 +261,9 @@ function write(items: Records, action: Step, index: number): void {
     return
   }
   switch (action.kind) {
-    case 'move': {
-      const next = live[action.b % live.length]
-      const under = action.under && next !== target
-      const before = next === target ? undefined : next
-      items.move(target, under ? { parent: next } : { before })
+    case 'move':
+      moveTo(items, target, { next: live[action.b % live.length], under: action.under })
       return
-    }
     case 'patch':
       items.patch(target, { step: index })
       return
