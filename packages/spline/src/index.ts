@@ -436,8 +436,12 @@ export function toJsonCanvas(board: Records): JsonCanvas {
   // JSON Canvas has no types of the app, so an element of each type is in the file.
   const types = board.all().flatMap(({ type }) => (typeof type === 'string' ? [type] : []))
   const sync = splineSync(board, { nodeTypes: types, edgeTypes: types })
+  const nodes = sync.nodes()
+  const ids = new Set(nodes.map(({ id }) => id))
+  // A peer can remove a node and leave its edges: `fromJsonCanvas` refuses such an edge.
+  const joined = ({ source, target }: WhiteboardEdge) => ids.has(source) && ids.has(target)
   const canvas: JsonCanvas = {
-    nodes: sync.nodes().map(node => ({
+    nodes: nodes.map(node => ({
       id: node.id,
       type: 'text',
       text: typeof node.data['label'] === 'string' ? node.data['label'] : '',
@@ -446,15 +450,18 @@ export function toJsonCanvas(board: Records): JsonCanvas {
       width: node.width ?? DEFAULT_SIZE.width,
       height: node.height ?? DEFAULT_SIZE.height,
     })),
-    edges: sync.edges().map(edge => {
-      const out: CanvasEdge = { id: edge.id, fromNode: edge.source, toNode: edge.target }
-      const from = side(edge.sourceHandle)
-      const to = side(edge.targetHandle)
-      if (from) out.fromSide = from
-      if (to) out.toSide = to
-      if (edge.label !== undefined) out.label = edge.label
-      return out
-    }),
+    edges: sync
+      .edges()
+      .filter(joined)
+      .map(edge => {
+        const out: CanvasEdge = { id: edge.id, fromNode: edge.source, toNode: edge.target }
+        const from = side(edge.sourceHandle)
+        const to = side(edge.targetHandle)
+        if (from) out.fromSide = from
+        if (to) out.toSide = to
+        if (edge.label !== undefined) out.label = edge.label
+        return out
+      }),
   }
   sync.stop()
   return canvas
