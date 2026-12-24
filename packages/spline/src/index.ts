@@ -253,12 +253,21 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
     if (found) known.set(record.id, found.element)
   }
 
-  const select = (id: string, on: boolean) => {
-    if (on) selected.add(id)
-    else selected.delete(id)
+  const showSelection = () => {
     if (awareness) {
       setSelection(awareness, selected.size ? { kind: 'whiteboard', ids: [...selected] } : null)
     }
+  }
+
+  const select = (id: string, on: boolean) => {
+    if (on) selected.add(id)
+    else selected.delete(id)
+    showSelection()
+  }
+
+  /** Takes an element that went away out of the selection. */
+  const deselect = (id: string) => {
+    if (selected.delete(id)) showSelection()
   }
 
   const patch = (id: string, fields: JsonObject) => {
@@ -279,7 +288,7 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
   }
 
   const remove = (change: Change<'remove'>) => {
-    selected.delete(change.id)
+    deselect(change.id)
     if (board.get(change.id)) board.remove(change.id, origin)
   }
 
@@ -332,7 +341,10 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
     const found = record ? read(record) : null
     const before = known.get(id)
     if (found) known.set(id, found.element)
-    else known.delete(id)
+    else {
+      known.delete(id)
+      deselect(id)
+    }
     return { id, found, before }
   }
 
