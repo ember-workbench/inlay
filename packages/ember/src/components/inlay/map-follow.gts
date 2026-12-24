@@ -11,7 +11,7 @@ import type { PeerUser, PresenceAwareness, Selection } from '@inlay-ts/core'
 import { cameraWriter, isUserMove, readCamera, sameCamera } from '@inlay-ts/meridian'
 import type { Camera } from '@inlay-ts/meridian'
 import { FollowMachine, FollowState } from '../../follow.ts'
-import { inkOn } from '../../ink.ts'
+import { initialOf, inkOn } from '../../ink.ts'
 
 /** A camera event of `<MeridianMap>`: its `viewState`, and the DOM event of a move of the user. */
 export interface MapMoveEvent {
@@ -45,8 +45,6 @@ export interface PointerSource {
   /** The point of a place, in pixels from the top left corner of the map. */
   project(place: [number, number]): { x: number; y: number }
 }
-
-const initial = (name: string) => name.trim().charAt(0).toUpperCase()
 
 export interface MapFollowSignature {
   Args: {
@@ -273,7 +271,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
             <span
               class='inlay-map-face'
               aria-hidden='true'
-              data-initial={{initial peer.user.name}}
+              data-initial={{initialOf peer.user.name}}
               style='--inlay-person: {{peer.user.color}}; --inlay-ink: {{inkOn peer.user.color}}'
             ></span>
             <span class='inlay-map-chip-text'>
