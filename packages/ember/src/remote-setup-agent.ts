@@ -7,6 +7,7 @@
 import { tracked } from '@glimmer/tracking'
 import { AGENT_LIMITS, colourRoles, hexColour, parseAgentEvent } from '@inlay-ts/core'
 import type { AgentDraft, AgentEvent, AgentImage, AgentTurn, Livery, SetupOp } from '@inlay-ts/core'
+import { kindLabel } from './setup-kinds.ts'
 import type { LibraryDocument } from './setup-kinds.ts'
 import { liveryNote, ScriptedSetupAgent } from './setup.ts'
 import type { SetupAgent, SetupEntry, SetupFill } from './setup.ts'
@@ -62,9 +63,26 @@ export function applyAgentOp(
   }
 }
 
+/** A name or a title as the protocol takes it. */
+const title = (text: string) => text.trim().slice(0, AGENT_LIMITS.title)
+
+/** The title of a document: the name of its kind when it has none. */
+const documentTitle = (document: { kind: LibraryDocument['kind']; title: string }) =>
+  title(document.title) || kindLabel(document.kind)
+
+/** The most documents of the library in one turn. */
+const LIBRARY_LIMIT = 200
+/** The most characters of the name of an image. */
+const IMAGE_NAME_LIMIT = 200
+
+/** An image as the protocol takes it: a short name, or none. */
+function turnImage({ name, ...image }: AgentImage): AgentImage {
+  const short = name?.trim().slice(0, IMAGE_NAME_LIMIT)
+  return short ? { ...image, name: short } : image
+}
+
 /** The draft as the protocol sends it. */
 export function agentDraftOf(fill: SetupFill): AgentDraft {
-  const title = (text: string) => text.trim().slice(0, AGENT_LIMITS.title)
   return {
     name: title(fill.name),
     date: fill.date,
@@ -77,7 +95,7 @@ export function agentDraftOf(fill: SetupFill): AgentDraft {
     })),
     documents: fill.documents.slice(0, AGENT_LIMITS.items).map(document => ({
       kind: document.kind,
-      title: title(document.title),
+      title: documentTitle(document),
       ...(document.doc ? { doc: document.doc } : {}),
     })),
     livery: {
@@ -218,11 +236,13 @@ export class RemoteSetupAgent implements SetupAgent {
     return {
       // The newest messages, from a message of the host.
       messages: messages.slice(-AGENT_LIMITS.messages),
-      images: images.slice(0, AGENT_LIMITS.images),
+      images: images.slice(0, AGENT_LIMITS.images).map(turnImage),
       draft: agentDraftOf(fill),
       today: this.#today,
       zone: this.#zone,
-      library: this.#library.map(({ doc, kind, title }) => ({ doc, kind, title })),
+      library: this.#library
+        .slice(0, LIBRARY_LIMIT)
+        .map(entry => ({ doc: entry.doc, kind: entry.kind, title: documentTitle(entry) })),
     }
   }
 

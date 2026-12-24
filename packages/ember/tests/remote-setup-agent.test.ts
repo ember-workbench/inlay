@@ -205,6 +205,33 @@ describe('RemoteSetupAgent', () => {
     expect(remote.question()).toBeUndefined()
   })
 
+  it('sends a turn that the protocol takes, also with a large library and long names', async () => {
+    const { fetch, bodies } = fakeFetch([{ type: 'done' }])
+    const library = [
+      { doc: 'long', kind: 'sheet' as const, title: 'x'.repeat(300) },
+      { doc: 'empty', kind: 'board' as const, title: ' ' },
+      ...Array.from({ length: 300 }, (_, index) => ({
+        doc: `doc-${index}`,
+        kind: 'poll' as const,
+        title: `Poll ${index}`,
+      })),
+    ]
+    const remote = new RemoteSetupAgent({ url: 'https://agent.example', library, fetch })
+    const draft = new SetupDraft()
+    draft.linkDocument(library[1]!)
+    const image = { mediaType: 'image/png' as const, data: 'iVBORw0KGgo=', colours: [] }
+    await remote.answer('Use these', draft, [
+      { ...image, name: 'n'.repeat(250) },
+      { ...image, name: ' ' },
+    ])
+    expect(remote.fallen).toBe(false)
+    expect(bodies[0]!.library).toHaveLength(200)
+    expect(bodies[0]!.library[0]!.title).toHaveLength(120)
+    expect(bodies[0]!.library[1]).toEqual({ doc: 'empty', kind: 'board', title: 'Board' })
+    expect(bodies[0]!.draft.documents[0]!.title).toBe('Board')
+    expect(bodies[0]!.images.map(each => each.name?.length)).toEqual([200, undefined])
+  })
+
   it('says an error that does not fall back, and keeps the server', async () => {
     const { fetch, bodies } = fakeFetch(
       [{ type: 'error', message: 'The agent cannot help with this request.', fallback: false }],
