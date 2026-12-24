@@ -13,7 +13,7 @@ import { Button, Icon } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { modifier } from 'ember-modifier'
 import { createDoc, openDoc, slideField } from '@inlay-ts/core'
-import type { DocRecord, Records } from '@inlay-ts/core'
+import type { DocRecord, JsonObject, JsonValue, Records } from '@inlay-ts/core'
 import { FollowMachine, Slides } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
@@ -205,6 +205,22 @@ interface SlidesStageArgs {
 const fraction = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined
 
+const isObject = (value: JsonValue | undefined): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The pointer in the state of a person, or undefined. A remote state is not trusted. */
+function pointerOf(state: JsonObject): { style: SafeString; name: string } | undefined {
+  const { [POINTER]: pointer, user } = state
+  if (!isObject(pointer) || !isObject(user) || typeof user['name'] !== 'string') return undefined
+  const x = fraction(pointer['x'])
+  const y = fraction(pointer['y'])
+  if (x === undefined || y === undefined) return undefined
+  return {
+    style: htmlSafe(`left: ${(x * 100).toFixed(1)}%; top: ${(y * 100).toFixed(1)}%`),
+    name: user['name'].trim().split(/\s+/)[0] ?? '',
+  }
+}
+
 /**
  * The deck on the stage of the meet page: the slide of the presenter, read-only, with the
  * pointer of the presenter. It has no window, no tools and no list of slides.
@@ -228,19 +244,8 @@ export class SlidesStage extends Component<{ Args: SlidesStageArgs }> {
   get pointer(): { style: SafeString; name: string } | undefined {
     void this.changes
     for (const state of this.args.handle.awareness.getStates().values()) {
-      if (state['person'] !== this.args.person) continue
-      const pointer = state[POINTER]
-      const user = state['user']
-      if (typeof pointer !== 'object' || pointer === null || Array.isArray(pointer)) continue
-      if (typeof user !== 'object' || user === null || Array.isArray(user)) continue
-      const x = fraction(pointer['x'])
-      const y = fraction(pointer['y'])
-      const name = user['name']
-      if (x === undefined || y === undefined || typeof name !== 'string') continue
-      return {
-        style: htmlSafe(`left: ${(x * 100).toFixed(1)}%; top: ${(y * 100).toFixed(1)}%`),
-        name: name.trim().split(/\s+/)[0] ?? '',
-      }
+      const pointer = state['person'] === this.args.person ? pointerOf(state) : undefined
+      if (pointer) return pointer
     }
     return undefined
   }

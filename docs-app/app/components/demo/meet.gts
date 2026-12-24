@@ -51,7 +51,15 @@ import {
   openDoc,
   peopleHere,
 } from '@inlay-ts/core'
-import type { JsonObject, Livery, MeetingDocument, ReactionId } from '@inlay-ts/core'
+import type {
+  AudioPlace,
+  JsonObject,
+  Livery,
+  MeetingDocument,
+  MeetingInfo,
+  MeetingTime,
+  ReactionId,
+} from '@inlay-ts/core'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
@@ -354,6 +362,28 @@ const PLAIN_TITLE = 'Meeting'
 /** The most documents of a setup: the relay keeps 16 documents in a room, with its meeting. */
 const SETUP_DOCUMENTS = 15
 
+/** The time of a meeting with a start, a length and a zone. */
+function timeOf({ start, minutes, zone }: MeetingInfo): MeetingTime | undefined {
+  return start && minutes && zone ? { start, minutes, zone } : undefined
+}
+
+/** The title that a person gave to the meeting, or an empty text. */
+const ownTitle = ({ title }: MeetingInfo) => (title === PLAIN_TITLE ? '' : title)
+
+/** Where the voice goes, after the line of the box. */
+function audioHint(audio: AudioPlace | undefined): string {
+  switch (audio) {
+    case 'device':
+      return ' Your voice stays on this device.'
+    case 'host':
+      return ' Your voice goes to the transcript server of this site.'
+    case 'third-party':
+      return ' A speech service hears your voice.'
+    default:
+      return ''
+  }
+}
+
 /** The texts of the join screen of this page. */
 const JOIN_TEXTS = { prejoinTitle: 'Ready to join?' }
 
@@ -551,17 +581,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const dictation = this.dictation
     if (dictation?.state === 'failed') return dictation.error
     if (dictation?.state === 'starting') return 'Starting the microphone.'
-    if (dictation?.state === 'listening') {
-      const audio =
-        dictation.audio === 'device'
-          ? ' Your voice stays on this device.'
-          : dictation.audio === 'host'
-            ? ' Your voice goes to the transcript server of this site.'
-            : dictation.audio === 'third-party'
-              ? ' A speech service hears your voice.'
-              : ''
-      return `Listening. Stop keeps the words, and you can fix them before you send.${audio}`
-    }
+    if (dictation?.state === 'listening')
+      return `Listening. Stop keeps the words, and you can fix them before you send.${audioHint(dictation.audio)}`
     return this.devices ? 'Type, or select the microphone and talk. Enter sends.' : ''
   }
 
@@ -898,15 +919,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const code = this.m.code
     const info = this.meeting?.info()
     if (!code || !info) return undefined
-    const time =
-      info.start && info.minutes && info.zone
-        ? { start: info.start, minutes: info.minutes, zone: info.zone }
-        : undefined
     return {
       code,
       url: shareUrl(this.links.origin, code),
-      title: info.title && info.title !== PLAIN_TITLE ? info.title : 'Inlay Meet',
-      time,
+      title: ownTitle(info) || 'Inlay Meet',
+      time: timeOf(info),
       note: '',
       agenda: (this.meeting?.agendaItems() ?? []).map(item => ({
         title: item.title,
@@ -1305,13 +1322,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const room = this.#room
     const info = this.meeting?.info()
     if (!room) return this.m.shareLinkFailed()
-    const time =
-      info?.start && info.minutes && info.zone
-        ? { start: info.start, minutes: info.minutes, zone: info.zone }
-        : undefined
-    const title = info?.title && info.title !== PLAIN_TITLE ? info.title : ''
+    const meeting = { title: info ? ownTitle(info) : '', time: info && timeOf(info) }
     const livery = this.roomLivery ?? { ...DEFAULT_LIVERY, brand: 'Inlay Meet' }
-    const card = shareCard(room, { title, time }, livery)
+    const card = shareCard(room, meeting, livery)
     try {
       const relay = relayHttpUrl(relayUrl(this.location.search))
       const code = await this.links.create(relay, card, livery.font)
@@ -1334,16 +1347,18 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       this.m.matches(state),
     )
     if (!fromCode && linked && this.#room && room !== this.#room) this.m.forgetShareLink()
-    if (room !== this.#room) {
-      this.#room = room
-      this.room = room
-      if (room) {
-        if (this.m.matches(Page.Home)) this.m.openLink()
-        this.m.roomChanged()
-      }
-    }
+    this.#changeRoom(room)
     const mode = readMode(this.location.hash)
     if (mode !== this.mode) this.setMode(mode)
+  }
+
+  #changeRoom(room: string | null): void {
+    if (room === this.#room) return
+    this.#room = room
+    this.room = room
+    if (!room) return
+    if (this.m.matches(Page.Home)) this.m.openLink()
+    this.m.roomChanged()
   }
 
   /** Joins the call of the room with the tracks of the join screen. */
@@ -1379,13 +1394,23 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (status === 'connected' && !m.matches(Page.Connected)) m.callConnected()
     if (status === 'reconnecting' && m.matches(Page.Connected)) m.connectionDropped()
     if (!m.matches(Page.Connected) && !m.matches(Page.Reconnecting)) return
-    const people = call.peers.length + 1
+    this.#countPeople(call.peers.length + 1)
+    this.#followShare(call.remoteTracks.some(({ kind }) => kind === 'screen'))
+    this.#watchPresenter()
+  }
+
+  /** Tells the machine each person who came or left. */
+  #countPeople(people: number): void {
+    const m = this.m
     for (let count = m.people; count < people; count++) m.personJoined()
     for (let count = m.people; count > people; count--) m.personLeft()
-    const shared = call.remoteTracks.some(({ kind }) => kind === 'screen')
+  }
+
+  /** Tells the machine that a different person started or stopped a screen share. */
+  #followShare(shared: boolean): void {
+    const m = this.m
     if (shared && !m.matches(Screen.Theirs) && !m.matches(Screen.Mine)) m.shareStarted()
     if (!shared && m.matches(Screen.Theirs)) m.shareEnded()
-    this.#watchPresenter()
   }
 
   /** True when a different person presents and is not among the people of the call. */
@@ -1565,6 +1590,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #meetingChanged(meeting: Meeting): void {
     this.meetingChanges++
     this.#floatOthers(meeting)
+    this.#readMuteRequest(meeting)
+    this.#readPresentation(meeting)
+    this.#watchPresenter()
+    void this.#countPolls(meeting)
+  }
+
+  #readMuteRequest(meeting: Meeting): void {
     const m = this.m
     const request = meeting
       .requestsFor(this.user)
@@ -1573,21 +1605,21 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       this.#request = request.id
       m.muteRequested()
     }
+  }
+
+  #readPresentation(meeting: Meeting): void {
+    const m = this.m
     const presentation = meeting.presentation()
     const key = presentation ? `${presentation.user}:${presentation.document}` : ''
-    if (key !== this.#presented) {
-      this.#presented = key
-      if (!presentation) {
-        // The presenter stopped, or closed the document. An own stop is done in the machine.
-        if (m.can.presentationEnded) m.presentationEnded()
-      } else if (presentation.user !== this.user) {
-        const title =
-          meeting.documents().find(({ id }) => id === presentation.document)?.title ?? ''
-        m.presentationStarted(presentation.name, { id: presentation.document, title })
-      }
+    if (key === this.#presented) return
+    this.#presented = key
+    if (!presentation) {
+      // The presenter stopped, or closed the document. An own stop is done in the machine.
+      if (m.can.presentationEnded) m.presentationEnded()
+    } else if (presentation.user !== this.user) {
+      const title = meeting.documents().find(({ id }) => id === presentation.document)?.title ?? ''
+      m.presentationStarted(presentation.name, { id: presentation.document, title })
     }
-    this.#watchPresenter()
-    void this.#countPolls(meeting)
   }
 
   /** The document `name` of the room: the open one, or a new connection. */
@@ -1634,10 +1666,31 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   }
 
   /**
-   * Opens the meeting of `room`. The first person in the room writes it, and is the host. A new
-   * room of the setup page gets the setup (`openRoom`): the page first makes each new document of
-   * the setup in the room, then writes the name, the time, the livery, the agenda and the
-   * documents, and the kind of the document last, so a guest reads the full meeting.
+   * Writes the setup of the setup page in a new room (`openRoom`): first each new document of the
+   * setup, then the name, the time, the livery, the agenda and the documents. False when the relay
+   * did not give a document.
+   */
+  async #writeSetup(handle: DocHandle, preset: MeetingPreset): Promise<boolean> {
+    const load = this.#load
+    try {
+      await openRoom(new Meeting(handle), preset, {
+        host: this.user,
+        createDocument: async kind => {
+          const made = await this.#newDocument(kind)
+          if (!made) throw new Error('The relay did not give a new document.')
+          return made.id
+        },
+      })
+      return true
+    } catch {
+      if (load === this.#load && !isDestroying(this)) this.m.meetingFailed()
+      return false
+    }
+  }
+
+  /**
+   * Opens the meeting of `room`. The first person in the room writes it, and is the host. The kind
+   * of the document comes after the setup, so a guest reads the full meeting.
    */
   async #openRoom(room: string | null): Promise<void> {
     this.#close()
@@ -1646,22 +1699,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const doc = await this.#open(MEETING_DOC)
     if (load !== this.#load || isDestroying(this)) return
     if (!doc) return this.m.meetingFailed()
-    const preset = this.m.preset
+    const { preset } = this.m
     if (!hasSample(doc.handle) && preset) {
-      try {
-        await openRoom(new Meeting(doc.handle), preset, {
-          host: this.user,
-          createDocument: async kind => {
-            const made = await this.#newDocument(kind)
-            if (!made) throw new Error('The relay did not give a new document.')
-            return made.id
-          },
-        })
-      } catch {
-        if (load === this.#load && !isDestroying(this)) this.m.meetingFailed()
-        return
-      }
-      if (load !== this.#load || isDestroying(this)) return
+      const written = await this.#writeSetup(doc.handle, preset)
+      if (!written || load !== this.#load || isDestroying(this)) return
       createDoc(doc.handle, 'meeting')
     } else if (!hasSample(doc.handle)) {
       createDoc(doc.handle, 'meeting')
