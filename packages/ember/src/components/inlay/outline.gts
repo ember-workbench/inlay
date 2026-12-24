@@ -157,7 +157,6 @@ export default class Outline extends Component<OutlineSignature> {
   /** Runs the key of `event` on the item `id`. True when the outline used the key. */
   #key(id: string, event: KeyboardEvent): boolean {
     const records = this.args.records
-    const origin = this.args.origin
     const rows = this.rows
     const index = rows.findIndex(row => row.record.id === id)
     const row = rows[index]
@@ -166,39 +165,54 @@ export default class Outline extends Component<OutlineSignature> {
     const siblings = records.children(parent)
     const at = siblings.findIndex(record => record.id === id)
     const { key, altKey, shiftKey } = event
-    const moves = key === 'Tab' || (altKey && (key === 'ArrowUp' || key === 'ArrowDown'))
-    if (moves && this.args.readOnly) return false
-    if (key === 'Tab' && !shiftKey) {
-      const above = siblings[at - 1]
-      if (!above) return false
-      records.move(id, { parent: above.id }, origin)
-      this.#open(above.id)
-    } else if (key === 'Tab' && shiftKey) {
-      if (parent === null) return false
-      records.move(id, { after: parent }, origin)
-    } else if (key === 'ArrowUp' && altKey) {
-      const before = siblings[at - 1]
-      if (!before) return false
-      records.move(id, { before: before.id }, origin)
-    } else if (key === 'ArrowDown' && altKey) {
-      const after = siblings[at + 1]
-      if (!after) return false
-      records.move(id, { after: after.id }, origin)
-    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
-      const next = rows[index + (key === 'ArrowUp' ? -1 : 1)]
-      if (!next) return false
-      this.active = next.record.id
-    } else if (key === 'ArrowRight') {
-      if (row.count === 0) return false
-      if (row.expanded) this.active = rows[index + 1]?.record.id ?? id
-      else this.#open(id)
-    } else if (key === 'ArrowLeft') {
-      if (row.expanded) this.#close(id)
-      else if (parent !== null) this.active = parent
-      else return false
-    } else {
-      return false
+    if (key === 'Tab' || (altKey && (key === 'ArrowUp' || key === 'ArrowDown'))) {
+      if (this.args.readOnly) return false
+      const [above, below] = [siblings[at - 1], siblings[at + 1]]
+      if (key === 'Tab') return shiftKey ? this.#outdent(id, parent) : this.#indent(id, above)
+      const place = key === 'ArrowUp' ? above && { before: above.id } : below && { after: below.id }
+      if (place) records.move(id, place, this.args.origin)
+      return place !== undefined
     }
+    if (key === 'ArrowUp') return this.#focusOn(rows[index - 1])
+    if (key === 'ArrowDown') return this.#focusOn(rows[index + 1])
+    if (key === 'ArrowRight') return this.#into(row, rows[index + 1])
+    return key === 'ArrowLeft' && this.#outOf(row, parent)
+  }
+
+  /** Makes the item the last child of the item `above` it. */
+  #indent(id: string, above: DocRecord | undefined): boolean {
+    if (!above) return false
+    this.args.records.move(id, { parent: above.id }, this.args.origin)
+    this.#open(above.id)
+    return true
+  }
+
+  /** Moves the item after its `parent`. */
+  #outdent(id: string, parent: string | null): boolean {
+    if (parent === null) return false
+    this.args.records.move(id, { after: parent }, this.args.origin)
+    return true
+  }
+
+  #focusOn(row: Row | undefined): boolean {
+    if (!row) return false
+    this.active = row.record.id
+    return true
+  }
+
+  /** Opens the item, or goes to its first child: the `next` row. */
+  #into(row: Row, next: Row | undefined): boolean {
+    if (row.count === 0) return false
+    if (row.expanded) this.active = next?.record.id ?? row.record.id
+    else this.#open(row.record.id)
+    return true
+  }
+
+  /** Closes the item, or goes to its parent. */
+  #outOf(row: Row, parent: string | null): boolean {
+    if (row.expanded) this.#close(row.record.id)
+    else if (parent !== null) this.active = parent
+    else return false
     return true
   }
 

@@ -348,24 +348,7 @@ export default class BookingPage extends Component<BookingPageSignature> {
 
   async #failed(error: unknown, start: number) {
     const code = codeOf(error)
-    if (code === 'SLOT_TAKEN' || code === 'SLOT_UNAVAILABLE') {
-      try {
-        const page = this.page
-        if (page)
-          this.slots = await this.args.client.slots(
-            this.args.pageId,
-            slotsRange((this.args.now ?? Date.now)(), page.maxDaysAhead),
-          )
-      } catch {
-        // The old list without the taken slot is the best that the page has.
-      }
-      if (isDestroying(this)) return
-      this.slots = this.slots.filter(slot => slot.start !== start)
-      this.offered = nextSlots(this.slots, start, 3)
-      this.chosenStart = null
-      this.status = 'taken'
-      return
-    }
+    if (code === 'SLOT_TAKEN' || code === 'SLOT_UNAVAILABLE') return this.#taken(start)
     if (code === 'RATE_LIMITED') {
       this.status = 'limited'
       return
@@ -377,6 +360,25 @@ export default class BookingPage extends Component<BookingPageSignature> {
       return
     }
     this.status = 'failed'
+  }
+
+  /** Reads the open times again, and offers the next ones after the taken `start`. */
+  async #taken(start: number) {
+    try {
+      const page = this.page
+      if (page)
+        this.slots = await this.args.client.slots(
+          this.args.pageId,
+          slotsRange((this.args.now ?? Date.now)(), page.maxDaysAhead),
+        )
+    } catch {
+      // The old list without the taken slot is the best that the page has.
+    }
+    if (isDestroying(this)) return
+    this.slots = this.slots.filter(slot => slot.start !== start)
+    this.offered = nextSlots(this.slots, start, 3)
+    this.chosenStart = null
+    this.status = 'taken'
   }
 
   <template>
