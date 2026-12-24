@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryMap, records } from '@inlay-ts/core'
 import type { JsonObject } from '@inlay-ts/core'
-import { fromJsonCanvas, splineSync } from '../src/index.ts'
+import { fromJsonCanvas, splineSync, toJsonCanvas } from '../src/index.ts'
 
 const board = () => records(new MemoryMap())
+const node = (id: string, fields: JsonObject = {}) => ({
+  id,
+  element: 'node',
+  position: { x: 1, y: 2 },
+  data: { label: id },
+  ...fields,
+})
 const text = (id: string, fields: JsonObject = {}) => ({
   id,
   type: 'text',
@@ -13,6 +20,49 @@ const text = (id: string, fields: JsonObject = {}) => ({
   width: 1,
   height: 1,
   ...fields,
+})
+
+describe('toJsonCanvas', () => {
+  it('has the nodes and the edges with a type of the app', () => {
+    const whiteboard = board()
+    whiteboard.put(node('a', { type: 'note' }))
+    whiteboard.put(node('b'))
+    whiteboard.put({ id: 'ab', element: 'edge', type: 'dashed', source: 'a', target: 'b' })
+    const canvas = toJsonCanvas(whiteboard)
+    expect(canvas.nodes.map(({ id }) => id)).toEqual(['a', 'b'])
+    expect(canvas.edges).toEqual([{ id: 'ab', fromNode: 'a', toNode: 'b' }])
+  })
+
+  it('has no edge to a node that is not there, so the file can come back', () => {
+    const whiteboard = board()
+    whiteboard.put(node('a'))
+    whiteboard.put({ id: 'from', element: 'edge', source: 'gone', target: 'a' })
+    whiteboard.put({ id: 'to', element: 'edge', source: 'a', target: 'gone' })
+    whiteboard.put({ id: 'loop', element: 'edge', source: 'a', target: 'a' })
+    const canvas = toJsonCanvas(whiteboard)
+    expect(canvas.edges.map(({ id }) => id)).toEqual(['loop'])
+    expect(() => fromJsonCanvas(board(), canvas)).not.toThrow()
+  })
+
+  it('has the size of a node, and an empty text for a node with no label', () => {
+    const whiteboard = board()
+    whiteboard.put(node('a', { width: 0, height: 30, data: { label: 5 } }))
+    expect(toJsonCanvas(whiteboard).nodes).toEqual([
+      { id: 'a', type: 'text', text: '', x: 1, y: 2, width: 0, height: 30 },
+    ])
+  })
+
+  it('has the two sides of an edge, and no side for another handle', () => {
+    const whiteboard = board()
+    whiteboard.put(node('a'))
+    const edge = { element: 'edge', source: 'a', target: 'a' }
+    whiteboard.put({ ...edge, id: 'e1', sourceHandle: 'top', targetHandle: 'left' })
+    whiteboard.put({ ...edge, id: 'e2', sourceHandle: 'out', targetHandle: null, label: '' })
+    expect(toJsonCanvas(whiteboard).edges).toEqual([
+      { id: 'e1', fromNode: 'a', toNode: 'a', fromSide: 'top', toSide: 'left' },
+      { id: 'e2', fromNode: 'a', toNode: 'a', label: '' },
+    ])
+  })
 })
 
 describe('fromJsonCanvas', () => {
@@ -68,7 +118,7 @@ describe('fromJsonCanvas', () => {
 
   it('refuses an id that the whiteboard has, and writes nothing', () => {
     const whiteboard = board()
-    whiteboard.put({ id: 'e', element: 'edge', source: 'a', target: 'a' })
+    whiteboard.put(node('e'))
     const file = { nodes: [text('a')], edges: [edge] }
     expect(() => fromJsonCanvas(whiteboard, file)).toThrow('the whiteboard already has the id "e"')
     expect(whiteboard.all().map(({ id }) => id)).toEqual(['e'])

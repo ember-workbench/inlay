@@ -433,7 +433,9 @@ const side = (handle: unknown) =>
  * text. A handle id that is a side (`top`, `right`, `bottom`, `left`) becomes the side of the edge.
  */
 export function toJsonCanvas(board: Records): JsonCanvas {
-  const sync = splineSync(board)
+  // JSON Canvas has no types of the app, so an element of each type is in the file.
+  const types = board.all().flatMap(({ type }) => (typeof type === 'string' ? [type] : []))
+  const sync = splineSync(board, { nodeTypes: types, edgeTypes: types })
   const canvas: JsonCanvas = {
     nodes: sync.nodes().map(node => ({
       id: node.id,
