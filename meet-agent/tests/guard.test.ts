@@ -139,6 +139,22 @@ function fakeBrowser() {
   return { browser, calls }
 }
 
+test('a turn that stops while the browser starts does not wait for the load', async () => {
+  const { browser } = fakeBrowser()
+  const abort = new AbortController()
+  const inspector = browserInspector({
+    resolve: () => Promise.resolve(['1.1.1.1']),
+    launch: async () => {
+      abort.abort()
+      return browser
+    },
+    timeoutMs: 5000,
+  })
+  const started = Date.now()
+  await assert.rejects(inspector.inspect(new URL('https://a.test/'), abort.signal), /closed/)
+  assert.ok(Date.now() - started < 2000)
+})
+
 test('a load stops after its time, and names the site', async () => {
   const { browser, calls } = fakeBrowser()
   const inspector = browserInspector({

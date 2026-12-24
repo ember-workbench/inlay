@@ -345,8 +345,10 @@ export function browserInspector(options: BrowserInspectorOptions): SiteInspecto
         await proxy.close()
         throw error
       }
-      const stop = () => void browser.close()
+      const stop = () => void browser.close().catch(() => undefined)
       signal.addEventListener('abort', stop, { once: true })
+      // The turn can stop while the browser starts, and then there is no event.
+      if (signal.aborted) stop()
       const timer = setTimeout(stop, timeoutMs)
       try {
         const context = await browser.newContext({
