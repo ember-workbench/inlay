@@ -131,14 +131,21 @@ export function encodeWav(samples: Float32Array, rate: number): Buffer {
   return wav
 }
 
-/** The body of a request as text, or undefined when it is longer than `most` bytes. */
+/**
+ * The body of a request as text, or undefined when it is longer than `most` bytes, or when the
+ * page went away before the end of it.
+ */
 async function readBody(request: IncomingMessage, most: number): Promise<string | undefined> {
   const chunks: Buffer[] = []
   let size = 0
-  for await (const chunk of request as AsyncIterable<Buffer>) {
-    size += chunk.length
-    if (size > most) return undefined
-    chunks.push(chunk)
+  try {
+    for await (const chunk of request as AsyncIterable<Buffer>) {
+      size += chunk.length
+      if (size > most) return undefined
+      chunks.push(chunk)
+    }
+  } catch {
+    return undefined
   }
   return Buffer.concat(chunks).toString('utf8')
 }
