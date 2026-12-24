@@ -153,24 +153,37 @@ const isKind = (value: unknown): value is Kind => (KINDS as readonly unknown[]).
 const optionalNumber = (value: unknown): value is number | undefined =>
   value === undefined || (typeof value === 'number' && Number.isFinite(value))
 
-/** The entry in the bytes of a `meta.json`, or undefined when they are not the entry `id`. */
-function parseEntry(id: string, bytes: Uint8Array | undefined): Entry | undefined {
-  if (!bytes) return undefined
-  let value: unknown
+const optionalText = (value: unknown): value is string | undefined =>
+  value === undefined || typeof value === 'string'
+
+/** The value of a JSON text, or undefined for bytes that are not JSON. */
+function parseJson(bytes: Uint8Array): unknown {
   try {
-    value = JSON.parse(decoder.decode(bytes))
+    return JSON.parse(decoder.decode(bytes))
   } catch {
     return undefined
   }
+}
+
+/** True when each field of `value` has the type of the field of an `Entry`. */
+function isEntry(value: { [field in keyof Entry]?: unknown }): value is Entry {
+  const { name, parent, type, engine, kindVersion, savedAt, deletedAt } = value
+  return (
+    typeof name === 'string' &&
+    (parent === null || typeof parent === 'string') &&
+    (type === 'folder' || isKind(type)) &&
+    optionalText(engine) &&
+    [kindVersion, savedAt, deletedAt].every(optionalNumber)
+  )
+}
+
+/** The entry in the bytes of a `meta.json`, or undefined when they are not the entry `id`. */
+function parseEntry(id: string, bytes: Uint8Array | undefined): Entry | undefined {
+  if (!bytes) return undefined
+  const value = parseJson(bytes)
   if (typeof value !== 'object' || value === null) return undefined
-  const { name, parent, type, engine, kindVersion, savedAt, deletedAt } = value as Partial<Entry>
-  if ((value as Partial<Entry>).id !== id || typeof name !== 'string') return undefined
-  if (parent !== null && typeof parent !== 'string') return undefined
-  if (type !== 'folder' && !isKind(type)) return undefined
-  if (engine !== undefined && typeof engine !== 'string') return undefined
-  if (!optionalNumber(kindVersion) || !optionalNumber(savedAt) || !optionalNumber(deletedAt)) {
-    return undefined
-  }
+  if ((value as Partial<Entry>).id !== id || !isEntry(value)) return undefined
+  const { name, parent, type, engine, kindVersion, savedAt, deletedAt } = value
   // `JSON.stringify` leaves out the fields that are undefined.
   return JSON.parse(
     JSON.stringify({ id, name, parent, type, engine, kindVersion, savedAt, deletedAt }),
@@ -179,6 +192,42 @@ function parseEntry(id: string, bytes: Uint8Array | undefined): Entry | undefine
 
 const byName = (a: Entry, b: Entry): number =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+
+/** Throws when a document of the kind `kind` and the engine `engine` cannot go into `current`. */
+function checkSame(current: Entry | undefined, kind: Kind, engine: string): void {
+  if (!current) return
+  if (current.type !== kind) {
+    throw new StorageError(
+      'wrong-type',
+      `The entry "${current.id}" is a "${current.type}", not a "${kind}".`,
+    )
+  }
+  if (current.engine !== undefined && current.engine !== engine) {
+    throw new StorageError(
+      'wrong-engine',
+      `The entry "${current.id}" is a "${current.engine}" document, not "${engine}".`,
+    )
+  }
+}
+
+/** The entry of a save: a name or a parent that the save does not give stays as it is. */
+function savedEntry(
+  { id, name, parent }: SaveOptions,
+  current: Entry | undefined,
+  saved: { type: Kind; engine: string; version: unknown; at: number },
+): Entry {
+  const { type, engine, version, at } = saved
+  return {
+    id,
+    name: name ?? current?.name ?? id,
+    parent: parent === undefined ? (current?.parent ?? null) : parent,
+    type,
+    engine,
+    ...(typeof version === 'number' ? { kindVersion: version } : {}),
+    savedAt: at,
+    ...(current?.deletedAt === undefined ? {} : { deletedAt: current.deletedAt }),
+  }
+}
 
 /** A catalog of documents and folders on `target`. */
 export function createStorage(target: BlobTarget, options: StorageOptions = {}): Storage {
@@ -243,6 +292,22 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
     })
   }
 
+  /**
+   * The time of a save now. A version is never older than the newest one, also when the clock of
+   * this process is behind. So a save is the version that the next load gives, and `prune` keeps
+   * it.
+   */
+  async function nextTime(owner: string, id: string): Promise<number> {
+    const newest = (await versions(owner, id)).at(-1)
+    return Math.max(0, Math.floor(clock()), newest ? newest.at + 1 : 0)
+  }
+
+  /** Deletes the versions before the last `keep` ones. */
+  async function prune(owner: string, id: string): Promise<void> {
+    const old = (await versions(owner, id)).slice(0, -keep)
+    await Promise.all(old.map(({ key }) => target.delete(key)))
+  }
+
   const patch = async (owner: string, id: string, change: (entry: Entry) => Entry) =>
     write(owner, change(await need(owner, id)))
 
@@ -256,42 +321,19 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
         throw new StorageError('no-kind', 'The document has no kind. Make it with `createDoc`.')
       }
       const current = await read(owner, id)
-      if (current && current.type !== kind) {
-        throw new StorageError(
-          'wrong-type',
-          `The entry "${id}" is a "${current.type}", not a "${kind}".`,
-        )
-      }
-      if (current?.engine !== undefined && current.engine !== handle.engine.name) {
-        throw new StorageError(
-          'wrong-engine',
-          `The entry "${id}" is a "${current.engine}" document, not "${handle.engine.name}".`,
-        )
-      }
+      checkSame(current, kind, handle.engine.name)
       if (parent !== undefined) await checkParent(owner, parent)
 
-      // A version is never older than the newest one, also when the clock of this process is
-      // behind. So a save is the version that the next load gives, and the prune keeps it.
-      const newest = (await versions(owner, id)).at(-1)
-      const at = Math.max(0, Math.floor(clock()), newest ? newest.at + 1 : 0)
+      const at = await nextTime(owner, id)
       // The time has a fixed length, so the order of the keys is the order of the times.
       const stamp = String(at).padStart(15, '0')
       // The version goes first. When the write of the entry fails, no entry names bytes that
       // do not exist.
       await target.put(`${prefix(owner, id)}v/${stamp}-${random()}.bin`, handle.encodeUpdate())
       const version = handle.map(META).get('version')
-      const entry = await write(owner, {
-        id,
-        name: name ?? current?.name ?? id,
-        parent: parent === undefined ? (current?.parent ?? null) : parent,
-        type: kind,
-        engine: handle.engine.name,
-        ...(typeof version === 'number' ? { kindVersion: version } : {}),
-        savedAt: at,
-        ...(current?.deletedAt === undefined ? {} : { deletedAt: current.deletedAt }),
-      })
-      const old = (await versions(owner, id)).slice(0, -keep)
-      await Promise.all(old.map(({ key }) => target.delete(key)))
+      const saved = { type: kind, engine: handle.engine.name, version, at }
+      const entry = await write(owner, savedEntry({ id, name, parent }, current, saved))
+      await prune(owner, id)
       return entry
     },
 
