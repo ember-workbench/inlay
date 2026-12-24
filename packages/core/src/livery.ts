@@ -293,7 +293,7 @@ export function roomLivery(value: unknown): Livery | undefined {
   return {
     ...fields,
     tenant: tenantOf(brand),
-    mark: (brand.trim()[0] ?? 'M').toUpperCase(),
+    mark: (Array.from(brand.trim())[0] ?? 'M').toUpperCase(),
     fontName: ROOM_FONTS.find(entry => entry.font === fields.font)!.name,
     texts: {},
   }

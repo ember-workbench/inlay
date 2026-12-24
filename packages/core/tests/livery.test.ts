@@ -205,6 +205,11 @@ describe('the livery of a room (2026-12-17)', () => {
     })
   })
 
+  it('takes the whole first character of the brand as the mark', () => {
+    expect(roomLivery({ ...stored, brand: ' 🚀 Rocket' })?.mark).toBe('🚀')
+    expect(roomLivery({ ...stored, brand: 'acme' })?.mark).toBe('A')
+  })
+
   it('offers the corners and the fonts of the setup page only', () => {
     expect(ROOM_RADII).toEqual(['0px', '3px', '8px', '14px'])
     expect(ROOM_FONTS).toEqual([
