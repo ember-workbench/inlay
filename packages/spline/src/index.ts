@@ -485,6 +485,8 @@ export function fromJsonCanvas(board: Records, file: unknown, origin?: unknown):
     if (!isObject(node) || !isString(node['id']) || !isString(node['type'])) fail(`node ${i}`)
     const n = node as Record<string, unknown>
     if (!['x', 'y', 'width', 'height'].every(key => isNumber(n[key]))) fail(`node ${i} size`)
+    // The whiteboard does not show a node with a size below 0.
+    if ((n['width'] as number) < 0 || (n['height'] as number) < 0) fail(`node ${i} size`)
     add(n['id'] as string, `node ${i}`)
     nodeIds.add(n['id'] as string)
     const text = [n['text'], n['label'], n['file'], n['url']].find(isString) ?? ''
