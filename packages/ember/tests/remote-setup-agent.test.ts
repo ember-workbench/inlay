@@ -397,6 +397,31 @@ describe('RemoteSetupAgent', () => {
     expect(remote.transcript.at(-1)?.text).toBe('Navy and orange.')
   })
 
+  it('stops a turn before the server gives something, and does not fall back', async () => {
+    const aborted = (signal: AbortSignal) =>
+      new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError'))),
+      )
+    const beforeAnswer = (async (_url: unknown, init?: RequestInit) =>
+      aborted(init!.signal!)) as typeof globalThis.fetch
+    const beforeEvent = (async (_url: unknown, init?: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start: controller =>
+            void aborted(init!.signal!).catch((error: unknown) => controller.error(error)),
+        }),
+      )) as typeof globalThis.fetch
+    for (const fetch of [beforeAnswer, beforeEvent]) {
+      const remote = agent(fetch)
+      const turn = remote.answer('Standup', new SetupDraft())
+      await new Promise(resolve => setTimeout(resolve, 5))
+      remote.stop()
+      await turn
+      expect(remote.fallen).toBe(false)
+      expect(remote.transcript.at(-1)?.text).toBe('Stopped.')
+    }
+  })
+
   it('stops a turn: the reply so far stays, and the agent does not fall back', async () => {
     let signal: AbortSignal | undefined
     const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
