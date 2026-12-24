@@ -57,7 +57,11 @@ const extended = (ms: number) => new Date(ms).toISOString().replace(/\.\d+/, '')
 
 /** A TEXT value of RFC 5545: a backslash, a semicolon, a comma and a new line are escaped. */
 const text = (value: string) =>
-  value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+  value
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n?|\n/g, '\\n')
 
 /** One content line, folded at 75 octets (RFC 5545, 3.1). A fold never cuts a character. */
 function fold(line: string): string {
