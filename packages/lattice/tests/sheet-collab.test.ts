@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Workbook } from '@ember-lattice/sheet'
 import { createDoc, MemoryAwareness, MemoryMap } from '@inlay-ts/core'
-import type { RecordMap } from '@inlay-ts/core'
+import type { JsonValue, RecordMap } from '@inlay-ts/core'
 import { readSheet, sheetCollab, writeSheetOps } from '../src/sheet.ts'
 import type { SheetBook, SheetWireOp } from '../src/sheet.ts'
 
@@ -672,5 +672,79 @@ describe('sheetCollab: presence', () => {
     const freeze: SheetWireOp = { type: 'freeze', sheet: 's1', rows: 1, cols: 1 }
     expect(await peer([row])).toEqual([row])
     expect(await peer([freeze])).toEqual([freeze])
+  })
+})
+
+describe('sheetCollab: the steps of the undo', () => {
+  const size = (width: number): SheetWireOp => ({
+    type: 'resizeCols',
+    sheet: 's1',
+    sizes: { a: width },
+  })
+  const width = (sheet: Awaited<ReturnType<typeof open>>) => sheet.book.sheet('s1').colSizes['a']
+
+  it('takes the applies of one group in a row as one step', async () => {
+    const sheet = await open()
+    for (const value of [100, 110, 120]) await sheet.collab.apply([size(value)], { group: 'drag' })
+    await sheet.collab.apply([size(130)], { group: 'next' })
+    await sheet.collab.undo()
+    expect(width(sheet)).toBe(120)
+    await sheet.collab.undo()
+    expect(width(sheet)).toBeUndefined()
+  })
+
+  it('takes two applies with no group as two steps, also after a group', async () => {
+    const sheet = await open()
+    await sheet.collab.apply([size(100)], { group: 'drag' })
+    await sheet.collab.apply([size(110)])
+    await sheet.collab.apply([size(120)])
+    await sheet.collab.undo()
+    expect(width(sheet)).toBe(110)
+    await sheet.collab.undo()
+    expect(width(sheet)).toBe(100)
+  })
+
+  it('keeps the redo and the undo when an apply has no op that fits', async () => {
+    const sheet = await open()
+    await sheet.collab.apply([size(100)])
+    await sheet.collab.undo()
+    await sheet.collab.apply([{ type: 'setNote', ...cell('no', 'a'), note: 'x' }])
+    expect(await sheet.collab.undo()).toEqual([])
+    await sheet.collab.redo()
+    expect(width(sheet)).toBe(100)
+    await sheet.collab.undo()
+    await sheet.collab.apply([size(90)])
+    expect(await sheet.collab.redo()).toEqual([])
+  })
+})
+
+describe('sheetCollab: a document with no sheet', () => {
+  it('gets one new sheet, and the workbook has it', async () => {
+    const { book, peer, errors } = await open()
+    await peer([{ type: 'removeSheet', id: 's1' }])
+    expect(errors).toEqual([])
+    expect(book.sheets.map(({ id, name }) => [id, name])).toEqual([['sheet', 'Sheet1']])
+    expect(book.sheets[0]!.rows).toHaveLength(20)
+    expect(book.sheets[0]!.cols).toHaveLength(8)
+  })
+})
+
+describe('sheetCollab: the presence of a peer that is not correct', () => {
+  it('has no range when a corner has no row or no column', async () => {
+    const { handle, collab } = await open()
+    const show = (selection: JsonValue) => {
+      const user = { id: 'ben', name: 'Ben', color: '#b91c1c' }
+      handle.awareness.peer('ben', { user, view: { sheet: { selection } } })
+      return collab.peers[0]!.selection
+    }
+    const whole = range(['r1', 'a'], ['r2', 'b'])
+    expect(show(whole)).toEqual(whole)
+    expect(show(null)).toBeNull()
+    expect(show('s1')).toBeNull()
+    expect(show({ ...whole, sheet: 5 })).toBeNull()
+    expect(show({ ...whole, start: null })).toBeNull()
+    expect(show({ ...whole, start: { row: 'r1' } })).toBeNull()
+    expect(show({ ...whole, end: 'r2' })).toBeNull()
+    expect(show({ ...whole, end: { col: 'b' } })).toBeNull()
   })
 })
