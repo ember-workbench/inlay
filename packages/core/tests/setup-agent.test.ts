@@ -90,7 +90,165 @@ describe('parseAgentTurn', () => {
   })
 })
 
+describe('the parts of a turn', () => {
+  const draft = emptyAgentDraft()
+  const { livery } = draft
+  const image = { mediaType: 'image/png', data: 'iVBORw0KGgo=' }
+  const doc = { kind: 'board', title: 'Notes', doc: 'board-1' }
+  const read = (patch: object) => parseAgentTurn({ ...(turn() as object), ...patch })
+
+  it('gives the default of each part that is not there', () => {
+    const parsed = read({
+      images: undefined,
+      library: undefined,
+      draft: {
+        minutes: 5,
+        zone: 'America/New_York',
+        livery: { ...livery, brand: undefined },
+      },
+    })
+    expect(parsed).toEqual({
+      messages: [{ role: 'host', text: 'Q1 planning tomorrow at 10' }],
+      images: [],
+      today: '2026-12-19',
+      zone: 'America/New_York',
+      library: [],
+      draft: {
+        name: '',
+        date: '',
+        start: '',
+        minutes: 5,
+        zone: 'America/New_York',
+        agenda: [],
+        documents: [],
+        livery: { ...livery, brand: '' },
+      },
+    })
+    expect(Object.keys(parsed)).toEqual(['messages', 'images', 'draft', 'today', 'zone', 'library'])
+  })
+
+  it('takes each part that is there', () => {
+    const full = {
+      name: 'Q1',
+      date: '2026-12-20',
+      start: '10:00',
+      minutes: 45,
+      zone: 'America/Denver',
+      agenda: [{ title: 'Intros', minutes: 1 }],
+      documents: [doc, { kind: 'poll', title: 'Lunch' }],
+      livery: { ...livery, brand: 'Acme' },
+    }
+    const parsed = read({
+      messages: [
+        { role: 'host', text: 'Hi' },
+        { role: 'agent', text: 'Hello' },
+        { role: 'host', text: 'Go' },
+      ],
+      images: [
+        { ...image, name: 'logo.png' },
+        { ...image, colours: ['#ABCDEF'] },
+      ],
+      library: [{ ...doc, more: 1 }],
+      draft: full,
+    })
+    expect(parsed.messages.map(message => message.role)).toEqual(['host', 'agent', 'host'])
+    expect(parsed.images).toEqual([
+      { ...image, colours: [], name: 'logo.png' },
+      { ...image, colours: ['#abcdef'] },
+    ])
+    expect(parsed.images[1]).not.toHaveProperty('name')
+    expect(parsed.library).toEqual([doc])
+    expect(parsed.draft).toEqual(full)
+  })
+
+  it('takes the most items, and names the part that has more or is not a list', () => {
+    const host = { role: 'host', text: 'hi' }
+    expect(read({ messages: Array(64).fill(host) }).messages).toHaveLength(64)
+    expect(read({ images: Array(4).fill(image) }).images).toHaveLength(4)
+    expect(() => read({ messages: undefined })).toThrow('The conversation is not a list.')
+    expect(() => read({ messages: { length: 65 } })).toThrow('The conversation is not a list.')
+    expect(() => read({ messages: Array(65).fill(host) })).toThrow(
+      'The conversation has more than 64 messages.',
+    )
+    expect(() => read({ images: { length: 5 } })).toThrow('The images is not a list.')
+    expect(() => read({ images: Array(5).fill(image) })).toThrow('A turn has 4 images or fewer.')
+    expect(() => read({ library: Array(201).fill(doc) })).toThrow(
+      'The library has more than 200 items.',
+    )
+  })
+
+  it('gives the error of the first bad part', () => {
+    const last = 'The last message of the conversation is not from the host.'
+    const today = 'The date of today is not of the form YYYY-MM-DD.'
+    expect(() => read({ messages: [], today: 'x', images: 1, draft: 1, zone: 1 })).toThrow(last)
+    expect(() => read({ today: 'x', images: 1, draft: 1, zone: 1 })).toThrow(today)
+    expect(() => read({ images: 1, draft: 1, zone: 1, library: 1 })).toThrow(/images/)
+    expect(() => read({ draft: 1, zone: 1, library: 1 })).toThrow('The draft is not an object.')
+    expect(() => read({ zone: 1, library: 1 })).toThrow('The zone is not a time zone')
+    expect(() => read({ library: 1 })).toThrow('The library is not a list.')
+    expect(() => read({ library: [{ kind: 'board', title: 'Notes' }] })).toThrow(
+      'A library document has no id.',
+    )
+    expect(() => read({ draft: { ...draft, date: 'x', start: 'x' } })).toThrow(/The date is not/)
+    expect(() => read({ draft: { ...draft, start: 'x', minutes: 1 } })).toThrow(/The start is not/)
+    expect(() => read({ draft: { ...draft, minutes: 4, zone: 1 } })).toThrow(/The minutes are not/)
+  })
+
+  it('names the bad value of an image', () => {
+    const type = 'The image type is not one of image/png, image/jpeg, image/webp, image/gif.'
+    expect(() => read({ images: [{ mediaType: 'x', data: 1 }] })).toThrow(type)
+    expect(() => read({ images: [{ ...image, data: 1234 }] })).toThrow('The image is not base64.')
+    expect(() => read({ images: [{ ...image, colours: 1 }] })).toThrow(
+      'The colours of the image is not a list.',
+    )
+    expect(() => read({ images: [{ ...image, name: '' }] })).toThrow('The image name is empty.')
+  })
+})
+
 describe('parseSetupOp', () => {
+  it('takes each field of a change, and leaves out the fields that are not there', () => {
+    const meeting = {
+      op: 'meeting',
+      name: 'Q1',
+      date: '2026-12-20',
+      start: '10:00',
+      minutes: 45,
+      zone: 'America/Denver',
+    }
+    expect(parseSetupOp({ ...meeting, more: 1 })).toEqual(meeting)
+    expect(Object.keys(parseSetupOp({ op: 'meeting' }))).toEqual(['op'])
+    expect(parseSetupOp({ op: 'livery', colours: [] })).toStrictEqual({ op: 'livery', colours: [] })
+    const items = [{ title: 'Intros', minutes: 10 }]
+    expect(parseSetupOp({ op: 'agenda', mode: 'replace', items })).toEqual({
+      op: 'agenda',
+      mode: 'replace',
+      items,
+    })
+    const doc = { op: 'add_document', kind: 'sheet', title: 'Numbers', doc: 'sheet-1' }
+    expect(parseSetupOp({ ...doc, more: 1 })).toEqual(doc)
+    for (const op of ['remove_agenda_item', 'remove_document'])
+      expect(parseSetupOp({ op, title: ' Intros ', more: 1 })).toEqual({ op, title: 'Intros' })
+  })
+
+  it('gives the error of the first bad field', () => {
+    const bad = { op: 'meeting', name: '', date: 'x', start: 'x', minutes: 1, zone: 'x' }
+    expect(() => parseSetupOp(bad)).toThrow('The name is empty.')
+    expect(() => parseSetupOp({ ...bad, name: 'a' })).toThrow(/The date is not/)
+    expect(() => parseSetupOp({ ...bad, name: 'a', date: undefined })).toThrow(/The start is not/)
+    expect(() => parseSetupOp({ op: 'meeting', minutes: 1, zone: 'x' })).toThrow(/The minutes/)
+    expect(() => parseSetupOp({ op: 'agenda', mode: 'x', items: 1 })).toThrow(
+      'The mode of the agenda is not "replace" or "append".',
+    )
+    expect(() => parseSetupOp({ op: 'livery', colours: 1, brand: '' })).toThrow(/colours/)
+    expect(() => parseSetupOp({ op: 'livery', colours: [], brand: '' })).toThrow(
+      'The brand is empty.',
+    )
+    for (const op of ['remove_agenda_item', 'remove_document'])
+      expect(() => parseSetupOp({ op })).toThrow('The title is not text.')
+    for (const op of ['toString', '__proto__', undefined])
+      expect(() => parseSetupOp({ op })).toThrow(`The op "${op}" is not known.`)
+  })
+
   it('takes each kind of change', () => {
     expect(parseSetupOp({ op: 'meeting', name: 'Q1', minutes: 45 })).toEqual({
       op: 'meeting',
@@ -147,6 +305,26 @@ describe('parseAgentEvent', () => {
   })
 })
 
+describe('the text of an event', () => {
+  it('refuses a text that is not text, or that is too long', () => {
+    const most = 'x'.repeat(20000)
+    for (const type of ['text', 'status']) {
+      expect(parseAgentEvent({ type, text: most, more: 1 })).toEqual({ type, text: most })
+      expect(() => parseAgentEvent({ type, text: `${most}x` })).toThrow(
+        'The text has more than 20000 characters.',
+      )
+      expect(() => parseAgentEvent({ type, text: 1 })).toThrow('The text is not text.')
+    }
+    expect(parseAgentEvent({ type: 'error', message: 'Busy' })).toEqual({
+      type: 'error',
+      message: 'Busy',
+      fallback: false,
+    })
+    for (const type of ['toString', '__proto__', undefined])
+      expect(() => parseAgentEvent({ type })).toThrow(`The event "${type}" is not known.`)
+  })
+})
+
 describe('applySetupOp', () => {
   const start: AgentDraft = emptyAgentDraft()
 
@@ -187,6 +365,29 @@ describe('applySetupOp', () => {
     expect(draft.livery.background).toBe('#f8fafc')
   })
 
+  it('replaces the agenda, keeps 40 items, and keeps the brand that the change does not give', () => {
+    const item = (title: string) => ({ title, minutes: 5 })
+    const agenda = [item('A')]
+    const before: AgentDraft = {
+      ...start,
+      agenda,
+      documents: Array(40).fill({ kind: 'board', title: 'B' }),
+      livery: { ...start.livery, brand: 'Acme' },
+    }
+    const replaced = applySetupOp(before, { op: 'agenda', mode: 'replace', items: [item('C')] })
+    expect(replaced).toEqual({ ...before, agenda: [item('C')] })
+    const items = Array(40).fill(item('D'))
+    const appended = applySetupOp(before, { op: 'agenda', mode: 'append', items })
+    expect(appended.agenda).toEqual([item('A'), ...items.slice(1)])
+    expect(applySetupOp(before, { op: 'add_document', kind: 'poll', title: 'P' })).toEqual(before)
+    const styled = applySetupOp(before, { op: 'livery', colours: ['#0f172a'] })
+    expect(styled).toEqual({
+      ...before,
+      livery: { brand: 'Acme', accent: '#0f172a', background: '#ffffff', foreground: '#172026' },
+    })
+    expect(before.agenda).toBe(agenda)
+  })
+
   it('links a document of the library', () => {
     const draft = applySetupOp(start, {
       op: 'add_document',
@@ -219,6 +420,8 @@ describe('publicSiteAddress', () => {
     expect(publicSiteAddress('https://www.throughline.run/')?.href).toBe(
       'https://www.throughline.run/',
     )
+    expect(publicSiteAddress(' http://a.dev:443/x ')?.href).toBe('http://a.dev:443/x')
+    expect(publicSiteAddress('https://a.dev:80')?.href).toBe('https://a.dev:80/')
     expect(publicSiteAddress('throughline.run')?.href).toBe('https://throughline.run/')
     expect(publicSiteAddress('https://throughline.run./')?.href).toBe('https://throughline.run./')
   })
@@ -242,6 +445,10 @@ describe('publicSiteAddress', () => {
       'http://printer.local./',
       'http://intranet./',
       'http://localhost../',
+      'https://user@example.com/',
+      'https://:pw@example.com/',
+      'https://com/',
+      'http://',
     ])
       expect(publicSiteAddress(bad), bad).toBeUndefined()
   })
