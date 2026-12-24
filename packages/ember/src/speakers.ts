@@ -174,7 +174,7 @@ export function serverSpeaker(options: ServerSpeakerOptions): SetupSpeaker {
     const finished = () => {
       if (mine !== run || !closed || pumping || queue.length > 0 || playing.size > 0) return
       if (failed.length > 0 && options.fallback)
-        void options.fallback.speak(failed.splice(0).join(' ')).then(resolve)
+        void options.fallback.speak(failed.splice(0).join(' ')).then(resolve, resolve)
       else resolve()
     }
 
