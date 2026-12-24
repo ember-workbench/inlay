@@ -65,13 +65,22 @@ export type EdgeChange =
   | { type: 'select'; id: string; selected: boolean }
   | { type: 'data'; id: string; data: SplineData; replace?: boolean }
 
+function isPlainObject(value: unknown): value is object {
+  // A symbol, a function and `undefined` have no fields of JSON. `null` is a leaf.
+  return typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+}
+
+/** True for a value of JSON that has no other values in it. */
+function isLeaf(value: unknown): boolean {
+  if (typeof value === 'number') return Number.isFinite(value)
+  return value === null || typeof value === 'string' || typeof value === 'boolean'
+}
+
 /** True when `value` is JSON: no function, no class instance, no `undefined` and no NaN. */
 function isJson(value: unknown): value is JsonValue {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
-  if (typeof value === 'number') return Number.isFinite(value)
+  if (isLeaf(value)) return true
   if (Array.isArray(value)) return value.every(isJson)
-  if (typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return false
-  return Object.values(value).every(isJson)
+  return isPlainObject(value) && Object.values(value).every(isJson)
 }
 
 /** The Spline changes of one remote change of the document. */
@@ -165,13 +174,19 @@ function setSize(node: WhiteboardNode, record: { width?: JsonValue; height?: Jso
   if (finite(height)) node.height = height
 }
 
+/** The place of a node record, or null when it is not two finite numbers. */
+function readPosition(value: JsonValue | undefined): WhiteboardNode['position'] | null {
+  if (!plain(value)) return null
+  const { x, y } = value
+  return finite(x) && finite(y) ? { x, y } : null
+}
+
 function readNode(record: DocRecord, types: readonly string[]): WhiteboardNode | null {
-  const { position, data, width, height } = record
+  const { position: place, data, width, height } = record
+  const position = readPosition(place)
   const type = readType(record, types)
-  if (type === false || !plain(position) || !plain(data)) return null
-  const { x, y } = position
-  if (!finite(x) || !finite(y) || !sizes(width, height)) return null
-  const node: WhiteboardNode = { id: record.id, position: { x, y }, data }
+  if (type === false || !position || !plain(data) || !sizes(width, height)) return null
+  const node: WhiteboardNode = { id: record.id, position, data }
   if (type !== undefined) node.type = type
   setSize(node, { width, height })
   return node
@@ -230,44 +245,56 @@ function readElement(record: DocRecord, types: Record<Element, readonly string[]
   return null
 }
 
+/** The selected elements of the person. Each change goes to the awareness. */
+function selection(awareness: PresenceAwareness | undefined) {
+  const selected = new Set<string>()
+  const show = () => {
+    if (!awareness) return
+    setSelection(awareness, selected.size ? { kind: 'whiteboard', ids: [...selected] } : null)
+  }
+  return {
+    select(id: string, on: boolean) {
+      if (on) selected.add(id)
+      else selected.delete(id)
+      show()
+    },
+    /** Takes an element that went away out of the selection. */
+    deselect(id: string) {
+      if (selected.delete(id)) show()
+    },
+  }
+}
+
+/** The types that an element can have: the types of Spline and those of the app. */
+const knownTypes = (options: SplineSyncOptions): Record<Element, readonly string[]> => ({
+  node: [...NODE_TYPES, ...(options.nodeTypes ?? [])],
+  edge: [...EDGE_TYPES, ...(options.edgeTypes ?? [])],
+})
+
+/** The size that a change gives to a node: only a size that the user or the app set. */
+function newSize(change: Extract<NodeChange, { type: 'dimensions' }>) {
+  return change.dimensions && (change.resizing || change.setAttributes)
+    ? change.dimensions
+    : undefined
+}
+
 /**
  * Binds the whiteboard records `board` (`openDoc(handle, 'whiteboard')`) to a Spline `<Flow>`.
  * Local changes write records, and a selection goes to presence only. A size change goes to the
  * document only when the user resizes the node; Spline measures each node at each render.
  */
 export function splineSync(board: Records, options: SplineSyncOptions = {}): SplineSync {
-  const { awareness } = options
+  const { select, deselect } = selection(options.awareness)
   const origin = options.origin ?? Symbol('splineSync')
-  const types: Record<Element, readonly string[]> = {
-    node: [...NODE_TYPES, ...(options.nodeTypes ?? [])],
-    edge: [...EDGE_TYPES, ...(options.edgeTypes ?? [])],
-  }
+  const types = knownTypes(options)
   const read = (record: DocRecord) => readElement(record, types)
   const reads = () => board.children(null).flatMap(record => read(record) ?? [])
-  const selected = new Set<string>()
   const listeners = new Set<(changes: SplineChanges) => void>()
   /** The kind of each valid element that Spline has. */
   const known = new Map<string, Element>()
   for (const record of board.all()) {
     const found = read(record)
     if (found) known.set(record.id, found.element)
-  }
-
-  const showSelection = () => {
-    if (awareness) {
-      setSelection(awareness, selected.size ? { kind: 'whiteboard', ids: [...selected] } : null)
-    }
-  }
-
-  const select = (id: string, on: boolean) => {
-    if (on) selected.add(id)
-    else selected.delete(id)
-    showSelection()
-  }
-
-  /** Takes an element that went away out of the selection. */
-  const deselect = (id: string) => {
-    if (selected.delete(id)) showSelection()
   }
 
   const patch = (id: string, fields: JsonObject) => {
@@ -326,12 +353,9 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
   const place = (change: NodeChange) => {
     if (change.type === 'position' && change.position) {
       patch(change.id, { position: change.position })
-    } else if (
-      change.type === 'dimensions' &&
-      change.dimensions &&
-      (change.resizing || change.setAttributes)
-    ) {
-      patch(change.id, { width: change.dimensions.width, height: change.dimensions.height })
+    } else if (change.type === 'dimensions') {
+      const size = newSize(change)
+      if (size) patch(change.id, { width: size.width, height: size.height })
     }
   }
 
@@ -469,8 +493,76 @@ export function toJsonCanvas(board: Records): JsonCanvas {
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-const isNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
-const isString = (value: unknown) => typeof value === 'string'
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+const isString = (value: unknown): value is string => typeof value === 'string'
+
+function fail(what: string): never {
+  throw new TypeError(`The file is not JSON Canvas: ${what}.`)
+}
+
+/** The place and the size of a node of the file. The whiteboard shows no size below 0. */
+function canvasBox(node: Record<string, unknown>, what: string) {
+  const { x, y, width, height } = node
+  if (!isNumber(x) || !isNumber(y)) fail(`${what} size`)
+  if (!isNumber(width) || !isNumber(height) || width < 0 || height < 0) fail(`${what} size`)
+  return { position: { x, y }, width, height }
+}
+
+/** The record of a node of the file. */
+function canvasNode(node: unknown, what: string) {
+  if (!isObject(node) || !isString(node['id']) || !isString(node['type'])) fail(what)
+  const box = canvasBox(node, what)
+  const label = [node['text'], node['label'], node['file'], node['url']].find(isString) ?? ''
+  return { id: node['id'], element: 'node', ...box, data: { label } }
+}
+
+/** An edge of the file with its id. */
+function canvasEdge(edge: unknown, what: string): Record<string, unknown> & { id: string } {
+  if (!isObject(edge) || !isString(edge['id'])) fail(what)
+  return edge as Record<string, unknown> & { id: string }
+}
+
+/** The record of an edge of the file that joins the nodes `source` and `target`. */
+function edgeRecord(edge: { [key: string]: unknown; id: string }, ends: JsonObject) {
+  const { fromSide, toSide, label } = edge
+  const record: { id: string } & JsonObject = { id: edge.id, element: 'edge', ...ends }
+  const from = side(fromSide)
+  const to = side(toSide)
+  if (from) record['sourceHandle'] = from
+  if (to) record['targetHandle'] = to
+  if (isString(label)) record['label'] = label
+  return record
+}
+
+/** The records of the nodes and edges of a JSON Canvas file. Throws when the file is not one. */
+function canvasRecords(file: unknown): ({ id: string } & JsonObject)[] {
+  if (!isObject(file)) fail('it is not an object')
+  const { nodes = [], edges = [] } = file
+  if (!Array.isArray(nodes) || !Array.isArray(edges)) fail('nodes and edges must be arrays')
+  const ids = new Set<string>()
+  const add = (id: string, what: string) => {
+    if (ids.has(id)) fail(`the id "${id}" of ${what} is in the file two times`)
+    ids.add(id)
+  }
+  const nodeIds = new Set<unknown>()
+  const newNodes = nodes.map((value: unknown, i) => {
+    const node = canvasNode(value, `node ${i}`)
+    add(node.id, `node ${i}`)
+    nodeIds.add(node.id)
+    return node
+  })
+  const newEdges = edges.map((value: unknown, i) => {
+    const edge = canvasEdge(value, `edge ${i}`)
+    add(edge.id, `edge ${i}`)
+    const { fromNode: source, toNode: target } = edge
+    if (!nodeIds.has(source) || !nodeIds.has(target)) {
+      fail(`edge ${i} joins a node that is not in the file`)
+    }
+    return edgeRecord(edge, { source: source as string, target: target as string })
+  })
+  return [...newNodes, ...newEdges]
+}
 
 /**
  * Adds the nodes and edges of a JSON Canvas file to the whiteboard. The file is not trusted: a
@@ -478,58 +570,11 @@ const isString = (value: unknown) => typeof value === 'string'
  * other than `text` keeps its place and size, with its `label` or `file` or `url` as its text.
  */
 export function fromJsonCanvas(board: Records, file: unknown, origin?: unknown): void {
-  const fail = (what: string): never => {
-    throw new TypeError(`The file is not JSON Canvas: ${what}.`)
+  const added = canvasRecords(file)
+  for (const { id } of added) {
+    if (board.get(id)) fail(`the whiteboard already has the id "${id}"`)
   }
-  if (!isObject(file)) fail('it is not an object')
-  const { nodes = [], edges = [] } = file as Record<string, unknown>
-  if (!Array.isArray(nodes) || !Array.isArray(edges)) fail('nodes and edges must be arrays')
-  const ids = new Set<string>()
-  const add = (id: string, what: string) => {
-    if (ids.has(id)) fail(`the id "${id}" of ${what} is in the file two times`)
-    ids.add(id)
-  }
-  const nodeIds = new Set<string>()
-  const newNodes = (nodes as unknown[]).map((node, i) => {
-    if (!isObject(node) || !isString(node['id']) || !isString(node['type'])) fail(`node ${i}`)
-    const n = node as Record<string, unknown>
-    if (!['x', 'y', 'width', 'height'].every(key => isNumber(n[key]))) fail(`node ${i} size`)
-    // The whiteboard does not show a node with a size below 0.
-    if ((n['width'] as number) < 0 || (n['height'] as number) < 0) fail(`node ${i} size`)
-    add(n['id'] as string, `node ${i}`)
-    nodeIds.add(n['id'] as string)
-    const text = [n['text'], n['label'], n['file'], n['url']].find(isString) ?? ''
-    return {
-      id: n['id'] as string,
-      element: 'node',
-      position: { x: n['x'] as number, y: n['y'] as number },
-      width: n['width'] as number,
-      height: n['height'] as number,
-      data: { label: text as string },
-    }
-  })
-  const newEdges = (edges as unknown[]).map((edge, i) => {
-    if (!isObject(edge) || !isString(edge['id'])) fail(`edge ${i}`)
-    const e = edge as Record<string, unknown>
-    add(e['id'] as string, `edge ${i}`)
-    if (!nodeIds.has(e['fromNode'] as string) || !nodeIds.has(e['toNode'] as string)) {
-      fail(`edge ${i} joins a node that is not in the file`)
-    }
-    const out: JsonObject = {
-      id: e['id'] as string,
-      element: 'edge',
-      source: e['fromNode'] as string,
-      target: e['toNode'] as string,
-    }
-    if (side(e['fromSide'])) out['sourceHandle'] = e['fromSide'] as string
-    if (side(e['toSide'])) out['targetHandle'] = e['toSide'] as string
-    if (isString(e['label'])) out['label'] = e['label'] as string
-    return out as { id: string } & JsonObject
-  })
-  for (const record of [...newNodes, ...newEdges]) {
-    if (board.get(record.id)) fail(`the whiteboard already has the id "${record.id}"`)
-  }
-  for (const record of [...newNodes, ...newEdges]) board.put(record, {}, origin)
+  for (const record of added) board.put(record, {}, origin)
 }
 
 /** A node with its Spline state, as `@nodes` of `<Flow>` gets it. */
