@@ -19,6 +19,11 @@ class Counter {
   }
 }
 
+/** A page that takes the outline away. */
+class Page {
+  @tracked open = true
+}
+
 /** An outline with the items `ids` under the root. The title of each item is its id. */
 function outline(...ids: string[]) {
   const items = records(new MemoryMap())
@@ -192,6 +197,28 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     await tree.focus('Build')
     await ring.names.should.deep.equal(['Ana'])
     await tree.blur('Build')
+    await ring.names.should.deep.equal([])
+  })
+
+  test('removes the selection presence when the outline goes', async function () {
+    const items = outline('Plan', 'Build')
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const ben = new MemoryAwareness({ id: 'ben', name: 'Ben', color: '#b91c1c' })
+    ana.onChange(() => ben.peer('ana', ana.getStates().get(ana.clientId)!))
+    const page = new Page()
+    await render(
+      <template>
+        {{#if page.open}}
+          <Outline @records={{items}} @label="Release" @awareness={{ana}} />
+        {{/if}}
+        <PresenceRing @awareness={{ben}} @target="Build" @kind="outline" data-test-ben-ring />
+      </template>,
+    )
+    const ring = PresenceRingHarness.at(ember(), testId('ben-ring'))
+    await new OutlineHarness(ember()).focus('Build')
+    await ring.names.should.deep.equal(['Ana'])
+    page.open = false
+    await settled()
     await ring.names.should.deep.equal([])
   })
 })

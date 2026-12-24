@@ -62,6 +62,8 @@ export default class Outline extends Component<OutlineSignature> {
   @tracked private closed = new Set<string>()
   /** The id of the item with the tab stop. */
   @tracked private active: string | null = null
+  /** True while the awareness has the selection of this outline. */
+  #selects = false
 
   constructor(owner: Owner, args: OutlineSignature['Args']) {
     super(owner, args)
@@ -69,6 +71,12 @@ export default class Outline extends Component<OutlineSignature> {
       this,
       args.records.onChange(() => this.changes++),
     )
+    const { awareness } = args
+    // The awareness can live longer than the outline.
+    if (awareness)
+      registerDestructor(this, () => {
+        if (this.#selects) setSelection(awareness, null)
+      })
   }
 
   /** One read of the map for each change: the tree, in one pass (review 5). */
@@ -112,7 +120,9 @@ export default class Outline extends Component<OutlineSignature> {
 
   focused = (id: string) => {
     this.active = id
-    if (this.args.awareness) setSelection(this.args.awareness, { kind: 'outline', ids: [id] })
+    if (!this.args.awareness) return
+    this.#selects = true
+    setSelection(this.args.awareness, { kind: 'outline', ids: [id] })
   }
 
   /** The focus leaves the tree: the selection presence goes (review 13). */
@@ -120,7 +130,15 @@ export default class Outline extends Component<OutlineSignature> {
     const tree = event.currentTarget as HTMLElement
     const next = event.relatedTarget
     if (next instanceof Node && tree.contains(next)) return
-    if (this.args.awareness) setSelection(this.args.awareness, null)
+    const { awareness } = this.args
+    if (!awareness) return
+    // The browser sends this event in a render when the tree goes, so the write waits for the end
+    // of the render.
+    void Promise.resolve().then(() => {
+      if (!this.#selects || tree.contains(document.activeElement)) return
+      this.#selects = false
+      setSelection(awareness, null)
+    })
   }
 
   keydown = (id: string, event: KeyboardEvent) => {
