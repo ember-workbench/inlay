@@ -12,6 +12,7 @@ import type {
   Clock,
   MeetingPort,
   RateRule,
+  SlotClaim,
 } from './ports'
 import type { Booking, BookingPage, BusyBlock, Instant, Slot, TimeRange, Visitor } from './types'
 
@@ -86,17 +87,45 @@ const PAGE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._~:-]{8,128}$/
 const invalid = (field: string): BookingError => new BookingError('INVALID_INPUT', { field })
 
+/** True for an object with no field that a visitor does not have. */
+function isVisitorRecord(input: unknown): input is Record<string, unknown> {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false
+  return Object.keys(input).every(key => (VISITOR_FIELDS as readonly string[]).includes(key))
+}
+
 /** The visitor with only the known fields, or an `INVALID_INPUT` error. */
 function cleanVisitor(input: unknown): Visitor {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) throw invalid('visitor')
-  const record = input as Record<string, unknown>
-  if (Object.keys(record).some(key => !(VISITOR_FIELDS as readonly string[]).includes(key)))
-    throw invalid('visitor')
-  const problem = VISITOR_FIELDS.find(field => !visitorFieldOk(field, record))
+  if (!isVisitorRecord(input)) throw invalid('visitor')
+  const problem = VISITOR_FIELDS.find(field => !visitorFieldOk(field, input))
   if (problem !== undefined) throw invalid(`visitor.${problem}`)
-  const clean = cleanedVisitor(record)
+  const clean = cleanedVisitor(input)
   const visitor: Visitor = { name: clean.name ?? '', email: clean.email ?? '' }
-  return record.note === undefined ? visitor : { ...visitor, note: clean.note ?? '' }
+  return input.note === undefined ? visitor : { ...visitor, note: clean.note ?? '' }
+}
+
+/** True for a range of two numbers, with its end after its start. */
+const isRange = (range: TimeRange | undefined): range is TimeRange =>
+  Number.isFinite(range?.start) && Number.isFinite(range?.end) && range!.start < range!.end
+
+/** The key of the client for the rate limit, or an `INVALID_INPUT` error. */
+function clientKeyOf(options: BookOptions | undefined): string {
+  const key: unknown = options?.clientKey
+  if (typeof key !== 'string' || key === '' || key.length > 200) throw invalid('clientKey')
+  return key
+}
+
+/** The parts of a `book` request that a stranger gives, after their checks. */
+interface BookRequest {
+  slotStart: Instant
+  visitor: Visitor
+  key: string | undefined
+}
+
+function readRequest(slotStart: Instant, visitor: unknown, key: unknown): BookRequest {
+  if (key !== undefined && (typeof key !== 'string' || !IDEMPOTENCY_KEY.test(key)))
+    throw invalid('idempotencyKey')
+  if (!Number.isSafeInteger(slotStart)) throw invalid('slotStart')
+  return { slotStart, visitor: cleanVisitor(visitor), key }
 }
 
 function checkRule(name: string, rule: RateRule | undefined): void {
@@ -106,6 +135,55 @@ function checkRule(name: string, rule: RateRule | undefined): void {
 }
 
 const overlaps = (a: TimeRange, b: TimeRange): boolean => a.start < b.end && b.start < a.end
+
+/** The booking of a slot, without the fields of its claim. */
+function bookingOf(id: string, page: BookingPage, slot: Slot, request: BookRequest) {
+  return {
+    id,
+    pageId: page.id,
+    tenantId: page.tenantId,
+    owner: page.owner,
+    start: slot.start,
+    end: slot.end,
+    guard: withBuffers(page, slot),
+    localDate: localDate(page.timeZone, slot.start),
+    visitor: request.visitor,
+    ...(request.key === undefined ? {} : { idempotencyKey: request.key }),
+  }
+}
+
+const claimOf = (booking: Booking, { maxPerDay }: BookingPage): SlotClaim => ({
+  booking,
+  ...(maxPerDay === undefined ? {} : { maxPerDay }),
+})
+
+type Meeting = Awaited<ReturnType<MeetingPort['createMeeting']>>
+
+/** The fields of a booking that has a meeting. */
+const linkOf = (meeting: Meeting | undefined) =>
+  meeting === undefined ? {} : { meetingUrl: meeting.url, meetingProvider: meeting.provider }
+
+/** A booking, as the meeting provider and the calendar get it. */
+const eventOf = (booking: Booking, page: BookingPage): BookingEvent => ({
+  bookingId: booking.id,
+  pageId: page.id,
+  tenantId: page.tenantId,
+  owner: page.owner,
+  title: page.title,
+  start: booking.start,
+  end: booking.end,
+  timeZone: page.timeZone,
+  visitor: booking.visitor,
+})
+
+/** The answer to a request with an idempotency key that a live booking has. */
+function replay(existing: Booking, page: BookingPage, request: BookRequest): BookingResult {
+  const { slotStart, visitor } = request
+  if (existing.start !== slotStart || existing.visitor.email !== visitor.email)
+    throw new BookingError('IDEMPOTENCY_CONFLICT')
+  if (existing.status !== 'confirmed') throw new BookingError('BOOKING_IN_PROGRESS')
+  return resultOf(existing, page)
+}
 
 /** The result for the visitor. It copies each field by name, so no other field can pass. */
 function resultOf(booking: Booking, page: BookingPage): BookingResult {
@@ -191,17 +269,13 @@ export function createBookingService(options: BookingServiceOptions): BookingSer
     return slots.filter(slot => !bookings.some(booking => overlaps(booking.guard, slot)))
   }
 
-  /** The answer to a request with an idempotency key that a live booking has. */
-  function replay(
-    existing: Booking,
-    page: BookingPage,
-    slotStart: Instant,
-    visitor: Visitor,
-  ): BookingResult {
-    if (existing.start !== slotStart || existing.visitor.email !== visitor.email)
-      throw new BookingError('IDEMPOTENCY_CONFLICT')
-    if (existing.status !== 'confirmed') throw new BookingError('BOOKING_IN_PROGRESS')
-    return resultOf(existing, page)
+  /** The slot that starts at `start`. A visitor can book only a slot that `openSlots` gives now. */
+  async function slotAt(page: BookingPage, start: Instant, at: Instant): Promise<Slot> {
+    const point = { start, end: start + 1 }
+    const slot = (await slotsOf(page, point, at))[0]
+    if (slot !== undefined) return slot
+    const free = openSlots(page, [], point, at).length > 0
+    throw new BookingError(free ? 'SLOT_TAKEN' : 'SLOT_UNAVAILABLE')
   }
 
   async function release(bookingId: string): Promise<void> {
@@ -209,6 +283,46 @@ export function createBookingService(options: BookingServiceOptions): BookingSer
       await store.release(bookingId)
     } catch {
       // The claim ends at `heldUntil`. The error of the request is the one to report.
+    }
+  }
+
+  /** Makes the meeting of a booking, when the host has a meeting provider. */
+  async function meetingOf(event: BookingEvent): Promise<Meeting | undefined> {
+    if (meetings === undefined) return undefined
+    try {
+      return await meetings.createMeeting(event)
+    } catch (cause) {
+      throw new BookingError('MEETING_FAILED', { cause })
+    }
+  }
+
+  /** Writes the event of a claimed booking to the calendar. A failure frees the slot. */
+  async function writeEvent(
+    page: BookingPage,
+    booking: Booking,
+  ): Promise<{ eventId: string; meeting: Meeting | undefined }> {
+    const { guard } = booking
+    const event = eventOf(booking, page)
+    try {
+      // The calendar can have a new event since the first read. Read it again before the write.
+      const busy = await busyOf(page, guard)
+      if (busy.some(block => block.start < block.end && overlaps(block, guard)))
+        throw new BookingError('SLOT_TAKEN')
+      const meeting = await meetingOf(event)
+      const eventId = await createEvent(event, meeting)
+      return { eventId, meeting }
+    } catch (error) {
+      await release(booking.id)
+      throw error
+    }
+  }
+
+  /** Writes one event to the calendar, and gives its id. */
+  async function createEvent(event: BookingEvent, meeting: Meeting | undefined): Promise<string> {
+    try {
+      return (await calendar.createEvent(event.owner, { ...event, ...linkOf(meeting) })).id
+    } catch (cause) {
+      throw new BookingError('CALENDAR_FAILED', { cause })
     }
   }
 
@@ -233,13 +347,7 @@ export function createBookingService(options: BookingServiceOptions): BookingSer
       const { clientKey } = listOptions
       if (clientKey !== undefined && limits.listPerClient !== undefined)
         await limit(`list:client:${clientKey}`, limits.listPerClient, at)
-      if (
-        !Number.isFinite(range?.start) ||
-        !Number.isFinite(range?.end) ||
-        range.start >= range.end ||
-        range.end - range.start > maxRangeMs
-      )
-        throw invalid('range')
+      if (!isRange(range) || range.end - range.start > maxRangeMs) throw invalid('range')
       const page = await pageOf(pageId)
       // Ask the calendar only for the time that can have a slot.
       const window = {
@@ -252,106 +360,27 @@ export function createBookingService(options: BookingServiceOptions): BookingSer
 
     async book(pageId, slotStart, visitorInput, bookOptions) {
       const at = now()
-      const clientKey: unknown = bookOptions?.clientKey
-      if (typeof clientKey !== 'string' || clientKey === '' || clientKey.length > 200)
-        throw invalid('clientKey')
       // Each request counts, valid or not.
-      await limit(`book:client:${clientKey}`, limits.bookPerClient, at)
-
-      const key: unknown = bookOptions.idempotencyKey
-      if (key !== undefined && (typeof key !== 'string' || !IDEMPOTENCY_KEY.test(key)))
-        throw invalid('idempotencyKey')
-      if (!Number.isSafeInteger(slotStart)) throw invalid('slotStart')
-      const visitor = cleanVisitor(visitorInput)
+      await limit(`book:client:${clientKeyOf(bookOptions)}`, limits.bookPerClient, at)
+      const request = readRequest(slotStart, visitorInput, bookOptions.idempotencyKey)
       const page = await pageOf(pageId)
       await limit(`book:page:${page.id}`, limits.bookPerPage, at)
 
-      if (key !== undefined) {
-        const existing = await store.findByIdempotencyKey(page.id, key, at)
-        if (existing !== undefined) return replay(existing, page, slotStart, visitor)
+      if (request.key !== undefined) {
+        const existing = await store.findByIdempotencyKey(page.id, request.key, at)
+        if (existing !== undefined) return replay(existing, page, request)
       }
-
-      // The slot must be one that `openSlots` gives now. A visitor cannot book any other time.
-      const point = { start: slotStart, end: slotStart + 1 }
-      const slot = (await slotsOf(page, point, at))[0]
-      if (slot === undefined) {
-        const free = openSlots(page, [], point, at).length > 0
-        throw new BookingError(free ? 'SLOT_TAKEN' : 'SLOT_UNAVAILABLE')
+      const slot = await slotAt(page, slotStart, at)
+      const held = { status: 'held', heldUntil: at + claimMs, createdAt: at } as const
+      const booking = { ...bookingOf(newId(), page, slot, request), ...held }
+      const claim = await store.claimSlot(claimOf(booking, page), at)
+      if (claim.ok) {
+        const { eventId, meeting } = await writeEvent(page, booking)
+        const confirmed = await store.confirm(booking.id, { eventId, ...linkOf(meeting) })
+        return resultOf(confirmed, page)
       }
-
-      const guard = withBuffers(page, slot)
-      const booking: Booking = {
-        id: newId(),
-        pageId: page.id,
-        tenantId: page.tenantId,
-        owner: page.owner,
-        start: slot.start,
-        end: slot.end,
-        guard,
-        localDate: localDate(page.timeZone, slot.start),
-        visitor,
-        status: 'held',
-        heldUntil: at + claimMs,
-        createdAt: at,
-        ...(key === undefined ? {} : { idempotencyKey: key }),
-      }
-      const claim = await store.claimSlot(
-        { booking, ...(page.maxPerDay === undefined ? {} : { maxPerDay: page.maxPerDay }) },
-        at,
-      )
-      if (!claim.ok) {
-        if (claim.reason === 'duplicate') return replay(claim.booking, page, slotStart, visitor)
-        throw new BookingError('SLOT_TAKEN')
-      }
-
-      const event: BookingEvent = {
-        bookingId: booking.id,
-        pageId: page.id,
-        tenantId: page.tenantId,
-        owner: page.owner,
-        title: page.title,
-        start: slot.start,
-        end: slot.end,
-        timeZone: page.timeZone,
-        visitor,
-      }
-      let eventId: string
-      let meeting: { url: string; provider: string } | undefined
-      try {
-        // The calendar can have a new event since the first read. Read it again before the write.
-        const busy = await busyOf(page, guard)
-        if (busy.some(block => block.start < block.end && overlaps(block, guard)))
-          throw new BookingError('SLOT_TAKEN')
-        if (meetings !== undefined) {
-          try {
-            meeting = await meetings.createMeeting(event)
-          } catch (cause) {
-            throw new BookingError('MEETING_FAILED', { cause })
-          }
-        }
-        try {
-          const created = await calendar.createEvent(page.owner, {
-            ...event,
-            ...(meeting === undefined
-              ? {}
-              : { meetingUrl: meeting.url, meetingProvider: meeting.provider }),
-          })
-          eventId = created.id
-        } catch (cause) {
-          throw new BookingError('CALENDAR_FAILED', { cause })
-        }
-      } catch (error) {
-        await release(booking.id)
-        throw error
-      }
-
-      const confirmed = await store.confirm(booking.id, {
-        eventId,
-        ...(meeting === undefined
-          ? {}
-          : { meetingUrl: meeting.url, meetingProvider: meeting.provider }),
-      })
-      return resultOf(confirmed, page)
+      if (claim.reason === 'duplicate') return replay(claim.booking, page, request)
+      throw new BookingError('SLOT_TAKEN')
     },
   }
 }

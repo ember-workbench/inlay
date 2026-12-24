@@ -1,7 +1,7 @@
 // The public HTTP part of the booking module, on the Fetch API (`Request` and `Response`). It has
 // three routes. A request for any other path or method gets an error and reaches no operation.
 import { BookingError } from './errors'
-import type { BookingService } from './service'
+import type { BookingResult, BookingService } from './service'
 import type { Instant, Visitor } from './types'
 
 export interface BookingHandlerOptions {
@@ -87,6 +87,11 @@ async function readBody(request: Request, limit: number): Promise<Uint8Array | t
     }
     chunks.push(value)
   }
+  return joined(chunks, size)
+}
+
+/** The bytes of `chunks` in one array of `size` bytes. */
+function joined(chunks: readonly Uint8Array[], size: number): Uint8Array {
   const bytes = new Uint8Array(size)
   let offset = 0
   for (const chunk of chunks) {
@@ -176,61 +181,54 @@ export function createBookingHandler(
       clientKey,
       ...(idempotencyKey === null ? {} : { idempotencyKey }),
     })
-    return json(201, {
-      booking: {
-        id: result.bookingId,
-        pageId: result.pageId,
-        start: iso(result.start),
-        end: iso(result.end),
-        timeZone: result.timeZone,
-        ...(result.meetingUrl === undefined ? {} : { meetingUrl: result.meetingUrl }),
-        ...(result.meetingProvider === undefined
-          ? {}
-          : { meetingProvider: result.meetingProvider }),
-      },
-    })
+    return json(201, { booking: bookingBody(result) })
+  }
+
+  /** Runs a route that accepts one method. */
+  const only = (method: string, request: Request, run: () => Promise<Response>) =>
+    request.method === method ? run() : httpError('METHOD_NOT_ALLOWED', { allow: method })
+
+  async function answer(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    if (!url.pathname.startsWith(prefix)) return httpError('NOT_FOUND')
+    const [pageId = '', route, ...more] = url.pathname.slice(prefix.length).split('/')
+    if (!PAGE_ID.test(pageId) || more.length > 0) return httpError('NOT_FOUND')
+    if (route === undefined) return only('GET', request, () => summary(request, pageId))
+    if (route === 'slots') return only('GET', request, () => slots(request, url, pageId))
+    if (route === 'bookings') return only('POST', request, () => book(request, pageId))
+    return httpError('NOT_FOUND')
   }
 
   return async function handle(request) {
     try {
-      const url = new URL(request.url)
-      if (!url.pathname.startsWith(prefix)) return httpError('NOT_FOUND')
-      const [pageId, route, ...more] = url.pathname.slice(prefix.length).split('/')
-      if (pageId === undefined || !PAGE_ID.test(pageId) || more.length > 0)
-        return httpError('NOT_FOUND')
-      if (route === undefined)
-        return request.method === 'GET'
-          ? await summary(request, pageId)
-          : httpError('METHOD_NOT_ALLOWED', { allow: 'GET' })
-      if (route === 'slots')
-        return request.method === 'GET'
-          ? await slots(request, url, pageId)
-          : httpError('METHOD_NOT_ALLOWED', { allow: 'GET' })
-      if (route === 'bookings')
-        return request.method === 'POST'
-          ? await book(request, pageId)
-          : httpError('METHOD_NOT_ALLOWED', { allow: 'POST' })
-      return httpError('NOT_FOUND')
+      return await answer(request)
     } catch (error) {
-      if (!(error instanceof BookingError)) {
-        options.onError?.(error)
-        return httpError('INTERNAL')
-      }
-      if (error.status >= 500) options.onError?.(error)
-      const headers: Record<string, string> = {}
-      if (error.retryAfterMs !== undefined)
-        headers['retry-after'] = String(Math.max(1, Math.ceil(error.retryAfterMs / 1000)))
-      return json(
-        error.status,
-        {
-          error: {
-            code: error.code,
-            message: error.message,
-            ...(error.field === undefined ? {} : { field: error.field }),
-          },
-        },
-        headers,
-      )
+      const known = error instanceof BookingError
+      if (!known || error.status >= 500) options.onError?.(error)
+      return known ? errorBody(error) : httpError('INTERNAL')
     }
   }
+}
+
+/** A booking as the visitor gets it. Each field by name, so no other field can pass. */
+const bookingBody = (result: BookingResult) => ({
+  id: result.bookingId,
+  pageId: result.pageId,
+  start: iso(result.start),
+  end: iso(result.end),
+  timeZone: result.timeZone,
+  ...(result.meetingUrl === undefined ? {} : { meetingUrl: result.meetingUrl }),
+  ...(result.meetingProvider === undefined ? {} : { meetingProvider: result.meetingProvider }),
+})
+
+/** The response of an error of the booking module. */
+function errorBody({ code, message, field, retryAfterMs, status }: BookingError): Response {
+  const headers: Record<string, string> = {}
+  if (retryAfterMs !== undefined)
+    headers['retry-after'] = String(Math.max(1, Math.ceil(retryAfterMs / 1000)))
+  return json(
+    status,
+    { error: { code, message, ...(field === undefined ? {} : { field }) } },
+    headers,
+  )
 }

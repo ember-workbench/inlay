@@ -22,29 +22,39 @@ function minutesOf(text: unknown): number | null {
   return Number(match[2]) < 60 && minutes <= 1440 ? minutes : null
 }
 
+/** The smallest and the largest value of each number that a page must have. */
+const LIMITS = [
+  ['slotMinutes', 1, 1440],
+  ['stepMinutes', 1, 1440],
+  ['bufferBeforeMinutes', 0, 1440],
+  ['bufferAfterMinutes', 0, 1440],
+  ['minimumNoticeMinutes', 0, MAX_DAYS_AHEAD * 1440],
+  ['maxDaysAhead', 1, MAX_DAYS_AHEAD],
+] as const
+
+/** True for the hours of one weekday: a list of parts, each with its end after its start. */
+function isDay(parts: readonly LocalHours[]): boolean {
+  if (!Array.isArray(parts) || parts.length > 48) return false
+  for (const part of parts) if (!isPart(part)) return false
+  return true
+}
+
+function isPart(part: LocalHours | null | undefined): boolean {
+  const start = minutesOf(part?.start)
+  const end = minutesOf(part?.end)
+  return start !== null && end !== null && start < end
+}
+
 /** Throws an `INVALID_PAGE` error when a setting of `page` is not valid. */
 export function validatePage(page: BookingPage): void {
   const refuse = (field: string): never => {
     throw new BookingError('INVALID_PAGE', { field })
   }
   if (!isTimeZone(page.timeZone)) refuse('timeZone')
-  if (!whole(page.slotMinutes, 1, 1440)) refuse('slotMinutes')
-  if (!whole(page.stepMinutes, 1, 1440)) refuse('stepMinutes')
-  if (!whole(page.bufferBeforeMinutes, 0, 1440)) refuse('bufferBeforeMinutes')
-  if (!whole(page.bufferAfterMinutes, 0, 1440)) refuse('bufferAfterMinutes')
-  if (!whole(page.minimumNoticeMinutes, 0, MAX_DAYS_AHEAD * 1440)) refuse('minimumNoticeMinutes')
-  if (!whole(page.maxDaysAhead, 1, MAX_DAYS_AHEAD)) refuse('maxDaysAhead')
+  for (const [field, min, max] of LIMITS) if (!whole(page[field], min, max)) refuse(field)
   if (page.maxPerDay !== undefined && !whole(page.maxPerDay, 1, 1440)) refuse('maxPerDay')
   if (typeof page.weeklyHours !== 'object' || page.weeklyHours === null) refuse('weeklyHours')
-  for (const weekday of WEEKDAYS) {
-    const parts: readonly LocalHours[] = page.weeklyHours[weekday] ?? []
-    if (!Array.isArray(parts) || parts.length > 48) refuse('weeklyHours')
-    for (const part of parts) {
-      const start = minutesOf(part?.start)
-      const end = minutesOf(part?.end)
-      if (start === null || end === null || start >= end) refuse('weeklyHours')
-    }
-  }
+  if (!WEEKDAYS.every(weekday => isDay(page.weeklyHours[weekday] ?? []))) refuse('weeklyHours')
 }
 
 /** The start of the buffer before a slot and the end of the buffer after it. */
@@ -92,40 +102,59 @@ export function openSlots(
   if (first > last) return []
 
   const blocks = busy.filter(block => block.start < block.end)
-  const perDay = new Map<string, number>()
-  if (page.maxPerDay !== undefined)
-    for (const start of booked) {
-      const date = localDate(zone, start)
-      perDay.set(date, (perDay.get(date) ?? 0) + 1)
-    }
+  const perDay = countDays(page, booked)
+  const isOpen = ({ start, end, to }: LocalSlot): boolean => {
+    if (start < first || start > last) return false
+    // After a clock change, the local end of the slot can be after the hours.
+    if (wallOf(zone, end) > to) return false
+    const padded = withBuffers(page, { start, end })
+    return !blocks.some(block => block.start < padded.end && padded.start < block.end)
+  }
 
-  const length = page.slotMinutes * MINUTE
-  const starts = new Set<Instant>()
+  const slots = new Map<Instant, Slot>()
   // One local day on each side, so that no local day of the range is missed.
   const lastDate = wallDate(wallOf(zone, last)) + DAY
   for (let date = wallDate(wallOf(zone, first)) - DAY; date <= lastDate; date += DAY) {
-    const day = new Date(date)
-    const parts = page.weeklyHours[WEEKDAYS[day.getUTCDay()] ?? 'sunday'] ?? []
-    if (parts.length === 0) continue
-    if (page.maxPerDay !== undefined) {
-      if ((perDay.get(day.toISOString().slice(0, 10)) ?? 0) >= page.maxPerDay) continue
-    }
-    for (const part of parts) {
-      const from = minutesOf(part.start) ?? 0
-      const to = date + (minutesOf(part.end) ?? 0) * MINUTE
-      for (let minutes = from; ; minutes += page.stepMinutes) {
-        const wall = date + minutes * MINUTE
-        if (wall + length > to) break
-        // No instant: the clocks skip this local time. Two instants: take the first.
-        const start = instantsOfWall(zone, wall)[0]
-        if (start === undefined || start < first || start > last) continue
-        // After a clock change, the local end of the slot can be after the hours.
-        if (wallOf(zone, start + length) > to) continue
-        const padded = withBuffers(page, { start, end: start + length })
-        if (blocks.some(block => block.start < padded.end && padded.start < block.end)) continue
-        starts.add(start)
-      }
+    if (isFull(page, perDay, date)) continue
+    for (const slot of localSlots(page, date))
+      if (isOpen(slot)) slots.set(slot.start, { start: slot.start, end: slot.end })
+  }
+  return [...slots.values()].sort((a, b) => a.start - b.start)
+}
+
+/** The number of bookings of each local day, for a page with a daily limit. */
+function countDays(page: BookingPage, booked: readonly Instant[]): Map<string, number> {
+  const perDay = new Map<string, number>()
+  if (page.maxPerDay === undefined) return perDay
+  for (const start of booked) {
+    const date = localDate(page.timeZone, start)
+    perDay.set(date, (perDay.get(date) ?? 0) + 1)
+  }
+  return perDay
+}
+
+/** True when the local day `date` has the largest number of bookings of the page. */
+function isFull({ maxPerDay }: BookingPage, perDay: Map<string, number>, date: number): boolean {
+  if (maxPerDay === undefined) return false
+  return (perDay.get(new Date(date).toISOString().slice(0, 10)) ?? 0) >= maxPerDay
+}
+
+/** A slot on the local clock. `to` is the wall time of the end of its part of the day. */
+interface LocalSlot extends Slot {
+  to: number
+}
+
+/** The slots in the hours of the local day `date`, open or not. */
+function* localSlots(page: BookingPage, date: number): Iterable<LocalSlot> {
+  const length = page.slotMinutes * MINUTE
+  const parts = page.weeklyHours[WEEKDAYS[new Date(date).getUTCDay()] ?? 'sunday'] ?? []
+  for (const part of parts) {
+    const to = date + (minutesOf(part.end) ?? 0) * MINUTE
+    let wall = date + (minutesOf(part.start) ?? 0) * MINUTE
+    for (; wall + length <= to; wall += page.stepMinutes * MINUTE) {
+      // No instant: the clocks skip this local time. Two instants: take the first.
+      const start = instantsOfWall(page.timeZone, wall)[0]
+      if (start !== undefined) yield { start, end: start + length, to }
     }
   }
-  return [...starts].sort((a, b) => a - b).map(start => ({ start, end: start + length }))
 }
