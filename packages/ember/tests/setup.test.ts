@@ -109,7 +109,26 @@ describe('SetupDraft', () => {
   })
 })
 
+describe('the minutes of an agenda item of the draft', () => {
+  it('are the default when they are not a whole number over 0, so the room can open', async () => {
+    const draft = new SetupDraft()
+    const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
+    await agent.answer('Standup tomorrow at 9. Agenda: intros 0 min, demo 10', draft)
+    draft.addAgendaItem('End', 2.5)
+    expect(draft.agenda.map(item => item.minutes)).toEqual([5, 10, 5])
+    const meeting = memoryMeeting()
+    await openRoom(meeting, draft.preset(), { host: 'joe', createDocument: async () => 'doc' })
+    expect(meeting.agendaItems().map(item => item.title)).toEqual(['Intros', 'Demo', 'End'])
+  })
+})
+
 describe('the livery of the draft', () => {
+  it('takes the whole first character of the brand as the mark', () => {
+    const draft = new SetupDraft()
+    draft.setBrand('🚀 Rocket')
+    expect(draft.livery.mark).toBe('🚀')
+  })
+
   it('changes the brand, the mark and the tenant together, and forgets the sample', () => {
     const draft = new SetupDraft()
     draft.dropColours([], ACME_LEGAL_LIVERY)

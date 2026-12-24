@@ -108,8 +108,6 @@ export const LIVERY_RADII: readonly { value: string; label: string }[] = [
   { value: '14px', label: 'Round, 14 px' },
 ]
 
-/** A hex colour `#rrggbb` in a text. */
-
 const zoneShort = (zone: string) => SETUP_ZONES.find(entry => entry.zone === zone)?.short ?? zone
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -314,7 +312,9 @@ export class SetupDraft implements SetupFill {
   addAgendaItem = (title: string, minutes = DEFAULT_ITEM_MINUTES): void => {
     const trimmed = title.trim()
     if (trimmed === '') throw new Error('An agenda item needs a title.')
-    this.agenda = [...this.agenda, { id: this.#id('a'), title: trimmed, minutes }]
+    // A room refuses other minutes, so a draft with them could not open.
+    const valid = Number.isInteger(minutes) && minutes > 0 ? minutes : DEFAULT_ITEM_MINUTES
+    this.agenda = [...this.agenda, { id: this.#id('a'), title: trimmed, minutes: valid }]
   }
 
   removeAgendaItem = (id: string): void => {
@@ -370,7 +370,7 @@ export class SetupDraft implements SetupFill {
     const brand = value.slice(0, ROOM_BRAND_LIMIT)
     this.#change({
       brand,
-      mark: (brand.trim()[0] ?? 'M').toUpperCase(),
+      mark: (Array.from(brand.trim())[0] ?? 'M').toUpperCase(),
       tenant: tenantOf(brand),
     })
   }
