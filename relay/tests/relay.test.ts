@@ -376,3 +376,13 @@ describe('the relay', { timeout: 20000 }, () => {
     }
   })
 })
+
+describe('a request with a path that is not a URL', { timeout: 20000 }, () => {
+  const PATHS = ['//', '///', '//[', '/\\']
+
+  it('gets 404, and the relay goes on', async () => {
+    for (const path of PATHS) assert.equal((await get(path, { Origin: GOOD })).status, 404, path)
+    for (const path of PATHS) assert.equal(await upgrade(GOOD, path), 404, path)
+    assert.equal((await get('/healthz')).status, 200)
+  })
+})

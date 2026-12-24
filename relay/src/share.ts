@@ -2,6 +2,7 @@
 // the page of a link. The meet server (docs-app/meet/Caddyfile) sends `/<code>` and `/og/*` here.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { allowedOrigin } from './origin.ts'
+import { pathOf } from './path.ts'
 import { CODE } from './codes.ts'
 import type { CodeCard, CodeInfo, Codes } from './codes.ts'
 
@@ -168,7 +169,7 @@ export function handleShare(
   res: ServerResponse,
   options: ShareOptions,
 ): boolean {
-  const path = new URL(req.url ?? '/', 'http://relay').pathname
+  const path = pathOf(req)
   for (const [pattern, methods, route] of ROUTES) {
     const match = pattern.exec(path)
     if (!match || !methods.includes(req.method ?? 'GET')) continue

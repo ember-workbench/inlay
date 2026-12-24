@@ -13,6 +13,7 @@ import type { PgListener, PgQueryable } from '@dovetail-ts/server/postgres'
 import { LimitedDocs } from './docs.ts'
 import type { IceServer } from './env.ts'
 import { allowedOrigin } from './origin.ts'
+import { pathOf } from './path.ts'
 import type { RoomArchive } from './archive.ts'
 import { DOC, Rooms } from './rooms.ts'
 import { Codes } from './codes.ts'
@@ -91,8 +92,6 @@ const NOT_FOUND = 'HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length
 
 /** An awareness state, as Dovetail gives it to `authorizeAwareness`. */
 type JsonObject = Parameters<NonNullable<DovetailServerOptions['authorizeAwareness']>>[2]
-
-const pathOf = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://relay').pathname
 
 /**
  * The awareness state to relay, or false. It must be small, and the colour of its user must be a
