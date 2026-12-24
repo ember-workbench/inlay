@@ -87,6 +87,10 @@ export interface MeetingTexts {
   newMessage: string
   /** The live region. `{name}`: the person. */
   handRaised: string
+  /** The line of a message about a document. `{name}`: the person, `{kind}`: for example `poll`. */
+  documentStarted: string
+  /** The button of a message about a document. */
+  openMessageDocument: string
   noMessages: string
   message: string
   /** The text in the empty message field. */
@@ -270,6 +274,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   chatLog: 'Chat messages',
   newMessage: 'Message from {name}: {text}',
   handRaised: '{name} raised a hand.',
+  documentStarted: '{name} started a {kind}',
+  openMessageDocument: 'Open the {kind} →',
   noMessages: 'No messages yet.',
   message: 'Message',
   writeMessage: 'Write a message',

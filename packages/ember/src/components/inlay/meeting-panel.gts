@@ -88,6 +88,17 @@ export interface MeetingPanelSignature {
 export type MeetingPanelTab = 'chat' | 'hands' | 'reactions' | 'agenda' | 'documents' | 'transcript'
 type Tab = MeetingPanelTab
 
+/** The card of a message about a document: who started it, when, and the button that opens it. */
+interface MessageCard {
+  name: string
+  before: string
+  after: string
+  document: MeetingDocument | undefined
+  openLabel: string
+}
+
+const TIME = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+
 const TABS: readonly Tab[] = ['chat', 'hands', 'reactions', 'agenda', 'documents', 'transcript']
 const isTab = (value: string): value is Tab => (TABS as readonly string[]).includes(value)
 
@@ -164,6 +175,16 @@ const LINK_STYLE = htmlSafe(
     'text-underline-offset: 2px',
 )
 // The card of a link: the picture, then the site, the title and the description.
+const CARD_STYLE = htmlSafe(
+  'display: grid; justify-items: start; gap: 0.5rem; padding: 0.75rem 0.875rem; ' +
+    'border: 1px solid var(--border); border-radius: 0.75rem; background: var(--card)',
+)
+const CARD_HEAD_STYLE = htmlSafe('font-size: 0.8125rem; color: var(--muted-foreground)')
+const CARD_TEXT_STYLE = htmlSafe('overflow-wrap: anywhere; font-size: 0.9375rem; font-weight: 600')
+const CARD_OPEN_STYLE = htmlSafe(
+  'height: auto; padding: 0; font-size: 0.875rem; font-weight: 600; ' +
+    'color: var(--inlay-meeting-accent, var(--primary))',
+)
 const PREVIEW_STYLE = htmlSafe(
   'display: flex; flex-direction: column; width: 100%; max-width: 24rem; box-sizing: border-box; ' +
     'margin-top: 0.375rem; overflow: hidden; ' +
@@ -364,6 +385,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     mine: boolean
     parts: TextPart[]
     preview: LinkPreview | undefined
+    card: MessageCard | undefined
   })[] {
     void this.changes
     void this.previewChanges
@@ -374,8 +396,33 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       const parts = linkParts(message.text)
       // One card for a message: the card of its first link.
       const preview = this.#previewOf(parts.find(part => part.url !== undefined)?.url)
-      return { ...message, mine, name: mine && own ? own : message.name, parts, preview }
+      return {
+        ...message,
+        mine,
+        name: mine && own ? own : message.name,
+        parts,
+        preview,
+        card: this.#cardOf(message, mine && own ? own : message.name),
+      }
     })
+  }
+
+  /** The card of a message about a document. A closed document has no kind and no open button. */
+  #cardOf({ at, document: id }: ChatMessage, name: string): MessageCard | undefined {
+    if (id === undefined) return undefined
+    const { texts } = this
+    const document = this.args.meeting.documents().find(found => found.id === id)
+    const kind = document?.kind ?? 'document'
+    const [before = '', after = ''] = texts.documentStarted
+      .replace('{kind}', () => kind)
+      .split('{name}')
+    return {
+      name,
+      before,
+      after: `${after} · ${TIME.format(at)}`,
+      document,
+      openLabel: fillText(texts.openMessageDocument, { kind }),
+    }
   }
 
   /** The tabs that the panel shows. */
@@ -726,58 +773,81 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                     data-mine={{if message.mine 'true' 'false'}}
                     style={{MESSAGE_STYLE}}
                   >
-                    <span
-                      data-test-inlay-meeting-chat-name
-                      style={{if message.mine OWN_NAME_STYLE NAME_STYLE}}
-                    >{{message.name}}</span>
-                    <span data-test-inlay-meeting-chat-text style={{TEXT_STYLE}}>
-                      {{~#each message.parts as |part|~}}
-                        {{~#if part.url~}}
-                          <a
-                            data-test-inlay-meeting-chat-link
-                            href={{part.url}}
-                            target='_blank'
-                            rel='noopener noreferrer'
-                            style={{LINK_STYLE}}
-                          >{{part.text}}</a>
-                        {{~else~}}
-                          {{part.text}}
-                        {{~/if~}}
-                      {{~/each~}}
-                    </span>
-                    {{#if message.preview}}
-                      <a
-                        data-test-inlay-meeting-chat-preview
-                        href={{message.preview.url}}
-                        target='_blank'
-                        rel='noopener noreferrer'
-                        style={{PREVIEW_STYLE}}
-                      >
-                        {{#if message.preview.image}}
-                          <img
-                            src={{message.preview.image}}
-                            alt=''
-                            loading='lazy'
-                            referrerpolicy='no-referrer'
-                            style={{PREVIEW_IMAGE_STYLE}}
-                          />
-                        {{/if}}
-                        <span style={{PREVIEW_BODY_STYLE}}>
-                          <span
-                            data-test-inlay-meeting-chat-preview-site
-                            style={{PREVIEW_SITE_STYLE}}
-                          >{{message.preview.site}}</span>
-                          <span
-                            data-test-inlay-meeting-chat-preview-title
-                            style={{PREVIEW_TITLE_STYLE}}
-                          >{{message.preview.title}}</span>
-                          {{#if message.preview.description}}
-                            <span
-                              style={{PREVIEW_TEXT_STYLE}}
-                            >{{message.preview.description}}</span>
+                    {{#if message.card}}
+                      <div style={{CARD_STYLE}}>
+                        <span style={{CARD_HEAD_STYLE}}>{{message.card.before}}<span
+                            data-test-inlay-meeting-chat-name
+                          >{{message.card.name}}</span>{{message.card.after}}</span>
+                        <span
+                          data-test-inlay-meeting-chat-text
+                          style={{CARD_TEXT_STYLE}}
+                        >{{message.text}}</span>
+                        {{#if this.canOpen}}
+                          {{#if message.card.document}}
+                            <Button
+                              @variant='link'
+                              data-test-inlay-meeting-chat-document
+                              style={{CARD_OPEN_STYLE}}
+                              disabled={{@openDisabled}}
+                              {{on 'click' (fn this.openDocument message.card.document)}}
+                            >{{message.card.openLabel}}</Button>
                           {{/if}}
-                        </span>
-                      </a>
+                        {{/if}}
+                      </div>
+                    {{else}}
+                      <span
+                        data-test-inlay-meeting-chat-name
+                        style={{if message.mine OWN_NAME_STYLE NAME_STYLE}}
+                      >{{message.name}}</span>
+                      <span data-test-inlay-meeting-chat-text style={{TEXT_STYLE}}>
+                        {{~#each message.parts as |part|~}}
+                          {{~#if part.url~}}
+                            <a
+                              data-test-inlay-meeting-chat-link
+                              href={{part.url}}
+                              target='_blank'
+                              rel='noopener noreferrer'
+                              style={{LINK_STYLE}}
+                            >{{part.text}}</a>
+                          {{~else~}}
+                            {{part.text}}
+                          {{~/if~}}
+                        {{~/each~}}
+                      </span>
+                      {{#if message.preview}}
+                        <a
+                          data-test-inlay-meeting-chat-preview
+                          href={{message.preview.url}}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          style={{PREVIEW_STYLE}}
+                        >
+                          {{#if message.preview.image}}
+                            <img
+                              src={{message.preview.image}}
+                              alt=''
+                              loading='lazy'
+                              referrerpolicy='no-referrer'
+                              style={{PREVIEW_IMAGE_STYLE}}
+                            />
+                          {{/if}}
+                          <span style={{PREVIEW_BODY_STYLE}}>
+                            <span
+                              data-test-inlay-meeting-chat-preview-site
+                              style={{PREVIEW_SITE_STYLE}}
+                            >{{message.preview.site}}</span>
+                            <span
+                              data-test-inlay-meeting-chat-preview-title
+                              style={{PREVIEW_TITLE_STYLE}}
+                            >{{message.preview.title}}</span>
+                            {{#if message.preview.description}}
+                              <span
+                                style={{PREVIEW_TEXT_STYLE}}
+                              >{{message.preview.description}}</span>
+                            {{/if}}
+                          </span>
+                        </a>
+                      {{/if}}
                     {{/if}}
                   </li>
                 {{/each}}

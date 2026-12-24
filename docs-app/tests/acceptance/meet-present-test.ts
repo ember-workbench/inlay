@@ -96,6 +96,8 @@ const stage = () => MeetStageHarness.at(ember(), testId('meet-stage'), [ROOM])
 const question = () => MeetTakeOverHarness.at(ember(), testId('meet-take-over'))
 const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
 const tab = (name: string) => InlayHarness.at(ember(), role('tab', { name }))
+/** The name of the tab of a new document. A new poll has no question yet, so its tab says so. */
+const tabOf = (title: string) => (title === 'Poll' ? 'Poll Draft' : title)
 const part = (id: string) => InlayHarness.at(ember(), testId(id))
 const presentControl = () => part('meet-present')
 
@@ -173,6 +175,12 @@ const STAGE_KINDS: readonly StageKind[] = [
     title: 'Poll',
     part: text('Which day for lunch?'),
     reads: 'Which day for lunch?',
+    // The page makes a poll with no question.
+    fill: handle =>
+      openDoc(handle, 'poll').setup('Which day for lunch?', [
+        { id: 'tue', label: 'Tuesday' },
+        { id: 'thu', label: 'Thursday' },
+      ]),
   },
   { name: 'form', title: 'Form', part: role('textbox', { name: 'Title' }), reads: 'Team lunch' },
 ]
@@ -581,7 +589,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     for (const [index, [name, title]] of KINDS.entries()) {
       if (index > 0) await button('New document').self.click()
       await button(`New ${name}`).self.click()
-      await tab(title).self.waitFor('visible', { timeout: TIMEOUT })
+      await tab(tabOf(title)).self.waitFor('visible', { timeout: TIMEOUT })
     }
     for (const [, title, kind] of KINDS) {
       await anaPresents(title)
@@ -606,7 +614,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     test(`decision 12: a screen reader reads ${kind.title} on the stage, and the audience cannot change it`, async function () {
       await joinAs('Ben Okafor')
       await button(`New ${kind.name}`).self.click()
-      await tab(kind.title).self.waitFor('visible', { timeout: TIMEOUT })
+      await tab(tabOf(kind.title)).self.waitFor('visible', { timeout: TIMEOUT })
       const handle = docs.handles.get(documentOf(kind.title).doc)
       if (!handle) throw new Error(`The page did not open ${kind.title}.`)
       kind.fill?.(handle)

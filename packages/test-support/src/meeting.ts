@@ -663,6 +663,17 @@ export class MeetingPanelHarness extends InlayHarness {
     return names.map((name, index) => `${oneLine(name)}: ${oneLine(texts[index] ?? '')}`)
   }
 
+  /** The open button of each message about a document. */
+  async cardButtons(): Promise<string[]> {
+    const texts = await this.elementBy(testId('inlay-meeting-chat-document')).texts()
+    return texts.map(text => text.trim())
+  }
+
+  /** Opens the document of the first message about a document. */
+  async openCard(): Promise<void> {
+    await this.elementBy(testId('inlay-meeting-chat-document')).click()
+  }
+
   /** The text of each link of the chat. */
   async links(): Promise<string[]> {
     return this.elementBy(testId('inlay-meeting-chat-link')).texts()

@@ -1711,6 +1711,29 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     return new MeetingPanelHarness(ember())
   }
 
+  test('a message about a document is a card that opens the document', async function () {
+    const meeting = memoryMeeting()
+    meeting.openDocument({ id: 'd1', doc: 'd-1', kind: 'poll', title: 'Poll' })
+    const base = { user: 'ben', name: 'Ben Okafor', at: NOW }
+    meeting.say({ ...base, id: 'm1', text: 'Which day?', document: 'd1' })
+    meeting.say({ ...base, id: 'm2', text: 'Which room?', document: 'closed' })
+    const opened = new Log()
+    const open = (document: { id: string }) => opened.add(document.id)
+    await render(
+      <template>
+        <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @onOpenDocument={{open}} />
+        <p data-test-log>{{lines opened.lines}}</p>
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.messages.should.deep.equal(['Ben Okafor: Which day?', 'Ben Okafor: Which room?'])
+    // The second document is closed, so its message has no button.
+    await panel.cardButtons.should.deep.equal(['Open the poll →'])
+    await panel.openCard()
+    await log().text.should.equal('d1')
+    await a11yAuditChecked()
+  })
+
   test('sends chat messages, and says each new message in the live region (FR-B5)', async function () {
     const meeting = memoryMeeting()
     const panel = await show(meeting)

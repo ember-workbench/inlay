@@ -40,7 +40,17 @@ import type { IconNode } from '@ember-joinery/ember'
 import { modifier } from 'ember-modifier'
 import { throwConfetti } from './confetti.ts'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { DEFAULT_LIVERY, Meeting, REACTIONS, REACTION_MS, createDoc, openDoc } from '@inlay-ts/core'
+import {
+  CHAT_LIMIT,
+  DEFAULT_LIVERY,
+  Meeting,
+  Poll,
+  REACTIONS,
+  REACTION_MS,
+  createDoc,
+  openDoc,
+  peopleHere,
+} from '@inlay-ts/core'
 import type { Livery, MeetingDocument, ReactionId } from '@inlay-ts/core'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
@@ -58,6 +68,7 @@ import {
   MeetingPanel,
   remoteUnfurl,
   MeetingPrejoin,
+  PollDraft,
   REACTION_SYMBOLS,
   callStatus,
   cameraSize,
@@ -266,6 +277,19 @@ const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 /** The call keeps the choices of the person here, for the next meeting on this device. */
 const VIEW_STORE = window.localStorage
 
+const USER_KEY = 'inlay-meet-user'
+
+/**
+ * The id of the person. The tab keeps it, so a person who loads the page again keeps their votes,
+ * the control of their polls and the role of host.
+ * shortcut: a tab that the browser duplicates has the same id. Use an account when Meet has one.
+ */
+function personId(): string {
+  const id = window.sessionStorage.getItem(USER_KEY) ?? crypto.randomUUID()
+  window.sessionStorage.setItem(USER_KEY, id)
+  return id
+}
+
 // MediaPipe sends usage metrics to Google. The page refuses them (ADR 0014).
 globalThis.fetch = refuseMetrics(globalThis.fetch)
 
@@ -381,11 +405,19 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** A narrow window (a phone): one column, and the panel is a sheet above the controls. */
   @tracked narrow = NARROW.matches
 
-  /** The id of the person in the call and in the meeting. Each browser has its own. */
-  readonly user = crypto.randomUUID()
+  /** The id of the person in the call and in the meeting. Each tab of a browser has its own. */
+  readonly user = personId()
 
   /** The open documents of the room, by name. */
   readonly #docs = new Map<string, RoomDoc>()
+  /** The documents that the relay did not give yet: a second request waits for the first one. */
+  readonly #opening = new Map<string, Promise<RoomDoc | null>>()
+  /** The polls that the tabs count, by the name of the document, with the function that stops it. */
+  readonly #polls = new Map<string, () => void>()
+  /** The drafts of the polls of this person, by the id of the document. */
+  readonly #pollDrafts = new Map<string, PollDraft>()
+  /** Changes at each change of a poll, or of the people in it. */
+  @tracked pollChanges = 0
   #room: string | null = null
   #load = 0
   /** What the person chose on the join screen. */
@@ -1488,6 +1520,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (isDestroying(this)) return
     if (!made) return this.m.documentFailed()
     const { id, handle } = made
+    if (kind === 'poll') this.#pollDrafts.set(id, new PollDraft({ writing: true }))
     meeting.openDocument({ id, doc: id, kind, title })
     this.shown = { document: { id, rank: '', doc: id, kind, title }, handle }
     this.m.documentOpened({ id, title })
@@ -1551,14 +1584,25 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       }
     }
     this.#watchPresenter()
+    void this.#countPolls(meeting)
   }
 
   /** The document `name` of the room: the open one, or a new connection. */
-  async #open(name: string): Promise<RoomDoc | null> {
+  #open(name: string): Promise<RoomDoc | null> {
     const open = this.#docs.get(name)
-    if (open || !this.#room) return open ?? null
+    if (open || !this.#room) return Promise.resolve(open ?? null)
+    const waiting = this.#opening.get(name)
+    if (waiting) return waiting
+    const opening = this.#connect(name, this.#room).finally(() => {
+      if (this.#opening.get(name) === opening) this.#opening.delete(name)
+    })
+    this.#opening.set(name, opening)
+    return opening
+  }
+
+  async #connect(name: string, room: string): Promise<RoomDoc | null> {
     const load = this.#load
-    const doc = await this.docs.open(relayUrl(this.location.search), roomName(this.#room), name)
+    const doc = await this.docs.open(relayUrl(this.location.search), roomName(room), name)
     if (load !== this.#load || isDestroying(this)) {
       doc?.stop()
       return null
@@ -1615,6 +1659,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     }
     const meeting = openDoc(doc.handle, 'meeting')
     this.meeting = meeting
+    // The id of the person stays after a reload, and the presentation of the page does not.
+    meeting.stopPresenting(this.user)
     this.#stopMeeting = meeting.onChange(() => this.#meetingChanged(meeting))
     this.m.meetingOpened()
     // A person who opens the room during a presentation is on the stage.
@@ -1623,11 +1669,66 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (this.m.matches(ShareLink.None) || this.m.matches(ShareLink.Failed)) this.m.makeShareLink()
   }
 
+  /**
+   * Counts each poll of the meeting, also a poll that the person did not open: the tab shows the
+   * count, and the poll knows who is in the call and did not vote.
+   */
+  async #countPolls(meeting: Meeting): Promise<void> {
+    for (const { doc: name, kind } of meeting.documents()) {
+      if (kind !== 'poll' || this.#polls.has(name)) continue
+      this.#polls.set(name, () => {})
+      const doc = await this.#open(name)
+      if (isDestroying(this) || this.meeting !== meeting) return
+      if (!doc) {
+        this.#polls.delete(name)
+        continue
+      }
+      const changed = () => this.pollChanges++
+      const stops = [new Poll(doc.handle).onChange(changed), doc.handle.awareness.onChange(changed)]
+      this.#polls.set(name, () => stops.forEach(stop => stop()))
+      changed()
+    }
+  }
+
+  /** The mark on the tab of a poll: `Draft`, `4/6` or `Closed`. */
+  pollBadge = ({ kind, doc: name }: MeetingDocument): string | undefined => {
+    void this.pollChanges
+    const doc = kind === 'poll' ? this.#docs.get(name) : undefined
+    if (!doc) return undefined
+    const poll = new Poll(doc.handle)
+    const { question, closed } = poll.state()
+    if (question === '') return 'Draft'
+    if (closed) return 'Closed'
+    const { voted, people } = poll.turnout(peopleHere(doc.handle.awareness).map(({ id }) => id))
+    return `${voted}/${people}`
+  }
+
+  pollDraft = (id: string): PollDraft => {
+    const draft = this.#pollDrafts.get(id) ?? new PollDraft()
+    this.#pollDrafts.set(id, draft)
+    return draft
+  }
+
+  /** Writes the start of the poll in the chat, with the document, so the others can open it. */
+  tellPoll = (document: string, question: string) =>
+    this.meeting?.say({
+      id: crypto.randomUUID(),
+      user: this.user,
+      name: this.name,
+      text: question.slice(0, CHAT_LIMIT),
+      at: Date.now(),
+      document,
+    })
+
   /** Closes each document of the room. A connection that is not open yet stops when it opens. */
   #close(): void {
     this.#load++
     this.#stopMeeting?.()
     this.#stopMeeting = undefined
+    for (const stop of this.#polls.values()) stop()
+    this.#polls.clear()
+    this.#pollDrafts.clear()
+    this.#opening.clear()
     for (const doc of this.#docs.values()) doc.stop()
     this.#docs.clear()
     this.meeting = undefined
@@ -2208,6 +2309,15 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                 <t.Trigger @value={{document.id}}>
                                   <Icon @icon={{kindIcon document.kind}} @size={{16}} />
                                   {{document.title}}
+                                  {{#let (this.pollBadge document) as |badge|}}
+                                    {{#if badge}}
+                                      <Badge
+                                        class='meet-poll-badge'
+                                        data-state={{badge}}
+                                        data-test-meet-poll-badge
+                                      >{{badge}}</Badge>
+                                    {{/if}}
+                                  {{/let}}
                                   {{#if (this.isPresented document.id)}}
                                     <Badge class='meet-live' data-test-meet-live>LIVE</Badge>
                                   {{/if}}
@@ -2255,6 +2365,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @handle={{shown.handle}}
                           @name={{this.name}}
                           @presenting={{this.isPresented shown.document.id}}
+                          @pollDraft={{this.pollDraft shown.document.id}}
+                          @onPollStart={{fn this.tellPoll shown.document.id}}
                         />
                       {{else}}
                         {{#unless this.documents.length}}
