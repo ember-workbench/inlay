@@ -734,6 +734,18 @@ describe('sheetCollab: a document with no sheet', () => {
     expect(book.sheets[0]!.rows).toHaveLength(20)
     expect(book.sheets[0]!.cols).toHaveLength(8)
   })
+
+  it('gets a new empty sheet also when the peers remove the new sheet', async () => {
+    const { book, handle, peer, errors } = await open()
+    await peer([{ type: 'removeSheet', id: 's1' }])
+    await peer([{ type: 'setCell', ...cell('r1', 'c1', 'sheet'), value: 5 }])
+    await peer([{ type: 'removeSheet', id: 'sheet' }])
+    await peer([{ type: 'removeSheet', id: 'sheet2' }])
+    expect(errors).toEqual([])
+    expect(book.sheets.map(({ id, name }) => [id, name])).toEqual([['sheet3', 'Sheet1']])
+    expect(book.sheets[0]!.rows).toHaveLength(20)
+    expect(readSheet(handle).sheets[0]!.cells).toEqual([])
+  })
 })
 
 describe('sheetCollab: the presence of a peer that is not correct', () => {

@@ -1249,12 +1249,16 @@ export function sheetCollab(
    * then writes the same new sheet, and the writes merge into one.
    */
   function keepOneSheet(): void {
-    if (book.sheets.length === 0 || readAxes(new Records(handle.map(RECORDS))).sheets.length) return
+    const records = new Records(handle.map(RECORDS))
+    if (book.sheets.length === 0 || readAxes(records).sheets.length) return
+    // The lines and the cells of a removed sheet stay in the document, so its id is not free.
+    let id = 'sheet'
+    for (let n = 2; records.get(axisId(id, 'rows')); n++) id = `sheet${n}`
     const ids = (prefix: string, count: number) =>
       Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`)
     writeSheetOps(
       handle,
-      [{ type: 'addSheet', id: 'sheet', name: 'Sheet1', rows: ids('r', 20), cols: ids('c', 8) }],
+      [{ type: 'addSheet', id, name: 'Sheet1', rows: ids('r', 20), cols: ids('c', 8) }],
       origin,
     )
   }
