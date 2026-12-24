@@ -347,6 +347,61 @@ describe('ScriptedSetupAgent', () => {
     expect(agent.answered).toBe(5)
   })
 
+  it('says what it did with each answer', async () => {
+    const agent = new ScriptedSetupAgent({ library: LIBRARY, today: '2026-12-19' })
+    const draft = new SetupDraft()
+    const said = async (text: string) => {
+      const before = agent.transcript.length
+      await agent.answer(text, draft)
+      return agent.transcript
+        .slice(before)
+        .map(({ from, text, filled }) => (filled === undefined ? [from, text] : [from, filled]))
+    }
+    expect(await said('  ')).toEqual([])
+    expect(await said('a meeting')).toEqual([
+      ['person', 'a meeting'],
+      ['agent', 'I did not understand. Try again.'],
+    ])
+    expect(await said('Budget. Agenda: one')).toEqual([
+      ['person', 'Filled: Name, Agenda, 1 item'],
+      ['summary', ''],
+      ['agent', 'When does it start, and how long is it?'],
+    ])
+    expect(await said('tomorrow for an hour, Eastern')).toEqual([
+      ['person', 'Filled: Date, Length, Time zone'],
+      ['summary', ''],
+      ['agent', 'What time does it start?'],
+    ])
+    expect((await said('at 10')).map(([from]) => from)).toEqual(['person', 'summary', 'agent'])
+    expect(await said('the Hiring plan')).toEqual([
+      ['person', 'Filled: Documents, 1'],
+      ['summary', ''],
+      [
+        'agent',
+        'Do you have brand colours? Drop a logo, paste hex codes, or give the address of your site.',
+      ],
+      ['drops', ''],
+    ])
+    expect(await said('no')).toEqual([
+      ['person', 'no'],
+      ['agent', SETUP_READY],
+    ])
+    expect(await said('hm')).toEqual([
+      ['person', 'hm'],
+      [
+        'agent',
+        'I did not find a change. Name the time, the length, the agenda, a document or colours.',
+      ],
+    ])
+    expect((await said('#1e40af')).map(([from]) => from)).toEqual(['person', 'agent'])
+    expect(await said('Agenda: one, two\n\nAdd a new poll')).toEqual([
+      ['person', 'Filled: Agenda, 2 items, Documents, 1 (1 new)'],
+      ['summary', ''],
+      ['agent', 'I changed the agenda and documents. Check the meeting when it is right.'],
+    ])
+    expect(agent.answered).toBe(5)
+  })
+
   it('does not read a site: it asks for hex codes', async () => {
     const draft = new SetupDraft()
     const agent = new ScriptedSetupAgent({ today: '2026-12-17' })

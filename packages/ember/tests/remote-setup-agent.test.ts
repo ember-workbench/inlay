@@ -109,6 +109,42 @@ describe('applyAgentOp', () => {
     expect(draft.livery.background).toBe('#f8fafc')
   })
 
+  it('changes only what the change gives', () => {
+    const draft = new SetupDraft()
+    const meeting = {
+      name: 'Q1',
+      date: '2026-12-20',
+      start: '17:00',
+      minutes: 45,
+      zone: 'America/Denver',
+    }
+    applyAgentOp(draft, { op: 'meeting', ...meeting }, LIBRARY)
+    applyAgentOp(draft, { op: 'meeting' }, LIBRARY)
+    const { name, date, start, minutes, zone } = draft
+    expect({ name, date, start, minutes, zone }).toEqual(meeting)
+    applyAgentOp(
+      draft,
+      { op: 'agenda', mode: 'append', items: [{ title: 'Goals', minutes: 5 }] },
+      LIBRARY,
+    )
+    applyAgentOp(
+      draft,
+      { op: 'agenda', mode: 'replace', items: [{ title: 'Owners', minutes: 5 }] },
+      LIBRARY,
+    )
+    applyAgentOp(draft, { op: 'remove_agenda_item', title: 'nope' }, LIBRARY)
+    expect(draft.agenda.map(item => item.title)).toEqual(['Owners'])
+    applyAgentOp(draft, { op: 'remove_document', title: 'nope' }, LIBRARY)
+    expect(draft.documents).toEqual([])
+    applyAgentOp(draft, { op: 'livery', colours: [], brand: 'Acme' }, LIBRARY)
+    expect(draft.livery).toMatchObject({ brand: 'Acme', accent: '#047857' })
+    expect(draft.sample).toBeUndefined()
+    applyAgentOp(draft, { op: 'livery', colours: ['#1e40af'] }, LIBRARY)
+    applyAgentOp(draft, { op: 'livery', colours: [] }, LIBRARY)
+    expect(draft.livery).toMatchObject({ brand: 'Acme', accent: '#1e40af' })
+    expect(draft.colours).toEqual(['#1e40af'])
+  })
+
   it('makes a new document when the id is not in the library', () => {
     const draft = new SetupDraft()
     applyAgentOp(
@@ -277,6 +313,71 @@ describe('RemoteSetupAgent', () => {
       { mediaType: 'image/png', data: 'iVBORw0KGgo=', colours: ['#6d28d9', '#ffffff'] },
     ])
     expect(draft.livery.accent).toBe('#6d28d9')
+  })
+
+  it('continues with the scripted agent only when the turn gave nothing', async () => {
+    const fallback = { type: 'error', message: 'Busy.', fallback: true } as const
+    const text = { type: 'text', text: 'Ok.' } as const
+    const op = { type: 'op', op: { op: 'meeting', name: 'Q1' } } as const
+    const bad = { type: 'text' } as unknown as AgentEvent
+    const cases: [string, AgentEvent[], boolean][] = [
+      ['no event', [], true],
+      ['a status only', [{ type: 'status', text: 'Reading' }], true],
+      ['a text with no end', [text], false],
+      ['a change with no end', [op], false],
+      ['done only', [{ type: 'done' }], false],
+      ['a failure', [fallback], true],
+      ['a failure after a text', [text, fallback], false],
+      ['a failure after a change', [op, fallback], false],
+      ['a bad event', [bad], true],
+      ['a bad event after a text', [text, bad], false],
+      ['a bad event after a change', [op, bad], false],
+    ]
+    for (const [name, events, fallen] of cases) {
+      const remote = agent(fakeFetch(events).fetch)
+      await remote.answer('Standup', new SetupDraft())
+      expect(remote.fallen, name).toBe(fallen)
+      expect(remote.busy, name).toBe(false)
+    }
+    const empty = agent(async () => new Response(null))
+    await empty.answer('Standup', new SetupDraft())
+    expect(empty.fallen).toBe(true)
+  })
+
+  it('takes the lines of the server, also with empty lines, and one summary for all changes', async () => {
+    const lines = [
+      '',
+      '{"type":"op","op":{"op":"meeting","name":"Q1"}}',
+      ' ',
+      '{"type":"op","op":{"op":"meeting","minutes":45}}',
+      '{"type":"text","text":"One "}',
+      '{"type":"text","text":"two."}',
+      '{"type":"done"}',
+      '{"type":"text","text":"late"}',
+    ]
+    const remote = agent(async () => new Response(`${lines.join('\n')}\n`))
+    const draft = new SetupDraft()
+    await remote.answer('Standup', draft)
+    expect([draft.name, draft.minutes]).toEqual(['Q1', 45])
+    expect(remote.transcript.slice(1).map(({ from, text }) => [from, text])).toEqual([
+      ['person', 'Standup'],
+      ['summary', ''],
+      ['agent', 'One two.'],
+    ])
+  })
+
+  it('says what the person sent, and sends nothing for no text and no image', async () => {
+    const { fetch, bodies } = fakeFetch([{ type: 'done' }], [{ type: 'done' }])
+    const remote = agent(fetch)
+    await remote.answer('  ', new SetupDraft())
+    expect(bodies).toHaveLength(0)
+    const image = { mediaType: 'image/png' as const, data: 'iVBORw0KGgo=', colours: [] }
+    await remote.answer('', new SetupDraft(), [{ ...image, name: 'logo.png' }, image])
+    await remote.answer('Go', new SetupDraft())
+    expect(remote.transcript.slice(1).map(({ text, attached }) => [text, attached])).toEqual([
+      ['Use the colours of this image.', ['logo.png', 'image 2']],
+      ['Go', undefined],
+    ])
   })
 
   it('shows each step of a turn, and marks it done when the next one starts', async () => {
