@@ -66,20 +66,46 @@ function plain(text: string): string {
     .trim()
 }
 
+/**
+ * The place of each tag of `html` that `start` finds: `at` is the start of the tag and `end` is
+ * after its `>`. It looks for each `>` one time, so a page with no end of a tag takes no time.
+ */
+function* tags(html: string, start: RegExp): Iterable<{ at: number; end: number }> {
+  let end = 0
+  for (const { index: at } of html.matchAll(start)) {
+    if (at < end) continue
+    end = html.indexOf('>', at) + 1
+    if (end === 0) return
+    yield { at, end }
+  }
+}
+
+/** The text of the first title of `head`, or an empty text with no title or no end of it. */
+function titleText(head: string): string {
+  for (const { end } of tags(head, /<title/giu)) {
+    const rest = head.slice(end)
+    const close = rest.search(/<\/title\s*>/iu)
+    return close === -1 ? '' : rest.slice(0, close)
+  }
+  return ''
+}
+
+// A name starts only where no name is before it, so a long name is read one time.
+const ATTRIBUTE = /(?<![a-z:_-])([a-z:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu
+
 /** The preview that the head of `html` gives for the page at `url`, or null with no title. */
 export function readPreview(html: string, url: URL): LinkPreview | null {
   const head = html.slice(0, MOST_BYTES).split(/<\/head\s*>|<body[\s>]/iu)[0] ?? ''
   const meta = new Map<string, string>()
-  for (const [tag] of head.matchAll(/<meta\s[^>]*>/giu)) {
+  for (const { at, end } of tags(head, /<meta\s/giu)) {
     const attributes = new Map<string, string>()
-    for (const match of tag.matchAll(/([a-z:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu))
+    for (const match of head.slice(at, end).matchAll(ATTRIBUTE))
       attributes.set((match[1] ?? '').toLowerCase(), match[2] ?? match[3] ?? match[4] ?? '')
     const name = (attributes.get('property') ?? attributes.get('name') ?? '').toLowerCase()
     const content = attributes.get('content')
     if (name !== '' && content !== undefined && !meta.has(name)) meta.set(name, plain(content))
   }
-  const title =
-    meta.get('og:title') || plain(/<title[^>]*>([\s\S]*?)<\/title\s*>/iu.exec(head)?.[1] ?? '')
+  const title = meta.get('og:title') || plain(titleText(head))
   if (title === '') return null
   let image: string | null = null
   try {
