@@ -50,9 +50,11 @@ for (const [network, prefix] of [
 ] as const)
   PRIVATE.addSubnet(network, prefix, 'ipv4')
 for (const [network, prefix] of [
-  ['::', 128],
-  ['::1', 128],
-  // NAT64 and 6to4 carry an IPv4 address, which can be a private one.
+  // The unspecified address, the loopback, and the old form that carries an IPv4 address.
+  ['::', 96],
+  // Translation, NAT64, 6to4 and Teredo carry an IPv4 address, which can be a private one.
+  ['::ffff:0:0:0', 96],
+  ['2001::', 32],
   ['64:ff9b::', 96],
   ['64:ff9b:1::', 48],
   ['2002::', 16],
@@ -60,6 +62,7 @@ for (const [network, prefix] of [
   ['2001:db8::', 32],
   ['fc00::', 7],
   ['fe80::', 10],
+  ['fec0::', 10],
   ['ff00::', 8],
 ] as const)
   PRIVATE.addSubnet(network, prefix, 'ipv6')
@@ -254,7 +257,14 @@ export async function guardProxy(options: GuardProxyOptions = {}): Promise<Guard
       const upstream = httpRequest(
         { host: ip, port, method: request.method, path: target.pathname + target.search, headers },
         reply => {
-          response.writeHead(reply.statusCode ?? 502, reply.headers)
+          try {
+            response.writeHead(reply.statusCode ?? 502, reply.headers)
+          } catch {
+            // A site can answer with a status or a header that Node does not write.
+            upstream.destroy()
+            response.writeHead(502).end()
+            return
+          }
           reply.pipe(response)
         },
       )
@@ -265,6 +275,8 @@ export async function guardProxy(options: GuardProxyOptions = {}): Promise<Guard
     })()
   })
   server.on('connect', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    // The browser can go away at each time, also before the proxy has the address.
+    socket.on('error', () => socket.destroy())
     void (async () => {
       const match = /^(.+):(\d+)$/.exec(request.url ?? '')
       const ip = match && PORTS.has(match[2]!) ? await address(match[1]!) : undefined
@@ -272,6 +284,7 @@ export async function guardProxy(options: GuardProxyOptions = {}): Promise<Guard
         socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
         return
       }
+      if (socket.destroyed) return
       const upstream = connect(Number(match[2]), ip, () => {
         socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
         if (head.length > 0) upstream.write(head)
@@ -279,7 +292,7 @@ export async function guardProxy(options: GuardProxyOptions = {}): Promise<Guard
         socket.pipe(upstream)
       })
       upstream.on('error', () => socket.destroy())
-      socket.on('error', () => upstream.destroy())
+      socket.on('close', () => upstream.destroy())
     })()
   })
   server.listen(0, '127.0.0.1')
