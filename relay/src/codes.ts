@@ -84,6 +84,12 @@ function coloursProblem(colours: CodeCard['colours'] | undefined): string | unde
     : 'A colour is not a hex colour.'
 }
 
+/** The largest time of a `Date`, in ms. */
+const MAX_TIME = 8.64e15
+
+const isTime = (value: unknown): value is number =>
+  typeof value === 'number' && Math.abs(value) <= MAX_TIME
+
 /** Why the time is refused, or undefined. */
 function timeProblem(card: CodeCard, now: number): string | undefined {
   if (card.time) {
@@ -95,9 +101,9 @@ function timeProblem(card: CodeCard, now: number): string | undefined {
   }
   if (card.start === undefined && card.end === undefined) return undefined
   const { start, end } = card
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 'The time is wrong.'
-  if (end! <= start!) return 'The meeting ends before it starts.'
-  if (end! > now + MAX_AHEAD_MS) return 'The meeting is more than 31 days ahead.'
+  if (!isTime(start) || !isTime(end)) return 'The time is wrong.'
+  if (end <= start) return 'The meeting ends before it starts.'
+  if (end > now + MAX_AHEAD_MS) return 'The meeting is more than 31 days ahead.'
   return undefined
 }
 

@@ -148,6 +148,20 @@ describe('share codes on the relay', () => {
     assert.equal(html.match(/<title>/g)?.length, 1)
   })
 
+  it('refuses a time that is not a date, so the page of the link always works', async () => {
+    const { time: _time, ...card } = CARD
+    for (const [start, end] of [
+      [-1e300, 0],
+      [-9e15, 0],
+      [-9e15, -8.9e15],
+    ]) {
+      const bad = await post({ ...card, start, end })
+      assert.equal(bad.status, 400, `${start}`)
+      assert.equal(JSON.parse(bad.body.toString()).error, 'The time is wrong.')
+    }
+    assert.equal((await post({ ...card, start: null, end: null })).status, 400)
+  })
+
   it('serves the plain page for an unknown code', async () => {
     const page = await send('GET', '/share/abc-defg-hjk')
     assert.equal(page.status, 404)
