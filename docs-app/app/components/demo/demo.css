@@ -58,33 +58,13 @@
   color: var(--card-foreground);
 }
 
-/* The lanes of a board share the width of the pane, and the board scrolls when it is narrow. */
-.demo-pane-board .lt-board {
-  gap: 0.5rem;
-  overflow-x: auto;
-}
-.demo-pane-board .lt-board-lane {
-  flex: 1 1 0;
-  min-width: 6.5rem;
-}
-
 .demo-slide-body {
   margin: 0.75rem 0;
-}
-
-.demo-pane-board,
-.demo-pane-whiteboard {
-  height: 280px;
 }
 
 .demo-pane-map {
   display: grid;
   gap: 0.5rem;
-}
-
-.demo-pane-tools {
-  display: flex;
-  gap: 0.25rem;
 }
 
 .demo-pane-canvas {
@@ -116,8 +96,19 @@
   border-left-color: var(--foreground);
 }
 
+/* The editor of the meet page uses the caret of the browser. The base theme makes it black. */
+[data-test-meet-document] .cm-editor .cm-content {
+  caret-color: var(--foreground);
+}
+
 .demo-room-panes .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
-.demo-room-panes .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+.demo-room-panes .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+[data-test-meet-document] .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+[data-test-meet-document]
+  .cm-editor.cm-focused
+  > .cm-scroller
+  > .cm-selectionLayer
+  .cm-selectionBackground {
   background: color-mix(in oklch, var(--ring) 45%, transparent);
 }
 

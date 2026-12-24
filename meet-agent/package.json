@@ -1,0 +1,21 @@
+{
+  "name": "inlay-meet-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The setup agent of the Inlay meet page (ADR 0011): a Claude tool loop that sets up a meeting from free text, a screenshot or a site.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test --test-force-exit --test-timeout=20000 --test-reporter=spec \"tests/*.test.ts\"",
+    "typecheck": "tsc -p .",
+    "evals": "node evals/run.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@inlay-ts/core": "workspace:*",
+    "playwright-core": "^1.66.0"
+  }
+}

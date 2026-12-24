@@ -5,11 +5,13 @@
     { "path": "./packages/codemirror" },
     { "path": "./packages/conformance" },
     { "path": "./packages/core" },
+    { "path": "./packages/effects" },
     { "path": "./packages/formwright" },
     { "path": "./packages/lattice" },
     { "path": "./packages/meridian" },
     { "path": "./packages/spline" },
     { "path": "./packages/storage" },
-    { "path": "./packages/test-support" }
+    { "path": "./packages/test-support" },
+    { "path": "./packages/whisper" }
   ]
 }

@@ -1325,3 +1325,12 @@
 .demo-room-panes:has(.inlay-sheet-pane) {
   grid-template-columns: 1fr;
 }
+
+/*
+ * A read-only sheet: the cells show. The row of the sheet tabs does not show, because a
+ * double-click on a tab renames the sheet, and its button adds a sheet. The panel keeps the name
+ * of its sheet (`aria-labelledby` reads a part that does not show).
+ */
+.inlay-sheet-pane[data-read-only='true'] .lt-sheet-tabs {
+  display: none;
+}

@@ -8,7 +8,7 @@ import AppWindow from './app-window.gts'
 import DemoRoom from './room.gts'
 import { budgetOps, SheetPane } from './sheet-pane.gts'
 
-function seedSheet(handle: DocHandle): void {
+export function seedSheet(handle: DocHandle): void {
   createDoc(handle, 'sheet')
   handle.map(DEMO_MAP).set('title', 'Q3 budget')
   writeSheetOps(handle, budgetOps())

@@ -1,0 +1,317 @@
+<!-- Meet setup and Talk: the rendered UI. The data-* attributes connect it to the machine.
+     The live page has the look; this frame shows which part is in view in each state. -->
+<div class="ms">
+  <!-- The one bar: Back, the name, the status of the room, the modes and one main action. In the
+       check step Back goes to the interview; in the interview it leaves the page (the host). -->
+  <header class="ms-head">
+    <button type="button" class="sd-btn small" data-send="back" data-when="step.check">Back</button>
+    <b>Board review</b>
+    <span class="ms-note" data-when="room.draft">Draft</span>
+    <span class="ms-note" data-when="room.opening">Opening</span>
+    <span class="ms-error" data-when="room.failed">Not open</span>
+    <span class="ms-tabs">
+      <button type="button" class="sd-btn small" data-send="useAgent">With the agent</button>
+      <button type="button" class="sd-btn small" data-send="useHand">By hand</button>
+    </span>
+    <button
+      type="button"
+      class="sd-btn primary"
+      data-send="review"
+      data-when="mode.agent"
+      data-when-not="step.check"
+    >
+      Check the meeting
+    </button>
+    <button
+      type="button"
+      class="sd-btn primary"
+      data-send="openRoom"
+      data-when="step.check mode.hand"
+      data-when-not="room.opening room.open"
+    >
+      Open the room
+    </button>
+  </header>
+
+  <section data-when="step.talk">
+    <div data-when="mode.agent">
+      <div class="ms-talk">
+        <button type="button" class="ms-orb" data-send="talk" data-when="voice.off voice.failed">
+          <span>Talk to the agent</span>
+        </button>
+        <button
+          type="button"
+          class="ms-orb live"
+          data-send="mute"
+          data-when="mic.live"
+          data-when-not="voice.off voice.failed"
+        >
+          <span class="ms-bars"><i></i><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button
+          type="button"
+          class="ms-orb muted"
+          data-send="unmute"
+          data-when="mic.muted"
+          data-when-not="voice.off voice.failed"
+        >
+          <span>Muted</span>
+        </button>
+        <p class="ms-big" data-text="Big button"></p>
+        <p class="ms-note" data-when="voice.starting">Allow the microphone in the browser.</p>
+        <p class="ms-note" data-when="voice.listening">Listening. Say what the meeting is for.</p>
+        <p class="ms-heard" data-when="voice.hearing">“<span data-text="Heard"></span>”</p>
+        <p class="ms-wave" data-when="agent.thinking">
+          <i></i><i></i><i></i><i></i><i></i> Thinking
+        </p>
+        <p class="ms-error" data-when="voice.failed">
+          The page cannot use your microphone. Type instead.
+        </p>
+        <button type="button" class="sd-btn" data-send="skip" data-when="reading.speaking">
+          Skip the rest
+        </button>
+        <p class="ms-small" data-when-not="voice.off voice.failed">
+          Engine: <span data-text="Engine"></span>
+        </p>
+      </div>
+
+      <div class="ms-reply" data-when="agent.answering">
+        <b>Agent</b> <span data-text="Reply"></span>
+      </div>
+
+      <div class="ms-row ms-small">
+        <label
+          >Microphone
+          <select>
+            <option>Default</option>
+            <option>USB microphone</option>
+          </select>
+        </label>
+        <button type="button" class="sd-btn small" data-send="chooseMicrophone">
+          Use USB microphone
+        </button>
+        <button
+          type="button"
+          class="sd-btn small"
+          data-send="readAloudOff"
+          data-when="readAloud.on"
+        >
+          Read replies aloud: on
+        </button>
+        <button
+          type="button"
+          class="sd-btn small"
+          data-send="readAloudOn"
+          data-when="readAloud.off"
+        >
+          Read replies aloud: off
+        </button>
+        <button
+          type="button"
+          class="sd-btn small"
+          data-send="hangUp"
+          data-when-not="voice.off voice.failed"
+        >
+          Type instead
+        </button>
+      </div>
+    </div>
+
+    <div data-when="mode.hand" class="ms-form">
+      <label>Name <input type="text" value="Board review" /></label>
+      <label>Time <input type="text" value="Friday 10:00" /></label>
+    </div>
+  </section>
+
+  <section data-when="step.check">
+    <h4>Board review · Friday 10:00 · 30 min</h4>
+    <p class="ms-error" data-when="room.failed">The room did not open. Try again.</p>
+    <p class="ms-note" data-when="room.opening">Opening the room…</p>
+    <div class="ms-row">
+      <button type="button" class="sd-btn" data-send="back">Back to the conversation</button>
+    </div>
+  </section>
+
+  <section data-when="room.open">
+    <p>The room is open. The join screen comes next.</p>
+  </section>
+
+  <footer class="ms-world">
+    <b>The world answers:</b>
+    <span data-when="voice.starting">
+      <button type="button" class="sd-btn small" data-send="microphoneReady">
+        microphone ready
+      </button>
+      <button type="button" class="sd-btn small" data-send="microphoneBlocked">blocked</button>
+    </span>
+    <span data-when="voice.listening voice.hearing">
+      <button type="button" class="sd-btn small" data-send="wordsHeard">words</button>
+      <button type="button" class="sd-btn small" data-send="browserHears">browser engine</button>
+      <button type="button" class="sd-btn small" data-send="siteHears">site engine</button>
+      <button type="button" class="sd-btn small" data-send="engineDeaf" data-when="engine.browser">
+        browser hears nothing
+      </button>
+    </span>
+    <span data-when="voice.hearing">
+      <button type="button" class="sd-btn small" data-send="pauseEnded">pause</button>
+    </span>
+    <span data-when="agent.thinking">
+      <button type="button" class="sd-btn small" data-send="replyStarted">first words</button>
+    </span>
+    <span data-when="agent.thinking agent.answering">
+      <button type="button" class="sd-btn small" data-send="replyDone">reply done</button>
+      <button type="button" class="sd-btn small" data-send="replyFailed">no reply</button>
+    </span>
+    <span data-when="reading.quiet">
+      <button type="button" class="sd-btn small" data-send="speechBegan">speaker plays</button>
+    </span>
+    <span data-when="reading.speaking">
+      <button type="button" class="sd-btn small" data-send="speechEnded">speaker ends</button>
+    </span>
+    <span data-when="voice.waiting">
+      <button type="button" class="sd-btn small" data-send="turnEnded">turn ends</button>
+    </span>
+    <span data-when="room.opening">
+      <button type="button" class="sd-btn small" data-send="roomOpened">room made</button>
+      <button type="button" class="sd-btn small" data-send="roomFailed">no room</button>
+    </span>
+  </footer>
+</div>
+<style>
+  .ms {
+    display: grid;
+    gap: 14px;
+    max-width: 520px;
+    color: var(--ui-ink);
+  }
+  .ms-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .ms-tabs {
+    display: flex;
+    gap: 6px;
+  }
+  .ms-talk {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 18px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-sunk);
+  }
+  .ms-orb {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    border: 0;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    font-weight: 600;
+    background: var(--ui-accent);
+    color: var(--ui-on-accent);
+  }
+  .ms-orb.muted {
+    background: var(--ui-surface);
+    color: var(--ui-muted);
+    border: 2px dashed var(--ui-line);
+  }
+  .ms-bars,
+  .ms-wave {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .ms-bars i,
+  .ms-wave i {
+    width: 5px;
+    height: 18px;
+    border-radius: 3px;
+    background: currentColor;
+    animation: ms-bob 0.9s ease-in-out infinite;
+  }
+  .ms-wave i {
+    background: var(--ui-accent);
+  }
+  .ms-bars i:nth-child(2),
+  .ms-wave i:nth-child(2) {
+    animation-delay: 0.1s;
+  }
+  .ms-bars i:nth-child(3),
+  .ms-wave i:nth-child(3) {
+    animation-delay: 0.2s;
+  }
+  .ms-bars i:nth-child(4),
+  .ms-wave i:nth-child(4) {
+    animation-delay: 0.3s;
+  }
+  .ms-bars i:nth-child(5),
+  .ms-wave i:nth-child(5) {
+    animation-delay: 0.4s;
+  }
+  @keyframes ms-bob {
+    0%,
+    100% {
+      transform: scaleY(0.35);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ms-bars i,
+    .ms-wave i {
+      animation: none;
+    }
+  }
+  .ms-big {
+    font-weight: 600;
+    margin: 0;
+  }
+  .ms-note,
+  .ms-small {
+    color: var(--ui-muted);
+    margin: 0;
+    font-size: 0.9em;
+  }
+  .ms-heard {
+    font-style: italic;
+    margin: 0;
+  }
+  .ms-error {
+    color: var(--ui-danger);
+    margin: 0;
+  }
+  .ms-reply {
+    padding: 10px 12px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent-soft);
+  }
+  .ms-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .ms-row input {
+    flex: 1;
+    min-width: 160px;
+  }
+  .ms-form {
+    display: grid;
+    gap: 8px;
+  }
+  .ms-world {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding-top: 10px;
+    border-top: 1px dashed var(--ui-line);
+    font-size: 0.85em;
+    color: var(--ui-muted);
+  }
+</style>

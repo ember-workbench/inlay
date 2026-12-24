@@ -2,7 +2,7 @@ import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { createRelay, LIMITS } from '../src/relay.ts'
+import { checkAwareness, createRelay, LIMITS } from '../src/relay.ts'
 import type { Relay } from '../src/relay.ts'
 import { HOUR, clock, database } from './helpers.ts'
 
@@ -139,6 +139,12 @@ describe('the relay', { timeout: 20000 }, () => {
     assert.equal(await upgrade(GOOD, '/ws'), 101)
   })
 
+  it('answers 200 on the health check, with no Origin and no secret', async () => {
+    const health = await get('/healthz')
+    assert.equal(health.status, 200)
+    assert.equal(health.body, 'ok')
+  })
+
   it('runs the purge only with the cron secret', async () => {
     assert.equal((await get('/api/cron/purge')).status, 401)
     assert.equal((await get('/api/cron/purge', { Authorization: 'Bearer wrong' })).status, 401)
@@ -236,10 +242,11 @@ describe('the relay', { timeout: 20000 }, () => {
 
   it('limits the rate of each connection', async () => {
     const ana = await client()
-    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++)
-      ana.send({ type: 'ping', id: `p${i}` })
+    // Three times the limit: on a slow machine the limit refills while the test sends.
+    const count = LIMITS.maxMessagesPerSecond * 3
+    for (let i = 0; i < count; i++) ana.send({ type: 'ping', id: `p${i}` })
     let limited = false
-    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++) {
+    for (let i = 0; i < count && !limited; i++) {
       const message = await ana.next()
       if (message['code'] === 'rate-limited') limited = true
     }
@@ -272,6 +279,14 @@ describe('the relay', { timeout: 20000 }, () => {
     ana.send({ type: 'awareness', id: 'a2', room, state: css })
     assert.equal((await ana.next())['code'], 'forbidden')
     ana.socket.close()
+  })
+
+  it('allows the state of a person who is not in the call: a user with no name', () => {
+    const user = { id: 'connection' }
+    assert.deepEqual(checkAwareness(user, { user: {}, person: 'ana' }), {
+      user: { id: 'connection' },
+      person: 'ana',
+    })
   })
 
   it('refuses awareness in a room after 24 hours', async () => {

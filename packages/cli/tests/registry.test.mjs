@@ -122,3 +122,13 @@ test('add spline lattice-sheet copies the bindings into their own folders', asyn
   assert.ok(installs[0].specs.some(spec => spec.startsWith('@ember-lattice/sheet@')))
   assert.ok(installs[0].specs.includes(`@inlay-ts/core@^${version('core')}`))
 })
+
+test('the board items install the font package that board.css imports', async () => {
+  for (const name of ['board-card', 'board-lane-header']) {
+    assert.ok(manifest.items[name].files.includes('board.css'), name)
+    assert.ok(manifest.items[name].dependencies.includes('@fontsource-variable/inter'), name)
+  }
+  const { cwd, installs } = await add('board-card')
+  assertCopied(cwd, ['components/inlay/board-card.gts', 'board.css'])
+  assert.ok(installs[0].specs.some(spec => spec.startsWith('@fontsource-variable/inter@')))
+})

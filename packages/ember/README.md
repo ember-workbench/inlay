@@ -32,6 +32,11 @@ meeting and the roles are records in the document. Media is never in the documen
   speaker view, plays the audio of each other person, and has the controls: mute, camera, screen
   share (with `@devices.getDisplayMedia`), speaker view and leave. It says when the call joins,
   reconnects, ends, or is full (more than 4 people). It shows a mute request of a host.
+  `@userOf` gives the person id of a peer when the two ids are different, and
+  `@muteRequests={{false}}` leaves the mute request to the app. Each tile has its actions: the
+  background, the pin, a request to mute, and a menu.
+- `<MeetingMoreMenu @controls>` is the More menu of the call, for an app with its own controls in
+  the `:controls` block of the call. The app gives the button in the block of the menu.
 - `<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin? @onOpenDocument?>` has five
   tabs: chat (text only), hands, reactions (each shows for 10 seconds), agenda and documents. A
   live region says each new message, each new hand and each new presenter of an other person. A

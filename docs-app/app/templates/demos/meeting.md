@@ -23,8 +23,8 @@ If you refuse the camera, Ana can still join with no video.
 
 1. Send a chat message from the pane of Ana. The message shows in the pane of Ben.
 2. Raise the hand of Ben. The hands tab of Ana shows it.
-3. In the pane of Ben, open **Documents** and click **Present**. The pane of Ana shows that Ben
-   presents.
+3. In the pane of Ben, open **Documents** and click **Present**. The pane of Ana shows the plan
+   with the mark **View only**: Ana cannot move a card. Ben can, and Ben has **Stop presenting**.
 
 ## Try it with a second person
 

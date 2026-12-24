@@ -1,5 +1,10 @@
 import { module, test } from 'qunit'
-import { followScheme, SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY } from 'docs-app/color-scheme'
+import {
+  followScheme,
+  saveScheme,
+  SCHEME_ATTRIBUTE,
+  SCHEME_STORAGE_KEY,
+} from 'docs-app/color-scheme'
 
 /** A media query of the dark scheme that the test can change. */
 class FakeMedia extends EventTarget {
@@ -60,6 +65,21 @@ module('Unit | color scheme', function () {
     root.setAttribute(SCHEME_ATTRIBUTE, 'light')
     await tick()
     assert.deepEqual(stateOf(root), { dark: false, colorScheme: 'light' })
+    stop()
+  })
+
+  test('a saved choice shows at once, in this tab too', function (assert) {
+    const saved = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    }
+    const root = document.createElement('html')
+    const stop = followScheme({ root, media: new FakeMedia(true), storage: store })
+    assert.true(root.classList.contains('dark'), 'the system is dark')
+    saveScheme('light', store)
+    assert.strictEqual(saved.get(SCHEME_STORAGE_KEY), 'light', 'the choice is saved')
+    assert.false(root.classList.contains('dark'), 'the root is light with no reload')
     stop()
   })
 

@@ -30,3 +30,6 @@ ruby/*/*.gem
 
 # Built by packages/cli/lib/build-registry.mjs (the build and prepack scripts of @inlay-ts/cli).
 packages/cli/registry/
+
+# The results of the Playwright tests of the docs app.
+docs-app/test-results/

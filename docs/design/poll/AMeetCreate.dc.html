@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ballot card, create in Meet</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+          a {
+            color: #34d399;
+          }
+          a:hover {
+            color: #6ee7b7;
+          }
+          button,
+          input {
+            font-family: inherit;
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 1440px;
+          height: 900px;
+          box-sizing: border-box;
+          background: #0b1215;
+          color: #e7eef1;
+          font-family: Inter, system-ui, sans-serif;
+          display: flex;
+          flex-direction: column;
+        "
+      >
+        <header
+          style="
+            height: 64px;
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 0 24px;
+            border-bottom: 1px solid #22313a;
+          "
+        >
+          <span style="font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Inlay</span>
+          <span style="width: 1px; height: 24px; background: #22313a"></span>
+          <span style="font-size: 18px; font-weight: 600">Meet</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #93a4ad"
+            >room b97a-d305</span
+          >
+          <span style="flex: 1"></span>
+          <span style="font-size: 15px; color: #93a4ad">6 people</span>
+          <span
+            style="
+              display: flex;
+              gap: 2px;
+              padding: 3px;
+              border-radius: 10px;
+              background: #131d22;
+              font-size: 14px;
+            "
+          >
+            <span style="padding: 6px 12px; color: #93a4ad">Grid</span
+            ><span style="padding: 6px 12px; color: #93a4ad">Stage</span
+            ><span
+              style="padding: 6px 12px; border-radius: 8px; background: #22313a; font-weight: 600"
+              >Workspace</span
+            >
+          </span>
+          <button
+            type="button"
+            style="
+              height: 40px;
+              padding: 0 18px;
+              border-radius: 8px;
+              border: 0;
+              background: #34d399;
+              color: #052e1f;
+              font-size: 15px;
+              font-weight: 600;
+            "
+          >
+            Invite
+          </button>
+        </header>
+        <div style="flex: 1; min-height: 0; display: flex">
+          <nav
+            aria-label="Call"
+            style="
+              width: 88px;
+              flex: none;
+              border-right: 1px solid #22313a;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              gap: 6px;
+              padding: 14px 0;
+            "
+          >
+            <sc-for list="{{rail}}" as="r" hint-placeholder-count="7">
+              <button
+                type="button"
+                style="width:72px;height:72px;border-radius:12px;border:0;background:{{r.bg}};color:{{r.fg}};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600"
+              >
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="{{r.d}}"></path></svg
+                >{{r.label}}
+              </button>
+            </sc-for>
+            <span style="flex: 1"></span>
+            <button
+              type="button"
+              style="
+                width: 72px;
+                height: 72px;
+                border-radius: 12px;
+                border: 0;
+                background: #f2777a;
+                color: #2a0b0c;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                font-size: 13px;
+                font-weight: 600;
+              "
+            >
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg
+              >Leave
+            </button>
+          </nav>
+          <main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+            <div
+              role="tablist"
+              style="
+                height: 56px;
+                flex: none;
+                display: flex;
+                align-items: flex-end;
+                gap: 4px;
+                padding: 0 20px;
+                border-bottom: 1px solid #22313a;
+                position: relative;
+              "
+            >
+              <span
+                role="tab"
+                style="padding: 0 14px 14px; font-size: 16px; font-weight: 600; color: #93a4ad"
+                >Doc</span
+              >
+              <span
+                role="tab"
+                style="padding: 0 14px 14px; font-size: 16px; font-weight: 600; color: #93a4ad"
+                >Board</span
+              >
+              <span
+                role="tab"
+                aria-selected="true"
+                style="
+                  padding: 0 14px 12px;
+                  font-size: 16px;
+                  font-weight: 600;
+                  border-bottom: 2px solid #34d399;
+                  display: flex;
+                  align-items: center;
+                  gap: 8px;
+                "
+                >New poll<span
+                  style="
+                    font-size: 12px;
+                    padding: 2px 7px;
+                    border-radius: 999px;
+                    background: #2a2f33;
+                    color: #cbd5db;
+                  "
+                  >Draft</span
+                ></span
+              >
+              <span style="flex: 1"></span>
+              <button
+                type="button"
+                aria-label="New document"
+                style="
+                  align-self: center;
+                  width: 40px;
+                  height: 40px;
+                  border-radius: 8px;
+                  border: 1px solid #2c3d47;
+                  background: #131d22;
+                  color: #e7eef1;
+                  font-size: 20px;
+                "
+              >
+                +
+              </button>
+            </div>
+            <div
+              style="
+                flex: 1;
+                overflow: auto;
+                display: flex;
+                justify-content: flex-start;
+                padding: 44px 40px;
+                position: relative;
+              "
+            >
+              <form
+                aria-label="Write the poll"
+                style="width: 570px; display: flex; flex-direction: column; gap: 16px"
+              >
+                <span
+                  style="
+                    align-self: flex-start;
+                    height: 26px;
+                    padding: 0 10px;
+                    border-radius: 999px;
+                    background: #2a2f33;
+                    color: #cbd5db;
+                    font-size: 13px;
+                    font-weight: 600;
+                    display: inline-flex;
+                    align-items: center;
+                  "
+                  >Draft · the others see “Joe G is writing a poll”</span
+                >
+                <label
+                  style="
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: #93a4ad;
+                  "
+                  >Question
+                  <input
+                    value="Which day for lunch?"
+                    style="
+                      height: 56px;
+                      padding: 0 16px;
+                      border-radius: 12px;
+                      border: 1px solid #34d399;
+                      background: #111a1f;
+                      color: #e7eef1;
+                      font-size: 22px;
+                      font-weight: 700;
+                    "
+                /></label>
+                <fieldset
+                  style="
+                    border: 0;
+                    margin: 0;
+                    padding: 0;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 10px;
+                  "
+                >
+                  <legend
+                    style="font-size: 13px; font-weight: 600; color: #93a4ad; margin-bottom: 6px"
+                  >
+                    Options
+                  </legend>
+                  <sc-for list="{{drafts}}" as="d" hint-placeholder-count="4">
+                    <div style="display: flex; align-items: center; gap: 10px">
+                      <span
+                        aria-hidden="true"
+                        style="
+                          width: 20px;
+                          height: 20px;
+                          border-radius: 50%;
+                          border: 2px solid #4b5d67;
+                          box-sizing: border-box;
+                        "
+                      ></span>
+                      <label style="flex: 1; position: relative"
+                        ><span
+                          style="
+                            position: absolute;
+                            width: 1px;
+                            height: 1px;
+                            overflow: hidden;
+                            clip-path: inset(50%);
+                          "
+                          >Option {{d.n}}</span
+                        ><input
+                          value="{{d.label}}"
+                          placeholder="Add an option"
+                          style="
+                            width: 100%;
+                            box-sizing: border-box;
+                            height: 50px;
+                            padding: 0 14px;
+                            border-radius: 12px;
+                            border: 1px solid #2c3d47;
+                            background: #111a1f;
+                            color: #e7eef1;
+                            font-size: 16px;
+                          "
+                      /></label>
+                    </div>
+                  </sc-for>
+                </fieldset>
+                <label
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    font-size: 15px;
+                    color: #cbd5db;
+                  "
+                  ><input
+                    type="checkbox"
+                    checked
+                    style="accent-color: #34d399; width: 18px; height: 18px"
+                  />Hide the results until a person votes</label
+                >
+                <label
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    font-size: 15px;
+                    color: #cbd5db;
+                  "
+                  ><input
+                    type="checkbox"
+                    checked
+                    style="accent-color: #34d399; width: 18px; height: 18px"
+                  />Post in Chat when it starts</label
+                >
+                <div
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding-top: 16px;
+                    border-top: 1px solid #22313a;
+                  "
+                >
+                  <button
+                    type="button"
+                    style="
+                      height: 44px;
+                      padding: 0 20px;
+                      border-radius: 10px;
+                      border: 0;
+                      background: #34d399;
+                      color: #052e1f;
+                      font-size: 15px;
+                      font-weight: 700;
+                    "
+                  >
+                    Start the poll
+                  </button>
+                  <button
+                    type="button"
+                    style="
+                      height: 44px;
+                      padding: 0 16px;
+                      border-radius: 10px;
+                      border: 0;
+                      background: transparent;
+                      color: #93a4ad;
+                      font-size: 15px;
+                    "
+                  >
+                    Discard
+                  </button>
+                </div>
+              </form>
+              <div
+                aria-label="New document"
+                style="
+                  position: absolute;
+                  right: 20px;
+                  top: 4px;
+                  width: 260px;
+                  border-radius: 12px;
+                  border: 1px solid #2c3d47;
+                  background: #131d22;
+                  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+                  padding: 6px;
+                  display: flex;
+                  flex-direction: column;
+                  opacity: 0.96;
+                "
+              >
+                <span style="padding: 8px 10px; font-size: 12px; color: #93a4ad"
+                  >Step 1: + then Poll</span
+                >
+                <span style="padding: 10px; border-radius: 8px; font-size: 15px; color: #cbd5db"
+                  >Doc</span
+                >
+                <span style="padding: 10px; border-radius: 8px; font-size: 15px; color: #cbd5db"
+                  >Board</span
+                >
+                <span
+                  style="
+                    padding: 10px;
+                    border-radius: 8px;
+                    font-size: 15px;
+                    background: #12352a;
+                    color: #6ee7b7;
+                    font-weight: 600;
+                  "
+                  >Poll · one question, one vote</span
+                >
+                <span style="padding: 10px; border-radius: 8px; font-size: 15px; color: #cbd5db"
+                  >Whiteboard</span
+                >
+              </div>
+            </div>
+          </main>
+          <aside
+            style="
+              width: 420px;
+              flex: none;
+              border-left: 1px solid #22313a;
+              display: flex;
+              flex-direction: column;
+              padding: 16px;
+              gap: 12px;
+              box-sizing: border-box;
+            "
+          >
+            <div
+              style="
+                height: 220px;
+                border-radius: 12px;
+                border: 2px solid #34d399;
+                background: #1a262d;
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              "
+            >
+              <span
+                style="
+                  width: 88px;
+                  height: 88px;
+                  border-radius: 50%;
+                  background: #fbbf24;
+                  color: #0b1215;
+                  font-size: 30px;
+                  font-weight: 700;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                "
+                >JG</span
+              >
+              <span
+                style="
+                  position: absolute;
+                  left: 12px;
+                  bottom: 12px;
+                  padding: 5px 10px;
+                  border-radius: 8px;
+                  background: rgba(0, 0, 0, 0.7);
+                  font-size: 14px;
+                  font-weight: 600;
+                "
+                >Joe G (you)</span
+              >
+            </div>
+            <div
+              role="tablist"
+              style="
+                display: flex;
+                justify-content: space-around;
+                border-bottom: 1px solid #22313a;
+                font-size: 16px;
+                font-weight: 600;
+              "
+            >
+              <span style="padding: 10px 6px; border-bottom: 2px solid #34d399">Chat</span
+              ><span style="padding: 10px 6px; color: #93a4ad">Hands</span
+              ><span style="padding: 10px 6px; color: #93a4ad">Agenda</span
+              ><span style="padding: 10px 6px; color: #93a4ad">Docs (4)</span>
+            </div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 12px; font-size: 15px">
+              <div style="font-size: 14px; color: #93a4ad">Joe G is writing a poll…</div>
+            </div>
+            <div style="display: flex; gap: 10px">
+              <label style="flex: 1"
+                ><span
+                  style="
+                    position: absolute;
+                    width: 1px;
+                    height: 1px;
+                    overflow: hidden;
+                    clip-path: inset(50%);
+                  "
+                  >Message</span
+                ><input
+                  placeholder="Write a message"
+                  style="
+                    width: 100%;
+                    box-sizing: border-box;
+                    height: 48px;
+                    padding: 0 14px;
+                    border-radius: 10px;
+                    border: 1px solid #2c3d47;
+                    background: #0b1215;
+                    color: #e7eef1;
+                    font-size: 15px;
+                  "
+              /></label>
+              <button
+                type="button"
+                style="
+                  height: 48px;
+                  padding: 0 18px;
+                  border-radius: 10px;
+                  border: 0;
+                  background: #34d399;
+                  color: #052e1f;
+                  font-size: 15px;
+                  font-weight: 600;
+                "
+              >
+                Send
+              </button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+      class Component extends DCLogic {
+        renderVals() {
+          const P = { JG: '#fbbf24', AM: '#93c5fd', RK: '#c4b5fd', ST: '#f9a8d4' };
+          const who = (list) => list.map((i) => ({ i, c: P[i], name: i }));
+          const rail = [
+            ['Mute', 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3'],
+            ['Camera', 'M16 13l5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'],
+            ['Present', 'M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM12 13V7M9 10l3-3 3 3M8 21h8M12 17v4'],
+            ['Hand', 'M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15'],
+            ['React', 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01'],
+            ['Chat', 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
+            ['More', 'M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0'],
+          ].map(([label, d]) => ({ label, d, bg: label === 'Chat' ? '#34d399' : 'transparent', fg: label === 'Chat' ? '#052e1f' : '#e7eef1' }));
+          const drafts = [{ n: 1, label: 'Tuesday' }, { n: 2, label: 'Thursday' }, { n: 3, label: 'Friday' }, { n: 4, label: '' }];
+          void who;
+          return { rail, drafts };
+        }
+      }
+    </script>
+  </body>
+</html>

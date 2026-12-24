@@ -889,3 +889,67 @@ main > section#facts {
     height: 48rem;
   }
 }
+
+/* ---- the whiteboard of the office suite, and the note of the storage --------------------- */
+
+/* The amber of the whiteboard window in the guide. */
+.office-app[data-app='whiteboard'] {
+  --office-app: #b07100;
+}
+
+/* The picture of the whiteboard is taller: it shows the tool bar at the foot of each window. */
+.office-app[data-app='whiteboard'] .office-shot {
+  aspect-ratio: 2528 / 1248;
+}
+
+/* A fifth app takes the full row, so the grid has no gap at its end. */
+@media (min-width: 800px) {
+  .office > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+.storage-note {
+  margin-block: var(--space-gap);
+  padding: 1.25rem 1.5rem;
+  border: 1px solid color-mix(in oklch, var(--site-accent) 40%, transparent);
+  border-radius: 0.75rem;
+  background: var(--site-accent-soft);
+}
+
+.storage-note h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.storage-note p {
+  margin: 0;
+}
+
+/* The frame of the versions demo: the whiteboard and the panel side by side, or one above the
+   other on a narrow screen. */
+.storage-demo {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.storage-demo iframe {
+  display: block;
+  width: 100%;
+  height: 1000px;
+  border: 0;
+}
+
+@media (min-width: 900px) {
+  .storage-demo iframe {
+    height: 680px;
+  }
+}
+
+.storage-demo-caption {
+  margin-top: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
