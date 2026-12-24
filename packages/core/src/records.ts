@@ -62,6 +62,29 @@ function rankAt(siblings: DocRecord[], index: number): string {
   return rankBetween(before, siblings[next]?.rank)
 }
 
+/**
+ * Puts one record of each parent loop under the root. Each record has one parent, so each loop is
+ * a cycle of a functional graph. Break each cycle at its smallest id. The cycles do not share
+ * records, so the order of the walk does not change the result.
+ */
+function breakLoops(parents: Map<string, string | null>): void {
+  const done = new Set<string>()
+  for (const start of parents.keys()) {
+    const path = new Set<string>()
+    let id: string | null = start
+    while (id !== null && !done.has(id)) {
+      path.add(id)
+      done.add(id)
+      id = parents.get(id) ?? null
+    }
+    // The walk came back to its own path: the records from `id` to the end of it are a loop.
+    if (id === null || !path.has(id)) continue
+    const walked = [...path]
+    const loop = walked.slice(walked.indexOf(id))
+    parents.set(loop.sort(compareRanks)[0]!, null)
+  }
+}
+
 /** The records in the map of a document. */
 export class Records {
   /**
@@ -286,31 +309,10 @@ export class Records {
   private parents(records: DocRecord[] = this.all()): Map<string, string | null> {
     const live = new Set(records.map(record => record.id))
     const parents = new Map<string, string | null>()
-    for (const record of records) {
-      parents.set(
-        record.id,
-        record.parent !== null && live.has(record.parent) ? record.parent : null,
-      )
+    for (const { id, parent } of records) {
+      parents.set(id, parent !== null && live.has(parent) ? parent : null)
     }
-    // Each record has one parent, so each loop is a cycle of a functional graph. Break each cycle
-    // at its smallest id. The cycles do not share records, so the order of the walk does not
-    // change the result.
-    const done = new Set<string>()
-    for (const start of [...live].sort(compareRanks)) {
-      const path: string[] = []
-      const onPath = new Set<string>()
-      let id: string | null = start
-      while (id !== null && !done.has(id) && !onPath.has(id)) {
-        path.push(id)
-        onPath.add(id)
-        id = parents.get(id) ?? null
-      }
-      if (id !== null && onPath.has(id)) {
-        const cycle = path.slice(path.indexOf(id))
-        parents.set(cycle.sort(compareRanks)[0]!, null)
-      }
-      for (const visited of path) done.add(visited)
-    }
+    breakLoops(parents)
     return parents
   }
 }

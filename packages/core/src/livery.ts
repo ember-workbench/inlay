@@ -242,21 +242,24 @@ const ROOM_COLOURS = ['accent', 'accentForeground', 'background', 'foreground', 
 /** A control character, a format character (for example a change of the text direction), or a line break. */
 const NOT_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 
-/** The value of `field`, or the reason why it is not valid. */
-function roomField(field: keyof RoomLiveryValue, value: unknown): string | Error {
-  const invalid = () =>
-    new Error(`The ${field} "${String(value)}" of the room livery is not valid.`)
-  if (typeof value !== 'string') return invalid()
+/** `value` as the document keeps it, or undefined when it is not valid for `field`. */
+function roomText(field: keyof RoomLiveryValue, value: string): string | undefined {
   switch (field) {
     case 'brand':
-      return value.length <= ROOM_BRAND_LIMIT && !NOT_TEXT.test(value) ? value : invalid()
+      return value.length <= ROOM_BRAND_LIMIT && !NOT_TEXT.test(value) ? value : undefined
     case 'radius':
-      return ROOM_RADII.includes(value) ? value : invalid()
+      return ROOM_RADII.find(radius => radius === value)
     case 'font':
-      return ROOM_FONTS.some(entry => entry.font === value) ? value : invalid()
+      return ROOM_FONTS.find(entry => entry.font === value)?.font
     default:
-      return HEX.test(value) ? value.toLowerCase() : invalid()
+      return HEX.test(value) ? value.toLowerCase() : undefined
   }
+}
+
+/** The value of `field`, or the reason why it is not valid. */
+function roomField(field: keyof RoomLiveryValue, value: unknown): string | Error {
+  const text = typeof value === 'string' ? roomText(field, value) : undefined
+  return text ?? new Error(`The ${field} "${String(value)}" of the room livery is not valid.`)
 }
 
 /** The fields of a room livery, each checked; the first problem when one is not valid. */
