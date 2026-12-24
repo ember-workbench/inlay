@@ -2,6 +2,7 @@ import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
+import { isDestroying } from '@ember/destroyable'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type { TOC } from '@ember/component/template-only'
@@ -1113,22 +1114,30 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   override willDestroy(): void {
     super.willDestroy()
     this.voice?.stop()
+    for (const attachment of this.attachments) URL.revokeObjectURL(attachment.url)
   }
 
   addImages = async (files: readonly File[]) => {
     this.attachError = ''
     for (const file of files) {
-      if (this.attachments.length >= AGENT_LIMITS.images) {
-        this.attachError = `A message has ${AGENT_LIMITS.images} images or fewer.`
-        return
-      }
+      if (this.#hasEachImage()) return
       const read = await readImage(file)
+      if (isDestroying(this)) return
       if (typeof read === 'string') {
         this.attachError = read
         continue
       }
+      // A different drop can add images while the page reads this one.
+      if (this.#hasEachImage()) return
       this.attachments = [...this.attachments, { image: read, url: URL.createObjectURL(file) }]
     }
+  }
+
+  /** True when the message has the most images. The page then says so. */
+  #hasEachImage(): boolean {
+    if (this.attachments.length < AGENT_LIMITS.images) return false
+    this.attachError = `A message has ${AGENT_LIMITS.images} images or fewer.`
+    return true
   }
 
   removeAttachment = (attachment: Attachment) => {
@@ -1201,7 +1210,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   /** Enter sends the answer; Shift and Enter makes a new line, for a list. */
   sendOnEnter = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.shiftKey) return
+    // An Enter of an input method ends a word, for example in Japanese: it does not send.
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
     void this.send(event)
   }
 
