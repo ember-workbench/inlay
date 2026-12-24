@@ -47,6 +47,10 @@ const MAX_POSITIONS = 10_000
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null
+}
+
 function isPosition(value: unknown): value is Position {
   if (!Array.isArray(value) || value.length < 2 || value.length > 3) return false
   const [lng, lat] = value as unknown[]
@@ -71,25 +75,33 @@ function isRings(value: unknown): value is Position[][] {
   )
 }
 
+/** True for the positions of a LineString. */
+function isLineString(value: unknown): value is Position[] {
+  return isLine(value, 2) && value.length <= MAX_POSITIONS
+}
+
 /** The geometry, when it is a valid Point, LineString or Polygon. A peer is not trusted. */
 function readGeometry(value: unknown): MapGeometry | null {
-  if (typeof value !== 'object' || value === null) return null
+  if (!isObject(value)) return null
   const { type, coordinates } = value as { type?: unknown; coordinates?: unknown }
   if (type === 'Point' && isPosition(coordinates)) return { type, coordinates }
-  if (type === 'LineString' && isLine(coordinates, 2) && coordinates.length <= MAX_POSITIONS) {
-    return { type, coordinates }
-  }
+  if (type === 'LineString' && isLineString(coordinates)) return { type, coordinates }
   if (type === 'Polygon' && isRings(coordinates)) return { type, coordinates }
   return null
 }
 
+const isMode = (mode: unknown): mode is string => typeof mode === 'string' && MODES.has(mode)
+
+const isLabel = (label: unknown): label is string =>
+  typeof label === 'string' && label.length <= 200
+
 /** The properties that the document keeps: the mode, a label, and the radius of a circle. */
 function readProperties(value: unknown): JsonObject | null {
-  if (typeof value !== 'object' || value === null) return null
+  if (!isObject(value)) return null
   const { mode, label, radiusKilometers } = value as Record<string, unknown>
-  if (typeof mode !== 'string' || !MODES.has(mode)) return null
+  if (!isMode(mode)) return null
   const properties: JsonObject = { mode }
-  if (typeof label === 'string' && label.length <= 200) properties['label'] = label
+  if (isLabel(label)) properties['label'] = label
   if (typeof radiusKilometers === 'number' && Number.isFinite(radiusKilometers)) {
     properties['radiusKilometers'] = radiusKilometers
   }
@@ -115,6 +127,13 @@ function isTransient(feature: MapFeature): boolean {
 
 function same(a: JsonValue, b: JsonValue): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** True when the record has the same geometry and the same properties as the feature. */
+function isStored(record: DocRecord, { geometry, properties }: StoredFeature): boolean {
+  return (
+    same(record['geometry'] ?? null, geometry) && same(record['properties'] ?? null, properties)
+  )
 }
 
 export interface DrawSyncOptions {
@@ -154,11 +173,15 @@ export function drawSync(map: Records, options: DrawSyncOptions = {}): DrawSync 
     const fields = { geometry: feature.geometry, properties: feature.properties }
     const record = map.get(feature.id)
     if (!record) map.put({ id: feature.id, ...fields }, {}, origin)
-    else if (
-      !same(record['geometry'] ?? null, fields.geometry) ||
-      !same(record['properties'] ?? null, fields.properties)
-    ) {
-      map.patch(feature.id, fields, origin)
+    else if (!isStored(record, feature)) map.patch(feature.id, fields, origin)
+  }
+
+  /** Removes the features that Draw showed, and that are not in `ids`. */
+  function removeOthers(ids: Set<string>): void {
+    for (const id of [...shown]) {
+      if (ids.has(id)) continue
+      shown.delete(id)
+      if (map.get(id)) map.remove(id, origin)
     }
   }
 
@@ -175,11 +198,7 @@ export function drawSync(map: Records, options: DrawSyncOptions = {}): DrawSync 
         if (typeof feature.id === 'string') ids.add(feature.id)
         write(feature)
       }
-      for (const id of [...shown]) {
-        if (ids.has(id)) continue
-        shown.delete(id)
-        if (map.get(id)) map.remove(id, origin)
-      }
+      removeOthers(ids)
     },
     add: write,
     subscribe: listener =>
@@ -198,20 +217,23 @@ function finite(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 }
 
+function isCamera(camera: { [key in keyof Camera]: unknown }): camera is Camera {
+  const { lng, lat, zoom, bearing, pitch } = camera
+  return (
+    finite(lng, -1e4, 1e4) &&
+    finite(lat, -90, 90) &&
+    finite(zoom, 0, 30) &&
+    finite(bearing, -1e4, 1e4) &&
+    finite(pitch, 0, 90)
+  )
+}
+
 /** The camera in a view of the awareness, or null when it is not a valid camera. */
 export function readCamera(value: unknown): Camera | null {
-  if (typeof value !== 'object' || value === null) return null
+  if (!isObject(value)) return null
   const { lng, lat, zoom, bearing, pitch } = value as Record<string, unknown>
-  if (
-    !finite(lng, -1e4, 1e4) ||
-    !finite(lat, -90, 90) ||
-    !finite(zoom, 0, 30) ||
-    !finite(bearing, -1e4, 1e4) ||
-    !finite(pitch, 0, 90)
-  ) {
-    return null
-  }
-  return { lng, lat, zoom, bearing, pitch }
+  const camera = { lng, lat, zoom, bearing, pitch }
+  return isCamera(camera) ? camera : null
 }
 
 /** True when the two cameras are the same, with a small tolerance. */
