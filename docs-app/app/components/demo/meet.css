@@ -640,6 +640,15 @@ body:has(.meet-page) {
   padding: 1.5rem;
 }
 
+/* The card of the poll has the height of its content. */
+.meet-document[data-kind='poll'] {
+  padding: 3rem 2rem;
+}
+
+.meet-document > .inlay-poll {
+  flex: none;
+}
+
 /* The code editor takes the height of the pane. The component has no class of its own. */
 .meet-document [data-test-inlay-code] {
   display: flex;
@@ -1984,6 +1993,23 @@ body:has(.meet-page) {
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: inherit;
+}
+
+/* The mark of a poll, in its tab: the votes, or Draft or Closed. */
+.meet-page .meet-poll-badge {
+  height: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #12352a;
+  color: #6ee7b7;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.21;
+}
+
+.meet-page .meet-poll-badge:is([data-state='Draft'], [data-state='Closed']) {
+  background: #2a2f33;
+  color: #cbd5db;
 }
 
 /* The bar of the presenter, below the document tabs. */

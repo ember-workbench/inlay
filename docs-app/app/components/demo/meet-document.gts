@@ -8,6 +8,7 @@ import type { IconNode } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc } from '@inlay-ts/core'
 import type { Kind } from '@inlay-ts/core'
+import type { PollDraft } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import { DocsPane, seedDocs } from './docs.gts'
 import { BOARD, SHEETS, SLIDES } from './icons.ts'
@@ -22,7 +23,6 @@ import {
   seedCode,
   seedForm,
   seedOutline,
-  seedPoll,
 } from './simple.gts'
 import { SlidesPane, seedSlides } from './slides.gts'
 import { WhiteboardPane, seedWhiteboard } from './whiteboard.gts'
@@ -112,7 +112,17 @@ export const MEET_KINDS: readonly MeetKind[] = [
   },
   { id: 'code', title: 'Code', hint: 'One file for all', icon: CODE, seed: seedCode },
   { id: 'map', title: 'Map', hint: 'Points and areas', icon: MAP, seed: seedMap },
-  { id: 'poll', title: 'Poll', hint: 'One question, one vote', icon: POLL, seed: seedPoll },
+  {
+    id: 'poll',
+    title: 'Poll',
+    hint: 'One question, one vote',
+    icon: POLL,
+    // No question: the person writes it in the form of the poll.
+    seed: handle => {
+      createDoc(handle, 'poll')
+      handle.map(DEMO_MAP).set('title', 'Poll')
+    },
+  },
   { id: 'form', title: 'Form', hint: 'Answers in fields', icon: FORM, seed: seedForm },
 ]
 
@@ -174,7 +184,14 @@ export const MeetDocument = <template>
     {{else if (is @kind 'map')}}
       <MapPane @handle={{@handle}} @label='Map of {{@name}}' @readOnly={{@readOnly}} />
     {{else if (is @kind 'poll')}}
-      <PollPane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} aria-label='Poll' />
+      <PollPane
+        @handle={{@handle}}
+        @name={{@name}}
+        @readOnly={{@readOnly}}
+        @showVoters={{true}}
+        @draft={{@pollDraft}}
+        @onAnnounce={{@onPollStart}}
+      />
     {{else if (is @kind 'form')}}
       <FormPane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{/if}}
@@ -191,5 +208,9 @@ export const MeetDocument = <template>
      * it. A screen reader reads the content. Slides has its own stage form (`SlidesStage`).
      */
     readOnly?: boolean
+    /** The draft of the person for a poll. The page keeps it while the person is on other tabs. */
+    pollDraft?: PollDraft | undefined
+    /** Tells the others in the chat that a poll started. */
+    onPollStart?: ((question: string) => void) | undefined
   }
 }>

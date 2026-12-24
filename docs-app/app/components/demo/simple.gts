@@ -16,6 +16,7 @@ import { mountCode } from '@inlay-ts/codemirror'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { PresenceAwareness } from '@inlay-ts/core'
 import { Code, Outline, Poll } from '@inlay-ts/ember'
+import type { PollSignature } from '@inlay-ts/ember'
 import { formAnswers } from '@inlay-ts/formwright'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
@@ -27,12 +28,10 @@ const formOf = (handle: DocHandle) =>
   formAnswers(openDoc(handle, 'form'), { read: get, write: set })
 const awarenessOf = (handle: DocHandle): PresenceAwareness => handle.awareness
 
-/** A different poll user for each pane and each browser, so each pane has its own vote. */
-const USERS = new Map<string, string>()
-function userOf(name: string): string {
-  const user = USERS.get(name) ?? `${name.toLowerCase()}-${crypto.randomUUID()}`
-  USERS.set(name, user)
-  return user
+/** The id of the person of this handle: the page writes it in the awareness. */
+const personOf = (handle: DocHandle): string => {
+  const person = awarenessOf(handle).getStates().get(handle.awareness.clientId)?.['person']
+  return typeof person === 'string' ? person : ''
 }
 
 export function seedOutline(handle: DocHandle): void {
@@ -120,8 +119,20 @@ export const OutlinePane = <template>
 
 /** Give it a name: `aria-label`, or `aria-labelledby`. */
 export const PollPane = <template>
-  <Poll @poll={{pollOf @handle}} @user={{userOf @name}} @readOnly={{@readOnly}} ...attributes />
-</template> satisfies TOC<Pane>
+  <Poll
+    @poll={{pollOf @handle}}
+    @user={{personOf @handle}}
+    @awareness={{awarenessOf @handle}}
+    @readOnly={{@readOnly}}
+    @showVoters={{@showVoters}}
+    @draft={{@draft}}
+    @onAnnounce={{@onAnnounce}}
+    ...attributes
+  />
+</template> satisfies TOC<{
+  Args: Pane['Args'] & Pick<PollSignature['Args'], 'showVoters' | 'draft' | 'onAnnounce'>
+  Element: Pane['Element']
+}>
 
 export const FormPane = <template>
   {{#let (formOf @handle) as |form|}}

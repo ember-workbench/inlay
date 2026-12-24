@@ -42,15 +42,25 @@ export type {
 } from './meeting'
 export { MemoryAwareness, MemoryMap } from './memory'
 export { Poll } from './poll'
-export type { PollHandle, PollOption, PollState } from './poll'
+export type {
+  PollCreator,
+  PollHandle,
+  PollOption,
+  PollSettings,
+  PollState,
+  PollTurnout,
+} from './poll'
 export {
   FALLBACK_COLOR,
   cursors,
+  peopleHere,
   selections,
   setCursor,
   setSelection,
   setView,
+  setWriting,
   views,
+  writers,
 } from './presence'
 export type { Cursor, CursorPoint, Peer, PeerUser, PresenceAwareness, Selection } from './presence'
 export { compareRanks, isRank, rankBetween } from './rank'

@@ -49,6 +49,9 @@ meeting.messages() // [{ id: 'm1', user: 'ana', name: 'Ana Lima', text: 'Hello',
 The order is the time `at` of the writer, then the id. So two messages at the same time keep one
 order on each peer. A peer with a wrong clock puts its messages in a wrong place.
 
+A message can have a `document`: the id of a document of the meeting. The panel shows that
+message as a card, with a button that opens the document.
+
 ## The transcript
 
 The transcript keeps one key for each line: a sentence of one person, as plain text. A line has

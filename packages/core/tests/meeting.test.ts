@@ -499,3 +499,17 @@ describe('the livery of a room (2026-12-17)', () => {
     expect(meeting.livery()).toEqual(acme)
   })
 })
+
+describe('a chat message about a document', () => {
+  it('keeps the id of the document, and drops an id that is not text', () => {
+    const handle = memoryHandle()
+    const meeting = createDoc(handle, 'meeting')
+    const base = { user: 'ana', name: 'Ana', text: 'Which day?', at: 1 }
+    meeting.say({ ...base, id: 'm1', document: 'd-1' })
+    handle.map('meeting:chat').set('m2', { ...base, id: 'm2', document: 7 })
+    expect(meeting.messages()).toEqual([
+      { ...base, id: 'm1', document: 'd-1' },
+      { ...base, id: 'm2' },
+    ])
+  })
+})
