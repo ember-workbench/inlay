@@ -279,8 +279,8 @@ function contextText(turn: AgentTurn): string {
   ].join('\n')
 }
 
-/** The messages of the API, from the conversation of the turn. */
-export function turnMessages(turn: AgentTurn): BetaMessageParam[] {
+/** The conversation as messages of the API. Messages of one role in a row become one. */
+function conversation(turn: AgentTurn): BetaMessageParam[] {
   const messages: BetaMessageParam[] = []
   // The API starts with a message of the user. The greeting of the agent goes in the next one.
   let lead = ''
@@ -298,22 +298,34 @@ export function turnMessages(turn: AgentTurn): BetaMessageParam[] {
       lead = ''
     }
   }
+  return messages
+}
+
+/** The messages of the API, from the conversation of the turn. */
+export function turnMessages(turn: AgentTurn): BetaMessageParam[] {
+  const messages = conversation(turn)
   const last = messages.at(-1)!
-  const content: BetaContentBlockParam[] = []
-  turn.images.forEach((image, index) => {
-    content.push({
+  last.content = [
+    ...turn.images.flatMap(imageBlocks),
+    { type: 'text', text: `${String(last.content)}\n\n${contextText(turn)}` },
+  ]
+  return messages
+}
+
+/** An image of the turn, and the colours that the page counted in it. */
+function imageBlocks(image: AgentTurn['images'][number], index: number): BetaContentBlockParam[] {
+  const name = image.name ? ` (${image.name})` : ''
+  const colours = image.colours.join(', ') || 'none'
+  return [
+    {
       type: 'image',
       source: { type: 'base64', media_type: image.mediaType, data: image.data },
-    })
-    const name = image.name ? ` (${image.name})` : ''
-    content.push({
+    },
+    {
       type: 'text',
-      text: `Image ${index + 1}${name}: the main colours that the page counted, the most first: ${image.colours.join(', ') || 'none'}.`,
-    })
-  })
-  content.push({ type: 'text', text: `${String(last.content)}\n\n${contextText(turn)}` })
-  last.content = content
-  return messages
+      text: `Image ${index + 1}${name}: the main colours that the page counted, the most first: ${colours}.`,
+    },
+  ]
 }
 
 /** The text of a site report for the model. The text of the site is data. */
@@ -340,6 +352,118 @@ function errorText(error: unknown): string {
   return String(error)
 }
 
+type Emit = (event: AgentEvent) => void
+type ToolUse = Extract<BetaContentBlock, { type: 'tool_use' }>
+
+/** Streams the text of the replies. The text of an earlier call ends with a blank line. */
+function replyWriter(emit: Emit) {
+  let wrote = false
+  let gap = false
+  let replied = false
+  return {
+    text(text: string): void {
+      if (text === '') return
+      if (gap) {
+        emit({ type: 'text', text: '\n\n' })
+        gap = false
+      }
+      wrote = true
+      replied = true
+      emit({ type: 'text', text })
+    },
+    /** Ends one call. True when the model wrote a text in it. */
+    end(): boolean {
+      const said = replied
+      if (wrote) gap = true
+      replied = false
+      return said
+    },
+  }
+}
+
+/** The tools of one turn: they keep the draft and count the site loads. */
+function turnTools(turn: AgentTurn, options: TurnOptions, emit: Emit, signal: AbortSignal) {
+  const sites = options.sites ?? 3
+  let loads = 0
+  let draft = turn.draft
+
+  const inspectSite = async (input: Input): Promise<BetaToolResultBlockParam['content']> => {
+    const url = publicSiteAddress(String(input['url'] ?? ''))
+    if (!url) throw new Error('The address is not of a public site. Ask the host for another.')
+    if (loads >= sites || (options.allowSite && !options.allowSite()))
+      throw new Error('The limit of site loads is used up. Ask the host for a screenshot.')
+    loads += 1
+    emit({ type: 'status', text: `Reading ${url.hostname}` })
+    const report = await options.inspector.inspect(url, signal)
+    const content: BetaToolResultBlockParam['content'] = [{ type: 'text', text: siteText(report) }]
+    if (report.screenshot)
+      content.push({
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/jpeg', data: report.screenshot },
+      })
+    return content
+  }
+
+  const change = (name: string, input: Input): string => {
+    const op = toolOp(name, input)
+    if (!op) throw new Error(`The tool "${name}" is not known.`)
+    draft = applySetupOp(draft, op)
+    emit({ type: 'op', op })
+    return `Done. ${draftText(draft)}`
+  }
+
+  /** The result of one tool call. An error of a tool is a result too: the model reads it. */
+  const runTool = async ({ id, name, input }: ToolUse): Promise<BetaToolResultBlockParam> => {
+    options.onTool?.(name)
+    const fields = (input ?? {}) as Input
+    try {
+      const content = name === 'inspect_site' ? await inspectSite(fields) : change(name, fields)
+      return { type: 'tool_result', tool_use_id: id, content }
+    } catch (error) {
+      if (signal.aborted) throw error
+      return { type: 'tool_result', tool_use_id: id, is_error: true, content: errorText(error) }
+    }
+  }
+
+  return async (uses: ToolUse[]): Promise<BetaToolResultBlockParam[]> => {
+    const results: BetaToolResultBlockParam[] = []
+    for (const use of uses) results.push(await runTool(use))
+    return results
+  }
+}
+
+/** The event that ends the turn after `reply`, or undefined when the loop goes on. */
+function endOf(reply: ModelReply, uses: ToolUse[]): AgentEvent | undefined {
+  if (reply.stop_reason === 'refusal')
+    return {
+      type: 'error',
+      message: 'The agent cannot help with this request.',
+      fallback: false,
+    }
+  if (reply.stop_reason === 'pause_turn') return undefined
+  if (uses.length === 0) return { type: 'done' }
+  if (reply.stop_reason === 'max_tokens')
+    return { type: 'error', message: 'The reply of the agent was too long.', fallback: true }
+  return undefined
+}
+
+const tooManySteps = (): AgentEvent => ({
+  type: 'error',
+  message: 'The agent took too many steps for one turn.',
+  fallback: false,
+})
+
+/** True when each tool only changed the draft, with no error. */
+const onlyChanges = (uses: ToolUse[], results: BetaToolResultBlockParam[]): boolean =>
+  uses.every(use => DRAFT_TOOLS.has(use.name)) && results.every(result => result.is_error !== true)
+
+/** Adds the tokens of one call to the usage of the turn. */
+function addUsage(usage: TurnUsage, { usage: tokens }: ModelReply, options: TurnOptions): void {
+  usage.input += tokens.input_tokens
+  usage.output += tokens.output_tokens
+  options.onUsage?.(tokens.input_tokens + tokens.output_tokens)
+}
+
 /**
  * Runs one turn. `emit` gets each event; the last one is `done` or `error`. Returns the tokens
  * that the turn used.
@@ -352,109 +476,28 @@ export async function runTurn(
   const usage: TurnUsage = { input: 0, output: 0 }
   const signal = options.signal ?? new AbortController().signal
   const calls = options.calls ?? 12
-  const sites = options.sites ?? 3
-  let loads = 0
-  let draft = turn.draft
   const messages = turnMessages(turn)
-  // Text of an earlier call ends with a blank line before the next text.
-  let wrote = false
-  let gap = false
-
-  const runTool = async (
-    name: string,
-    input: Input,
-  ): Promise<BetaToolResultBlockParam['content']> => {
-    if (name === 'inspect_site') {
-      const url = publicSiteAddress(String(input['url'] ?? ''))
-      if (!url) throw new Error('The address is not of a public site. Ask the host for another.')
-      if (loads >= sites || (options.allowSite && !options.allowSite()))
-        throw new Error('The limit of site loads is used up. Ask the host for a screenshot.')
-      loads += 1
-      emit({ type: 'status', text: `Reading ${url.hostname}` })
-      const report = await options.inspector.inspect(url, signal)
-      const content: BetaToolResultBlockParam['content'] = [
-        { type: 'text', text: siteText(report) },
-      ]
-      if (report.screenshot)
-        content.push({
-          type: 'image',
-          source: { type: 'base64', media_type: 'image/jpeg', data: report.screenshot },
-        })
-      return content
-    }
-    const op = toolOp(name, input)
-    if (!op) throw new Error(`The tool "${name}" is not known.`)
-    draft = applySetupOp(draft, op)
-    emit({ type: 'op', op })
-    return `Done. ${draftText(draft)}`
+  const writer = replyWriter(emit)
+  const runTools = turnTools(turn, options, emit, signal)
+  const end = (event: AgentEvent): TurnUsage => {
+    emit(event)
+    return usage
   }
 
   for (let call = 0; call < calls; call++) {
-    let replied = false
-    const reply = await options.model.call(
-      { system: SYSTEM_PROMPT, tools: TOOLS, messages },
-      text => {
-        if (text === '') return
-        if (gap) {
-          emit({ type: 'text', text: '\n\n' })
-          gap = false
-        }
-        wrote = true
-        replied = true
-        emit({ type: 'text', text })
-      },
-      signal,
-    )
-    usage.input += reply.usage.input_tokens
-    usage.output += reply.usage.output_tokens
-    options.onUsage?.(reply.usage.input_tokens + reply.usage.output_tokens)
-    if (wrote) gap = true
-
-    if (reply.stop_reason === 'refusal') {
-      emit({ type: 'error', message: 'The agent cannot help with this request.', fallback: false })
-      return usage
-    }
-    if (reply.stop_reason === 'pause_turn') {
-      messages.push({ role: 'assistant', content: reply.content })
-      continue
-    }
+    const request = { system: SYSTEM_PROMPT, tools: TOOLS, messages }
+    const reply = await options.model.call(request, writer.text, signal)
+    addUsage(usage, reply, options)
+    const replied = writer.end()
     const uses = reply.content.filter(block => block.type === 'tool_use')
-    if (uses.length === 0) {
-      emit({ type: 'done' })
-      return usage
-    }
-    if (reply.stop_reason === 'max_tokens') {
-      emit({ type: 'error', message: 'The reply of the agent was too long.', fallback: true })
-      return usage
-    }
+    const last = endOf(reply, uses)
+    if (last) return end(last)
     messages.push({ role: 'assistant', content: reply.content })
-    const results: BetaToolResultBlockParam[] = []
-    for (const use of uses) {
-      options.onTool?.(use.name)
-      try {
-        const content = await runTool(use.name, (use.input ?? {}) as Input)
-        results.push({ type: 'tool_result', tool_use_id: use.id, content })
-      } catch (error) {
-        if (signal.aborted) throw error
-        results.push({
-          type: 'tool_result',
-          tool_use_id: use.id,
-          is_error: true,
-          content: errorText(error),
-        })
-      }
-    }
+    if (reply.stop_reason === 'pause_turn') continue
+    const results = await runTools(uses)
     // The reply is said and each change is done: a second call only makes the host wait.
-    const finished =
-      replied &&
-      uses.every(use => DRAFT_TOOLS.has(use.name)) &&
-      results.every(result => result.is_error !== true)
-    if (finished) {
-      emit({ type: 'done' })
-      return usage
-    }
+    if (replied && onlyChanges(uses, results)) return end({ type: 'done' })
     messages.push({ role: 'user', content: results })
   }
-  emit({ type: 'error', message: 'The agent took too many steps for one turn.', fallback: false })
-  return usage
+  return end(tooManySteps())
 }

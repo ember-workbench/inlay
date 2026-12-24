@@ -29,13 +29,19 @@ export function publicWebAddress(address: string): URL {
   } catch {
     throw refuse()
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw refuse()
-  if (url.username !== '' || url.password !== '' || url.port !== '') throw refuse()
-  const host = url.hostname.replace(/^\[|\]$/gu, '')
-  // The connection asks no resolver for an IP address, so the check of it is here.
-  if (isIP(host) !== 0 ? privateAddress(host) : !host.includes('.') || host.endsWith('.localhost'))
-    throw refuse()
+  if (!isPlainWeb(url) || !publicHost(url.hostname.replace(/^\[|\]$/gu, ''))) throw refuse()
   return url
+}
+
+/** True for http or https on the default port, with no user and no password. */
+const isPlainWeb = ({ protocol, username, password, port }: URL): boolean =>
+  (protocol === 'http:' || protocol === 'https:') && username + password + port === ''
+
+/** True for a public IP address, and for a name that can be public. */
+function publicHost(host: string): boolean {
+  // The connection asks no resolver for an IP address, so the check of it is here.
+  if (isIP(host) !== 0) return !privateAddress(host)
+  return host.includes('.') && !host.endsWith('.localhost')
 }
 
 const ENTITIES: Record<string, string> = {
@@ -47,21 +53,19 @@ const ENTITIES: Record<string, string> = {
   nbsp: ' ',
 }
 
+/** The character of a number such as `#65` or `#x41`. Empty for a number with no character. */
+function character(name: string): string {
+  const hex = name[1]?.toLowerCase() === 'x'
+  const code = Number.parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10)
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+}
+
 /** Plain text of one line from the text of an attribute or of a title. */
 function plain(text: string): string {
   return text
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/giu, (whole, name: string) => {
-      if (name.startsWith('#')) {
-        const code = Number.parseInt(
-          name.slice(name[1]?.toLowerCase() === 'x' ? 2 : 1),
-          name[1]?.toLowerCase() === 'x' ? 16 : 10,
-        )
-        return Number.isInteger(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : ''
-      }
-      return ENTITIES[name.toLowerCase()] ?? whole
-    })
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/giu, (whole, name: string) =>
+      name.startsWith('#') ? character(name) : (ENTITIES[name.toLowerCase()] ?? whole),
+    )
     .replace(/\s+/gu, ' ')
     .trim()
 }
@@ -93,33 +97,44 @@ function titleText(head: string): string {
 // A name starts only where no name is before it, so a long name is read one time.
 const ATTRIBUTE = /(?<![a-z:_-])([a-z:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu
 
-/** The preview that the head of `html` gives for the page at `url`, or null with no title. */
-export function readPreview(html: string, url: URL): LinkPreview | null {
-  const head = html.slice(0, MOST_BYTES).split(/<\/head\s*>|<body[\s>]/iu)[0] ?? ''
+/** The attributes of a tag. The last one of a name stays. */
+function attributesOf(tag: string): Map<string, string> {
+  const attributes = new Map<string, string>()
+  for (const [, name = '', ...values] of tag.matchAll(ATTRIBUTE))
+    attributes.set(name.toLowerCase(), values.find(value => value !== undefined) ?? '')
+  return attributes
+}
+
+/** The `<meta>` tags of `head`, by name. The first one of a name stays. */
+function metaOf(head: string): Map<string, string> {
   const meta = new Map<string, string>()
   for (const { at, end } of tags(head, /<meta\s/giu)) {
-    const attributes = new Map<string, string>()
-    for (const match of head.slice(at, end).matchAll(ATTRIBUTE))
-      attributes.set((match[1] ?? '').toLowerCase(), match[2] ?? match[3] ?? match[4] ?? '')
+    const attributes = attributesOf(head.slice(at, end))
     const name = (attributes.get('property') ?? attributes.get('name') ?? '').toLowerCase()
     const content = attributes.get('content')
     if (name !== '' && content !== undefined && !meta.has(name)) meta.set(name, plain(content))
   }
+  return meta
+}
+
+/** The address of a picture, or null when it is not an https address. */
+function pictureOf(address: string | undefined, url: URL): string | null {
+  if (!address || !URL.canParse(address, url)) return null
+  const picture = new URL(address, url)
+  return picture.protocol === 'https:' ? picture.href.slice(0, 2000) : null
+}
+
+/** The preview that the head of `html` gives for the page at `url`, or null with no title. */
+export function readPreview(html: string, url: URL): LinkPreview | null {
+  const head = html.slice(0, MOST_BYTES).split(/<\/head\s*>|<body[\s>]/iu)[0] ?? ''
+  const meta = metaOf(head)
   const title = meta.get('og:title') || plain(titleText(head))
   if (title === '') return null
-  let image: string | null = null
-  try {
-    const found = meta.get('og:image')
-    const address = found ? new URL(found, url) : null
-    if (address?.protocol === 'https:') image = address.href.slice(0, 2000)
-  } catch {
-    image = null
-  }
   return {
     url: url.href,
     title: title.slice(0, 200),
     description: (meta.get('og:description') || meta.get('description') || '').slice(0, 300),
-    image,
+    image: pictureOf(meta.get('og:image'), url),
     site: (meta.get('og:site_name') || url.hostname).slice(0, 80),
   }
 }
@@ -162,30 +177,39 @@ export function publicFetcher(options: PublicFetcherOptions = {}): PageFetcher {
     let url = start
     for (let hop = 0; ; hop++) {
       const response = await get(url, signal)
-      const status = response.statusCode ?? 0
-      const location = response.headers.location
-      if (status >= 300 && status < 400 && location) {
-        response.destroy()
-        if (hop >= MOST_REDIRECTS) throw new Error('The page has too many redirects.')
-        url = publicWebAddress(new URL(location, url).href)
-        continue
-      }
-      if (status < 200 || status >= 300 || !/html/iu.test(response.headers['content-type'] ?? '')) {
-        response.destroy()
-        throw new Error('The address gives no page.')
-      }
-      const chunks: Buffer[] = []
-      let size = 0
-      for await (const chunk of response) {
-        chunks.push(chunk as Buffer)
-        size += (chunk as Buffer).length
-        // The head of a page is at its start: the rest is not necessary.
-        if (size >= MOST_BYTES) break
-      }
+      const location = redirectOf(response)
+      if (location === undefined) return pageText(response)
       response.destroy()
-      return Buffer.concat(chunks).toString('utf8')
+      if (hop >= MOST_REDIRECTS) throw new Error('The page has too many redirects.')
+      url = publicWebAddress(new URL(location, url).href)
     }
   }
+}
+
+/** The address of a redirect, or undefined for an answer that is not one. */
+function redirectOf({ statusCode = 0, headers }: IncomingMessage): string | undefined {
+  return statusCode >= 300 && statusCode < 400 ? headers.location || undefined : undefined
+}
+
+const isPage = ({ statusCode = 0, headers }: IncomingMessage): boolean =>
+  statusCode >= 200 && statusCode < 300 && /html/iu.test(headers['content-type'] ?? '')
+
+/** The start of a page as text. Throws for an answer that is not a page. */
+async function pageText(response: IncomingMessage): Promise<string> {
+  if (!isPage(response)) {
+    response.destroy()
+    throw new Error('The address gives no page.')
+  }
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of response) {
+    chunks.push(chunk as Buffer)
+    size += (chunk as Buffer).length
+    // The head of a page is at its start: the rest is not necessary.
+    if (size >= MOST_BYTES) break
+  }
+  response.destroy()
+  return Buffer.concat(chunks).toString('utf8')
 }
 
 /** The preview of the page at `address`, or null when the page gives none. */
