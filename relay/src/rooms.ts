@@ -144,11 +144,25 @@ export class Rooms {
     }
     if (this.now() - created < ROOM_LIFETIME_MS) return true
     if (this.now() < (this.#keepUntil.get(room) ?? 0)) return true
+    if (this.#purged.has(room)) return false
+    // The room can have a share code since this instance read its row.
+    await this.#readEnd(room)
+    if (this.now() < (this.#keepUntil.get(room) ?? 0)) return true
     if (!this.#purged.has(room)) {
       this.#purged.add(room)
       await this.purge(room)
     }
     return false
+  }
+
+  /** Reads the end of `room` that its share code gives. */
+  async #readEnd(room: string): Promise<void> {
+    const { rows } = await this.db.query<{ keep_until: Date | string | null }>(
+      'select keep_until from inlay_relay_rooms where room = $1',
+      [room],
+    )
+    const end = rows[0]?.keep_until
+    if (end) this.#keepUntil.set(room, new Date(end).getTime())
   }
 
   /**

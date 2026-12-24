@@ -165,3 +165,26 @@ describe('LimitedDocs', () => {
     assert.equal(docs.size, 0)
   })
 })
+
+describe('a room that gets a share code while a member is in it', () => {
+  it('stays open until the end of the code, and keeps its documents', async () => {
+    const db = await database()
+    const time = clock()
+    const rooms = new Rooms(db, time.now)
+    const room = 'inlay-demo:abcd1234'
+    assert.equal(await rooms.allow(room), true)
+    rooms.enter(room)
+    await storeUpdate(db, room, 'meeting')
+    // `Codes.create` writes the end, on this instance or on a different one.
+    await db.query('update inlay_relay_rooms set keep_until = $1 where room = $2', [
+      new Date(time.now() + 72 * HOUR).toISOString(),
+      room,
+    ])
+    time.advance(24 * HOUR)
+    assert.equal(await rooms.allow(room), true)
+    assert.equal(await updates(db, room), 1)
+    time.advance(48 * HOUR)
+    assert.equal(await rooms.allow(room), false)
+    assert.equal(await updates(db, room), 0)
+  })
+})
