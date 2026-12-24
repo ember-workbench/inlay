@@ -136,6 +136,18 @@ describe('share codes on the relay', () => {
     assert.equal(html.match(/og:title/g)?.length, 1)
   })
 
+  it('shows a title with a dollar sign as it is', async () => {
+    const title = "A $& B $' C $` D $1 E $$"
+    const { code } = JSON.parse((await post({ ...CARD, title })).body.toString()) as {
+      code: string
+    }
+    const html = (await send('GET', `/share/${code}`)).body.toString()
+    const shown = title.replace('&', '&amp;')
+    assert.ok(html.includes(`<title>${shown} · Inlay Meet</title>`), html)
+    assert.ok(html.includes(`property="og:title" content="${shown}"`))
+    assert.equal(html.match(/<title>/g)?.length, 1)
+  })
+
   it('serves the plain page for an unknown code', async () => {
     const page = await send('GET', '/share/abc-defg-hjk')
     assert.equal(page.status, 404)

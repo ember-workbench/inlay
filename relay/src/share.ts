@@ -97,7 +97,8 @@ export function sharePage(index: string, info: CodeInfo, meetOrigin: string): st
   ].join('\n    ')
   return index
     .replace(/<meta\s+(?:property|name)="(?:og|twitter):[^"]*"[^>]*>\s*/g, '')
-    .replace(/<title>[^<]*<\/title>/, tags)
+    // A function: a text has patterns, so a title with `$&` would change the page.
+    .replace(/<title>[^<]*<\/title>/, () => tags)
 }
 
 type Route = (
