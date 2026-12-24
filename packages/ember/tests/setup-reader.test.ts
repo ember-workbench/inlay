@@ -121,6 +121,12 @@ describe('readAnswer', () => {
     expect(read('Not now', 'name').skip).toBe(false)
   })
 
+  it('takes no date that the calendar does not have', () => {
+    for (const text of ['31 February at 10', 'February 30 at 10', '2027-02-29 at 10', '2027-13-01'])
+      expect(read(text, 'time').date, text).toBeUndefined()
+    expect(read('29 February 2028 at 10', 'time').date).toBe('2028-02-29')
+  })
+
   it('takes hex codes', () => {
     expect(read('Use #0e7490 and #0b1720', 'colours').colours).toEqual(['#0e7490', '#0b1720'])
   })

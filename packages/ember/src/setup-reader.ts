@@ -100,13 +100,18 @@ function addDays(date: string, days: number): string {
   return next.toISOString().slice(0, 10)
 }
 
+/** True when the calendar has the date `YYYY-MM-DD`: there is no 31 February. */
+function isRealDate(date: string): boolean {
+  const at = Date.parse(`${date}T00:00:00Z`)
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === date
+}
+
 /** The date of `day` of `month` on or after `today`, or in `year`. */
 function dateOf(day: number, month: number, today: string, year?: number): string | undefined {
-  if (day < 1 || day > 31) return undefined
   const date = (y: number) => `${y}-${pad(month + 1)}-${pad(day)}`
-  if (year !== undefined) return date(year)
   const now = Number(today.slice(0, 4))
-  return date(now) >= today ? date(now) : date(now + 1)
+  const found = date(year ?? (date(now) >= today ? now : now + 1))
+  return isRealDate(found) ? found : undefined
 }
 
 interface Match {
@@ -116,7 +121,7 @@ interface Match {
 /** The date of a message: an ISO date, a day and a month, today, tomorrow, or a weekday. */
 function readDate(text: string, today: string): (Match & { date: string }) | undefined {
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text)
-  if (iso) return { at: iso.index, date: iso[0] }
+  if (iso && isRealDate(iso[0])) return { at: iso.index, date: iso[0] }
   const year = (value: string | undefined) => (value === undefined ? undefined : Number(value))
   const dayMonth =
     /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,})\.?(?:,?\s+(\d{4}))?(?![a-z])/gi
