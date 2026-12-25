@@ -239,31 +239,39 @@ export function recordsSuite(engine: () => DocEngine): void {
   /** Runs one random step on one peer. The numbers pick a peer and records, modulo the count. */
   function run(peers: DocHandle[], action: Step, index: number): void {
     const handle = peers[action.peer % peers.length]!
-    const items = list(handle)
-    const live = items.all().map(record => record.id)
-    const pick = (n: number) => live[n % live.length]
-    if (action.kind === 'put' || live.length === 0) {
-      items.put({ id: `n-${index}` }, { after: pick(action.a) })
-    } else if (action.kind === 'move') {
-      const id = pick(action.a)!
-      const target = pick(action.b)
-      items.move(
-        id,
-        action.under && target !== id
-          ? { parent: target }
-          : { before: target === id ? undefined : target },
-      )
-    } else if (action.kind === 'patch') {
-      items.patch(pick(action.a)!, { step: index })
-    } else if (action.kind === 'field') {
-      items.setField(pick(action.a)!, action.under ? 'step' : 'note', index)
-    } else {
-      items.remove(pick(action.a)!)
-    }
-    if (action.sync !== null) {
-      const other = peers[action.sync % peers.length]!
-      if (other !== handle) sync(handle, other)
-    }
+    write(list(handle), action, index)
+    if (action.sync === null) return
+    const other = peers[action.sync % peers.length]!
+    if (other !== handle) sync(handle, other)
+  }
+}
+
+/** Moves the record `id` under `next` or before it. To itself is a move to the end of the root. */
+function moveTo(items: Records, id: string, to: { next: string | undefined; under: boolean }) {
+  const next = to.next === id ? undefined : to.next
+  items.move(id, to.under && next !== undefined ? { parent: next } : { before: next })
+}
+
+/** Runs the write of one random step. With no record, each step adds one. */
+function write(items: Records, action: Step, index: number): void {
+  const live = items.all().map(record => record.id)
+  const target = live[action.a % live.length]
+  if (action.kind === 'put' || target === undefined) {
+    items.put({ id: `n-${index}` }, { after: target })
+    return
+  }
+  switch (action.kind) {
+    case 'move':
+      moveTo(items, target, { next: live[action.b % live.length], under: action.under })
+      return
+    case 'patch':
+      items.patch(target, { step: index })
+      return
+    case 'field':
+      items.setField(target, action.under ? 'step' : 'note', index)
+      return
+    case 'remove':
+      items.remove(target)
   }
 }
 

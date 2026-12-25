@@ -52,6 +52,25 @@ class MemorySheet {
   }
 }
 
+type CellOpType = 'setCell' | 'setNote' | 'setFormat' | 'setStyle'
+type LineOpType =
+  'insertRows' | 'insertCols' | 'deleteRows' | 'deleteCols' | 'resizeCols' | 'resizeRows'
+
+const areaOf = ({ start, end }: RangeRef): Area => ({ start, end })
+
+/** Puts `added` before the line `before`, or at the end for null. */
+function insert(ids: string[], added: string[], before: string | null): void {
+  ids.splice(before === null ? ids.length : ids.indexOf(before), 0, ...added)
+}
+
+/** Writes each size, and removes a size that is null. */
+function resize(sizes: Record<string, number>, changes: Record<string, number | null>): void {
+  for (const [id, size] of Object.entries(changes)) {
+    if (size === null) Reflect.deleteProperty(sizes, id)
+    else sizes[id] = size
+  }
+}
+
 export class MemoryBook implements SheetBook {
   sheets: MemorySheet[] = []
   names: Record<string, string> = {}
@@ -88,6 +107,7 @@ export class MemoryBook implements SheetBook {
     return Promise.resolve()
   }
 
+  /** An op of the cells. Each other op goes to `#applyLines`. */
   #apply(op: SheetWireOp): void {
     switch (op.type) {
       case 'setCell':
@@ -98,40 +118,59 @@ export class MemoryBook implements SheetBook {
       case 'setNote':
         return this.sheet(op.sheet).update(op.row, op.col, { note: op.note ?? undefined })
       case 'setFormat':
-      case 'setStyle': {
-        const sheet = this.sheet(op.range.sheet)
-        for (const [row, col] of sheet.cellsOf(op.range)) {
-          if (op.type === 'setFormat') sheet.update(row, col, { format: op.format ?? undefined })
-          else {
-            const id = op.style ? JSON.stringify(op.style) : undefined
-            if (id && op.style) this.styles.set(id, op.style)
-            sheet.update(row, col, { style: id })
-          }
-        }
-        return
-      }
+        return this.#updateRange(op.range, { format: op.format ?? undefined })
+      case 'setStyle':
+        return this.#updateRange(op.range, { style: this.#styleId(op.style) })
+      default:
+        return this.#applyLines(op)
+    }
+  }
+
+  #updateRange(range: RangeRef, change: Partial<SheetCell>): void {
+    const sheet = this.sheet(range.sheet)
+    for (const [row, col] of sheet.cellsOf(range)) sheet.update(row, col, change)
+  }
+
+  /** The id of a style, which the workbook then keeps. */
+  #styleId(style: SheetStyle | null): string | undefined {
+    if (!style) return undefined
+    const id = JSON.stringify(style)
+    this.styles.set(id, style)
+    return id
+  }
+
+  /** An op of the lines. Each other op goes to `#applyAreas`. */
+  #applyLines(op: Exclude<SheetWireOp, { type: CellOpType }>): void {
+    switch (op.type) {
       case 'insertRows':
-      case 'insertCols': {
-        const sheet = this.sheet(op.sheet)
-        const ids = op.type === 'insertRows' ? sheet.rows : sheet.cols
-        const at = op.before === null ? ids.length : ids.indexOf(op.before)
-        ids.splice(at, 0, ...op.ids)
-        return
-      }
+        return insert(this.sheet(op.sheet).rows, op.ids, op.before)
+      case 'insertCols':
+        return insert(this.sheet(op.sheet).cols, op.ids, op.before)
       case 'deleteRows':
         this.sheet(op.sheet).rows = this.sheet(op.sheet).rows.filter(id => !op.ids.includes(id))
         return
       case 'deleteCols':
         this.sheet(op.sheet).cols = this.sheet(op.sheet).cols.filter(id => !op.ids.includes(id))
         return
+      case 'resizeCols':
+        return resize(this.sheet(op.sheet).colSizes, op.sizes)
+      case 'resizeRows':
+        return resize(this.sheet(op.sheet).rowSizes, op.sizes)
+      default:
+        return this.#applyAreas(op)
+    }
+  }
+
+  /** An op of the merges, of the frozen panes or of the names. The others go to `#applySheets`. */
+  #applyAreas(op: Exclude<SheetWireOp, { type: CellOpType | LineOpType }>): void {
+    switch (op.type) {
       case 'merge':
-        this.sheet(op.range.sheet).merges.push({ start: op.range.start, end: op.range.end })
+        this.sheet(op.range.sheet).merges.push(areaOf(op.range))
         return
       case 'unmerge': {
         const sheet = this.sheet(op.range.sheet)
-        sheet.merges = sheet.merges.filter(
-          m => JSON.stringify(m) !== JSON.stringify({ start: op.range.start, end: op.range.end }),
-        )
+        const gone = JSON.stringify(areaOf(op.range))
+        sheet.merges = sheet.merges.filter(area => JSON.stringify(area) !== gone)
         return
       }
       case 'freeze':
@@ -141,6 +180,13 @@ export class MemoryBook implements SheetBook {
         if (op.ref === null) Reflect.deleteProperty(this.names, op.name)
         else this.names[op.name] = op.ref
         return
+      default:
+        return this.#applySheets(op)
+    }
+  }
+
+  #applySheets(op: Extract<SheetWireOp, { type: 'addSheet' | 'removeSheet' | 'renameSheet' }>) {
+    switch (op.type) {
       case 'addSheet':
         this.sheets.push(new MemorySheet(op.id, op.name, [...op.rows], [...op.cols]))
         return
@@ -150,16 +196,6 @@ export class MemoryBook implements SheetBook {
       case 'renameSheet':
         this.sheet(op.id).name = op.name
         return
-      case 'resizeCols':
-      case 'resizeRows': {
-        const sheet = this.sheet(op.sheet)
-        const sizes = op.type === 'resizeCols' ? sheet.colSizes : sheet.rowSizes
-        for (const [id, size] of Object.entries(op.sizes)) {
-          if (size === null) Reflect.deleteProperty(sizes, id)
-          else sizes[id] = size
-        }
-        return
-      }
     }
   }
 }
