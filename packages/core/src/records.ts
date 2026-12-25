@@ -293,15 +293,12 @@ export class Records {
     const anchorId = place.after ?? place.before
     const anchor = anchorId === undefined ? undefined : this.require(anchorId)
     const parent = anchor ? this.parentOf(anchor.id) : (place.parent ?? null)
-    const shown = this.children(parent)
-    const siblings = shown.filter(record => record.id !== self)
-    let index = siblings.length
-    if (anchor) {
-      // A record that moves before or after itself keeps its place.
-      const list = anchor.id === self ? shown : siblings
-      index = list.findIndex(record => record.id === anchor.id)
-      if (place.after && anchor.id !== self) index++
-    }
+    // A record that moves before or after itself keeps its place.
+    if (anchor?.id === self) return { rank: anchor.rank, parent }
+    const siblings = this.children(parent).filter(record => record.id !== self)
+    const index = anchor
+      ? siblings.findIndex(record => record.id === anchor.id) + (place.after ? 1 : 0)
+      : siblings.length
     return { rank: rankAt(siblings, index), parent }
   }
 

@@ -141,6 +141,21 @@ describe('field writes', () => {
     expect(items.parentOf('d')).toBe('a')
   })
 
+  it.each(['a', 'b', 'c', 'd'])(
+    'keeps the place of %s when it moves to itself and peers gave each record one rank',
+    id => {
+      for (const place of [{ after: id }, { before: id }]) {
+        const map = new MemoryMap()
+        for (const each of ['a', 'b', 'c', 'd'])
+          map.set(each, { id: each, rank: 'V', parent: 'gone' })
+        const items = records(map)
+        items.move(id, place)
+        const order = items.children(null).map(record => record.id)
+        expect(order, JSON.stringify(place)).toEqual(['a', 'b', 'c', 'd'])
+      }
+    },
+  )
+
   it('puts a record before or after a record, also when peers gave two records one rank', () => {
     const map = new MemoryMap()
     for (const [id, rank] of [
