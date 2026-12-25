@@ -65,27 +65,37 @@ const VALIGNS = ['top', 'middle', 'bottom'] as const
 const oneOf = <T extends string>(options: readonly T[], value: unknown): T | undefined =>
   options.find(option => option === value)
 
+type StyleSource = { readonly [key: string]: unknown }
+
+/** Puts the flags and the colors of `source` that have the right type into `style`. */
+function copyFlags(source: StyleSource, style: SheetStyle): void {
+  for (const flag of FLAGS) if (typeof source[flag] === 'boolean') style[flag] = source[flag]
+  for (const color of COLORS) if (typeof source[color] === 'string') style[color] = source[color]
+}
+
+/** The sides of a stored border that are strings. */
+function cleanBorder(border: object): Border {
+  const sides: Border = {}
+  for (const side of SIDES) {
+    const value: unknown = Reflect.get(border, side)
+    if (typeof value === 'string') sides[side] = value
+  }
+  return sides
+}
+
 /**
  * The style as it goes into the document, or as it comes out. Only the `CellStyle` fields with
  * the right type stay, so a stored style that a different client wrote cannot break the sheet.
  */
-function cleanStyle(source: { readonly [key: string]: unknown }): SheetStyle {
+function cleanStyle(source: StyleSource): SheetStyle {
   const style: SheetStyle = {}
-  for (const flag of FLAGS) if (typeof source[flag] === 'boolean') style[flag] = source[flag]
-  for (const color of COLORS) if (typeof source[color] === 'string') style[color] = source[color]
+  copyFlags(source, style)
   const align = oneOf(ALIGNS, source['align'])
   if (align) style.align = align
   const valign = oneOf(VALIGNS, source['valign'])
   if (valign) style.valign = valign
   const border = source['border']
-  if (typeof border === 'object' && border !== null) {
-    const sides: Border = {}
-    for (const side of SIDES) {
-      const value: unknown = Reflect.get(border, side)
-      if (typeof value === 'string') sides[side] = value
-    }
-    style.border = sides
-  }
+  if (typeof border === 'object' && border !== null) style.border = cleanBorder(border)
   return style
 }
 
@@ -255,6 +265,14 @@ function parseKey(key: string): string[] | null {
   }
 }
 
+/** The cell of a key of a cell map, or null for a key that this code did not write. */
+function parseCellKey(key: string): CellRef | null {
+  const parts = parseKey(key)
+  if (!parts || parts.length !== 3) return null
+  const [sheet = '', row = '', col = ''] = parts
+  return { sheet, row, col }
+}
+
 function isCellValue(value: JsonValue | undefined): value is CellValue {
   if (value === null || ['number', 'string', 'boolean'].includes(typeof value)) return true
   return isObject(value) && typeof value['error'] === 'string'
@@ -332,6 +350,148 @@ function put(map: RecordMap, key: string, value: JsonValue | undefined, origin: 
   } else map.set(key, value, origin)
 }
 
+/** The op of `SheetWireOp` that has the type `T`. */
+type Op<T extends SheetWireOp['type']> = Extract<SheetWireOp, { type: T }>
+type CellOp = Op<'setCell' | 'setNote' | 'setFormat' | 'setStyle'>
+type LineOp = Op<'insertRows' | 'insertCols' | 'deleteRows' | 'deleteCols'>
+type SheetOp = Op<'addSheet' | 'removeSheet' | 'renameSheet'>
+
+/** The records and the maps of a document for one call of `writeSheetOps`, with its origin. */
+interface Writer {
+  records: Records
+  map(name: CellMap | typeof SETTINGS): RecordMap
+  origin: unknown
+}
+
+function writeCell(writer: Writer, op: Op<'setCell'>): void {
+  const value: JsonValue | undefined = op.formula
+    ? { formula: op.formula }
+    : op.value === undefined || op.value === null
+      ? undefined
+      : { value: op.value }
+  put(writer.map(CELLS), cellKey(op.sheet, op.row, op.col), value, writer.origin)
+}
+
+function writeFormats(writer: Writer, op: Op<'setFormat' | 'setStyle'>): void {
+  for (const [row, col] of cellsIn(readAxes(writer.records), op.range)) {
+    const key = cellKey(op.range.sheet, row, col)
+    if (op.type === 'setFormat') put(writer.map(FORMATS), key, op.format, writer.origin)
+    else put(writer.map(STYLES), key, op.style && styleJson(op.style), writer.origin)
+  }
+}
+
+function insertLines({ records, origin }: Writer, op: Op<'insertRows' | 'insertCols'>): void {
+  const axis: Axis = op.type === 'insertRows' ? 'rows' : 'cols'
+  const parent = axisId(op.sheet, axis)
+  const before = op.before === null ? undefined : lineId(op.sheet, axis, op.before)
+  for (const id of op.ids) {
+    const place = before && records.get(before) ? { parent, before } : { parent }
+    records.put({ id: lineId(op.sheet, axis, id), key: id }, place, origin)
+  }
+}
+
+function deleteLines({ records, origin }: Writer, op: Op<'deleteRows' | 'deleteCols'>): void {
+  const axis: Axis = op.type === 'deleteRows' ? 'rows' : 'cols'
+  for (const id of op.ids) {
+    if (records.get(lineId(op.sheet, axis, id))) records.remove(lineId(op.sheet, axis, id), origin)
+  }
+}
+
+function addSheet({ records, origin }: Writer, op: Op<'addSheet'>): void {
+  records.put({ id: sheetId(op.id), element: 'sheet', sheet: op.id, name: op.name }, {}, origin)
+  for (const axis of ['rows', 'cols'] as const) {
+    const parent = axisId(op.id, axis)
+    records.put({ id: parent, element: axis }, { parent: sheetId(op.id) }, origin)
+    for (const id of op[axis]) {
+      records.put({ id: lineId(op.id, axis, id), key: id }, { parent }, origin)
+    }
+  }
+}
+
+/** Writes an op of the sheets: a new sheet, a remove or a new name. */
+function writeSheetOp(writer: Writer, op: SheetOp): void {
+  const { records, origin } = writer
+  switch (op.type) {
+    case 'addSheet':
+      addSheet(writer, op)
+      break
+    case 'removeSheet':
+      if (records.get(sheetId(op.id))) records.remove(sheetId(op.id), origin)
+      break
+    case 'renameSheet':
+      if (records.get(sheetId(op.id))) records.patch(sheetId(op.id), { name: op.name }, origin)
+      break
+  }
+}
+
+function writeMerge({ map, origin }: Writer, op: Op<'merge' | 'unmerge'>): void {
+  const key = mergeKey(op.range.sheet, op.range)
+  put(map(SETTINGS), key, op.type === 'merge' ? true : undefined, origin)
+}
+
+/** Each line has its own key: two people that resize two lines both keep their size. */
+function writeSizes({ map, origin }: Writer, op: Op<'resizeCols' | 'resizeRows'>): void {
+  for (const [id, size] of Object.entries(op.sizes))
+    put(map(SETTINGS), sizeKey(op.sheet, sizeAxis(op.type), id), size, origin)
+}
+
+/** Writes an op of the settings. An op of the sheets goes to `writeSheetOp`. */
+function writeSettingOp(writer: Writer, op: Exclude<SheetWireOp, CellOp | LineOp>): void {
+  const { map, origin } = writer
+  switch (op.type) {
+    case 'merge':
+    case 'unmerge':
+      writeMerge(writer, op)
+      break
+    case 'freeze':
+      put(map(SETTINGS), frozenKey(op.sheet), { rows: op.rows, cols: op.cols }, origin)
+      break
+    case 'resizeCols':
+    case 'resizeRows':
+      writeSizes(writer, op)
+      break
+    case 'setName':
+      put(map(SETTINGS), nameKey(op.name), op.ref, origin)
+      break
+    default:
+      writeSheetOp(writer, op)
+  }
+}
+
+/** Writes an op of the rows or of the columns. Each other op goes to `writeSettingOp`. */
+function writeLineOp(writer: Writer, op: Exclude<SheetWireOp, CellOp>): void {
+  switch (op.type) {
+    case 'insertRows':
+    case 'insertCols':
+      insertLines(writer, op)
+      break
+    case 'deleteRows':
+    case 'deleteCols':
+      deleteLines(writer, op)
+      break
+    default:
+      writeSettingOp(writer, op)
+  }
+}
+
+/** Writes one op. An op of the cells is written here, and each other op goes to `writeLineOp`. */
+function writeOp(writer: Writer, op: SheetWireOp): void {
+  switch (op.type) {
+    case 'setCell':
+      writeCell(writer, op)
+      break
+    case 'setNote':
+      put(writer.map(NOTES), cellKey(op.sheet, op.row, op.col), op.note, writer.origin)
+      break
+    case 'setFormat':
+    case 'setStyle':
+      writeFormats(writer, op)
+      break
+    default:
+      writeLineOp(writer, op)
+  }
+}
+
 /** Writes the ops into the document of `handle`. `origin` marks the writes. */
 export function writeSheetOps(
   handle: KindHandle,
@@ -340,88 +500,15 @@ export function writeSheetOps(
 ): void {
   const records = new Records(handle.map(RECORDS))
   const map = (name: CellMap | typeof SETTINGS) => handle.map(name)
-  for (const op of ops) {
-    switch (op.type) {
-      case 'setCell': {
-        const value: JsonValue | undefined = op.formula
-          ? { formula: op.formula }
-          : op.value === undefined || op.value === null
-            ? undefined
-            : { value: op.value }
-        put(map(CELLS), cellKey(op.sheet, op.row, op.col), value, origin)
-        break
-      }
-      case 'setNote':
-        put(map(NOTES), cellKey(op.sheet, op.row, op.col), op.note, origin)
-        break
-      case 'setFormat':
-      case 'setStyle':
-        for (const [row, col] of cellsIn(readAxes(records), op.range)) {
-          const key = cellKey(op.range.sheet, row, col)
-          if (op.type === 'setFormat') put(map(FORMATS), key, op.format, origin)
-          else put(map(STYLES), key, op.style && styleJson(op.style), origin)
-        }
-        break
-      case 'insertRows':
-      case 'insertCols': {
-        const axis: Axis = op.type === 'insertRows' ? 'rows' : 'cols'
-        const parent = axisId(op.sheet, axis)
-        const before = op.before === null ? undefined : lineId(op.sheet, axis, op.before)
-        for (const id of op.ids) {
-          const place = before && records.get(before) ? { parent, before } : { parent }
-          records.put({ id: lineId(op.sheet, axis, id), key: id }, place, origin)
-        }
-        break
-      }
-      case 'deleteRows':
-      case 'deleteCols': {
-        const axis: Axis = op.type === 'deleteRows' ? 'rows' : 'cols'
-        for (const id of op.ids) {
-          if (records.get(lineId(op.sheet, axis, id)))
-            records.remove(lineId(op.sheet, axis, id), origin)
-        }
-        break
-      }
-      case 'merge':
-      case 'unmerge': {
-        const key = mergeKey(op.range.sheet, op.range)
-        put(map(SETTINGS), key, op.type === 'merge' ? true : undefined, origin)
-        break
-      }
-      case 'freeze':
-        put(map(SETTINGS), frozenKey(op.sheet), { rows: op.rows, cols: op.cols }, origin)
-        break
-      case 'resizeCols':
-      case 'resizeRows':
-        // Each line has its own key: two people that resize two lines both keep their size.
-        for (const [id, size] of Object.entries(op.sizes))
-          put(map(SETTINGS), sizeKey(op.sheet, sizeAxis(op.type), id), size, origin)
-        break
-      case 'setName':
-        put(map(SETTINGS), nameKey(op.name), op.ref, origin)
-        break
-      case 'addSheet':
-        records.put(
-          { id: sheetId(op.id), element: 'sheet', sheet: op.id, name: op.name },
-          {},
-          origin,
-        )
-        for (const axis of ['rows', 'cols'] as const) {
-          const parent = axisId(op.id, axis)
-          records.put({ id: parent, element: axis }, { parent: sheetId(op.id) }, origin)
-          for (const id of op[axis]) {
-            records.put({ id: lineId(op.id, axis, id), key: id }, { parent }, origin)
-          }
-        }
-        break
-      case 'removeSheet':
-        if (records.get(sheetId(op.id))) records.remove(sheetId(op.id), origin)
-        break
-      case 'renameSheet':
-        if (records.get(sheetId(op.id))) records.patch(sheetId(op.id), { name: op.name }, origin)
-        break
-    }
-  }
+  const writer: Writer = { records, map, origin }
+  for (const op of ops) writeOp(writer, op)
+}
+
+/** Puts the formula or the value of a stored cell into `cell`. The formula wins. */
+function readContent(cell: Pick<SheetCell, 'value' | 'formula'>, stored: JsonValue | undefined) {
+  if (!isObject(stored)) return
+  if (typeof stored['formula'] === 'string') cell.formula = stored['formula']
+  else if (isCellValue(stored['value'])) cell.value = stored['value']
 }
 
 /** The fields of the cell at `key` from the four cell maps, with the style as JSON. */
@@ -430,11 +517,7 @@ function readCell(
   key: string,
 ): Omit<SheetCell, 'style'> & { style?: SheetStyle } {
   const cell: Omit<SheetCell, 'style'> & { style?: SheetStyle } = {}
-  const stored = handle.map(CELLS).get(key)
-  if (isObject(stored)) {
-    if (typeof stored['formula'] === 'string') cell.formula = stored['formula']
-    else if (isCellValue(stored['value'])) cell.value = stored['value']
-  }
+  readContent(cell, handle.map(CELLS).get(key))
   const note = handle.map(NOTES).get(key)
   if (typeof note === 'string') cell.note = note
   const format = handle.map(FORMATS).get(key)
@@ -464,44 +547,142 @@ function sizesOf(
   return kept.length ? Object.fromEntries(kept) : undefined
 }
 
-/** The frozen panes, the names and the merges in `sheet:settings`. */
-function readSettings(handle: KindHandle) {
-  const frozen = new Map<string, { rows: number; cols: number }>()
-  const names = new Map<string, string>()
-  const merges = new Map<string, Area[]>()
-  const sizes = new Map<string, Record<Axis, Record<string, number>>>()
-  for (const [key, value] of handle.map(SETTINGS).entries()) {
-    const parts = parseKey(key)
-    if (!parts) continue
-    const [what, a, ...rest] = parts
-    if (what === 'frozen' && a !== undefined && isObject(value)) {
-      const { rows, cols } = value
-      if (typeof rows === 'number' && typeof cols === 'number') frozen.set(a, { rows, cols })
-    } else if (what === 'size' && a !== undefined && rest.length === 2 && isSize(value)) {
-      const [axis, id = ''] = rest
-      if (axis !== 'rows' && axis !== 'cols') continue
-      const sheet = sizes.get(a) ?? { rows: {}, cols: {} }
-      // The limits of Lattice: the workbook keeps the same size, so no diff sends it again.
-      sheet[axis][id] = fitSize(axis === 'cols' ? 'col' : 'row', value)
-      sizes.set(a, sheet)
-    } else if (what === 'name' && a !== undefined && typeof value === 'string') {
-      names.set(a, value)
-    } else if (what === 'merge' && a !== undefined && value === true && rest.length === 4) {
-      const [r1 = '', c1 = '', r2 = '', c2 = ''] = rest
-      merges.set(a, [
-        ...(merges.get(a) ?? []),
-        { start: { row: r1, col: c1 }, end: { row: r2, col: c2 } },
-      ])
-    }
+/** The settings of `sheet:settings`, each by the id of its sheet or by its name. */
+interface Settings {
+  frozen: Map<string, { rows: number; cols: number }>
+  names: Map<string, string>
+  merges: Map<string, Area[]>
+  sizes: Map<string, Record<Axis, Record<string, number>>>
+}
+
+function readFrozen(frozen: Settings['frozen'], sheet: string, value: JsonValue): void {
+  if (!isObject(value)) return
+  const { rows, cols } = value
+  if (typeof rows === 'number' && typeof cols === 'number') frozen.set(sheet, { rows, cols })
+}
+
+/** Reads the size of one line. `parts` is the key: `size`, the sheet, the axis and the line. */
+function readSize(sizes: Settings['sizes'], parts: string[], value: JsonValue): void {
+  if (parts.length !== 4 || !isSize(value)) return
+  const [, a, axis, id] = parts as [string, string, string, string]
+  if (axis !== 'rows' && axis !== 'cols') return
+  const sheet = sizes.get(a) ?? { rows: {}, cols: {} }
+  // The limits of Lattice: the workbook keeps the same size, so no diff sends it again.
+  sheet[axis][id] = fitSize(axis === 'cols' ? 'col' : 'row', value)
+  sizes.set(a, sheet)
+}
+
+/** Reads one merge. `parts` is the key: `merge`, the sheet and the four lines of the area. */
+function readMerge(merges: Settings['merges'], parts: string[], value: JsonValue): void {
+  if (value !== true || parts.length !== 6) return
+  const [, a, r1, c1, r2, c2] = parts as [string, string, string, string, string, string]
+  merges.set(a, [
+    ...(merges.get(a) ?? []),
+    { start: { row: r1, col: c1 }, end: { row: r2, col: c2 } },
+  ])
+}
+
+/** Reads one setting into `settings`. `parts` are the parts of its key. */
+function readSetting(settings: Settings, parts: string[], value: JsonValue): void {
+  const [what, a] = parts
+  if (a === undefined) return
+  switch (what) {
+    case 'frozen':
+      readFrozen(settings.frozen, a, value)
+      break
+    case 'size':
+      readSize(settings.sizes, parts, value)
+      break
+    case 'name':
+      if (typeof value === 'string') settings.names.set(a, value)
+      break
+    case 'merge':
+      readMerge(settings.merges, parts, value)
+      break
   }
-  // Sorted, then one name for each spelling without case, so each client keeps the same one.
+}
+
+/** Sorted, then one name for each spelling without case, so each client keeps the same one. */
+function uniqueNames(names: Settings['names']): Settings['names'] {
   const unique = new Map<string, [string, string]>()
   for (const name of [...names.keys()].sort()) {
     const ref = names.get(name)
     if (ref !== undefined && validName(name) && !unique.has(name.toLowerCase()))
       unique.set(name.toLowerCase(), [name, ref])
   }
-  return { frozen, names: new Map(unique.values()), merges, sizes }
+  return new Map(unique.values())
+}
+
+/** The frozen panes, the names and the merges in `sheet:settings`. */
+function readSettings(handle: KindHandle): Settings {
+  const settings: Settings = {
+    frozen: new Map(),
+    names: new Map(),
+    merges: new Map(),
+    sizes: new Map(),
+  }
+  for (const [key, value] of handle.map(SETTINGS).entries()) {
+    const parts = parseKey(key)
+    if (parts) readSetting(settings, parts, value)
+  }
+  return { ...settings, names: uniqueNames(settings.names) }
+}
+
+/** Gives each different style of the document an id, and keeps the styles by id. */
+function styleSheet() {
+  const styles: Record<string, SheetStyle> = {}
+  const ids = new Map<string, string>()
+  return {
+    styles,
+    idOf(style: SheetStyle): string {
+      const json = JSON.stringify(style)
+      const id = ids.get(json) ?? `s${ids.size + 1}`
+      ids.set(json, id)
+      styles[id] = style
+      return id
+    },
+  }
+}
+
+/** The keys of the cells of each sheet, with the row and the column of each key. */
+function cellKeys(handle: KindHandle): Map<string, { key: string; row: string; col: string }[]> {
+  const keys = new Set(
+    CELL_MAPS.flatMap(name =>
+      handle
+        .map(name)
+        .entries()
+        .map(([key]) => key),
+    ),
+  )
+  const sheets = new Map<string, { key: string; row: string; col: string }[]>()
+  for (const key of keys) {
+    const ref = parseCellKey(key)
+    if (!ref) continue
+    const cells = sheets.get(ref.sheet) ?? []
+    cells.push({ key, row: ref.row, col: ref.col })
+    sheets.set(ref.sheet, cells)
+  }
+  return sheets
+}
+
+/** The place of each id of an axis. */
+const places = (ids: readonly string[]) => new Map(ids.map((id, index) => [id, index]))
+
+/** The frozen panes, the sizes and the merges of a sheet, for the lines that the sheet has. */
+function areasOf(settings: Settings, { id, rows, cols }: Axes['sheets'][number]) {
+  const live = { rows: new Set(rows), cols: new Set(cols) }
+  const inSheet = ({ start, end }: Area) =>
+    [start.row, end.row].every(row => live.rows.has(row)) &&
+    [start.col, end.col].every(col => live.cols.has(col))
+  const frozen = settings.frozen.get(id) ?? { rows: 0, cols: 0 }
+  const sizes = settings.sizes.get(id)
+  const colSizes = sizesOf(sizes?.cols, live.cols)
+  const rowSizes = sizesOf(sizes?.rows, live.rows)
+  return {
+    sizes: { ...(colSizes && { colSizes }), ...(rowSizes && { rowSizes }) },
+    frozen: { rows: clamp(frozen.rows, rows.length), cols: clamp(frozen.cols, cols.length) },
+    merges: (settings.merges.get(id) ?? []).filter(inSheet),
+  }
 }
 
 /**
@@ -511,60 +692,23 @@ function readSettings(handle: KindHandle) {
 export function readSheet(handle: KindHandle): SheetDoc {
   const axes = readAxes(new Records(handle.map(RECORDS)))
   const settings = readSettings(handle)
-  const styles: Record<string, SheetStyle> = {}
-  const styleIds = new Map<string, string>()
-  const keys = new Set(
-    CELL_MAPS.flatMap(name =>
-      handle
-        .map(name)
-        .entries()
-        .map(([key]) => key),
-    ),
-  )
+  const { styles, idOf } = styleSheet()
+  const keys = cellKeys(handle)
   const sheets = axes.sheets.map((sheet): SheetData => {
-    const rows = new Set(sheet.rows)
-    const cols = new Set(sheet.cols)
-    const rowIndex = new Map(sheet.rows.map((id, index) => [id, index]))
-    const colIndex = new Map(sheet.cols.map((id, index) => [id, index]))
-    const cells = [...keys]
-      .flatMap(key => {
-        const parts = parseKey(key)
-        if (!parts || parts.length !== 3) return []
-        const [id, row = '', col = ''] = parts
-        if (id !== sheet.id || !rows.has(row) || !cols.has(col)) return []
-        const { style, ...fields } = readCell(handle, key)
-        const cell: SheetData['cells'][number] = { row, col, ...fields }
-        if (style) {
-          const json = JSON.stringify(style)
-          const styleId = styleIds.get(json) ?? `s${styleIds.size + 1}`
-          styleIds.set(json, styleId)
-          styles[styleId] = style
-          cell.style = styleId
-        }
-        return [cell]
-      })
-      .sort((a, b) => {
-        const row = (rowIndex.get(a.row) ?? 0) - (rowIndex.get(b.row) ?? 0)
-        return row || (colIndex.get(a.col) ?? 0) - (colIndex.get(b.col) ?? 0)
-      })
-    const inSheet = (area: Area) =>
-      [area.start.row, area.end.row].every(id => rows.has(id)) &&
-      [area.start.col, area.end.col].every(id => cols.has(id))
-    const frozen = settings.frozen.get(sheet.id) ?? { rows: 0, cols: 0 }
-    const sizes = settings.sizes.get(sheet.id)
-    const colSizes = sizesOf(sizes?.cols, cols)
-    const rowSizes = sizesOf(sizes?.rows, rows)
-    return {
-      ...sheet,
-      ...(colSizes && { colSizes }),
-      ...(rowSizes && { rowSizes }),
-      cells,
-      frozen: {
-        rows: clamp(frozen.rows, sheet.rows.length),
-        cols: clamp(frozen.cols, sheet.cols.length),
-      },
-      merges: (settings.merges.get(sheet.id) ?? []).filter(inSheet),
+    const rows = places(sheet.rows)
+    const cols = places(sheet.cols)
+    const cells: { place: [row: number, col: number]; cell: SheetData['cells'][number] }[] = []
+    for (const { key, row, col } of keys.get(sheet.id) ?? []) {
+      const place = [rows.get(row), cols.get(col)] as const
+      if (place[0] === undefined || place[1] === undefined) continue
+      const { style, ...fields } = readCell(handle, key)
+      const cell: SheetData['cells'][number] = { row, col, ...fields }
+      if (style) cell.style = idOf(style)
+      cells.push({ place: [place[0], place[1]], cell })
     }
+    cells.sort((a, b) => a.place[0] - b.place[0] || a.place[1] - b.place[1])
+    const { sizes, frozen, merges } = areasOf(settings, sheet)
+    return { ...sheet, ...sizes, cells: cells.map(({ cell }) => cell), frozen, merges }
   })
   const names = [...settings.names].map(([name, ref]) => ({ name, ref }))
   return { sheets, names, styles }
@@ -577,106 +721,143 @@ const sameArea = (a: Area, b: Area) =>
   a.end.row === b.end.row &&
   a.end.col === b.end.col
 
-/** The op if it fits the workbook now, else null (the rules of `CollabSession` of Lattice). */
-function fits(book: SheetBook, op: SheetWireOp): SheetWireOp | null {
-  const sheet = (id: string) => book.sheets.find(s => s.id === id)
-  const has = (s: SheetModel | undefined, row: string, col: string) =>
-    !!s && s.rows.includes(row) && s.cols.includes(col)
+/** The ref of a name. A name can be `constructor`, which each object has. */
+const nameOf = (book: SheetBook, name: string): string | undefined =>
+  Object.hasOwn(book.names, name) ? book.names[name] : undefined
+
+const findSheet = (book: SheetBook, id: string) => book.sheets.find(s => s.id === id)
+const hasCell = (s: SheetModel | undefined, row: string, col: string) =>
+  !!s && s.rows.includes(row) && s.cols.includes(col)
+
+function fitsSizes(book: SheetBook, op: Op<'resizeCols' | 'resizeRows'>): SheetWireOp | null {
+  const ids = findSheet(book, op.sheet)?.[sizeAxis(op.type)]
+  const live = Object.entries(op.sizes).filter(([id]) => ids?.includes(id))
+  return live.length ? { ...op, sizes: Object.fromEntries(live) } : null
+}
+
+function fitsInsert(book: SheetBook, op: Op<'insertRows' | 'insertCols'>): SheetWireOp | null {
+  const s = findSheet(book, op.sheet)
+  const ids = op.type === 'insertRows' ? s?.rows : s?.cols
+  if (!ids || op.ids.some(id => ids.includes(id))) return null
+  return op.before === null || ids.includes(op.before) ? op : null
+}
+
+function fitsDelete(book: SheetBook, op: Op<'deleteRows' | 'deleteCols'>): SheetWireOp | null {
+  const s = findSheet(book, op.sheet)
+  const ids = op.type === 'deleteRows' ? s?.rows : s?.cols
+  const live = op.ids.filter(id => ids?.includes(id))
+  return live.length ? { ...op, ids: live } : null
+}
+
+type RangeOp = Op<'setFormat' | 'setStyle' | 'merge' | 'unmerge'>
+
+/** A sheet op if it fits the workbook now, else null. */
+function fitsSheetOp(book: SheetBook, op: SheetOp): SheetWireOp | null {
   switch (op.type) {
-    case 'setCell':
-    case 'setNote':
-      return has(sheet(op.sheet), op.row, op.col) ? op : null
-    case 'freeze':
-      return sheet(op.sheet) ? op : null
-    case 'resizeCols':
-    case 'resizeRows': {
-      const ids = sheet(op.sheet)?.[sizeAxis(op.type)]
-      const live = Object.entries(op.sizes).filter(([id]) => ids?.includes(id))
-      return live.length ? { ...op, sizes: Object.fromEntries(live) } : null
-    }
-    case 'insertRows':
-    case 'insertCols': {
-      const s = sheet(op.sheet)
-      const ids = op.type === 'insertRows' ? s?.rows : s?.cols
-      if (!ids || op.ids.some(id => ids.includes(id))) return null
-      return op.before === null || ids.includes(op.before) ? op : null
-    }
-    case 'deleteRows':
-    case 'deleteCols': {
-      const s = sheet(op.sheet)
-      const ids = op.type === 'deleteRows' ? s?.rows : s?.cols
-      const live = op.ids.filter(id => ids?.includes(id))
-      return live.length ? { ...op, ids: live } : null
-    }
+    case 'addSheet':
+      return findSheet(book, op.id) ? null : op
+    case 'removeSheet':
+      return findSheet(book, op.id) && book.sheets.length > 1 ? op : null
+    case 'renameSheet':
+      return findSheet(book, op.id) ? op : null
+  }
+}
+
+/** A range op if the two corners of the range are in the sheet. A sheet op: see `fitsSheetOp`. */
+function fitsRangeOp(book: SheetBook, op: RangeOp | SheetOp): SheetWireOp | null {
+  switch (op.type) {
     case 'setFormat':
     case 'setStyle':
     case 'merge':
     case 'unmerge': {
-      const s = sheet(op.range.sheet)
-      return has(s, op.range.start.row, op.range.start.col) &&
-        has(s, op.range.end.row, op.range.end.col)
+      const s = findSheet(book, op.range.sheet)
+      return hasCell(s, op.range.start.row, op.range.start.col) &&
+        hasCell(s, op.range.end.row, op.range.end.col)
         ? op
         : null
     }
-    case 'setName':
-      return op
-    case 'addSheet':
-      return sheet(op.id) ? null : op
-    case 'removeSheet':
-      return sheet(op.id) && book.sheets.length > 1 ? op : null
-    case 'renameSheet':
-      return sheet(op.id) ? op : null
+    default:
+      return fitsSheetOp(book, op)
   }
 }
 
-/** The ops that undo `op` on the workbook before `op` (the rules of `CollabSession`). */
-function inverseOf(book: SheetBook, op: SheetWireOp): SheetWireOp[] {
+/** A size op or a line op if it fits the workbook now, else null. */
+function fitsLineOp(
+  book: SheetBook,
+  op: Op<'resizeCols' | 'resizeRows'> | LineOp | RangeOp | SheetOp,
+): SheetWireOp | null {
   switch (op.type) {
-    case 'setNote':
-      return [{ ...op, note: book.sheet(op.sheet).cell(op.row, op.col)?.note ?? null }]
-    case 'freeze':
-      return [{ type: 'freeze', sheet: op.sheet, ...book.sheet(op.sheet).frozen }]
     case 'resizeCols':
-    case 'resizeRows': {
-      const model = book.sheet(op.sheet)
-      const now = op.type === 'resizeCols' ? model.colSizes : model.rowSizes
-      const sizes = Object.fromEntries(Object.keys(op.sizes).map(id => [id, now[id] ?? null]))
-      return [{ type: op.type, sheet: op.sheet, sizes }]
+    case 'resizeRows':
+      return fitsSizes(book, op)
+    case 'insertRows':
+    case 'insertCols':
+      return fitsInsert(book, op)
+    case 'deleteRows':
+    case 'deleteCols':
+      return fitsDelete(book, op)
+    default:
+      return fitsRangeOp(book, op)
+  }
+}
+
+/** The op if it fits the workbook now, else null (the rules of `CollabSession` of Lattice). */
+function fits(book: SheetBook, op: SheetWireOp): SheetWireOp | null {
+  switch (op.type) {
+    case 'setCell':
+    case 'setNote':
+      return hasCell(findSheet(book, op.sheet), op.row, op.col) ? op : null
+    case 'freeze':
+      return findSheet(book, op.sheet) ? op : null
+    case 'setName':
+      return op
+    default:
+      return fitsLineOp(book, op)
+  }
+}
+
+function inverseOfSizes(book: SheetBook, op: Op<'resizeCols' | 'resizeRows'>): SheetWireOp[] {
+  const model = book.sheet(op.sheet)
+  const now = op.type === 'resizeCols' ? model.colSizes : model.rowSizes
+  const sizes = Object.fromEntries(Object.keys(op.sizes).map(id => [id, now[id] ?? null]))
+  return [{ type: op.type, sheet: op.sheet, sizes }]
+}
+
+function inverseOfCell(book: SheetBook, op: Op<'setCell'>): SheetWireOp[] {
+  const cell = book.sheet(op.sheet).cell(op.row, op.col)
+  const back: SheetWireOp = { type: 'setCell', sheet: op.sheet, row: op.row, col: op.col }
+  if (cell?.formula) back.formula = cell.formula
+  else if (cell?.value !== undefined) back.value = cell.value
+  return [back]
+}
+
+function inverseOfMerge(book: SheetBook, op: Op<'merge' | 'unmerge'>): SheetWireOp[] {
+  const merged = book.sheet(op.range.sheet).merges.some(m => sameArea(m, op.range))
+  if (op.type === 'merge') return merged ? [] : [{ type: 'unmerge', range: op.range }]
+  return merged ? [{ type: 'merge', range: op.range }] : []
+}
+
+function inverseOfFormats(book: SheetBook, op: Op<'setFormat' | 'setStyle'>): SheetWireOp[] {
+  const sheet = book.sheet(op.range.sheet)
+  return [...sheet.cellsOf(op.range)].map(([row, col]): SheetWireOp => {
+    const range = { sheet: sheet.id, start: { row, col }, end: { row, col } }
+    const cell = sheet.cell(row, col)
+    if (op.type === 'setFormat') return { type: 'setFormat', range, format: cell?.format ?? null }
+    return {
+      type: 'setStyle',
+      range,
+      style: (cell?.style && book.styles.get(cell.style)) || null,
     }
-    case 'setCell': {
-      const cell = book.sheet(op.sheet).cell(op.row, op.col)
-      const back: SheetWireOp = { type: 'setCell', sheet: op.sheet, row: op.row, col: op.col }
-      if (cell?.formula) back.formula = cell.formula
-      else if (cell?.value !== undefined) back.value = cell.value
-      return [back]
-    }
+  })
+}
+
+/** The ops that undo an op of the lines or of the sheets on the workbook before the op. */
+function inverseOfLineOp(book: SheetBook, op: LineOp | SheetOp): SheetWireOp[] {
+  switch (op.type) {
     case 'insertRows':
       return [{ type: 'deleteRows', sheet: op.sheet, ids: op.ids }]
     case 'insertCols':
       return [{ type: 'deleteCols', sheet: op.sheet, ids: op.ids }]
-    case 'merge':
-    case 'unmerge': {
-      const merged = book.sheet(op.range.sheet).merges.some(m => sameArea(m, op.range))
-      if (op.type === 'merge') return merged ? [] : [{ type: 'unmerge', range: op.range }]
-      return merged ? [{ type: 'merge', range: op.range }] : []
-    }
-    case 'setFormat':
-    case 'setStyle': {
-      const sheet = book.sheet(op.range.sheet)
-      return [...sheet.cellsOf(op.range)].map(([row, col]): SheetWireOp => {
-        const range = { sheet: sheet.id, start: { row, col }, end: { row, col } }
-        const cell = sheet.cell(row, col)
-        if (op.type === 'setFormat')
-          return { type: 'setFormat', range, format: cell?.format ?? null }
-        return {
-          type: 'setStyle',
-          range,
-          style: (cell?.style && book.styles.get(cell.style)) || null,
-        }
-      })
-    }
-    case 'setName':
-      return [{ type: 'setName', name: op.name, ref: book.names[op.name] ?? null }]
     case 'addSheet':
       return [{ type: 'removeSheet', id: op.id }]
     case 'renameSheet':
@@ -689,10 +870,42 @@ function inverseOf(book: SheetBook, op: SheetWireOp): SheetWireOp[] {
   }
 }
 
+/** The ops that undo an op of the settings on the workbook before the op. */
+function inverseOfSettingOp(book: SheetBook, op: Exclude<SheetWireOp, CellOp>): SheetWireOp[] {
+  switch (op.type) {
+    case 'freeze':
+      return [{ type: 'freeze', sheet: op.sheet, ...book.sheet(op.sheet).frozen }]
+    case 'resizeCols':
+    case 'resizeRows':
+      return inverseOfSizes(book, op)
+    case 'merge':
+    case 'unmerge':
+      return inverseOfMerge(book, op)
+    case 'setName':
+      return [{ type: 'setName', name: op.name, ref: nameOf(book, op.name) ?? null }]
+    default:
+      return inverseOfLineOp(book, op)
+  }
+}
+
+/** The ops that undo `op` on the workbook before `op` (the rules of `CollabSession`). */
+function inverseOf(book: SheetBook, op: SheetWireOp): SheetWireOp[] {
+  switch (op.type) {
+    case 'setNote':
+      return [{ ...op, note: book.sheet(op.sheet).cell(op.row, op.col)?.note ?? null }]
+    case 'setCell':
+      return inverseOfCell(book, op)
+    case 'setFormat':
+    case 'setStyle':
+      return inverseOfFormats(book, op)
+    default:
+      return inverseOfSettingOp(book, op)
+  }
+}
+
 /** The ops that insert the lines of `next` that `current` does not have, each in its place. */
 function inserts(
-  sheet: string,
-  axis: Axis,
+  { sheet, axis }: { sheet: string; axis: Axis },
   current: readonly string[],
   next: string[],
 ): SheetWireOp[] {
@@ -709,42 +922,204 @@ function inserts(
   return ops
 }
 
-/** The ops that make one cell of the workbook equal to the document. */
-function cellOps(
-  handle: KindHandle,
-  book: SheetBook,
-  maps: ReadonlySet<CellMap>,
-  sheet: string,
-  row: string,
-  col: string,
+/** The op that deletes the lines of `current` that `next` does not have, or no op. */
+function deletes(
+  { sheet, axis }: { sheet: string; axis: Axis },
+  current: readonly string[],
+  next: readonly string[],
 ): SheetWireOp[] {
-  const stored = readCell(handle, cellKey(sheet, row, col))
-  const cell = book.sheets.find(s => s.id === sheet)?.cell(row, col)
-  const range = { sheet, start: { row, col }, end: { row, col } }
+  const stay = new Set(next)
+  const ids = current.filter(id => !stay.has(id))
+  return ids.length ? [{ type: axis === 'rows' ? 'deleteRows' : 'deleteCols', sheet, ids }] : []
+}
+
+/** The document and the workbook of one `sheetCollab`. */
+interface Sync {
+  handle: KindHandle
+  book: SheetBook
+}
+
+/** A cell of the document and of the workbook, and the maps of the cell that changed. */
+interface CellDiff {
+  ref: CellRef
+  maps: ReadonlySet<CellMap>
+  stored: ReturnType<typeof readCell>
+  cell: SheetCell | undefined
+}
+
+const orNull = <T>(value: T | undefined): T | null => value ?? null
+
+/** True when the value or the formula of the cell in the document is not as in the workbook. */
+const valueDiffers = ({ stored, cell }: CellDiff): boolean =>
+  stored.formula !== cell?.formula || (!stored.formula && !sameJson(stored.value, cell?.value))
+
+/** The op that gives the workbook the value or the formula of a cell of the document. */
+function setCellOp({ sheet, row, col }: CellRef, stored: CellDiff['stored']): SheetWireOp {
+  const op: SheetWireOp = { type: 'setCell', sheet, row, col }
+  if (stored.formula) op.formula = stored.formula
+  else if (stored.value !== undefined) op.value = stored.value
+  return op
+}
+
+/** The ops that make the value, the formula and the note of one cell equal to the document. */
+function contentOps(diff: CellDiff): SheetWireOp[] {
+  const { ref, maps, stored, cell } = diff
   const ops: SheetWireOp[] = []
-  if (
-    maps.has(CELLS) &&
-    (stored.formula !== cell?.formula || (!stored.formula && !sameJson(stored.value, cell?.value)))
-  ) {
-    const op: SheetWireOp = { type: 'setCell', sheet, row, col }
-    if (stored.formula) op.formula = stored.formula
-    else if (stored.value !== undefined) op.value = stored.value
-    ops.push(op)
-  }
-  if (maps.has(NOTES) && (stored.note ?? null) !== (cell?.note ?? null)) {
-    ops.push({ type: 'setNote', sheet, row, col, note: stored.note ?? null })
-  }
-  if (maps.has(FORMATS) && (stored.format ?? null) !== (cell?.format ?? null)) {
-    ops.push({ type: 'setFormat', range, format: stored.format ?? null })
-  }
-  const style = cell?.style ? book.styles.get(cell.style) : undefined
-  if (maps.has(STYLES) && !sameJson(stored.style, style)) {
-    ops.push({ type: 'setStyle', range, style: stored.style ?? null })
+  if (maps.has(CELLS) && valueDiffers(diff)) ops.push(setCellOp(ref, stored))
+  if (maps.has(NOTES) && orNull(stored.note) !== orNull(cell?.note)) {
+    ops.push({ type: 'setNote', ...ref, note: orNull(stored.note) })
   }
   return ops
 }
 
+/** The ops that make the format and the style of one cell equal to the document. */
+function lookOps({ ref, maps, stored, cell }: CellDiff, book: SheetBook): SheetWireOp[] {
+  const { sheet, row, col } = ref
+  const range = { sheet, start: { row, col }, end: { row, col } }
+  const ops: SheetWireOp[] = []
+  if (maps.has(FORMATS) && orNull(stored.format) !== orNull(cell?.format)) {
+    ops.push({ type: 'setFormat', range, format: orNull(stored.format) })
+  }
+  const style = cell?.style ? book.styles.get(cell.style) : undefined
+  if (maps.has(STYLES) && !sameJson(stored.style, style)) {
+    ops.push({ type: 'setStyle', range, style: orNull(stored.style) })
+  }
+  return ops
+}
+
+/** The ops that make one cell of the workbook equal to the document. */
+function cellOps({ handle, book }: Sync, ref: CellRef, maps: ReadonlySet<CellMap>): SheetWireOp[] {
+  const stored = readCell(handle, cellKey(ref.sheet, ref.row, ref.col))
+  const cell = book.sheets.find(s => s.id === ref.sheet)?.cell(ref.row, ref.col)
+  const diff: CellDiff = { ref, maps, stored, cell }
+  return [...contentOps(diff), ...lookOps(diff, book)]
+}
+
 const ALL_CELL_MAPS: ReadonlySet<CellMap> = new Set(CELL_MAPS)
+
+/** The ops of one diff, by their place in the result, and the cells that the diff compares. */
+interface Diff {
+  adds: SheetWireOp[]
+  settings: SheetWireOp[]
+  deletes: SheetWireOp[]
+  touched: Map<string, Set<CellMap>>
+}
+
+const touch = (diff: Diff, sheet: string, cell: { row: string; col: string }) =>
+  diff.touched.set(cellKey(sheet, cell.row, cell.col), new Set(ALL_CELL_MAPS))
+
+/** The op that adds a sheet of the document. Each cell of the sheet is compared. */
+function addSheetOps(diff: Diff, sheet: SheetData): void {
+  diff.adds.push({
+    type: 'addSheet',
+    id: sheet.id,
+    name: sheet.name,
+    rows: sheet.rows,
+    cols: sheet.cols,
+  })
+  for (const cell of sheet.cells) touch(diff, sheet.id, cell)
+}
+
+/** The cells of a new line can arrive before the line: each cell of the new lines is compared. */
+function touchLines(diff: Diff, sheet: SheetData, lines: { axis: Axis; added: SheetWireOp[] }) {
+  const { axis, added } = lines
+  const fresh = new Set(added.flatMap(op => ('ids' in op ? op.ids : [])))
+  for (const cell of sheet.cells) {
+    if (fresh.has(axis === 'rows' ? cell.row : cell.col)) touch(diff, sheet.id, cell)
+  }
+}
+
+/** The ops for the name, the rows and the columns of a sheet that the workbook has. */
+function lineOps(diff: Diff, model: SheetModel, sheet: SheetData): void {
+  if (model.name !== sheet.name)
+    diff.adds.push({ type: 'renameSheet', id: sheet.id, name: sheet.name })
+  for (const axis of ['rows', 'cols'] as const) {
+    const added = inserts({ sheet: sheet.id, axis }, model[axis], sheet[axis])
+    diff.adds.push(...added)
+    diff.deletes.push(...deletes({ sheet: sheet.id, axis }, model[axis], sheet[axis]))
+    if (added.length) touchLines(diff, sheet, { axis, added })
+  }
+}
+
+/** The sizes of `next` that differ from `now`, with null for a size that is gone. */
+function changedSizes(
+  now: Readonly<Record<string, number>>,
+  next: Readonly<Record<string, number>>,
+): Record<string, number | null> {
+  const sizes: Record<string, number | null> = {}
+  for (const id of new Set([...Object.keys(now), ...Object.keys(next)])) {
+    if (now[id] !== next[id]) sizes[id] = next[id] ?? null
+  }
+  return sizes
+}
+
+/** The ops for the sizes of the columns and of the rows that differ. */
+function sizeOps(settings: SheetWireOp[], model: SheetModel | undefined, sheet: SheetData): void {
+  for (const type of ['resizeCols', 'resizeRows'] as const) {
+    const now = (type === 'resizeCols' ? model?.colSizes : model?.rowSizes) ?? {}
+    const next = (type === 'resizeCols' ? sheet.colSizes : sheet.rowSizes) ?? {}
+    const sizes = changedSizes(now, next)
+    if (Object.keys(sizes).length) settings.push({ type, sheet: sheet.id, sizes })
+  }
+}
+
+/** The ops for the frozen panes and the merges that differ. */
+function areaOps(settings: SheetWireOp[], model: SheetModel | undefined, sheet: SheetData): void {
+  const frozen = model?.frozen ?? { rows: 0, cols: 0 }
+  if (!sameJson(frozen, sheet.frozen))
+    settings.push({ type: 'freeze', sheet: sheet.id, ...sheet.frozen })
+  mergeOps(settings, model?.merges ?? [], sheet)
+}
+
+/** The ops for the merges that differ. */
+function mergeOps(settings: SheetWireOp[], merges: readonly Area[], sheet: SheetData): void {
+  for (const area of sheet.merges) {
+    if (!merges.some(m => sameArea(m, area)))
+      settings.push({ type: 'merge', range: { sheet: sheet.id, ...area } })
+  }
+  for (const area of merges) {
+    if (!sheet.merges.some(m => sameArea(m, area))) {
+      settings.push({
+        type: 'unmerge',
+        range: { sheet: sheet.id, start: area.start, end: area.end },
+      })
+    }
+  }
+}
+
+/** The ops that bring one sheet of the document into the workbook, but not its cells. */
+function sheetOps(diff: Diff, book: SheetBook, sheet: SheetData): void {
+  const model = book.sheets.find(s => s.id === sheet.id)
+  if (!model) addSheetOps(diff, sheet)
+  else lineOps(diff, model, sheet)
+  sizeOps(diff.settings, model, sheet)
+  areaOps(diff.settings, model, sheet)
+}
+
+/** The ops for the names that differ. */
+function nameOps(settings: SheetWireOp[], book: SheetBook, doc: SheetDoc): void {
+  const names = new Map(doc.names.map(({ name, ref }) => [name, ref]))
+  for (const [name, ref] of names) {
+    if (nameOf(book, name) !== ref) settings.push({ type: 'setName', name, ref })
+  }
+  for (const name of Object.keys(book.names)) {
+    if (!names.has(name)) settings.push({ type: 'setName', name, ref: null })
+  }
+}
+
+type Lines = Map<string, { rows: Set<string>; cols: Set<string> }>
+
+/** The ops for the cells of `touched` that are in the lines of the document. */
+function touchedOps(sync: Sync, lines: Lines, touched: Diff['touched']): SheetWireOp[] {
+  const cells: SheetWireOp[] = []
+  for (const [key, maps] of touched) {
+    const ref = parseCellKey(key)
+    const sheet = ref && lines.get(ref.sheet)
+    if (!ref || !sheet?.rows.has(ref.row) || !sheet.cols.has(ref.col)) continue
+    cells.push(...cellOps(sync, ref, maps))
+  }
+  return cells
+}
 
 /**
  * The ops that bring the document into the workbook: the sheets, the lines and the settings that
@@ -757,97 +1132,17 @@ function remoteOps(
   changed: Map<string, Set<CellMap>>,
 ): SheetWireOp[] {
   const doc = readSheet(handle)
-  const adds: SheetWireOp[] = []
-  const cells: SheetWireOp[] = []
-  const settings: SheetWireOp[] = []
-  const deletes: SheetWireOp[] = []
-  const touched = new Map(changed)
-  const touch = (sheet: string, row: string, col: string) =>
-    touched.set(cellKey(sheet, row, col), new Set(ALL_CELL_MAPS))
-  for (const sheet of doc.sheets) {
-    const model = book.sheets.find(s => s.id === sheet.id)
-    if (!model) {
-      adds.push({
-        type: 'addSheet',
-        id: sheet.id,
-        name: sheet.name,
-        rows: sheet.rows,
-        cols: sheet.cols,
-      })
-      for (const cell of sheet.cells) touch(sheet.id, cell.row, cell.col)
-    } else {
-      if (model.name !== sheet.name)
-        adds.push({ type: 'renameSheet', id: sheet.id, name: sheet.name })
-      for (const axis of ['rows', 'cols'] as const) {
-        const added = inserts(sheet.id, axis, model[axis], sheet[axis])
-        adds.push(...added)
-        const next = new Set(sheet[axis])
-        const gone = model[axis].filter(id => !next.has(id))
-        if (gone.length) {
-          deletes.push({
-            type: axis === 'rows' ? 'deleteRows' : 'deleteCols',
-            sheet: sheet.id,
-            ids: gone,
-          })
-        }
-        // The cells of a new line can arrive before the line.
-        if (added.length) {
-          const fresh = new Set(added.flatMap(op => ('ids' in op ? op.ids : [])))
-          for (const cell of sheet.cells) {
-            if (fresh.has(axis === 'rows' ? cell.row : cell.col))
-              touch(sheet.id, cell.row, cell.col)
-          }
-        }
-      }
-    }
-    for (const type of ['resizeCols', 'resizeRows'] as const) {
-      const now = (type === 'resizeCols' ? model?.colSizes : model?.rowSizes) ?? {}
-      const next = (type === 'resizeCols' ? sheet.colSizes : sheet.rowSizes) ?? {}
-      const sizes: Record<string, number | null> = {}
-      for (const id of new Set([...Object.keys(now), ...Object.keys(next)])) {
-        if (now[id] !== next[id]) sizes[id] = next[id] ?? null
-      }
-      if (Object.keys(sizes).length) settings.push({ type, sheet: sheet.id, sizes })
-    }
-    const frozen = model?.frozen ?? { rows: 0, cols: 0 }
-    if (!sameJson(frozen, sheet.frozen))
-      settings.push({ type: 'freeze', sheet: sheet.id, ...sheet.frozen })
-    const merges = model?.merges ?? []
-    for (const area of sheet.merges) {
-      if (!merges.some(m => sameArea(m, area)))
-        settings.push({ type: 'merge', range: { sheet: sheet.id, ...area } })
-    }
-    for (const area of merges) {
-      if (!sheet.merges.some(m => sameArea(m, area))) {
-        settings.push({
-          type: 'unmerge',
-          range: { sheet: sheet.id, start: area.start, end: area.end },
-        })
-      }
-    }
-  }
-  const lines = new Map(
+  const diff: Diff = { adds: [], settings: [], deletes: [], touched: new Map(changed) }
+  for (const sheet of doc.sheets) sheetOps(diff, book, sheet)
+  const lines: Lines = new Map(
     doc.sheets.map(sheet => [sheet.id, { rows: new Set(sheet.rows), cols: new Set(sheet.cols) }]),
   )
   for (const model of book.sheets) {
-    if (!lines.has(model.id)) deletes.push({ type: 'removeSheet', id: model.id })
+    if (!lines.has(model.id)) diff.deletes.push({ type: 'removeSheet', id: model.id })
   }
-  const names = new Map(doc.names.map(({ name, ref }) => [name, ref]))
-  for (const [name, ref] of names) {
-    if (book.names[name] !== ref) settings.push({ type: 'setName', name, ref })
-  }
-  for (const name of Object.keys(book.names)) {
-    if (!names.has(name)) settings.push({ type: 'setName', name, ref: null })
-  }
-  for (const [key, maps] of touched) {
-    const parts = parseKey(key)
-    if (!parts || parts.length !== 3) continue
-    const [sheet = '', row = '', col = ''] = parts
-    const sheetLines = lines.get(sheet)
-    if (!sheetLines?.rows.has(row) || !sheetLines.cols.has(col)) continue
-    cells.push(...cellOps(handle, book, maps, sheet, row, col))
-  }
-  return [...adds, ...cells, ...settings, ...deletes]
+  nameOps(diff.settings, book, doc)
+  const cells = touchedOps({ handle, book }, lines, diff.touched)
+  return [...diff.adds, ...cells, ...diff.settings, ...diff.deletes]
 }
 
 /** A cell position from JSON, or null. */
@@ -859,35 +1154,70 @@ function readCellRef(value: JsonValue | undefined): CellRef | null {
     : null
 }
 
+/** A corner of a range from JSON, or null. */
+function readCorner(value: JsonValue | undefined): Area['start'] | null {
+  if (!isObject(value)) return null
+  const { row, col } = value
+  return typeof row === 'string' && typeof col === 'string' ? { row, col } : null
+}
+
 /** A range from JSON, or null. */
 function readRange(value: JsonValue | undefined): RangeRef | null {
   if (!isObject(value) || typeof value['sheet'] !== 'string') return null
-  const start = readCellRef({
-    ...(isObject(value['start']) ? value['start'] : {}),
-    sheet: value['sheet'],
-  })
-  const end = readCellRef({
-    ...(isObject(value['end']) ? value['end'] : {}),
-    sheet: value['sheet'],
-  })
-  if (!start || !end) return null
-  return {
-    sheet: value['sheet'],
-    start: { row: start.row, col: start.col },
-    end: { row: end.row, col: end.col },
-  }
+  const start = readCorner(value['start'])
+  const end = readCorner(value['end'])
+  return start && end && { sheet: value['sheet'], start, end }
 }
 
+/** The cursor, the range and the edited cell of a person. */
+type Presence = Pick<SheetPeer, 'cursor' | 'selection' | 'editing'>
+
 /** The sheet presence of a peer, from the view that it writes. */
-function readPresence(
-  value: JsonValue,
-): Pick<SheetPeer, 'cursor' | 'selection' | 'editing'> | null {
+function readPresence(value: JsonValue): Presence | null {
   if (!isObject(value) || !isObject(value['sheet'])) return null
   const presence = value['sheet']
   return {
     cursor: readCellRef(presence['cursor']),
     selection: readRange(presence['selection']),
     editing: readCellRef(presence['editing']),
+  }
+}
+
+/** Makes a function that runs each work after the work before it, also when that one fails. */
+function serialQueue(): <T>(work: () => Promise<T>) => Promise<T> {
+  let queue: Promise<unknown> = Promise.resolve()
+  return work => {
+    const next = queue.then(work)
+    queue = next.catch(() => undefined)
+    return next
+  }
+}
+
+const cellJson = (ref: CellRef | null): JsonValue =>
+  ref && { sheet: ref.sheet, row: ref.row, col: ref.col }
+const rangeJson = (ref: RangeRef | null): JsonValue =>
+  ref && { sheet: ref.sheet, start: { ...ref.start }, end: { ...ref.end } }
+
+/** The two functions of a collab that write the presence of the user to the view. */
+function presenceWriter(handle: SheetHandle): Pick<SheetCollab, 'setPresence' | 'setEditing'> {
+  let me: Presence = { cursor: null, selection: null, editing: null }
+  const write = () =>
+    handle.awareness.setLocalStateField('view', {
+      sheet: {
+        cursor: cellJson(me.cursor),
+        selection: rangeJson(me.selection),
+        editing: cellJson(me.editing),
+      },
+    })
+  return {
+    setPresence(state) {
+      me = { ...me, cursor: state.cursor, selection: state.selection }
+      write()
+    },
+    setEditing(cell) {
+      me = { ...me, editing: cell }
+      write()
+    },
   }
 }
 
@@ -907,22 +1237,12 @@ export function sheetCollab(
   const origin = Symbol('sheetCollab')
   const undoStack: SheetWireOp[][] = []
   const redoStack: SheetWireOp[][] = []
-  let queue: Promise<unknown> = Promise.resolve()
   let changed = new Map<string, Set<CellMap>>()
   let scheduled = false
   /** The group of the last apply: Lattice gives each op of one resize drag the same group. */
   let group: string | undefined
-  let me: Pick<SheetPeer, 'cursor' | 'selection' | 'editing'> = {
-    cursor: null,
-    selection: null,
-    editing: null,
-  }
-  /** Runs `work` after the work before it, so a diff never reads a workbook in an apply. */
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = queue.then(work)
-    queue = next.catch(() => undefined)
-    return next
-  }
+  // A diff never reads a workbook in an apply.
+  const serial = serialQueue()
 
   const readPeers = (): SheetPeer[] =>
     views(handle.awareness).flatMap(peer => {
@@ -939,21 +1259,26 @@ export function sheetCollab(
       ]
     })
 
+  /** Applies `ops` one at a time, and pushes the ops that undo them, also when an op fails. */
   async function local(
     ops: readonly SheetWireOp[],
     history: SheetWireOp[][],
+    applied: SheetWireOp[] = [],
   ): Promise<SheetWireOp[]> {
-    const applied: SheetWireOp[] = []
     const inverse: SheetWireOp[] = []
-    for (const op of ops) {
-      const fit = fits(book, op)
-      if (!fit) continue
-      inverse.unshift(...inverseOf(book, fit))
-      await book.apply([fit])
-      writeSheetOps(handle, [fit], origin)
-      applied.push(fit)
+    try {
+      for (const op of ops) {
+        const fit = fits(book, op)
+        if (!fit) continue
+        const back = inverseOf(book, fit)
+        await book.apply([fit])
+        writeSheetOps(handle, [fit], origin)
+        inverse.unshift(...back)
+        applied.push(fit)
+      }
+    } finally {
+      if (applied.length) history.push(inverse)
     }
-    if (applied.length) history.push(inverse)
     return applied
   }
 
@@ -993,12 +1318,16 @@ export function sheetCollab(
    * then writes the same new sheet, and the writes merge into one.
    */
   function keepOneSheet(): void {
-    if (book.sheets.length === 0 || readAxes(new Records(handle.map(RECORDS))).sheets.length) return
+    const records = new Records(handle.map(RECORDS))
+    if (book.sheets.length === 0 || readAxes(records).sheets.length) return
+    // The lines and the cells of a removed sheet stay in the document, so its id is not free.
+    let id = 'sheet'
+    for (let n = 2; records.get(axisId(id, 'rows')); n++) id = `sheet${n}`
     const ids = (prefix: string, count: number) =>
       Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`)
     writeSheetOps(
       handle,
-      [{ type: 'addSheet', id: 'sheet', name: 'Sheet1', rows: ids('r', 20), cols: ids('c', 8) }],
+      [{ type: 'addSheet', id, name: 'Sheet1', rows: ids('r', 20), cols: ids('c', 8) }],
       origin,
     )
   }
@@ -1011,37 +1340,29 @@ export function sheetCollab(
     schedule()
   }
 
-  const stops = [
-    ...CELL_MAPS.map(name =>
-      handle.map(name).onChange((keys, from) => {
-        if (from === origin) return
-        for (const key of keys) changed.set(key, new Set([...(changed.get(key) ?? []), name]))
-        schedule()
+  /** Starts the listeners of the document and of the presence. Gives the functions that stop them. */
+  function listen(): (() => void)[] {
+    return [
+      ...CELL_MAPS.map(name =>
+        handle.map(name).onChange((keys, from) => {
+          if (from === origin) return
+          for (const key of keys) changed.set(key, new Set([...(changed.get(key) ?? []), name]))
+          schedule()
+        }),
+      ),
+      ...[RECORDS, SETTINGS].map(name =>
+        handle.map(name).onChange((_keys, from) => {
+          if (from !== origin) schedule()
+        }),
+      ),
+      handle.awareness.onChange(() => {
+        collab.peers = readPeers()
+        collab.onPresence?.(collab.peers)
       }),
-    ),
-    ...[RECORDS, SETTINGS].map(name =>
-      handle.map(name).onChange((_keys, from) => {
-        if (from !== origin) schedule()
-      }),
-    ),
-    handle.awareness.onChange(() => {
-      collab.peers = readPeers()
-      collab.onPresence?.(collab.peers)
-    }),
-  ]
+    ]
+  }
 
-  const cellJson = (ref: CellRef | null): JsonValue =>
-    ref && { sheet: ref.sheet, row: ref.row, col: ref.col }
-  const rangeJson = (ref: RangeRef | null): JsonValue =>
-    ref && { sheet: ref.sheet, start: { ...ref.start }, end: { ...ref.end } }
-  const writePresence = () =>
-    handle.awareness.setLocalStateField('view', {
-      sheet: {
-        cursor: cellJson(me.cursor),
-        selection: rangeJson(me.selection),
-        editing: cellJson(me.editing),
-      },
-    })
+  const stops = listen()
 
   const collab: InlaySheetCollab & { peers: SheetPeer[] } = {
     peers: readPeers(),
@@ -1051,21 +1372,19 @@ export function sheetCollab(
       serial(async () => {
         // A later apply of a group keeps the undo step of its first apply, with the old size.
         const same = options.group !== undefined && options.group === group
-        const applied = await local(ops, same ? [] : undoStack)
-        if (!applied.length) return
-        redoStack.length = 0
-        group = options.group
+        const applied: SheetWireOp[] = []
+        try {
+          await local(ops, same ? [] : undoStack, applied)
+        } finally {
+          if (applied.length) {
+            redoStack.length = 0
+            group = options.group
+          }
+        }
       }),
     undo: () => step(undoStack, redoStack),
     redo: () => step(redoStack, undoStack),
-    setPresence(state) {
-      me = { ...me, cursor: state.cursor, selection: state.selection }
-      writePresence()
-    },
-    setEditing(cell) {
-      me = { ...me, editing: cell }
-      writePresence()
-    },
+    ...presenceWriter(handle),
     settled: () => serial(() => Promise.resolve()),
     destroy: () => stops.forEach(stop => stop()),
   }
