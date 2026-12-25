@@ -778,6 +778,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     )!
     await fillIn(composer, '会議')
     await triggerEvent(composer, 'keydown', { key: 'Enter', isComposing: true })
+    // Safari ends the word before this event, and gives it the key code of an input method.
+    await triggerEvent(composer, 'keydown', { key: 'Enter', keyCode: 229 })
     await setup.answers.should.deep.equal([])
     await triggerEvent(composer, 'keydown', { key: 'Enter' })
     await setup.answers.should.deep.equal(['会議'])
