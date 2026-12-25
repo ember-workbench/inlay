@@ -112,6 +112,8 @@ describe('the time of a card', () => {
     ['an end at the start', { start, end: start }, 'The meeting ends before it starts.'],
     ['a start with no end', { start }, 'The time is wrong.'],
     ['an end with no start', { end: start }, 'The time is wrong.'],
+    ['the first time', { start: 0, end: 1 }, undefined],
+    ['a start before the first time', { start: -1, end: 1 }, 'The time is wrong.'],
     ['a start that is text', { start: '1', end: start }, 'The time is wrong.'],
     ['the latest end', { start, end: NOW + MAX_AHEAD_MS }, undefined],
     [

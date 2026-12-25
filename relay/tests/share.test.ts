@@ -154,6 +154,8 @@ describe('share codes on the relay', () => {
       [-1e300, 0],
       [-9e15, 0],
       [-9e15, -8.9e15],
+      [-8.64e15, -8.6e15],
+      [-7e13, -6.9e13],
     ]) {
       const bad = await post({ ...card, start, end })
       assert.equal(bad.status, 400, `${start}`)

@@ -87,8 +87,9 @@ function coloursProblem(colours: CodeCard['colours'] | undefined): string | unde
 /** The largest time of a `Date`, in ms. */
 const MAX_TIME = 8.64e15
 
+/** True for a time from 1970 on. The database refuses the ISO text of a year before the year 1. */
 const isTime = (value: unknown): value is number =>
-  typeof value === 'number' && Math.abs(value) <= MAX_TIME
+  typeof value === 'number' && value >= 0 && value <= MAX_TIME
 
 /** Why the time as the meeting keeps it is refused, or undefined. */
 function localTimeProblem({ start, minutes, zone }: NonNullable<CodeCard['time']>) {
