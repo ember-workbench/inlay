@@ -64,6 +64,8 @@ export default class Outline extends Component<OutlineSignature> {
   @tracked private active: string | null = null
   /** True while the awareness has the selection of this outline. */
   #selects = false
+  /** True after the focus left the tree, until an item has the focus again. */
+  #left = false
 
   constructor(owner: Owner, args: OutlineSignature['Args']) {
     super(owner, args)
@@ -121,6 +123,7 @@ export default class Outline extends Component<OutlineSignature> {
   focused = (id: string) => {
     this.active = id
     if (!this.args.awareness) return
+    this.#left = false
     this.#selects = true
     setSelection(this.args.awareness, { kind: 'outline', ids: [id] })
   }
@@ -133,9 +136,11 @@ export default class Outline extends Component<OutlineSignature> {
     const { awareness } = this.args
     if (!awareness) return
     // The browser sends this event in a render when the tree goes, so the write waits for the end
-    // of the render.
+    // of the render. A focus that comes back before that keeps the selection. A window that loses
+    // the focus sends this event too, and the item stays the active element of the page.
+    this.#left = true
     void Promise.resolve().then(() => {
-      if (!this.#selects || tree.contains(document.activeElement)) return
+      if (!this.#selects || !this.#left) return
       this.#selects = false
       setSelection(awareness, null)
     })

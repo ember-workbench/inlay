@@ -232,6 +232,26 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     await ring.names.should.deep.equal([])
   })
 
+  test('removes the selection presence when the window loses the focus', async function () {
+    const items = outline('Plan', 'Build')
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const ben = new MemoryAwareness({ id: 'ben', name: 'Ben', color: '#b91c1c' })
+    ana.onChange(() => ben.peer('ana', ana.getStates().get(ana.clientId)!))
+    await render(
+      <template>
+        <Outline @records={{items}} @label="Release" @awareness={{ana}} />
+        <PresenceRing @awareness={{ben}} @target="Build" @kind="outline" data-test-ben-ring />
+      </template>,
+    )
+    const ring = PresenceRingHarness.at(ember(), testId('ben-ring'))
+    await new OutlineHarness(ember()).focus('Build')
+    await ring.names.should.deep.equal(['Ana'])
+    // The browser sends focusout, and the item stays the active element of the page.
+    document.activeElement?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await settled()
+    await ring.names.should.deep.equal([])
+  })
+
   test('removes the selection presence when the outline goes', async function () {
     const items = outline('Plan', 'Build')
     const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
