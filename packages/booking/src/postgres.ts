@@ -181,6 +181,24 @@ function bookingOf(row: Row): Booking {
   return booking
 }
 
+/** The parameters of `inlay_booking_claim`, without the time now. */
+const claimParams = ({ booking, maxPerDay }: SlotClaim): unknown[] => [
+  booking.id,
+  booking.pageId,
+  booking.tenantId,
+  booking.owner,
+  booking.start,
+  booking.end,
+  booking.guard.start,
+  booking.guard.end,
+  booking.localDate,
+  JSON.stringify(booking.visitor),
+  booking.heldUntil,
+  booking.createdAt,
+  booking.idempotencyKey ?? null,
+  maxPerDay ?? null,
+]
+
 const LIVE_ROW = `(status = 'confirmed' or held_until_ms > $1)`
 
 /**
@@ -242,28 +260,11 @@ export class PostgresBookingStore implements BookingStore {
   }
 
   async claimSlot(claim: SlotClaim, now: Instant): Promise<ClaimResult> {
-    const { booking, maxPerDay } = claim
     const { rows } = await this.#db.query<{ outcome: string; booking: unknown }>(
       `select outcome, booking from inlay_booking_claim(
         $1::text, $2::text, $3::text, $4::text, $5::bigint, $6::bigint, $7::bigint, $8::bigint,
         $9::text, $10::jsonb, $11::bigint, $12::bigint, $13::text, $14::integer, $15::bigint)`,
-      [
-        booking.id,
-        booking.pageId,
-        booking.tenantId,
-        booking.owner,
-        booking.start,
-        booking.end,
-        booking.guard.start,
-        booking.guard.end,
-        booking.localDate,
-        JSON.stringify(booking.visitor),
-        booking.heldUntil,
-        booking.createdAt,
-        booking.idempotencyKey ?? null,
-        maxPerDay ?? null,
-        now,
-      ],
+      [...claimParams(claim), now],
     )
     const outcome = rows[0]?.outcome
     if (outcome === 'ok') return { ok: true }

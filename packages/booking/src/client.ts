@@ -123,6 +123,12 @@ const bad = (cause?: unknown): BookingClientError =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** The object in the field `name` of `body`, or undefined. */
+function recordIn(body: unknown, name: string): Record<string, unknown> | undefined {
+  const value = isRecord(body) ? body[name] : undefined
+  return isRecord(value) ? value : undefined
+}
+
 function text(value: unknown): string {
   if (typeof value !== 'string') throw bad()
   return value
@@ -140,8 +146,9 @@ function instant(value: unknown): Instant {
 }
 
 function pageOf(body: unknown): PageSummary {
-  if (!isRecord(body) || !isRecord(body.page)) throw bad()
-  const { id, title, timeZone, slotMinutes, maxDaysAhead } = body.page
+  const page = recordIn(body, 'page')
+  if (page === undefined) throw bad()
+  const { id, title, timeZone, slotMinutes, maxDaysAhead } = page
   return {
     id: text(id),
     title: text(title),
@@ -160,8 +167,9 @@ function slotsOf(body: unknown): Slot[] {
 }
 
 function bookingOf(body: unknown): ClientBooking {
-  if (!isRecord(body) || !isRecord(body.booking)) throw bad()
-  const { id, pageId, start, end, timeZone, meetingUrl, meetingProvider } = body.booking
+  const booking = recordIn(body, 'booking')
+  if (booking === undefined) throw bad()
+  const { id, pageId, start, end, timeZone, meetingUrl, meetingProvider } = booking
   const link = safeMeetingUrl(meetingUrl)
   return {
     id: text(id),
@@ -182,18 +190,22 @@ async function errorOf(response: Response): Promise<BookingClientError> {
   } catch (cause) {
     return bad(cause)
   }
-  const error = isRecord(body) && isRecord(body.error) ? body.error : undefined
+  const error = recordIn(body, 'error')
   const code = error?.code
   if (typeof code !== 'string' || !SERVER_CODES.has(code)) return bad()
   const field = typeof error?.field === 'string' ? error.field : undefined
-  const seconds = Number(response.headers.get('retry-after'))
   return new BookingClientError(code as BookingClientErrorCode, {
     status: response.status,
     ...(field === undefined ? {} : { field }),
-    ...(response.headers.has('retry-after') && Number.isFinite(seconds) && seconds >= 0
-      ? { retryAfterMs: seconds * 1000 }
-      : {}),
+    ...retryAfterOf(response.headers),
   })
+}
+
+/** The time to wait, from a `Retry-After` header with a number of seconds. */
+function retryAfterOf(headers: Headers): { retryAfterMs?: number } {
+  const seconds = Number(headers.get('retry-after'))
+  const valid = headers.has('retry-after') && Number.isFinite(seconds) && seconds >= 0
+  return valid ? { retryAfterMs: seconds * 1000 } : {}
 }
 
 /** Makes a client for the public routes of `createBookingHandler`. */

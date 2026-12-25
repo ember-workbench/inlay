@@ -28,29 +28,20 @@ export function cleanedVisitor(input: Record<string, unknown>): {
   }
 }
 
+const isText = (value: string | undefined, most: number): value is string =>
+  value !== undefined && value.length <= most
+
 /** True when the field of `input` passes the check of `book`. */
 export function visitorFieldOk(field: VisitorField, input: Record<string, unknown>): boolean {
   const clean = cleanedVisitor(input)
   if (field === 'name')
-    return (
-      clean.name !== undefined &&
-      clean.name !== '' &&
-      clean.name.length <= MAX_NAME_LENGTH &&
-      !CONTROL.test(clean.name)
-    )
+    return clean.name !== '' && isText(clean.name, MAX_NAME_LENGTH) && !CONTROL.test(clean.name)
   if (field === 'email')
     return (
-      clean.email !== undefined &&
-      clean.email.length <= MAX_EMAIL_LENGTH &&
-      !CONTROL.test(clean.email) &&
-      EMAIL.test(clean.email)
+      isText(clean.email, MAX_EMAIL_LENGTH) && !CONTROL.test(clean.email) && EMAIL.test(clean.email)
     )
   if (input.note === undefined) return true
-  return (
-    clean.note !== undefined &&
-    clean.note.length <= MAX_NOTE_LENGTH &&
-    !CONTROL_IN_NOTE.test(clean.note)
-  )
+  return isText(clean.note, MAX_NOTE_LENGTH) && !CONTROL_IN_NOTE.test(clean.note)
 }
 
 export const VISITOR_FIELDS: readonly VisitorField[] = ['name', 'email', 'note']
