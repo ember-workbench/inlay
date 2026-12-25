@@ -290,6 +290,8 @@ module('Acceptance | the meet page', function (hooks) {
     const box = document.querySelector<HTMLTextAreaElement>('#meet-home-message')!
     await fillIn(box, '会議')
     await triggerEvent(box, 'keydown', { key: 'Enter', isComposing: true })
+    // Safari ends the word before this event, and gives it the key code of an input method.
+    await triggerEvent(box, 'keydown', { key: 'Enter', keyCode: 229 })
     assert.dom('#meet-home-message').hasValue('会議')
   })
 

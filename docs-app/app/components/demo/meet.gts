@@ -384,6 +384,15 @@ function audioHint(audio: AudioPlace | undefined): string {
   }
 }
 
+/** The key code of a key that an input method takes. */
+const INPUT_METHOD_KEY = 229
+
+/**
+ * True for a key that an input method uses to end a word. Safari ends the word before it sends the
+ * key, so `isComposing` is false there, and only the key code tells it.
+ */
+const endsWord = (event: KeyboardEvent) => event.isComposing || event.keyCode === INPUT_METHOD_KEY
+
 /** The texts of the join screen of this page. */
 const JOIN_TEXTS = { prejoinTitle: 'Ready to join?' }
 
@@ -682,7 +691,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** Enter sends the message; Shift and Enter make a new line. */
   tellOnEnter = (event: KeyboardEvent) => {
     // An Enter of an input method ends a word, for example in Japanese: it does not send.
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+    if (event.key !== 'Enter' || event.shiftKey || endsWord(event)) return
     void this.tellAgent(event)
   }
 
