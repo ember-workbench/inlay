@@ -153,6 +153,53 @@ describe('the relay', { timeout: 20000 }, () => {
     assert.deepEqual(JSON.parse(ok.body), { purged: 0 })
   })
 
+  it('answers 401 to the purge with a secret of the same length', async () => {
+    const wrong = `Bearer ${SECRET.slice(0, -1)}x`
+    assert.equal((await get('/api/cron/purge', { Authorization: wrong })).status, 401)
+  })
+
+  it('answers 500 when the purge fails, and purges the codes after the rooms', async () => {
+    const db = await database()
+    const errors: unknown[] = []
+    const other = await createRelay({
+      db,
+      listener: db,
+      cronSecret: SECRET,
+      onError: error => errors.push(error),
+    })
+    await new Promise<void>(done => other.http.listen(0, '127.0.0.1', done))
+    const at = (other.http.address() as AddressInfo).port
+    const purge = () =>
+      fetch(`http://127.0.0.1:${at}/api/cron/purge`, {
+        headers: { Authorization: `Bearer ${SECRET}` },
+      }).then(response => response.status)
+    const calls: string[] = []
+    try {
+      other.rooms.purgeOld = async () => calls.push('rooms')
+      other.codes.purge = async () => void calls.push('codes')
+      assert.equal(await purge(), 200)
+      assert.deepEqual(calls, ['rooms', 'codes'])
+      other.codes.purge = () => Promise.reject(new Error('no codes'))
+      assert.equal(await purge(), 500)
+      other.rooms.purgeOld = () => Promise.reject(new Error('no rooms'))
+      assert.equal(await purge(), 500)
+      assert.deepEqual(errors.map(String), ['Error: no codes', 'Error: no rooms'])
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('forgets a room when its last member goes', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:short-visit'
+    const before = relay.rooms.size
+    ana.send({ type: 'join', id: 'j1', room })
+    assert.equal((await ana.next())['type'], 'ack')
+    assert.equal(relay.rooms.size, before + 1)
+    ana.socket.close()
+    while (relay.rooms.size > before) await new Promise(done => setTimeout(done, 5))
+  })
+
   it('gives each connection an anonymous user id of its own, not the token', async () => {
     const ana = await client()
     const ben = await client()
@@ -374,5 +421,15 @@ describe('the relay', { timeout: 20000 }, () => {
       await first.close()
       await second.close()
     }
+  })
+})
+
+describe('a request with a path that is not a URL', { timeout: 20000 }, () => {
+  const PATHS = ['//', '///', '//[', '/\\']
+
+  it('gets 404, and the relay goes on', async () => {
+    for (const path of PATHS) assert.equal((await get(path, { Origin: GOOD })).status, 404, path)
+    for (const path of PATHS) assert.equal(await upgrade(GOOD, path), 404, path)
+    assert.equal((await get('/healthz')).status, 200)
   })
 })

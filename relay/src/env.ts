@@ -57,20 +57,26 @@ const ICE_PROBLEM =
   'Set INLAY_ICE_SERVERS to a JSON list of ICE servers, for example ' +
   '[{"urls":"turn:turn.example.org:3478","username":"u","credential":"p"}], or leave it empty.'
 
+/** True for the address of an ICE server, or for a list of one or more of them. */
+function isIceUrls(urls: unknown): urls is string | string[] {
+  const list: unknown[] = Array.isArray(urls) ? urls : [urls]
+  return list.length > 0 && list.every(url => typeof url === 'string' && ICE_URL.test(url))
+}
+
+const optionalText = (value: unknown): value is string | undefined =>
+  value === undefined || typeof value === 'string'
+
 /** Reads one ICE server. Only `urls`, `username` and `credential` stay. */
 function iceServer(value: unknown): IceServer {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(ICE_PROBLEM)
   }
   const { urls, username, credential } = value as Record<string, unknown>
-  const list = Array.isArray(urls) ? urls : [urls]
-  if (list.length === 0 || !list.every(url => typeof url === 'string' && ICE_URL.test(url))) {
+  if (!isIceUrls(urls) || !optionalText(username) || !optionalText(credential)) {
     throw new Error(ICE_PROBLEM)
   }
-  if (username !== undefined && typeof username !== 'string') throw new Error(ICE_PROBLEM)
-  if (credential !== undefined && typeof credential !== 'string') throw new Error(ICE_PROBLEM)
   return {
-    urls: urls as string | string[],
+    urls,
     ...(username === undefined ? {} : { username }),
     ...(credential === undefined ? {} : { credential }),
   }
@@ -106,7 +112,7 @@ function readArchiveBucket(env: Record<string, string | undefined>): ArchiveBuck
   const accessKeyId = read('INLAY_ARCHIVE_ACCESS_KEY_ID')
   const secretAccessKey = read('INLAY_ARCHIVE_SECRET_ACCESS_KEY')
   if (name === undefined) {
-    if (region ?? endpoint ?? accessKeyId ?? secretAccessKey) {
+    if ([region, endpoint, accessKeyId, secretAccessKey].some(value => value !== undefined)) {
       throw new Error('Set INLAY_ARCHIVE_BUCKET, or remove the other settings of the bucket.')
     }
     return undefined
@@ -114,17 +120,25 @@ function readArchiveBucket(env: Record<string, string | undefined>): ArchiveBuck
   if (endpoint !== undefined && !safeEndpoint(endpoint)) {
     throw new Error('Set INLAY_ARCHIVE_ENDPOINT to an https address. Only localhost can use http.')
   }
+  return {
+    name,
+    region: region ?? 'us-east-1',
+    endpoint,
+    credentials: bucketCredentials(accessKeyId, secretAccessKey),
+  }
+}
+
+/** The two parts of the credentials, or undefined for none. One part alone is an error. */
+function bucketCredentials(
+  accessKeyId: string | undefined,
+  secretAccessKey: string | undefined,
+): ArchiveBucket['credentials'] {
   if ((accessKeyId === undefined) !== (secretAccessKey === undefined)) {
     throw new Error(
       'Set INLAY_ARCHIVE_ACCESS_KEY_ID and INLAY_ARCHIVE_SECRET_ACCESS_KEY together, or none.',
     )
   }
-  return {
-    name,
-    region: region ?? 'us-east-1',
-    endpoint,
-    credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
-  }
+  return accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined
 }
 
 /** Reads the settings. A missing URL stops the start, with the name of the variable. */

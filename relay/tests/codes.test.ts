@@ -4,20 +4,10 @@ import type { PGlite } from '@electric-sql/pglite'
 import { CODE, Codes, MAX_AHEAD_MS, makeCode } from '../src/codes.ts'
 import { ROOM_LIFETIME_MS, Rooms } from '../src/rooms.ts'
 import { HOUR, clock, database } from './helpers.ts'
+import { png } from './png.ts'
 
 const ROOM_ID = '3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'
 const ROOM = `inlay-demo:${ROOM_ID}`
-
-/** A PNG of 1200 x 630: the signature and the IHDR chunk are what the relay checks. */
-export function png(width = 1200, height = 630): Buffer {
-  const head = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-  const ihdr = Buffer.alloc(25)
-  ihdr.writeUInt32BE(13, 0)
-  ihdr.write('IHDR', 4, 'ascii')
-  ihdr.writeUInt32BE(width, 8)
-  ihdr.writeUInt32BE(height, 12)
-  return Buffer.concat([head, ihdr, Buffer.alloc(40)])
-}
 
 const CARD = {
   room: ROOM_ID,
@@ -65,6 +55,17 @@ describe('Codes', () => {
     assert.equal(found?.title, 'Throughline, moved')
     assert.deepEqual(found?.time, CARD.time)
     assert.equal(await codes.find('abc-defg-hjk'), undefined)
+  })
+
+  it('keeps only the fields of a card', async () => {
+    const more = { ...CARD, note: 'x'.repeat(1000), code: 'other', image: undefined }
+    const colours = { ...CARD.colours, more: 'x' }
+    const made = await codes.create({ ...more, colours, time: { ...CARD.time, more: 1 } } as never)
+    assert.ok(made.ok)
+    assert.deepEqual(await codes.find(made.code), { ...CARD, code: made.code, image: false })
+    const { time: _time, start: _start, end: _end, ...plain } = CARD
+    await codes.create(plain)
+    assert.deepEqual(await codes.find(made.code), { ...plain, code: made.code, image: false })
   })
 
   it('keeps the card picture, and refuses one that is not a PNG of 1200 x 630', async () => {

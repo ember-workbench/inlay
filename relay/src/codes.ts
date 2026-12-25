@@ -84,21 +84,43 @@ function coloursProblem(colours: CodeCard['colours'] | undefined): string | unde
     : 'A colour is not a hex colour.'
 }
 
+/** The largest time of a `Date`, in ms. */
+const MAX_TIME = 8.64e15
+
+/** True for a time from 1970 on. The database refuses the ISO text of a year before the year 1. */
+const isTime = (value: unknown): value is number =>
+  typeof value === 'number' && value >= 0 && value <= MAX_TIME
+
+/** Why the time as the meeting keeps it is refused, or undefined. */
+function localTimeProblem({ start, minutes, zone }: NonNullable<CodeCard['time']>) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(start)) return 'The start is not a date and a time.'
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 24 * 60) return 'The length is wrong.'
+  return validZone(zone) ? undefined : 'The zone is not a time zone.'
+}
+
 /** Why the time is refused, or undefined. */
 function timeProblem(card: CodeCard, now: number): string | undefined {
-  if (card.time) {
-    const { start, minutes, zone } = card.time
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(start)) return 'The start is not a date and a time.'
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 24 * 60)
-      return 'The length is wrong.'
-    if (!validZone(zone)) return 'The zone is not a time zone.'
-  }
-  if (card.start === undefined && card.end === undefined) return undefined
+  const local = card.time ? localTimeProblem(card.time) : undefined
+  if (local) return local
   const { start, end } = card
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 'The time is wrong.'
-  if (end! <= start!) return 'The meeting ends before it starts.'
-  if (end! > now + MAX_AHEAD_MS) return 'The meeting is more than 31 days ahead.'
+  if (start === undefined && end === undefined) return undefined
+  if (!isTime(start) || !isTime(end)) return 'The time is wrong.'
+  if (end <= start) return 'The meeting ends before it starts.'
+  if (end > now + MAX_AHEAD_MS) return 'The meeting is more than 31 days ahead.'
   return undefined
+}
+
+/** The card as the relay keeps it: only the fields that `problem` checks, and not the room. */
+function cardJson({ title, brand, time, start, end, colours }: CodeCard): string {
+  const { background, foreground, accent } = colours
+  return JSON.stringify({
+    title,
+    brand,
+    time: time && { start: time.start, minutes: time.minutes, zone: time.zone },
+    start,
+    end,
+    colours: { background, foreground, accent },
+  })
 }
 
 /** Why the card is refused, or undefined. */
@@ -130,26 +152,9 @@ export class Codes {
   async create(card: CodeCard): Promise<CodeResult> {
     const why = problem(card, this.now())
     if (why) return { ok: false, error: why }
-    const { image, ...rest } = card
-    const json = JSON.stringify({ ...rest, room: undefined })
+    const json = cardJson(card)
     let code: string | undefined
-    for (let attempt = 0; attempt < 5 && !code; attempt++) {
-      const { rows } = await this.db
-        .query<{ code: string }>(
-          `insert into inlay_relay_codes (code, room, card, image)
-         values ($1, $2, $3::jsonb, $4)
-         on conflict (room) do update
-           set card = excluded.card, image = coalesce(excluded.image, inlay_relay_codes.image)
-         returning code`,
-          [makeCode(), card.room, json, image ?? null],
-        )
-        .catch((error: unknown) => {
-          // Another room has the same new code: try a new one.
-          if (/inlay_relay_codes_pkey|duplicate key/.test(String(error))) return { rows: [] }
-          throw error
-        })
-      code = rows[0]?.code
-    }
+    for (let attempt = 0; attempt < 5 && !code; attempt++) code = await this.#write(card, json)
     if (!code) return { ok: false, error: 'No new code. Try again.' }
     if (card.end !== undefined) {
       const until = new Date(card.end + ROOM_LIFETIME_MS).toISOString()
@@ -160,6 +165,25 @@ export class Codes {
       )
     }
     return { ok: true, code }
+  }
+
+  /** Writes the card with a new code, and gives the code of its room. Undefined: try again. */
+  async #write({ room, image }: CodeCard, json: string): Promise<string | undefined> {
+    const { rows } = await this.db
+      .query<{ code: string }>(
+        `insert into inlay_relay_codes (code, room, card, image)
+         values ($1, $2, $3::jsonb, $4)
+         on conflict (room) do update
+           set card = excluded.card, image = coalesce(excluded.image, inlay_relay_codes.image)
+         returning code`,
+        [makeCode(), room, json, image ?? null],
+      )
+      .catch((error: unknown) => {
+        // Another room has the same new code: try a new one.
+        if (/inlay_relay_codes_pkey|duplicate key/.test(String(error))) return { rows: [] }
+        throw error
+      })
+    return rows[0]?.code
   }
 
   /** The room and the card of `code`, or undefined. */

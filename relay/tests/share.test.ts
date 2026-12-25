@@ -6,7 +6,7 @@ import { createRelay } from '../src/relay.ts'
 import type { Relay } from '../src/relay.ts'
 import { CODE } from '../src/codes.ts'
 import { clock, database } from './helpers.ts'
-import { png } from './codes.test.ts'
+import { png } from './png.ts'
 
 const MEET = 'https://meet.inlay.ember-workbench.dev'
 const ROOM_ID = '3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c'
@@ -134,6 +134,34 @@ describe('share codes on the relay', () => {
     assert.ok(html.includes('name="twitter:card" content="summary_large_image"'))
     // The tags of the plain page are gone, so an app reads the card once.
     assert.equal(html.match(/og:title/g)?.length, 1)
+  })
+
+  it('shows a title with a dollar sign as it is', async () => {
+    const title = "A $& B $' C $` D $1 E $$"
+    const { code } = JSON.parse((await post({ ...CARD, title })).body.toString()) as {
+      code: string
+    }
+    const html = (await send('GET', `/share/${code}`)).body.toString()
+    const shown = title.replace('&', '&amp;')
+    assert.ok(html.includes(`<title>${shown} · Inlay Meet</title>`), html)
+    assert.ok(html.includes(`property="og:title" content="${shown}"`))
+    assert.equal(html.match(/<title>/g)?.length, 1)
+  })
+
+  it('refuses a time that is not a date, so the page of the link always works', async () => {
+    const { time: _time, ...card } = CARD
+    for (const [start, end] of [
+      [-1e300, 0],
+      [-9e15, 0],
+      [-9e15, -8.9e15],
+      [-8.64e15, -8.6e15],
+      [-7e13, -6.9e13],
+    ]) {
+      const bad = await post({ ...card, start, end })
+      assert.equal(bad.status, 400, `${start}`)
+      assert.equal(JSON.parse(bad.body.toString()).error, 'The time is wrong.')
+    }
+    assert.equal((await post({ ...card, start: null, end: null })).status, 400)
   })
 
   it('serves the plain page for an unknown code', async () => {
