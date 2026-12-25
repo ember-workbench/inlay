@@ -3,10 +3,10 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { AgentProtocolError, parseAgentTurn } from '@inlay-ts/core'
-import type { AgentEvent, LinkPreview } from '@inlay-ts/core'
+import type { AgentEvent, AgentTurn, LinkPreview } from '@inlay-ts/core'
 import { allowedOrigin } from '../../relay/src/origin.ts'
 import { runTurn } from './agent.ts'
-import type { Model } from './agent.ts'
+import type { Model, TurnOptions } from './agent.ts'
 import type { SiteInspector } from './site.ts'
 import { publicFetcher, publicWebAddress, unfurl } from './unfurl.ts'
 import type { PageFetcher } from './unfurl.ts'
@@ -109,207 +109,313 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-export function createAgentServer(options: AgentServerOptions): AgentServer {
-  const allowed = options.allowed ?? allowedOrigin
-  const now = options.now ?? Date.now
-  const windowMs = options.windowMs ?? 10 * 60 * 1000
-  const turns = new Window(options.turns ?? 20, windowMs, now)
-  const sites = new Window(options.sites ?? 6, windowMs, now)
-  const previews = new Window(options.previews ?? 60, windowMs, now)
-  const fetcher = options.fetcher ?? publicFetcher()
-  /** The previews so far, by address: null for a page that gives none. The oldest goes first. */
-  const known = new Map<string, LinkPreview | null>()
-  const dailyTokens = options.dailyTokens ?? 2_000_000
-  const forwarded = options.forwarded ?? true
-  const turnMs = options.turnMs ?? 2 * 60 * 1000
-  let day = ''
-  let used = 0
-  const budgetLeft = () => {
-    const today = new Date(now()).toISOString().slice(0, 10)
-    if (today !== day) {
-      day = today
-      used = 0
-    }
-    return used < dailyTokens
+/** Counts the tokens of each UTC day. */
+class Budget {
+  #day = ''
+  #used = 0
+  readonly most: number
+  readonly now: () => number
+
+  constructor(most: number, now: () => number) {
+    this.most = most
+    this.now = now
   }
 
-  const cors = (origin: string | undefined, response: ServerResponse) => {
-    if (!origin) return
+  /** True when the day has tokens left. */
+  left(): boolean {
+    const today = new Date(this.now()).toISOString().slice(0, 10)
+    if (today !== this.#day) {
+      this.#day = today
+      this.#used = 0
+    }
+    return this.#used < this.most
+  }
+
+  use(tokens: number): void {
+    this.#used += tokens
+  }
+}
+
+/** The work that is open: each has a time limit, and the close of the server stops it. */
+class OpenWork {
+  readonly #open = new Set<AbortController>()
+
+  /** Starts a work of `ms` at most. `end` frees it. */
+  start(ms: number): { abort: AbortController; end: () => void } {
+    const abort = new AbortController()
+    this.#open.add(abort)
+    const timer = setTimeout(() => abort.abort(), ms)
+    return {
+      abort,
+      end: () => {
+        clearTimeout(timer)
+        this.#open.delete(abort)
+      },
+    }
+  }
+
+  stop(): void {
+    for (const abort of this.#open) abort.abort()
+  }
+}
+
+/** A reply of one event, before the stream starts. */
+function refuse(response: ServerResponse, status: number, message: string, fallback: boolean) {
+  const event: AgentEvent = { type: 'error', message, fallback }
+  response
+    .writeHead(status, { 'content-type': 'application/x-ndjson' })
+    .end(`${JSON.stringify(event)}\n`)
+}
+
+/** What the routes use. */
+interface Routes {
+  options: AgentServerOptions
+  turnMs: number
+  forwarded: boolean
+  allowed: (origin: string | undefined) => boolean
+  turns: Window
+  sites: Window
+  budget: Budget
+  work: OpenWork
+  previews: Previews
+}
+
+/** The previews of links, with a limit of new links for each client address. */
+class Previews {
+  /** The previews so far, by address: null for a page that gives none. The oldest goes first. */
+  readonly #known = new Map<string, LinkPreview | null>()
+  readonly limit: Window
+  readonly fetcher: PageFetcher
+  readonly work: OpenWork
+
+  constructor(limit: Window, fetcher: PageFetcher, work: OpenWork) {
+    this.limit = limit
+    this.fetcher = fetcher
+    this.work = work
+  }
+
+  /** The preview of `address`, null for none, or undefined when `client` has no links left. */
+  async get(address: string, client: () => string): Promise<LinkPreview | null | undefined> {
+    if (!this.#known.has(address)) {
+      if (!this.limit.take(client())) return undefined
+      this.#known.set(address, await this.#load(address))
+      if (this.#known.size > 500) this.#known.delete(this.#known.keys().next().value as string)
+    }
+    return this.#known.get(address) ?? null
+  }
+
+  async #load(address: string): Promise<LinkPreview | null> {
+    const { abort, end } = this.work.start(6000)
+    try {
+      return await unfurl(address, this.fetcher, abort.signal)
+    } catch {
+      // A page that does not load has no preview. The reason is not for the client.
+      return null
+    } finally {
+      end()
+    }
+  }
+}
+
+function sendJson(response: ServerResponse, status: number, body: unknown): void {
+  response
+    .writeHead(status, {
+      'content-type': 'application/json',
+      'cache-control': status === 200 ? 'private, max-age=3600' : 'no-store',
+    })
+    .end(JSON.stringify(body))
+}
+
+/** `GET /unfurl?url=`: the preview of a link of the chat, as JSON. 404 for a page with none. */
+async function handleUnfurl(request: IncomingMessage, response: ServerResponse, routes: Routes) {
+  let address: string
+  try {
+    const asked = new URL(request.url ?? '/', 'http://localhost').searchParams.get('url') ?? ''
+    address = publicWebAddress(asked).href
+  } catch {
+    sendJson(response, 400, { error: 'The address is not a public web address.' })
+    return
+  }
+  const client = () => clientAddress(request, routes.forwarded)
+  const preview = await routes.previews.get(address, client)
+  if (preview === undefined)
+    sendJson(response, 429, { error: 'Too many links. Wait some minutes.' })
+  else if (preview) sendJson(response, 200, preview)
+  else sendJson(response, 404, { error: 'The page has no preview.' })
+}
+
+/** The turn in the body of `request`, or undefined after a refusal. */
+async function readTurn(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<AgentTurn | undefined> {
+  let body: string
+  try {
+    body = await readBody(request)
+  } catch (error) {
+    refuse(response, 413, (error as Error).message, false)
+    request.resume()
+    return undefined
+  }
+  try {
+    return parseAgentTurn(JSON.parse(body))
+  } catch (error) {
+    const message = error instanceof AgentProtocolError ? error.message : 'The turn is not JSON.'
+    refuse(response, 400, message, false)
+    return undefined
+  }
+}
+
+/** `POST /turn`: checks the turn and the limits, then streams the events of the agent. */
+async function handleTurn(request: IncomingMessage, response: ServerResponse, routes: Routes) {
+  const address = clientAddress(request, routes.forwarded)
+  const turn = await readTurn(request, response)
+  if (!turn) return
+  if (!routes.budget.left()) {
+    refuse(response, 503, 'The agent has used its budget for today.', true)
+    return
+  }
+  if (!routes.turns.take(address)) {
+    refuse(response, 429, 'Too many messages. Wait some minutes.', true)
+    return
+  }
+  await streamTurn(turn, response, routes, address)
+}
+
+/** The options of a turn that count its tokens and its tools in `summary`. */
+const turnOptions = ({ options, budget }: Routes, summary: TurnSummary): TurnOptions => ({
+  model: options.model,
+  inspector: options.inspector,
+  calls: options.calls ?? 12,
+  // Each call counts at once, so a turn that fails or stops still uses the budget.
+  onUsage: tokens => {
+    budget.use(tokens)
+    summary.tokens += tokens
+  },
+  onTool: name => summary.tools.push(name),
+})
+
+/** Runs a turn of the client `address`, and streams its events. */
+async function streamTurn(
+  turn: AgentTurn,
+  response: ServerResponse,
+  routes: Routes,
+  address: string,
+) {
+  const { options, work } = routes
+  const { abort, end } = work.start(routes.turnMs)
+  response.on('close', () => {
+    if (!response.writableFinished) abort.abort()
+  })
+  response.writeHead(200, {
+    'content-type': 'application/x-ndjson',
+    'cache-control': 'no-store',
+    'x-accel-buffering': 'no',
+  })
+  const summary: TurnSummary = { tools: [], tokens: 0, end: 'error' }
+  const emit = (event: AgentEvent) => {
+    if (event.type === 'done' || event.type === 'error') summary.end = event.type
+    if (!response.writableEnded) response.write(`${JSON.stringify(event)}\n`)
+  }
+  try {
+    const limits = { allowSite: () => routes.sites.take(address), signal: abort.signal }
+    await runTurn(turn, { ...turnOptions(routes, summary), ...limits }, emit)
+  } catch (error) {
+    options.onError?.(error)
+    const message = abort.signal.aborted
+      ? 'The agent took too long.'
+      : 'The agent is not available now.'
+    emit({ type: 'error', message, fallback: true })
+  } finally {
+    end()
+    response.end()
+    options.onTurn?.(summary)
+  }
+}
+
+/** The answer to each method of `/turn`. */
+function answerTurn(request: IncomingMessage, response: ServerResponse, routes: Routes): void {
+  if (request.method === 'OPTIONS') {
+    response
+      .writeHead(204, {
+        'access-control-allow-methods': 'POST',
+        'access-control-allow-headers': 'content-type',
+        'access-control-max-age': '600',
+      })
+      .end()
+    return
+  }
+  if (request.method !== 'POST') {
+    response.writeHead(405, { allow: 'POST, OPTIONS' }).end()
+    return
+  }
+  void handleTurn(request, response, routes)
+}
+
+/** The answer to a request of a path that the pages use, after the check of the page. */
+function answerPage(request: IncomingMessage, response: ServerResponse, routes: Routes): void {
+  const origin = request.headers.origin
+  if (!routes.allowed(origin)) {
+    response.writeHead(403).end()
+    return
+  }
+  if (origin) {
     response.setHeader('access-control-allow-origin', origin)
     response.setHeader('vary', 'origin')
   }
+  if (pathOf(request) === '/turn') answerTurn(request, response, routes)
+  else if (request.method !== 'GET') response.writeHead(405, { allow: 'GET' }).end()
+  else void handleUnfurl(request, response, routes)
+}
 
-  /** A reply of one event, before the stream starts. */
-  const refuse = (response: ServerResponse, status: number, message: string, fallback: boolean) => {
-    const event: AgentEvent = { type: 'error', message, fallback }
-    response
-      .writeHead(status, { 'content-type': 'application/x-ndjson' })
-      .end(`${JSON.stringify(event)}\n`)
+const pathOf = (request: IncomingMessage) => (request.url ?? '/').split('?')[0]
+
+function answer(request: IncomingMessage, response: ServerResponse, routes: Routes): void {
+  if (request.url === '/health') {
+    response.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
+    return
   }
+  const path = pathOf(request)
+  if (path === '/turn' || path === '/unfurl') answerPage(request, response, routes)
+  else response.writeHead(404).end()
+}
 
-  const http = createServer((request, response) => {
-    const origin = request.headers.origin
-    if (request.url === '/health') {
-      response.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
-      return
-    }
-    const path = (request.url ?? '/').split('?')[0]
-    if (path !== '/turn' && path !== '/unfurl') {
-      response.writeHead(404).end()
-      return
-    }
-    if (!allowed(origin)) {
-      response.writeHead(403).end()
-      return
-    }
-    cors(origin, response)
-    if (path === '/unfurl') {
-      if (request.method !== 'GET') response.writeHead(405, { allow: 'GET' }).end()
-      else void handleUnfurl(request, response)
-      return
-    }
-    if (request.method === 'OPTIONS') {
-      response
-        .writeHead(204, {
-          'access-control-allow-methods': 'POST',
-          'access-control-allow-headers': 'content-type',
-          'access-control-max-age': '600',
-        })
-        .end()
-      return
-    }
-    if (request.method !== 'POST') {
-      response.writeHead(405, { allow: 'POST, OPTIONS' }).end()
-      return
-    }
-    void handleTurn(request, response)
-  })
+/** The limits of one client address: its turns, and the sites that its turns load. */
+const limitsOf = (options: AgentServerOptions, window: (most: number) => Window) => ({
+  turns: window(options.turns ?? 20),
+  sites: window(options.sites ?? 6),
+})
 
-  const open = new Set<AbortController>()
-
-  /** `GET /unfurl?url=`: the preview of a link of the chat, as JSON. 404 for a page with none. */
-  async function handleUnfurl(request: IncomingMessage, response: ServerResponse) {
-    const json = (status: number, body: unknown) =>
-      response
-        .writeHead(status, {
-          'content-type': 'application/json',
-          'cache-control': status === 200 ? 'private, max-age=3600' : 'no-store',
-        })
-        .end(JSON.stringify(body))
-    let address: string
-    try {
-      const asked = new URL(request.url ?? '/', 'http://localhost').searchParams.get('url') ?? ''
-      address = publicWebAddress(asked).href
-    } catch {
-      json(400, { error: 'The address is not a public web address.' })
-      return
-    }
-    if (!known.has(address)) {
-      if (!previews.take(clientAddress(request, forwarded))) {
-        json(429, { error: 'Too many links. Wait some minutes.' })
-        return
-      }
-      const abort = new AbortController()
-      open.add(abort)
-      const timer = setTimeout(() => abort.abort(), 6000)
-      try {
-        known.set(address, await unfurl(address, fetcher, abort.signal))
-      } catch {
-        // A page that does not load has no preview. The reason is not for the client.
-        known.set(address, null)
-      } finally {
-        clearTimeout(timer)
-        open.delete(abort)
-      }
-      if (known.size > 500) known.delete(known.keys().next().value as string)
-    }
-    const preview = known.get(address)
-    if (preview) json(200, preview)
-    else json(404, { error: 'The page has no preview.' })
+/** The routes of a server with `options`, each limit with its default. */
+function routesOf(options: AgentServerOptions): Routes {
+  const now = options.now ?? Date.now
+  const windowMs = options.windowMs ?? 10 * 60 * 1000
+  const window = (most: number) => new Window(most, windowMs, now)
+  const work = new OpenWork()
+  return {
+    options,
+    turnMs: options.turnMs ?? 2 * 60 * 1000,
+    forwarded: options.forwarded ?? true,
+    allowed: options.allowed ?? allowedOrigin,
+    ...limitsOf(options, window),
+    budget: new Budget(options.dailyTokens ?? 2_000_000, now),
+    work,
+    previews: new Previews(
+      window(options.previews ?? 60),
+      options.fetcher ?? publicFetcher(),
+      work,
+    ),
   }
+}
 
-  async function handleTurn(request: IncomingMessage, response: ServerResponse) {
-    const address = clientAddress(request, forwarded)
-    let body: string
-    try {
-      body = await readBody(request)
-    } catch (error) {
-      refuse(response, 413, (error as Error).message, false)
-      request.resume()
-      return
-    }
-    let turn
-    try {
-      turn = parseAgentTurn(JSON.parse(body))
-    } catch (error) {
-      const message = error instanceof AgentProtocolError ? error.message : 'The turn is not JSON.'
-      refuse(response, 400, message, false)
-      return
-    }
-    if (!budgetLeft()) {
-      refuse(response, 503, 'The agent has used its budget for today.', true)
-      return
-    }
-    if (!turns.take(address)) {
-      refuse(response, 429, 'Too many messages. Wait some minutes.', true)
-      return
-    }
-    const abort = new AbortController()
-    open.add(abort)
-    const timer = setTimeout(() => abort.abort(), turnMs)
-    response.on('close', () => {
-      if (!response.writableFinished) abort.abort()
-    })
-    response.writeHead(200, {
-      'content-type': 'application/x-ndjson',
-      'cache-control': 'no-store',
-      'x-accel-buffering': 'no',
-    })
-    const summary: TurnSummary = { tools: [], tokens: 0, end: 'error' }
-    const emit = (event: AgentEvent) => {
-      if (event.type === 'done' || event.type === 'error') summary.end = event.type
-      if (!response.writableEnded) response.write(`${JSON.stringify(event)}\n`)
-    }
-    try {
-      await runTurn(
-        turn,
-        {
-          model: options.model,
-          inspector: options.inspector,
-          calls: options.calls ?? 12,
-          allowSite: () => sites.take(address),
-          signal: abort.signal,
-          // Each call counts at once, so a turn that fails or stops still uses the budget.
-          onUsage: tokens => {
-            used += tokens
-            summary.tokens += tokens
-          },
-          onTool: name => summary.tools.push(name),
-        },
-        emit,
-      )
-    } catch (error) {
-      options.onError?.(error)
-      emit({
-        type: 'error',
-        message: abort.signal.aborted
-          ? 'The agent took too long.'
-          : 'The agent is not available now.',
-        fallback: true,
-      })
-    } finally {
-      clearTimeout(timer)
-      open.delete(abort)
-      response.end()
-      options.onTurn?.(summary)
-    }
-  }
-
+export function createAgentServer(options: AgentServerOptions): AgentServer {
+  const routes = routesOf(options)
+  const http = createServer((request, response) => answer(request, response, routes))
   return {
     http,
     close: () =>
       new Promise(resolve => {
-        for (const abort of open) abort.abort()
+        routes.work.stop()
         http.close(() => resolve())
         http.closeIdleConnections()
       }),

@@ -44,6 +44,68 @@ test('readPreview gives null for a page with no title', () => {
   assert.equal(readPreview('<p>Hello</p>', new URL('https://a.dev/')), null)
 })
 
+test('readPreview reads a large head with no end of a tag in a short time', () => {
+  const url = new URL('https://a.dev/')
+  const started = performance.now()
+  for (const html of [
+    '<meta '.repeat(80_000),
+    '<title>'.repeat(70_000),
+    '<title '.repeat(70_000),
+    `<title>A</title><meta ${'a'.repeat(500_000)}>`,
+    `<title>A</title><meta ${'a '.repeat(250_000)}>`,
+    `<title>A</title><meta ${'a="'.repeat(160_000)}>`,
+  ])
+    readPreview(html, url)
+  assert.ok(performance.now() - started < 1500)
+})
+
+const head = (html: string) => readPreview(html, new URL('https://a.dev/p'))
+
+test('readPreview reads each form of an attribute and of a tag', () => {
+  const site = (tag: string) => head(`<TITLE lang=en>T</TITLE ><${tag}>`)?.site
+  assert.equal(site('META PROPERTY="OG:Site_Name" CONTENT="A"'), 'A')
+  assert.equal(site("meta name='og:site_name' content='A \"B\"'"), 'A "B"')
+  assert.equal(site('meta name=og:site_name content=A/'), 'A/')
+  assert.equal(site('meta name = "og:site_name" content = "A"'), 'A')
+  assert.equal(site('meta\ncontent="a > b" name="og:site_name"'), 'a.dev')
+  assert.equal(site('meta name="og:site_name"'), 'a.dev')
+  assert.equal(site('metadata name="og:site_name" content="A"'), 'a.dev')
+  assert.equal(site('meta name="og:site_name" content=""'), 'a.dev')
+  assert.equal(site('meta property="x" name="og:site_name" content="A"'), 'a.dev')
+  assert.equal(
+    head('<title>T</title><meta name="og:title" content="A"><meta name="og:title" content="B">')
+      ?.title,
+    'A',
+  )
+})
+
+test('readPreview reads the title until its end tag, and only in the head', () => {
+  assert.equal(head('<title>A</b> <i>B</title>')?.title, 'A</b> <i>B')
+  assert.equal(head('<title>AB'), null)
+  assert.equal(head('<title><title>A</title>')?.title, '<title>A')
+  assert.equal(head('</head><title>A</title>'), null)
+  assert.equal(head('<body><title>A</title>'), null)
+  assert.equal(
+    head('<title>A</title><body class="b"><meta name="og:title" content="B">')?.title,
+    'A',
+  )
+})
+
+test('readPreview reads the entities, and cuts long texts', () => {
+  assert.equal(
+    head('<title>&#65;&#x42;&#X43; &lt;&nbsp;&apos;&#0;&#x110000;&bogus;&AMP;</title>')?.title,
+    "ABC < '&bogus;&",
+  )
+  const long = `<title>${'t'.repeat(300)}</title><meta name=description content="${'d'.repeat(400)}"><meta name="og:site_name" content="${'s'.repeat(100)}">`
+  const { title, description, site } = head(long)!
+  assert.deepEqual([title.length, description.length, site.length], [200, 300, 80])
+})
+
+test('readPreview gives no picture for an address that is not a URL', () => {
+  assert.equal(head('<title>A</title><meta name="og:image" content="https://[">')?.image, null)
+  assert.equal(head('<title>A</title><meta name="og:image" content="">')?.image, null)
+})
+
 test('unfurl refuses each address that is not a plain public web address', async () => {
   for (const address of [
     'ftp://a.dev/',

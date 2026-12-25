@@ -357,3 +357,140 @@ test('inspect_site refuses a private address and a load past the limit', async (
   assert.equal(results[2]!.is_error, true)
   assert.match(String(results[2]!.content), /limit/)
 })
+
+test('the context says the zone of the host, with a zone of the page of the same clock', () => {
+  const zoneOf = (zone: string) => {
+    const content = turnMessages(turn('Hi', { zone })).at(-1)!.content
+    const last = Array.isArray(content) ? content.at(-1) : undefined
+    return /The time zone of the host is ([^\n]*)/.exec(last?.type === 'text' ? last.text : '')?.[1]
+  }
+  assert.equal(zoneOf('America/New_York'), 'America/New_York.')
+  assert.equal(zoneOf('Africa/Abidjan'), 'Africa/Abidjan.')
+  assert.match(zoneOf('America/Tijuana')!, /same clock as America\/Los_Angeles/)
+  // The same clock as Denver in winter only, and as New York in winter only.
+  assert.equal(zoneOf('America/Phoenix'), 'America/Phoenix.')
+  assert.equal(zoneOf('America/Panama'), 'America/Panama.')
+  // The same offset as New York on the other side of UTC.
+  assert.equal(zoneOf('Asia/Karachi'), 'Asia/Karachi.')
+  assert.equal(zoneOf('Asia/Kathmandu'), 'Asia/Kathmandu.')
+  assert.equal(zoneOf('Mars/Base'), 'Mars/Base.')
+})
+
+test('an image with no name and no colours is named by its number', () => {
+  const images: AgentTurn['images'] = [
+    { mediaType: 'image/png', data: 'AA==', colours: [] },
+    { mediaType: 'image/png', data: 'AA==', colours: ['#111111', '#222222'], name: 'a.png' },
+  ]
+  const content = turnMessages(turn('Look', { images })).at(-1)!.content
+  const texts = (content as { type: string; text?: string }[]).flatMap(({ text }) => text ?? [])
+  assert.equal(texts[0], 'Image 1: the main colours that the page counted, the most first: none.')
+  assert.equal(
+    texts[1],
+    'Image 2 (a.png): the main colours that the page counted, the most first: #111111, #222222.',
+  )
+})
+
+test('the call after a pause has the content of the pause, and a long reply is an error', async () => {
+  const paused = scripted([{ text: 'Wait. ', stop: 'pause_turn' }, { text: 'Done.' }])
+  const { events, text, usage } = await run(turn('Hi'), paused.model)
+  assert.equal(text, 'Wait. \n\nDone.')
+  assert.deepEqual(events.at(-1), { type: 'done' })
+  assert.deepEqual(usage, { input: 200, output: 20 })
+  assert.equal(paused.requests[1]!.messages.at(-1)!.role, 'assistant')
+
+  const tools = [use('update_meeting', { name: 'A' })]
+  const long = await run(turn('Hi'), scripted([{ tools, stop: 'max_tokens' }]).model)
+  assert.deepEqual(long.events, [
+    { type: 'error', message: 'The reply of the agent was too long.', fallback: true },
+  ])
+  const cut = await run(turn('Hi'), scripted([{ text: 'A', stop: 'max_tokens' }]).model)
+  assert.deepEqual(cut.events.at(-1), { type: 'done' })
+})
+
+test('an unknown tool, a tool with no input and a site with no address are errors for the model', async () => {
+  const tools = [
+    use('delete_all', {}),
+    use('update_meeting', null as unknown as Record<string, unknown>),
+    use('inspect_site', {}),
+  ]
+  const { model, requests } = scripted([{ tools }, { text: 'Sorry.' }])
+  const names: string[] = []
+  await run(turn('Hi'), model, noSites, { onTool: (name: string) => names.push(name) })
+  const results = requests[1]!.messages.at(-1)!.content as { is_error?: boolean; content: string }[]
+  assert.deepEqual(
+    results.map(({ is_error, content }) => [is_error, content.split('.')[0]]),
+    [
+      [true, 'The tool "delete_all" is not known'],
+      [undefined, 'Done'],
+      [true, 'The address is not of a public site'],
+    ],
+  )
+  assert.deepEqual(names, ['delete_all', 'update_meeting', 'inspect_site'])
+})
+
+const REPORT: SiteReport = {
+  url: 'https://a.dev/',
+  title: 'A',
+  description: '',
+  themeColour: null,
+  icon: null,
+  variables: [],
+  colours: [],
+  screenshot: null,
+}
+
+test('a turn loads 3 sites at most, and only those that the server allows', async () => {
+  const site = () => use('inspect_site', { url: 'https://ember-workbench.dev/' })
+  const inspector: SiteInspector = { inspect: () => Promise.resolve(REPORT) }
+  const failed = async (more: object) => {
+    const { model, requests } = scripted([
+      { tools: [site(), site(), site(), site()] },
+      { text: 'Done.' },
+    ])
+    await run(turn('Hi'), model, inspector, more)
+    const results = requests[1]!.messages.at(-1)!.content as {
+      is_error?: boolean
+      content: unknown[]
+    }[]
+    // A report with no screenshot has only its text.
+    for (const { is_error, content } of results) if (!is_error) assert.equal(content.length, 1)
+    return results.map(({ is_error }) => is_error === true)
+  }
+  assert.deepEqual(await failed({}), [false, false, false, true])
+  assert.deepEqual(await failed({ sites: 1 }), [false, true, true, true])
+  let left = 2
+  assert.deepEqual(await failed({ allowSite: () => left-- > 0 }), [false, false, true, true])
+})
+
+test('an error that is not an Error is a text for the model', async () => {
+  const inspector: SiteInspector = { inspect: () => Promise.reject('no site') }
+  const tools = [use('inspect_site', { url: 'https://ember-workbench.dev/' })]
+  const { model, requests } = scripted([{ tools }, { text: 'Sorry.' }])
+  await run(turn('Hi'), model, inspector)
+  const [result] = requests[1]!.messages.at(-1)!.content as { content: string }[]
+  assert.equal(result!.content, 'no site')
+})
+
+test('a turn that stops during a tool stops the loop', async () => {
+  const abort = new AbortController()
+  const inspector: SiteInspector = {
+    inspect: () => {
+      abort.abort()
+      return Promise.reject(new Error('stopped'))
+    },
+  }
+  const tools = [use('inspect_site', { url: 'https://ember-workbench.dev/' })]
+  const { model, requests } = scripted([{ tools }, { text: 'Sorry.' }])
+  await assert.rejects(run(turn('Hi'), model, inspector, { signal: abort.signal }), /stopped/)
+  assert.equal(requests.length, 1)
+})
+
+test('an empty text gives no event', async () => {
+  const model: Model = {
+    call: async (_, onText) => {
+      onText('')
+      return { content: [], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }
+    },
+  }
+  assert.deepEqual((await run(turn('Hi'), model)).events, [{ type: 'done' }])
+})

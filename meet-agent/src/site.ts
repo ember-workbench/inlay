@@ -6,7 +6,7 @@
 import { lookup } from 'node:dns/promises'
 import { once } from 'node:events'
 import { createServer, request as httpRequest } from 'node:http'
-import type { IncomingMessage } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { BlockList, connect, isIP } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
@@ -50,9 +50,11 @@ for (const [network, prefix] of [
 ] as const)
   PRIVATE.addSubnet(network, prefix, 'ipv4')
 for (const [network, prefix] of [
-  ['::', 128],
-  ['::1', 128],
-  // NAT64 and 6to4 carry an IPv4 address, which can be a private one.
+  // The unspecified address, the loopback, and the old form that carries an IPv4 address.
+  ['::', 96],
+  // Translation, NAT64, 6to4 and Teredo carry an IPv4 address, which can be a private one.
+  ['::ffff:0:0:0', 96],
+  ['2001::', 32],
   ['64:ff9b::', 96],
   ['64:ff9b:1::', 48],
   ['2002::', 16],
@@ -60,6 +62,7 @@ for (const [network, prefix] of [
   ['2001:db8::', 32],
   ['fc00::', 7],
   ['fe80::', 10],
+  ['fec0::', 10],
   ['ff00::', 8],
 ] as const)
   PRIVATE.addSubnet(network, prefix, 'ipv6')
@@ -212,6 +215,40 @@ export interface GuardProxyOptions {
   ports?: number[]
 }
 
+/** Sends a request of the browser on to `target` at the address `ip`, and the answer back. */
+function forward(request: IncomingMessage, response: ServerResponse, target: URL, ip: string) {
+  const headers: Record<string, string | string[] | undefined> = {
+    ...request.headers,
+    host: target.host,
+  }
+  delete headers['proxy-connection']
+  delete headers['proxy-authorization']
+  const upstream = httpRequest(
+    {
+      host: ip,
+      port: target.port || '80',
+      method: request.method,
+      path: target.pathname + target.search,
+      headers,
+    },
+    reply => {
+      try {
+        response.writeHead(reply.statusCode ?? 502, reply.headers)
+      } catch {
+        // A site can answer with a status or a header that Node does not write.
+        upstream.destroy()
+        response.writeHead(502).end()
+        return
+      }
+      reply.pipe(response)
+    },
+  )
+  upstream.on('error', () =>
+    response.headersSent ? response.destroy() : response.writeHead(502).end(),
+  )
+  request.pipe(upstream)
+}
+
 /**
  * Starts a proxy on the loopback interface. The browser sends each request through it: the pages,
  * the redirects, the files of a page and the WebSockets. The proxy resolves each name, refuses a
@@ -245,26 +282,12 @@ export async function guardProxy(options: GuardProxyOptions = {}): Promise<Guard
       const ip =
         target.protocol === 'http:' && PORTS.has(port) ? await address(target.hostname) : undefined
       if (!ip) return response.writeHead(403).end()
-      const headers: Record<string, string | string[] | undefined> = {
-        ...request.headers,
-        host: target.host,
-      }
-      delete headers['proxy-connection']
-      delete headers['proxy-authorization']
-      const upstream = httpRequest(
-        { host: ip, port, method: request.method, path: target.pathname + target.search, headers },
-        reply => {
-          response.writeHead(reply.statusCode ?? 502, reply.headers)
-          reply.pipe(response)
-        },
-      )
-      upstream.on('error', () =>
-        response.headersSent ? response.destroy() : response.writeHead(502).end(),
-      )
-      request.pipe(upstream)
+      forward(request, response, target, ip)
     })()
   })
   server.on('connect', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    // The browser can go away at each time, also before the proxy has the address.
+    socket.on('error', () => socket.destroy())
     void (async () => {
       const match = /^(.+):(\d+)$/.exec(request.url ?? '')
       const ip = match && PORTS.has(match[2]!) ? await address(match[1]!) : undefined
@@ -272,6 +295,7 @@ export async function guardProxy(options: GuardProxyOptions = {}): Promise<Guard
         socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
         return
       }
+      if (socket.destroyed) return
       const upstream = connect(Number(match[2]), ip, () => {
         socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
         if (head.length > 0) upstream.write(head)
@@ -279,7 +303,7 @@ export async function guardProxy(options: GuardProxyOptions = {}): Promise<Guard
         socket.pipe(upstream)
       })
       upstream.on('error', () => socket.destroy())
-      socket.on('error', () => upstream.destroy())
+      socket.on('close', () => upstream.destroy())
     })()
   })
   server.listen(0, '127.0.0.1')
@@ -307,6 +331,29 @@ export interface BrowserInspectorOptions {
   timeoutMs?: number
 }
 
+/** Starts a browser that reaches the network only through `proxy`. */
+const startBrowser = async (
+  options: BrowserInspectorOptions,
+  proxy: GuardProxy,
+): Promise<Browser> =>
+  // `<-loopback>` sends the names of the loopback through the proxy too, which refuses them.
+  options.launch([`--proxy-server=${proxy.server}`, '--proxy-bypass-list=<-loopback>'])
+
+/** Opens `url` in a new context of `browser` and reads the page. */
+async function loadReport(browser: Browser, url: URL, timeout: number): Promise<SiteReport> {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    acceptDownloads: false,
+    serviceWorkers: 'block',
+  })
+  const page = await context.newPage()
+  await page.goto(url.href, { waitUntil: 'load', timeout })
+  await page.waitForTimeout(500)
+  const data = await page.evaluate(readPage)
+  const screenshot = await page.screenshot({ type: 'jpeg', quality: 60 })
+  return { url: page.url(), ...data, screenshot: screenshot.toString('base64') }
+}
+
 /** The inspector with a headless Chromium. Each load has its own browser and its own proxy. */
 export function browserInspector(options: BrowserInspectorOptions): SiteInspector {
   const resolve = options.resolve ?? resolveAll
@@ -320,33 +367,18 @@ export function browserInspector(options: BrowserInspectorOptions): SiteInspecto
         blocked,
         ...(options.ports ? { ports: options.ports } : {}),
       })
-      // `<-loopback>` sends the names of the loopback through the proxy too, which refuses them.
-      let browser: Browser
-      try {
-        browser = await options.launch([
-          `--proxy-server=${proxy.server}`,
-          '--proxy-bypass-list=<-loopback>',
-        ])
-      } catch (error) {
-        // A browser that does not start leaves no proxy open.
+      // A browser that does not start leaves no proxy open.
+      const browser = await startBrowser(options, proxy).catch(async (error: unknown) => {
         await proxy.close()
         throw error
-      }
-      const stop = () => void browser.close()
+      })
+      const stop = () => void browser.close().catch(() => undefined)
       signal.addEventListener('abort', stop, { once: true })
+      // The turn can stop while the browser starts, and then there is no event.
+      if (signal.aborted) stop()
       const timer = setTimeout(stop, timeoutMs)
       try {
-        const context = await browser.newContext({
-          viewport: { width: 1280, height: 800 },
-          acceptDownloads: false,
-          serviceWorkers: 'block',
-        })
-        const page = await context.newPage()
-        await page.goto(url.href, { waitUntil: 'load', timeout: timeoutMs })
-        await page.waitForTimeout(500)
-        const data = await page.evaluate(readPage)
-        const screenshot = await page.screenshot({ type: 'jpeg', quality: 60 })
-        return { url: page.url(), ...data, screenshot: screenshot.toString('base64') }
+        return await loadReport(browser, url, timeoutMs)
       } catch (error) {
         if (signal.aborted) throw error
         throw new Error(
