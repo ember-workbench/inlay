@@ -21,5 +21,7 @@ describe('refuseMetrics', () => {
       'https://huggingface.co/model.onnx',
       'https://meet.example/models/selfie.tflite',
     ])
+    await fetch('/models/selfie.tflite')
+    expect(asked.at(-1)).toBe('/models/selfie.tflite')
   })
 })

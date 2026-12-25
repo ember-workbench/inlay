@@ -58,7 +58,7 @@ export function blurEngine(files: BlurFiles, options: BlurOptions = {}): BlurEng
   return {
     async start(camera, level) {
       const segmenter = await load()
-      return run(segmenter, camera, level, fps, stamp)
+      return run(segmenter, camera, level, { fps, stamp })
     },
   }
 }
@@ -88,86 +88,125 @@ function canvas(width: number, height: number) {
   return { element, context }
 }
 
-async function run(
-  segmenter: ImageSegmenter,
-  camera: MediaStreamTrack,
-  level: BlurLevel,
-  fps: number,
-  stamp: () => number,
-): Promise<BlurRun> {
+type Canvas = ReturnType<typeof canvas>
+
+/** A video element that plays `camera`. */
+async function play(camera: MediaStreamTrack): Promise<HTMLVideoElement> {
   const video = document.createElement('video')
   video.muted = true
   video.playsInline = true
   video.srcObject = new MediaStream([camera])
   await video.play()
-  const width = video.videoWidth || 640
-  const height = video.videoHeight || 360
-  const out = canvas(width, height)
-  const person = canvas(width, height)
-  const radius = blurRadius(level, height)
-  // A browser with no canvas filter (an old Safari) blurs by a small copy, scaled up.
-  const small =
-    'filter' in out.context
-      ? undefined
-      : canvas(Math.ceil(width / radius), Math.ceil(height / radius))
-  let mask: ReturnType<typeof canvas> | undefined
-  let pixels: ImageData | undefined
+  return video
+}
 
-  /** Copies the person mask in the callback: the masks are free after it. */
-  const readMask = (result: ImageSegmenterResult) => {
-    const masks = result.confidenceMasks ?? []
-    // Two masks are the background and the person; one mask is the person.
-    const found = masks[masks.length > 1 ? 1 : 0]
-    if (!found) return
-    if (!mask || mask.element.width !== found.width || mask.element.height !== found.height) {
-      mask = canvas(found.width, found.height)
-      pixels = mask.context.createImageData(found.width, found.height)
-    }
-    if (!pixels) return
-    personAlpha(found.getAsFloat32Array(), pixels.data)
-    mask.context.putImageData(pixels, 0, 0)
+/** The mask of the person as a canvas, from the last result of the segmenter that has one. */
+function personMask() {
+  let mask: { canvas: Canvas; pixels: ImageData } | undefined
+  const sized = (width: number, height: number) => {
+    const last = mask?.canvas.element
+    if (mask && last?.width === width && last.height === height) return mask
+    const made = canvas(width, height)
+    return (mask = { canvas: made, pixels: made.context.createImageData(width, height) })
   }
+  return {
+    element: () => mask?.canvas.element,
+    /** Copies the person mask in the callback: the masks are free after it. */
+    read(result: ImageSegmenterResult) {
+      const masks = result.confidenceMasks ?? []
+      // Two masks are the background and the person; one mask is the person.
+      const found = masks[masks.length > 1 ? 1 : 0]
+      if (!found) return
+      const { canvas, pixels } = sized(found.width, found.height)
+      personAlpha(found.getAsFloat32Array(), pixels.data)
+      canvas.context.putImageData(pixels, 0, 0)
+    },
+  }
+}
 
-  const draw = () => {
-    if (video.readyState < 2) return
-    segmenter.segmentForVideo(video, stamp(), readMask)
-    const { context } = out
-    if (small) {
-      small.context.drawImage(video, 0, 0, small.element.width, small.element.height)
-      context.drawImage(small.element, 0, 0, width, height)
-    } else {
+/** Makes the function that draws the blurred picture of `video` on `out`. */
+function background(video: HTMLVideoElement, out: Canvas, level: BlurLevel) {
+  const { context } = out
+  const { width, height } = out.element
+  const radius = blurRadius(level, height)
+  if ('filter' in context) {
+    return () => {
       context.filter = `blur(${radius}px)`
       context.drawImage(video, 0, 0, width, height)
       context.filter = 'none'
     }
-    if (!mask) return
-    // The person: the sharp frame, cut by the mask, which the scale makes soft at the edge.
+  }
+  // A browser with no canvas filter (an old Safari) blurs by a small copy, scaled up.
+  const small = canvas(Math.ceil(width / radius), Math.ceil(height / radius))
+  return () => {
+    small.context.drawImage(video, 0, 0, small.element.width, small.element.height)
+    out.context.drawImage(small.element, 0, 0, width, height)
+  }
+}
+
+async function run(
+  segmenter: ImageSegmenter,
+  camera: MediaStreamTrack,
+  level: BlurLevel,
+  { fps, stamp }: { fps: number; stamp: () => number },
+): Promise<BlurRun> {
+  const video = await play(camera)
+  const width = video.videoWidth || 640
+  const height = video.videoHeight || 360
+  const out = canvas(width, height)
+  const person = canvas(width, height)
+  const drawBackground = background(video, out, level)
+  const mask = personMask()
+
+  /** The person: the sharp frame, cut by the mask, which the scale makes soft at the edge. */
+  const drawPerson = (cut: HTMLCanvasElement) => {
     person.context.globalCompositeOperation = 'source-over'
     person.context.drawImage(video, 0, 0, width, height)
     person.context.globalCompositeOperation = 'destination-in'
-    person.context.drawImage(mask.element, 0, 0, width, height)
-    context.drawImage(person.element, 0, 0)
+    person.context.drawImage(cut, 0, 0, width, height)
+    out.context.drawImage(person.element, 0, 0)
   }
 
-  // shortcut: a timer, so the picture continues in a hidden tab (no animation frames there), but a
-  // hidden tab slows a timer to about one frame each second. Upgrade to a
-  // MediaStreamTrackProcessor in a worker when the browsers that the call supports all have it.
-  const timer = setInterval(draw, 1000 / fps)
-  draw()
-  const [track] = out.element.captureStream(fps).getVideoTracks()
-  if (!track) {
-    clearInterval(timer)
-    throw new Error('The canvas gives no video track.')
+  const draw = () => {
+    if (video.readyState < 2) return
+    segmenter.segmentForVideo(video, stamp(), mask.read)
+    drawBackground()
+    const cut = mask.element()
+    if (cut) drawPerson(cut)
   }
+
+  const { free, track } = output(out, video, fps, draw)
   const stop = () => {
-    clearInterval(timer)
+    free()
     track.stop()
-    video.srcObject = null
     camera.removeEventListener('ended', stop)
   }
   // A camera that ends (the person unplugs it) ends the run.
   camera.addEventListener('ended', stop, { once: true })
+  // The camera can end while the model loads, and then there is no event.
+  if (camera.readyState === 'ended') stop()
   return { track, stop }
+}
+
+/** Draws `out` again and again, and gives it as a track. `free` stops the work and the video. */
+function output(out: Canvas, video: HTMLVideoElement, fps: number, draw: () => void) {
+  // shortcut: a timer, so the picture continues in a hidden tab (no animation frames there), but a
+  // hidden tab slows a timer to about one frame each second. Upgrade to a
+  // MediaStreamTrackProcessor in a worker when the browsers that the call supports all have it.
+  const timer = setInterval(draw, 1000 / fps)
+  const free = () => {
+    clearInterval(timer)
+    video.srcObject = null
+  }
+  try {
+    draw()
+    const [track] = out.element.captureStream(fps).getVideoTracks()
+    if (!track) throw new Error('The canvas gives no video track.')
+    return { free, track }
+  } catch (error) {
+    free()
+    throw error
+  }
 }
 
 /** The host that gets the usage metrics of MediaPipe. */
