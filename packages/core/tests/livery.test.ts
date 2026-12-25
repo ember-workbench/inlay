@@ -205,6 +205,25 @@ describe('the livery of a room (2026-12-17)', () => {
     })
   })
 
+  it('keeps the brand, the corners and the font as they are, and a colour in lower case', () => {
+    expect(roomLiveryValue({ ...ACME, brand: '#ABCDEF', tile: '#ABCDEF' })).toEqual({
+      ...stored,
+      brand: '#ABCDEF',
+      tile: '#abcdef',
+    })
+    expect(() => roomLiveryValue({ ...ACME, radius: '99px', font: 'x' })).toThrow(
+      'The radius "99px" of the room livery is not valid.',
+    )
+    expect(() => roomLiveryValue({ ...ACME, font: 3 as unknown as string })).toThrow(
+      'The font "3" of the room livery is not valid.',
+    )
+  })
+
+  it('takes the whole first character of the brand as the mark', () => {
+    expect(roomLivery({ ...stored, brand: ' 🚀 Rocket' })?.mark).toBe('🚀')
+    expect(roomLivery({ ...stored, brand: 'acme' })?.mark).toBe('A')
+  })
+
   it('offers the corners and the fonts of the setup page only', () => {
     expect(ROOM_RADII).toEqual(['0px', '3px', '8px', '14px'])
     expect(ROOM_FONTS).toEqual([

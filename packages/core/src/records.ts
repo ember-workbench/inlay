@@ -51,6 +51,40 @@ function byRank(a: DocRecord, b: DocRecord): number {
   return compareRanks(a.rank, b.rank) || compareRanks(a.id, b.id)
 }
 
+/**
+ * A rank for the place `index` of `siblings`. Two peers can give two records the same rank. There
+ * is no rank between equal ranks, so the place is after all records with the rank before it.
+ */
+function rankAt(siblings: DocRecord[], index: number): string {
+  const before = siblings[index - 1]?.rank
+  let next = index
+  while (before !== undefined && next < siblings.length && siblings[next]!.rank <= before) next++
+  return rankBetween(before, siblings[next]?.rank)
+}
+
+/**
+ * Puts one record of each parent loop under the root. Each record has one parent, so each loop is
+ * a cycle of a functional graph. Break each cycle at its smallest id. The cycles do not share
+ * records, so the order of the walk does not change the result.
+ */
+function breakLoops(parents: Map<string, string | null>): void {
+  const done = new Set<string>()
+  for (const start of parents.keys()) {
+    const path = new Set<string>()
+    let id: string | null = start
+    while (id !== null && !done.has(id)) {
+      path.add(id)
+      done.add(id)
+      id = parents.get(id) ?? null
+    }
+    // The walk came back to its own path: the records from `id` to the end of it are a loop.
+    if (id === null || !path.has(id)) continue
+    const walked = [...path]
+    const loop = walked.slice(walked.indexOf(id))
+    parents.set(loop.sort(compareRanks)[0]!, null)
+  }
+}
+
 /** The records in the map of a document. */
 export class Records {
   /**
@@ -259,47 +293,23 @@ export class Records {
     const anchorId = place.after ?? place.before
     const anchor = anchorId === undefined ? undefined : this.require(anchorId)
     const parent = anchor ? this.parentOf(anchor.id) : (place.parent ?? null)
+    // A record that moves before or after itself keeps its place.
+    if (anchor?.id === self) return { rank: anchor.rank, parent }
     const siblings = this.children(parent).filter(record => record.id !== self)
     const index = anchor
       ? siblings.findIndex(record => record.id === anchor.id) + (place.after ? 1 : 0)
       : siblings.length
-    // Two peers can give two records the same rank. There is no rank between equal ranks, so
-    // the record goes after all records with the rank before it.
-    const before = siblings[index - 1]?.rank
-    let next = index
-    while (before !== undefined && next < siblings.length && siblings[next]!.rank <= before) next++
-    return { rank: rankBetween(before, siblings[next]?.rank), parent }
+    return { rank: rankAt(siblings, index), parent }
   }
 
   /** The parent that a client shows for each record (the read rule of ADR 0001). */
   private parents(records: DocRecord[] = this.all()): Map<string, string | null> {
     const live = new Set(records.map(record => record.id))
     const parents = new Map<string, string | null>()
-    for (const record of records) {
-      parents.set(
-        record.id,
-        record.parent !== null && live.has(record.parent) ? record.parent : null,
-      )
+    for (const { id, parent } of records) {
+      parents.set(id, parent !== null && live.has(parent) ? parent : null)
     }
-    // Each record has one parent, so each loop is a cycle of a functional graph. Break each cycle
-    // at its smallest id. The cycles do not share records, so the order of the walk does not
-    // change the result.
-    const done = new Set<string>()
-    for (const start of [...live].sort(compareRanks)) {
-      const path: string[] = []
-      const onPath = new Set<string>()
-      let id: string | null = start
-      while (id !== null && !done.has(id) && !onPath.has(id)) {
-        path.push(id)
-        onPath.add(id)
-        id = parents.get(id) ?? null
-      }
-      if (id !== null && onPath.has(id)) {
-        const cycle = path.slice(path.indexOf(id))
-        parents.set(cycle.sort(compareRanks)[0]!, null)
-      }
-      for (const visited of path) done.add(visited)
-    }
+    breakLoops(parents)
     return parents
   }
 }

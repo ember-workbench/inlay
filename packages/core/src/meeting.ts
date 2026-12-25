@@ -193,12 +193,20 @@ function textRecords(map: RecordMap): ChatMessage[] {
     .sort(byTime(record => record.id))
 }
 
+/** A sort of text record: its name in an error, and the most characters. */
+interface TextSort {
+  noun: string
+  limit: number
+}
+
+const CHAT_SORT: TextSort = { noun: 'chat message', limit: CHAT_LIMIT }
+const LINE_SORT: TextSort = { noun: 'transcript line', limit: TRANSCRIPT_LIMIT }
+
 /** Writes a text record. Throws for an empty text, a text over `limit`, or an id that exists. */
 function addTextRecord(
   map: RecordMap,
   record: ChatMessage,
-  limit: number,
-  noun: string,
+  { noun, limit }: TextSort,
   origin: unknown,
 ): void {
   if (record.text.trim() === '') throw new Error(`A ${noun} cannot be empty.`)
@@ -362,7 +370,7 @@ export class Meeting {
 
   /** Adds a message. Throws for an empty message, or for a message over `CHAT_LIMIT`. */
   say(message: ChatMessage, origin?: unknown): void {
-    addTextRecord(this.chatMap, message, CHAT_LIMIT, 'chat message', origin)
+    addTextRecord(this.chatMap, message, CHAT_SORT, origin)
   }
 
   // The transcript: one key for each line, in the order of time, then of id. The key
@@ -390,7 +398,7 @@ export class Meeting {
    */
   addLine(line: TranscriptLine, origin?: unknown): void {
     if (!this.transcribing()) throw new Error('The transcript is off.')
-    addTextRecord(this.transcriptMap, line, TRANSCRIPT_LIMIT, 'transcript line', origin)
+    addTextRecord(this.transcriptMap, line, LINE_SORT, origin)
   }
 
   // Raised hands: the key is the user id, so each user has one hand.

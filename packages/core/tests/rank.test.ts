@@ -28,6 +28,28 @@ describe('rankBetween', () => {
     }
   })
 
+  it('gives a rank after a very long rank of a peer', () => {
+    const long = 'z'.repeat(200_000)
+    expect(rankBetween(long)).toBe(`${long}V`)
+    expect(rankBetween(long, `${long}V`)).toBe(`${long}G`)
+  })
+
+  it('gives the rank in the middle, also when the digits are near', () => {
+    for (const [before, after, rank] of [
+      ['z', null, 'zV'],
+      ['zy', null, 'zz'],
+      ['Uz', 'V', 'UzV'],
+      ['U', 'V5', 'V'],
+      ['a', 'a1', 'a0V'],
+      ['a', 'a01', 'a00V'],
+      [null, '1', '0V'],
+      [null, '01', '00V'],
+      ['ax', 'b', 'az'],
+      ['1', '3', '2'],
+    ] as const)
+      expect(rankBetween(before, after), `${before} ${after}`).toBe(rank)
+  })
+
   it('refuses ranks that are not in order or not valid', () => {
     expect(() => rankBetween('b', 'a')).toThrow(RangeError)
     expect(() => rankBetween('a', 'a')).toThrow(RangeError)

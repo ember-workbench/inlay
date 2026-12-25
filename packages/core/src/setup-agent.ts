@@ -9,6 +9,8 @@ import type { Kind } from './kinds'
 import { DEFAULT_LIVERY, hexColour, proposeLivery } from './livery'
 import type { Livery } from './livery'
 
+export { publicSiteAddress } from './site-address'
+
 /** A value that does not fit the protocol. */
 export class AgentProtocolError extends Error {
   override name = 'AgentProtocolError'
@@ -223,6 +225,11 @@ function colour(value: unknown): string {
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 
+/** The number of bytes of base64 text. The `=` at the end are no bytes. */
+function bytesOf(data: string): number {
+  return Math.floor((data.replace(/=+$/, '').length * 3) / 4)
+}
+
 function image(value: unknown): AgentImage {
   const fields = object(value, 'image')
   if (!AGENT_IMAGE_TYPES.includes(fields['mediaType'] as AgentImageType))
@@ -230,7 +237,7 @@ function image(value: unknown): AgentImage {
   const data = fields['data']
   if (typeof data !== 'string' || !BASE64.test(data))
     throw new AgentProtocolError('The image is not base64.')
-  if (Math.floor((data.length * 3) / 4) > AGENT_LIMITS.imageBytes)
+  if (bytesOf(data) > AGENT_LIMITS.imageBytes)
     throw new AgentProtocolError('The image is larger than 5 MB.')
   const parsed: AgentImage = {
     mediaType: fields['mediaType'] as AgentImageType,
@@ -261,106 +268,143 @@ function document(value: unknown): AgentDocument {
   return parsed
 }
 
+/** A value that the draft can have as an empty text: empty also when it is not there. */
+function orEmpty(value: unknown, read: (value: unknown) => string): string {
+  return value === '' || value === undefined ? '' : read(value)
+}
+
+function draftLivery(fields: Fields): AgentDraft['livery'] {
+  return {
+    brand: text(fields['brand'] ?? '', 'brand', AGENT_LIMITS.title, true),
+    accent: colour(fields['accent']),
+    background: colour(fields['background']),
+    foreground: colour(fields['foreground']),
+  }
+}
+
 /** Checks the draft of a turn. */
 export function parseAgentDraft(value: unknown): AgentDraft {
   const fields = object(value, 'draft')
   const livery = object(fields['livery'], 'livery')
   return {
     name: text(fields['name'] ?? '', 'name', AGENT_LIMITS.title, true),
-    date: fields['date'] === '' || fields['date'] === undefined ? '' : date(fields['date'], 'date'),
-    start: fields['start'] === '' || fields['start'] === undefined ? '' : start(fields['start']),
+    date: orEmpty(fields['date'], value => date(value, 'date')),
+    start: orEmpty(fields['start'], start),
     minutes: minutes(fields['minutes'], 5),
     zone: anyZone(fields['zone']),
     agenda: list(fields['agenda'] ?? [], 'agenda', AGENT_LIMITS.items).map(agendaItem),
     documents: list(fields['documents'] ?? [], 'documents', AGENT_LIMITS.items).map(document),
-    livery: {
-      brand: text(livery['brand'] ?? '', 'brand', AGENT_LIMITS.title, true),
-      accent: colour(livery['accent']),
-      background: colour(livery['background']),
-      foreground: colour(livery['foreground']),
-    },
+    livery: draftLivery(livery),
   }
+}
+
+function message(value: unknown): AgentMessage {
+  const fields = object(value, 'message')
+  if (fields['role'] !== 'host' && fields['role'] !== 'agent')
+    throw new AgentProtocolError('The role of a message is not "host" or "agent".')
+  return { role: fields['role'], text: text(fields['text'], 'message', AGENT_LIMITS.text) }
+}
+
+/** The messages of a turn: the last one is from the host. */
+function conversation(value: unknown): AgentMessage[] {
+  if (Array.isArray(value) && value.length > AGENT_LIMITS.messages)
+    throw new AgentProtocolError(
+      `The conversation has more than ${AGENT_LIMITS.messages} messages.`,
+    )
+  const messages = list(value, 'conversation', AGENT_LIMITS.messages).map(message)
+  if (messages.at(-1)?.role !== 'host')
+    throw new AgentProtocolError('The last message of the conversation is not from the host.')
+  return messages
+}
+
+function dateOfToday(value: unknown): string {
+  try {
+    return date(value, 'today')
+  } catch {
+    throw new AgentProtocolError('The date of today is not of the form YYYY-MM-DD.')
+  }
+}
+
+function turnImages(value: unknown): AgentImage[] {
+  if (Array.isArray(value) && value.length > AGENT_LIMITS.images)
+    throw new AgentProtocolError(`A turn has ${AGENT_LIMITS.images} images or fewer.`)
+  return list(value, 'images', AGENT_LIMITS.images).map(image)
+}
+
+function libraryDocument(value: unknown): AgentLibraryDocument {
+  const { doc, kind, title } = document(value)
+  if (doc === undefined) throw new AgentProtocolError('A library document has no id.')
+  return { doc, kind, title }
 }
 
 /** Checks a turn, as the server gets it. */
 export function parseAgentTurn(value: unknown): AgentTurn {
   const fields = object(value, 'turn')
-  if (Array.isArray(fields['messages']) && fields['messages'].length > AGENT_LIMITS.messages)
-    throw new AgentProtocolError(
-      `The conversation has more than ${AGENT_LIMITS.messages} messages.`,
-    )
-  const messages = list(fields['messages'], 'conversation', AGENT_LIMITS.messages).map(entry => {
-    const message = object(entry, 'message')
-    if (message['role'] !== 'host' && message['role'] !== 'agent')
-      throw new AgentProtocolError('The role of a message is not "host" or "agent".')
-    return {
-      role: message['role'],
-      text: text(message['text'], 'message', AGENT_LIMITS.text),
-    } satisfies AgentMessage
-  })
-  if (messages.at(-1)?.role !== 'host')
-    throw new AgentProtocolError('The last message of the conversation is not from the host.')
-  const today = fields['today']
-  try {
-    date(today, 'today')
-  } catch {
-    throw new AgentProtocolError('The date of today is not of the form YYYY-MM-DD.')
-  }
-  const images = fields['images'] ?? []
-  if (Array.isArray(images) && images.length > AGENT_LIMITS.images)
-    throw new AgentProtocolError(`A turn has ${AGENT_LIMITS.images} images or fewer.`)
+  const messages = conversation(fields['messages'])
+  const today = dateOfToday(fields['today'])
   return {
     messages,
-    images: list(images, 'images', AGENT_LIMITS.images).map(image),
+    images: turnImages(fields['images'] ?? []),
     draft: parseAgentDraft(fields['draft']),
-    today: today as string,
+    today,
     zone: anyZone(fields['zone']),
-    library: list(fields['library'] ?? [], 'library', 200).map(entry => {
-      const doc = document(entry)
-      if (doc.doc === undefined) throw new AgentProtocolError('A library document has no id.')
-      return { doc: doc.doc, kind: doc.kind, title: doc.title }
-    }),
+    library: list(fields['library'] ?? [], 'library', 200).map(libraryDocument),
   }
+}
+
+// One change to the draft. Each function keeps only the fields that are there.
+
+function meetingOp(fields: Fields): SetupOp {
+  const op: SetupOp = { op: 'meeting' }
+  if (fields['name'] !== undefined) op.name = text(fields['name'], 'name', AGENT_LIMITS.title)
+  if (fields['date'] !== undefined) op.date = date(fields['date'], 'date')
+  if (fields['start'] !== undefined) op.start = start(fields['start'])
+  if (fields['minutes'] !== undefined) op.minutes = minutes(fields['minutes'], 5)
+  if (fields['zone'] !== undefined) op.zone = zone(fields['zone'])
+  return op
+}
+
+function agendaOp(fields: Fields): SetupOp {
+  const mode = fields['mode']
+  if (mode !== 'replace' && mode !== 'append')
+    throw new AgentProtocolError('The mode of the agenda is not "replace" or "append".')
+  const items = list(fields['items'], 'agenda', AGENT_LIMITS.items).map(agendaItem)
+  return { op: 'agenda', mode, items }
+}
+
+function liveryOp(fields: Fields): SetupOp {
+  const colours = list(fields['colours'], 'colours', AGENT_LIMITS.imageColours).map(colour)
+  const op: SetupOp = { op: 'livery', colours }
+  if (fields['brand'] !== undefined) op.brand = text(fields['brand'], 'brand', 60)
+  return op
 }
 
 /** Checks one change to the draft. */
 export function parseSetupOp(value: unknown): SetupOp {
   const fields = object(value, 'change')
   switch (fields['op']) {
-    case 'meeting': {
-      const op: SetupOp = { op: 'meeting' }
-      if (fields['name'] !== undefined) op.name = text(fields['name'], 'name', AGENT_LIMITS.title)
-      if (fields['date'] !== undefined) op.date = date(fields['date'], 'date')
-      if (fields['start'] !== undefined) op.start = start(fields['start'])
-      if (fields['minutes'] !== undefined) op.minutes = minutes(fields['minutes'], 5)
-      if (fields['zone'] !== undefined) op.zone = zone(fields['zone'])
-      return op
-    }
-    case 'agenda': {
-      const mode = fields['mode']
-      if (mode !== 'replace' && mode !== 'append')
-        throw new AgentProtocolError('The mode of the agenda is not "replace" or "append".')
-      return {
-        op: 'agenda',
-        mode,
-        items: list(fields['items'], 'agenda', AGENT_LIMITS.items).map(agendaItem),
-      }
-    }
+    case 'meeting':
+      return meetingOp(fields)
+    case 'agenda':
+      return agendaOp(fields)
     case 'remove_agenda_item':
       return { op: 'remove_agenda_item', title: text(fields['title'], 'title', AGENT_LIMITS.title) }
     case 'add_document':
       return { op: 'add_document', ...document(fields) }
     case 'remove_document':
       return { op: 'remove_document', title: text(fields['title'], 'title', AGENT_LIMITS.title) }
-    case 'livery': {
-      const colours = list(fields['colours'], 'colours', AGENT_LIMITS.imageColours).map(colour)
-      const op: SetupOp = { op: 'livery', colours }
-      if (fields['brand'] !== undefined) op.brand = text(fields['brand'], 'brand', 60)
-      return op
-    }
+    case 'livery':
+      return liveryOp(fields)
     default:
       throw new AgentProtocolError(`The op "${String(fields['op'])}" is not known.`)
   }
+}
+
+/** The text of an event. A piece of a reply that streams keeps its spaces. */
+function eventText(value: unknown): string {
+  if (typeof value !== 'string') throw new AgentProtocolError('The text is not text.')
+  if (value.length > 20000) throw new AgentProtocolError('The text has more than 20000 characters.')
+  return value
 }
 
 /** Checks one event of the stream. */
@@ -368,14 +412,8 @@ export function parseAgentEvent(value: unknown): AgentEvent {
   const fields = object(value, 'event')
   switch (fields['type']) {
     case 'text':
-    case 'status': {
-      // A piece of a reply that streams keeps its spaces.
-      const value = fields['text']
-      if (typeof value !== 'string') throw new AgentProtocolError('The text is not text.')
-      if (value.length > 20000)
-        throw new AgentProtocolError('The text has more than 20000 characters.')
-      return { type: fields['type'], text: value }
-    }
+    case 'status':
+      return { type: fields['type'], text: eventText(fields['text']) }
     case 'op':
       return { type: 'op', op: parseSetupOp(fields['op']) }
     case 'done':
@@ -412,6 +450,28 @@ export function emptyAgentDraft(): AgentDraft {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
+/** The agenda after the change `op`, with the most items that a draft can have. */
+function changedAgenda(
+  agenda: AgentDraft['agenda'],
+  op: Extract<SetupOp, { op: 'agenda' }>,
+): AgentDraft['agenda'] {
+  return [...(op.mode === 'append' ? agenda : []), ...op.items].slice(0, AGENT_LIMITS.items)
+}
+
+/** The colours that the livery module proposes for the colours of `op`, on the livery of a draft. */
+function changedLivery(
+  before: AgentDraft['livery'],
+  op: Extract<SetupOp, { op: 'livery' }>,
+): AgentDraft['livery'] {
+  const { livery } = proposeLivery(op.colours, { ...DEFAULT_LIVERY, ...before })
+  return {
+    brand: op.brand ?? before.brand,
+    accent: livery.accent,
+    background: livery.background,
+    foreground: livery.foreground,
+  }
+}
+
 /** The draft after one change. The server applies each change to its copy, as the page does. */
 export function applySetupOp(draft: AgentDraft, op: SetupOp): AgentDraft {
   switch (op.op) {
@@ -420,13 +480,7 @@ export function applySetupOp(draft: AgentDraft, op: SetupOp): AgentDraft {
       return { ...draft, ...change }
     }
     case 'agenda':
-      return {
-        ...draft,
-        agenda: [...(op.mode === 'append' ? draft.agenda : []), ...op.items].slice(
-          0,
-          AGENT_LIMITS.items,
-        ),
-      }
+      return { ...draft, agenda: changedAgenda(draft.agenda, op) }
     case 'remove_agenda_item':
       return { ...draft, agenda: draft.agenda.filter(item => !same(item.title, op.title)) }
     case 'add_document': {
@@ -435,18 +489,8 @@ export function applySetupOp(draft: AgentDraft, op: SetupOp): AgentDraft {
     }
     case 'remove_document':
       return { ...draft, documents: draft.documents.filter(doc => !same(doc.title, op.title)) }
-    case 'livery': {
-      const { livery } = proposeLivery(op.colours, { ...DEFAULT_LIVERY, ...draft.livery })
-      return {
-        ...draft,
-        livery: {
-          brand: op.brand ?? draft.livery.brand,
-          accent: livery.accent,
-          background: livery.background,
-          foreground: livery.foreground,
-        },
-      }
-    }
+    case 'livery':
+      return { ...draft, livery: changedLivery(draft.livery, op) }
   }
 }
 
@@ -457,28 +501,4 @@ export function missingFields(draft: AgentDraft): MissingField[] {
   if (draft.date === '' || draft.start === '') missing.push('time')
   if (draft.agenda.length === 0) missing.push('agenda')
   return missing
-}
-
-const PRIVATE_SUFFIX = /(?:^|\.)(?:localhost|local|internal|lan|home|corp|intranet)$/i
-const IP_LITERAL = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/i
-
-/**
- * The address of a public site, or undefined. A host with no dot, a private suffix, an IP
- * literal, credentials or a port other than 80 and 443 is refused. The server also checks the
- * addresses that the name resolves to.
- */
-export function publicSiteAddress(value: string): URL | undefined {
-  const raw = value.trim()
-  let url: URL
-  try {
-    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`)
-  } catch {
-    return undefined
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined
-  if (url.username !== '' || url.password !== '') return undefined
-  if (url.port !== '' && url.port !== '80' && url.port !== '443') return undefined
-  const host = url.hostname
-  if (!host.includes('.') || IP_LITERAL.test(host) || PRIVATE_SUFFIX.test(host)) return undefined
-  return url
 }

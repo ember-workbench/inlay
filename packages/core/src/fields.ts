@@ -95,6 +95,7 @@ export function writtenFields(map: RecordMap, id: string): Set<string> {
   return fields
 }
 
+// skillsaw-exempt CQ-PARAM: a public function; its parameters are the order of `Records.setField`
 /** Writes the field `field` of the record `id` in its own key. `undefined` removes the field. */
 export function writeField(
   map: RecordMap,

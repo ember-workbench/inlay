@@ -46,6 +46,43 @@ describe('records', () => {
   })
 })
 
+describe('parent loops', () => {
+  const parentsOf = (pairs: Record<string, string | null>) => {
+    const map = new MemoryMap()
+    for (const [id, parent] of Object.entries(pairs)) map.set(id, { id, rank: 'V', parent })
+    const items = records(map)
+    return Object.fromEntries(Object.keys(pairs).map(id => [id, items.parentOf(id)]))
+  }
+
+  it('shows the record with the smallest id of a loop under the root', () => {
+    expect(parentsOf({ c: 'b', b: 'a', a: 'c' })).toEqual({ c: 'b', b: 'a', a: null })
+    expect(parentsOf({ a: 'a' })).toEqual({ a: null })
+    // The record with the smallest id is not in the loop.
+    expect(parentsOf({ a: 'c', b: 'd', c: 'd', d: 'b' })).toEqual({
+      a: 'c',
+      b: null,
+      c: 'd',
+      d: 'b',
+    })
+  })
+
+  it('breaks each of two loops, and keeps the other parents', () => {
+    expect(
+      parentsOf({ a: 'b', b: 'a', c: 'd', d: 'c', e: 'd', f: null, g: 'f', h: 'gone' }),
+    ).toEqual({ a: null, b: 'a', c: null, d: 'c', e: 'd', f: null, g: 'f', h: null })
+  })
+
+  it('reads a long chain of parents in a short time', () => {
+    const pairs: Record<string, string | null> = {}
+    for (let i = 0; i < 5000; i++) pairs[`r${i}`] = i === 4999 ? null : `r${i + 1}`
+    const map = new MemoryMap()
+    for (const [id, parent] of Object.entries(pairs)) map.set(id, { id, rank: 'V', parent })
+    const start = performance.now()
+    expect(records(map).tree().size).toBe(5000)
+    expect(performance.now() - start).toBeLessThan(2000)
+  })
+})
+
 describe('field writes', () => {
   it('setField writes one field in its own key, and get shows it on the record', () => {
     const map = new MemoryMap()
@@ -87,6 +124,59 @@ describe('field writes', () => {
     items.move('a', { after: 'b' })
     expect(items.children(null).map(record => record.id)).toEqual(['b', 'a'])
     expect(items.get('a')).toMatchObject({ title: 'A2' })
+  })
+
+  it('a record that moves before or after itself keeps its place', () => {
+    const items = records(new MemoryMap())
+    for (const id of ['c', 'b', 'a']) items.put({ id })
+    items.put({ id: 'd' }, { parent: 'a' })
+    const order = () => items.children(null).map(record => record.id)
+    for (const id of ['c', 'b', 'a']) {
+      items.move(id, { after: id })
+      expect(order(), `${id} after itself`).toEqual(['c', 'b', 'a'])
+      items.move(id, { before: id })
+      expect(order(), `${id} before itself`).toEqual(['c', 'b', 'a'])
+    }
+    items.move('d', { after: 'd' })
+    expect(items.parentOf('d')).toBe('a')
+  })
+
+  it.each(['a', 'b', 'c', 'd'])(
+    'keeps the place of %s when it moves to itself and peers gave each record one rank',
+    id => {
+      for (const place of [{ after: id }, { before: id }]) {
+        const map = new MemoryMap()
+        for (const each of ['a', 'b', 'c', 'd'])
+          map.set(each, { id: each, rank: 'V', parent: 'gone' })
+        const items = records(map)
+        items.move(id, place)
+        const order = items.children(null).map(record => record.id)
+        expect(order, JSON.stringify(place)).toEqual(['a', 'b', 'c', 'd'])
+      }
+    },
+  )
+
+  it('puts a record before or after a record, also when peers gave two records one rank', () => {
+    const map = new MemoryMap()
+    for (const [id, rank] of [
+      ['a', 'F'],
+      ['b', 'V'],
+      ['c', 'V'],
+      ['d', 'k'],
+    ] as const)
+      map.set(id, { id, rank, parent: null })
+    const items = records(map)
+    const order = () => items.children(null).map(record => record.id)
+    items.put({ id: 'x' }, { after: 'b' })
+    expect(order()).toEqual(['a', 'b', 'c', 'x', 'd'])
+    items.move('x', { before: 'b' })
+    expect(order()).toEqual(['a', 'x', 'b', 'c', 'd'])
+    items.move('x', { before: 'a' })
+    expect(order()).toEqual(['x', 'a', 'b', 'c', 'd'])
+    items.move('x', { after: 'a' })
+    expect(order()).toEqual(['a', 'x', 'b', 'c', 'd'])
+    items.move('x', {})
+    expect(order()).toEqual(['a', 'b', 'c', 'd', 'x'])
   })
 
   it('patch writes a field that has a field write in the key of that field', () => {
@@ -213,6 +303,23 @@ describe('the index of field keys', () => {
     expect(items.get('a')).toMatchObject({ title: 'A2' })
     map.delete(fieldKey('a', 'title'), 'remote')
     expect(items.get('a')).toMatchObject({ title: 'A' })
+  })
+
+  it('keeps the other field writes of a record when a peer deletes one', () => {
+    const map = new MemoryMap({ a: { id: 'a', rank: 'V', parent: null } })
+    const items = records(map)
+    items.onChange(() => {})
+    items.setField('a', 'title', 'T')
+    items.setField('a', 'note', 'N')
+    map.delete(fieldKey('a', 'title'), 'remote')
+    expect(items.get('a')).toEqual({ id: 'a', rank: 'V', parent: null, note: 'N' })
+    map.delete(fieldKey('a', 'note'), 'remote')
+    map.delete(fieldKey('a', 'note'), 'remote')
+    map.delete('a', 'remote')
+    items.put({ id: 'a' })
+    expect(items.get('a')).toEqual({ id: 'a', rank: 'V', parent: null })
+    items.patch('a', { note: 'N2' })
+    expect(map.get(fieldKey('a', 'note'))).toBeUndefined()
   })
 
   it('is up to date in an onChange listener that reads the changed record', () => {
