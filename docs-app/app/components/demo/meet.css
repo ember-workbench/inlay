@@ -330,7 +330,7 @@ body:has(.meet-page) {
   gap: 1rem;
   padding: 1.125rem;
   box-sizing: border-box;
-  background: var(--card);
+  background: var(--background);
   color: var(--foreground);
   border: 1px solid var(--input);
   border-radius: 12px;
@@ -417,7 +417,7 @@ body:has(.meet-page) {
   justify-content: flex-end;
   gap: 0.5rem;
   padding: 0.75rem 0.875rem 0.625rem;
-  background: var(--card);
+  background: var(--background);
   border: 1px solid var(--input);
   border-radius: 12px;
 }
@@ -2302,6 +2302,10 @@ body:has(.meet-page) {
   background: var(--foreground);
   color: var(--background);
   white-space: nowrap;
+}
+
+.meet-share [data-test-meet-share-go] {
+  height: 2.75rem;
 }
 
 .meet-share-grid {

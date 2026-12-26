@@ -415,9 +415,13 @@ export type CallStatus = 'lobby' | 'joining' | 'connected' | 'reconnecting' | 'l
 const STATES: readonly string[] = ['lobby', 'joining', 'connected', 'reconnecting', 'left']
 const isStatus = (value: string): value is CallStatus => STATES.includes(value)
 
-/** `full` when the mesh is full, else the state of the call. An unknown state is `joining`. */
+/**
+ * `full` when the mesh has no place for this person, else the state of the call. An unknown state
+ * is `joining`. The mesh is full for each person when one too many comes: a person who is
+ * connected to an other one is in the call, and stays.
+ */
 export function callStatus(call: CallLike): CallStatus {
-  if (call.full) return 'full'
+  if (call.full && !call.peers.some(({ state }) => state === 'connected')) return 'full'
   const value = call.state.value
   return isStatus(value) ? value : 'joining'
 }

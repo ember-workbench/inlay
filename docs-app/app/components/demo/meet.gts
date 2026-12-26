@@ -2478,7 +2478,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                   >
                     <:brand>
                       <span class='meet-mark'>{{if this.brand this.brand 'Inlay'}}</span>
-                      <span class='meet-title'>Meet</span>
                     </:brand>
                     <:end>
                       <Button

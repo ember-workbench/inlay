@@ -2787,7 +2787,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                       type='submit'
                       data-test-inlay-setup-document-add
                       disabled={{this.atDocumentLimit}}
-                      style={{SECONDARY}}
+                      style={{PLAIN}}
                     >
                       Add
                     </Button>
@@ -2823,7 +2823,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                         type='submit'
                         data-test-inlay-setup-link-add
                         disabled={{this.atDocumentLimit}}
-                        style={{SECONDARY}}
+                        style={{PLAIN}}
                       >
                         Link
                       </Button>

@@ -229,6 +229,8 @@ test.describe('from Edmonton', () => {
     await setup(page).getByRole('button', { name: 'Open the room' }).click()
     await expect(page.locator('[data-test-meet-share-when]')).toHaveText(when)
     await page.getByRole('button', { name: 'Go to the room' }).click()
+    // The dialog keeps the focus until it is gone.
+    await expect(page.locator('[data-test-meet-share-sheet]')).toHaveCount(0)
     await expect(prejoin(page).locator('[data-test-inlay-meeting-prejoin-when]')).toHaveText(when)
   })
 
@@ -240,6 +242,8 @@ test.describe('from Edmonton', () => {
     await field(page, 'Title of the new document').press('Enter')
     await setup(page).getByRole('button', { name: 'Open the room' }).click()
     await page.getByRole('button', { name: 'Go to the room' }).click()
+    // The dialog keeps the focus until it is gone.
+    await expect(page.locator('[data-test-meet-share-sheet]')).toHaveCount(0)
     await expect(page.getByRole('banner')).toContainText('Inlay')
     await expect(page.getByRole('banner')).not.toContainText('Meetings')
     await page.getByLabel('Your name').fill('Joe')

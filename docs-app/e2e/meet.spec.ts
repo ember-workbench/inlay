@@ -929,6 +929,12 @@ test.describe('the join screen', () => {
     await fifth.goto(link)
     await fifth.getByLabel('Your name').fill('Eve')
     await joinButton(fifth).click()
+    // The four people stay in their call.
+    await page.waitForTimeout(3000)
+    for (const one of [page, ...others]) {
+      await expect(call(one)).toHaveAttribute('data-state', 'connected')
+      await expect(tiles(one)).toHaveCount(4)
+    }
     const full = fifth.locator('[data-test-meet-trouble]')
     await expect(full).toContainText('Four people are in this room')
     await expect(full).toContainText('That is the most it holds.')
