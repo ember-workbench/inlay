@@ -435,13 +435,19 @@ test('the camera has a sharp picture, and the content of a doc fills its pane', 
   await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
   await page.getByRole('button', { name: 'New doc', exact: true }).click()
   const pane = await box(page.locator('[data-test-meet-document][data-kind="text"]'))
-  // The page has no margin: it starts at the left edge of the pane, and the comments at its side
-  // end at the right edge.
-  const sheet = await box(page.locator('.demo-docs-page'))
-  const comments = await box(page.locator('.demo-comments'))
-  expect(Math.abs(sheet.x - pane.x)).toBeLessThan(2)
-  expect(comments.x - (sheet.x + sheet.width)).toBeLessThanOrEqual(16)
+  // The page has no margin: it goes from the left edge of the pane to the right edge.
+  const edges = async () => {
+    const sheet = await box(page.locator('.demo-docs-page'))
+    return [sheet.x - pane.x, pane.x + pane.width - (sheet.x + sheet.width)].map(Math.round)
+  }
+  expect(await edges()).toEqual([0, 0])
+  // The comments open at the right edge, beside the page.
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
+  const comments = await box(page.locator('[data-test-demo-comments]'))
   expect(Math.abs(comments.x + comments.width - (pane.x + pane.width))).toBeLessThan(2)
+  const [start = 0, end = 0] = await edges()
+  expect(start).toBe(0)
+  expect(Math.abs(end - comments.width)).toBeLessThan(2)
 })
 
 test.describe('one interface in each mode', () => {
@@ -1496,6 +1502,30 @@ test.describe('the state of the call', () => {
     expect(await colourOf(face.first())).toBe(seen[0]![1])
     await expect(face.first()).toHaveCSS('color', 'rgb(255, 255, 255)')
     await shot(page, 'colours')
+
+    // In each kind that shows the other people, Ben has the colour of his tile on the screen of Ada:
+    // in the row, at his caret, on the card that he opens, and at his cursor on the whiteboard.
+    const start = async (kind: string) => {
+      await page.getByRole('button', { name: 'New document' }).click()
+      await page.getByRole('button', { name: `New ${kind}`, exact: true }).click()
+      const title = kind[0]!.toUpperCase() + kind.slice(1)
+      const documents = ben.getByRole('tablist', { name: 'Documents of the meeting' })
+      await documents.getByRole('tab', { name: title, exact: true }).click()
+      const row = page.locator('[data-test-demo-app-person][title="Ben Okri"]')
+      await expect(row).toHaveCSS('background-color', seen[0]![1]!)
+      return ben.locator('[data-test-meet-document]')
+    }
+    const doc = await start('doc')
+    await doc.locator('.ProseMirror').click()
+    await ben.keyboard.type('Written by Ben')
+    await expect(page.locator('.collaboration-carets__label')).toHaveCSS(
+      'background-color',
+      seen[0]![1]!,
+    )
+    const wall = await box(await start('whiteboard'))
+    await ben.mouse.move(wall.x + wall.width / 2, wall.y + wall.height * 0.7)
+    await ben.mouse.move(wall.x + wall.width / 2 + 9, wall.y + wall.height * 0.7)
+    await expect(page.locator('[data-test-wbd-cursor]')).toHaveCSS('background-color', seen[0]![1]!)
     await ben.context().close()
     await cy.context().close()
   })

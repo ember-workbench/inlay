@@ -1045,12 +1045,7 @@ body:has(.meet-page) {
   min-height: 0;
 }
 
-/* The page of a doc has no desk and no paper edge here: the text fills the pane. */
-.meet-page .meet-document .demo-docs-desk {
-  padding: 0;
-  background: var(--background);
-}
-
+/* The page of a doc has no paper edge here: the text fills the pane. */
 .meet-page .meet-document .demo-docs-page {
   box-sizing: border-box;
   width: 100%;
@@ -1176,7 +1171,7 @@ body:has(.meet-page) {
 .meet-page .meet-doc-new {
   flex: none;
   width: 2.75rem;
-  height: calc(2.75rem - 1px);
+  height: 2.75rem;
   border: 0;
   border-radius: 0;
   background: none;
@@ -1347,7 +1342,8 @@ body:has(.meet-page) {
     --meet-doc-end: 5.75rem !important;
   }
 
-  .meet-page .meet-document .demo-window-tools {
+  .meet-page .meet-document :is(.demo-window-tools, .doc-tools) {
+    min-height: 3rem;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -3104,7 +3100,7 @@ body:has(.meet-page) {
   .meet-stage-view
   [data-jn-window-frame]
   > :not([data-jn-window-frame-body], [data-app='Map'] > [data-jn-window-frame-sidebar]),
-.meet-page .meet-stage-view :is([role='toolbar'], .demo-pane-tools, .demo-slides-tools) {
+.meet-page .meet-stage-view :is([role='toolbar'], .doc-tools, .demo-slides-tools) {
   display: none;
 }
 

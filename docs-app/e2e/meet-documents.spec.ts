@@ -96,7 +96,9 @@ test('each kind has its name on the tab only, and one row of 48 px with the peop
     await expect(page.locator('[data-test-demo-app-name]')).toHaveCount(0)
     await expect(page.getByRole('list', { name: 'People in the file' })).toHaveCount(1)
     // The tools are in the same row, and they end before the people.
-    const tools = pane(page).locator('.demo-window-tools :is(button, select):visible')
+    const tools = pane(page).locator(
+      ':is(.demo-window-tools, .doc-tools) :is(button, select):visible',
+    )
     const end = (await box(people(page))).x
     for (const tool of await tools.all()) {
       const found = await box(tool)
@@ -112,8 +114,21 @@ test('each kind has its name on the tab only, and one row of 48 px with the peop
   expect(zoom.y + zoom.height).toBeLessThanOrEqual(bar.y + bar.height + 48)
 })
 
-test('a new document has nothing in it', async ({ page }) => {
+test('a new document has nothing in it, and says how to start', async ({ page }) => {
   await workspace(page)
+  for (const [kind, title, line] of [
+    ['Doc', 'Nothing written yet', 'Type here, or paste your notes'],
+    ['Board', 'No cards yet', 'Add one, or paste a list to get a card per line'],
+    ['Whiteboard', 'A blank wall', 'Drop a note, or draw'],
+  ] as const) {
+    await start(page, kind)
+    const empty = pane(page).locator('[data-test-doc-empty]')
+    await expect(empty).toContainText(line)
+    // The icon is beside the two lines.
+    const icon = await box(empty.locator('svg').first())
+    const text = await box(empty.getByText(title))
+    expect(icon.x + icon.width, kind).toBeLessThanOrEqual(text.x)
+  }
   await start(page, 'Doc')
   await expect(pane(page).locator('.ProseMirror')).toHaveText('')
   await start(page, 'Board')
@@ -176,7 +191,7 @@ test.describe('on a phone', () => {
         390,
       )
       // The tools are on one row: they scroll at the side.
-      const tools = pane(page).locator('.demo-window-tools')
+      const tools = pane(page).locator(':is(.demo-window-tools, .doc-tools)')
       if (await tools.count()) expect((await box(tools)).height, kind).toBeLessThanOrEqual(52)
       // No tool is on an other one.
       const places = await tools.getByRole('button').evaluateAll(all =>

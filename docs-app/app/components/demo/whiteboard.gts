@@ -11,6 +11,7 @@ import { guidFor } from '@ember/object/internals'
 import type Owner from '@ember/owner'
 import { htmlSafe } from '@ember/template'
 import { modifier } from 'ember-modifier'
+import { Icon } from '@ember-joinery/ember'
 import { Flow } from '@spline-ts/ember'
 import type { FlowApi } from '@spline-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
@@ -23,7 +24,7 @@ import { NODE_TYPES, WITH_TEXT, blank, is, pathOf, seedWhiteboard } from './whit
 import type { Tool, WbNode } from './whiteboard-nodes.gts'
 import { placeBar } from './whiteboard-bar.ts'
 import EmptyState from './empty-state.gts'
-import { WHITEBOARD_NODES } from './icons.ts'
+import { EXPAND_VIEW, WHITEBOARD_NODES } from './icons.ts'
 import AppWindow from './app-window.gts'
 import DemoRoom from './room.gts'
 import './whiteboard.css'
@@ -261,6 +262,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
     if (event.detail === 0 && this.flow) this.#add(tool, this.flow.viewCenter())
   }
 
+  fit = () => void this.flow?.fitView(FIT)
   zoomIn = () => void this.flow?.zoomIn()
   zoomOut = () => void this.flow?.zoomOut()
 
@@ -478,6 +480,12 @@ export class WhiteboardPane extends Component<PaneSignature> {
         </div>
 
         <div class='wbd-zoom' role='group' aria-label='Zoom'>
+          <button
+            type='button'
+            class='wbd-fit'
+            aria-label='Fit the whiteboard'
+            {{on 'click' this.fit}}
+          ><Icon @icon={{EXPAND_VIEW}} @size={{16}} />Fit</button>
           <button type='button' aria-label='Zoom out' {{on 'click' this.zoomOut}}>−</button>
           <span>{{this.percent}}%</span>
           <button type='button' aria-label='Zoom in' {{on 'click' this.zoomIn}}>+</button>
