@@ -923,8 +923,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.ready && this.m.inCall
   }
 
+  /** The header reads this too, so it must not start the machine. */
   get hasLeft(): boolean {
-    return this.m.matches(Page.Left) || this.unavailable
+    return this.ready && (this.m.matches(Page.Left) || this.unavailable)
   }
 
   /** The call ended by itself: the relay gave no call to this page. */
@@ -936,7 +937,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   get leftTitle(): string {
     void this.meetingChanges
     const info = this.meeting?.info()
-    return this.ready && this.hasLeft && info ? ownTitle(info).trim() : ''
+    return this.hasLeft && info ? ownTitle(info).trim() : ''
   }
 
   /** The time at which the relay closes the room, or undefined when the page cannot know it. */
