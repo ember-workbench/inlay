@@ -13,6 +13,8 @@ export interface ArchiveBucket {
   region: string
   /** The address of a service that is not S3. */
   endpoint: string | undefined
+  /** True: the bucket is in the path of an address. False: it is in the host name. */
+  pathStyle: boolean
   /** Without them, the AWS SDK finds the credentials, for example the role of the host. */
   credentials: { accessKeyId: string; secretAccessKey: string } | undefined
 }
@@ -103,16 +105,28 @@ function safeEndpoint(value: string): boolean {
   return protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
 }
 
+/** Reads the URL style. S3 has the bucket in the host name, and MinIO has it in the path. */
+function readPathStyle(style: string | undefined, endpoint: string | undefined): boolean {
+  if (style === undefined) return endpoint !== undefined
+  if (style !== 'virtual' && style !== 'path') {
+    throw new Error('Set INLAY_ARCHIVE_URL_STYLE to virtual or path, or remove it.')
+  }
+  return style === 'path'
+}
+
 /** Reads the bucket of the archives. An error never has the value of a credential. */
 function readArchiveBucket(env: Record<string, string | undefined>): ArchiveBucket | undefined {
   const read = (name: string) => env[name]?.trim() || undefined
   const name = read('INLAY_ARCHIVE_BUCKET')
   const region = read('INLAY_ARCHIVE_REGION')
   const endpoint = read('INLAY_ARCHIVE_ENDPOINT')
+  const style = read('INLAY_ARCHIVE_URL_STYLE')
   const accessKeyId = read('INLAY_ARCHIVE_ACCESS_KEY_ID')
   const secretAccessKey = read('INLAY_ARCHIVE_SECRET_ACCESS_KEY')
   if (name === undefined) {
-    if ([region, endpoint, accessKeyId, secretAccessKey].some(value => value !== undefined)) {
+    if (
+      [region, endpoint, style, accessKeyId, secretAccessKey].some(value => value !== undefined)
+    ) {
       throw new Error('Set INLAY_ARCHIVE_BUCKET, or remove the other settings of the bucket.')
     }
     return undefined
@@ -124,6 +138,7 @@ function readArchiveBucket(env: Record<string, string | undefined>): ArchiveBuck
     name,
     region: region ?? 'us-east-1',
     endpoint,
+    pathStyle: readPathStyle(style, endpoint),
     credentials: bucketCredentials(accessKeyId, secretAccessKey),
   }
 }

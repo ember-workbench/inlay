@@ -116,11 +116,13 @@ export function bucketStore(db: PgQueryable, bucket: BlobTarget): ArchiveStore {
 export async function openBucket(settings: ArchiveBucket): Promise<BlobTarget> {
   const { S3Client } = await import('@aws-sdk/client-s3')
   const { s3Target } = await import('@inlay-ts/storage/s3')
-  const { name, region, endpoint, credentials } = settings
+  const { name, region, endpoint, pathStyle, credentials } = settings
   const client = new S3Client({
     region,
-    // MinIO has no DNS name for each bucket, so the bucket is in the path.
-    ...(endpoint === undefined ? {} : { endpoint, forcePathStyle: true }),
+    // MinIO has no DNS name for each bucket, so the bucket is in the path. A new bucket of Railway
+    // refuses an address with the bucket in the path.
+    forcePathStyle: pathStyle,
+    ...(endpoint === undefined ? {} : { endpoint }),
     ...(credentials === undefined ? {} : { credentials }),
     // The default has no time limit. A join of an old room waits for its archive.
     requestHandler: {

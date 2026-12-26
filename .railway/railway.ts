@@ -1,7 +1,16 @@
 // The Railway project of the Inlay meeting: the meet page, its setup agent, the relay and the
 // transcription. `railway config plan` shows the changes, `railway config apply` makes them.
 // Each service deploys from main after CI passes. Secret values stay in Railway (`preserve()`).
-import { defineRailway, github, postgres, preserve, project, service, volume } from 'railway/iac'
+import {
+  bucket,
+  defineRailway,
+  github,
+  postgres,
+  preserve,
+  project,
+  service,
+  volume,
+} from 'railway/iac'
 
 const REPO = 'ember-workbench/inlay'
 
@@ -32,6 +41,10 @@ export default defineRailway(() => {
     sizeMB: 50000,
   })
 
+  // The archives of the meeting rooms (ADR 0003). A bucket of Railway is always private. Its region
+  // cannot change after it is made.
+  const archives = bucket('inlay-archives', { region: 'iad' })
+
   const relay = dockerService('inlay-relay', 'relay/Dockerfile', ['relay/**', 'packages/**'], {
     deploy: { healthcheckPath: '/healthz' },
     domains: ['inlay-relay.ember-workbench.dev'],
@@ -41,6 +54,14 @@ export default defineRailway(() => {
       DATABASE_LISTEN_URL: '${{Postgres.DATABASE_URL}}',
       CRON_SECRET: preserve(),
       INLAY_ICE_SERVERS: preserve(),
+      // Railway gives the values of the bucket, the credentials too, when the relay starts.
+      INLAY_ARCHIVE_BUCKET: '${{inlay-archives.BUCKET}}',
+      INLAY_ARCHIVE_REGION: '${{inlay-archives.REGION}}',
+      INLAY_ARCHIVE_ENDPOINT: '${{inlay-archives.ENDPOINT}}',
+      INLAY_ARCHIVE_ACCESS_KEY_ID: '${{inlay-archives.ACCESS_KEY_ID}}',
+      INLAY_ARCHIVE_SECRET_ACCESS_KEY: '${{inlay-archives.SECRET_ACCESS_KEY}}',
+      // A new bucket of Railway refuses an address with the bucket in the path.
+      INLAY_ARCHIVE_URL_STYLE: 'virtual',
       // The page of a share link is the index.html of the meet page, with the card of the
       // meeting in its head (relay/src/share.ts).
       MEET_INDEX_URL: 'http://inlay-meet.railway.internal:8080/index.html',
@@ -101,6 +122,6 @@ export default defineRailway(() => {
 
   return project('workbench', {
     variables: { managed: true },
-    resources: [Postgres, postgresVolume, relay, relayPurge, agent, transcribe, meet],
+    resources: [Postgres, postgresVolume, archives, relay, relayPurge, agent, transcribe, meet],
   })
 })

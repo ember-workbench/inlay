@@ -146,13 +146,14 @@ The bytes of an archive do not have to be in Postgres. The relay uses the `s3Tar
 `@inlay-ts/storage` ([ADR 0008](0008-storage-module.md)). The owner approved the dependency
 `@aws-sdk/client-s3` of `relay`.
 
-| Variable                          | Value                                                                         |
-| --------------------------------- | ----------------------------------------------------------------------------- |
-| `INLAY_ARCHIVE_BUCKET`            | The name of the bucket. Without it, the archives are in Postgres.             |
-| `INLAY_ARCHIVE_REGION`            | The region. The default is `us-east-1`.                                       |
-| `INLAY_ARCHIVE_ENDPOINT`          | The address of R2, MinIO or a different service. Leave it out for S3.         |
-| `INLAY_ARCHIVE_ACCESS_KEY_ID`     | The credentials. Set the two together, or none.                               |
-| `INLAY_ARCHIVE_SECRET_ACCESS_KEY` | Without them, the AWS SDK finds the credentials, for example the role of AWS. |
+| Variable                          | Value                                                                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `INLAY_ARCHIVE_BUCKET`            | The name of the bucket. Without it, the archives are in Postgres.                                                                   |
+| `INLAY_ARCHIVE_REGION`            | The region. The default is `us-east-1`.                                                                                             |
+| `INLAY_ARCHIVE_ENDPOINT`          | The address of R2, MinIO or a different service. Leave it out for S3.                                                               |
+| `INLAY_ARCHIVE_URL_STYLE`         | `virtual`: the bucket is in the host name. `path`: it is in the path. The default is `path` with an endpoint, and `virtual` for S3. |
+| `INLAY_ARCHIVE_ACCESS_KEY_ID`     | The credentials. Set the two together, or none.                                                                                     |
+| `INLAY_ARCHIVE_SECRET_ACCESS_KEY` | Without them, the AWS SDK finds the credentials, for example the role of AWS.                                                       |
 
 - **Bad settings stop the start.** A setting of the bucket without `INLAY_ARCHIVE_BUCKET` is an
   error, so a wrong name of a variable does not send the archives to Postgres. The endpoint must be
@@ -178,6 +179,15 @@ The rules for the host:
 - Turn on the encryption of the bucket. Inlay does not encrypt the bytes.
 - Keep the versioning of the bucket off, or add a lifecycle rule for old versions. With
   versioning, a delete of the relay keeps the old bytes.
+
+**The bucket is on Railway (added on 2026-12-26, the owner chose it on 2026-12-25).**
+`.railway/railway.ts` makes the bucket `inlay-archives` in the region `iad`, and gives its values to
+`inlay-relay` as references. No secret value is in the file.
+
+- A bucket of Railway is always private. Railway encrypts its objects at rest and keeps the keys.
+- Railway has no versioning of objects, so a delete of the relay keeps no old version.
+- A new bucket of Railway refuses an address with the bucket in the path. So the relay has
+  `INLAY_ARCHIVE_URL_STYLE`, and the file sets it to `virtual`.
 
 The live documents of a room stay in Postgres for 24 hours. A bucket for them is step 2 of
 [ADR 0010](0010-short-ranks-and-snapshot-store.md), and it needs its own ADR.
