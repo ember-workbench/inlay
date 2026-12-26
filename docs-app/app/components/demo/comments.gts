@@ -9,6 +9,7 @@ import { on } from '@ember/modifier'
 import { modifier } from 'ember-modifier'
 import { Button, Icon } from '@ember-joinery/ember'
 import type { Comment, CommentThread, DocComments } from './doc-comments.ts'
+import { focusOnce } from './focus-once.ts'
 import { CLOSE } from './icons.ts'
 
 /** The first letter of the first name and of the last name. */
@@ -50,7 +51,7 @@ const keysOf = (send: () => void, stop: () => void) => (event: KeyboardEvent) =>
   }
 }
 
-const focus = modifier((element: HTMLElement) => element.focus({ preventScroll: true }))
+const focus = modifier((element: HTMLElement) => void focusOnce(element, true))
 
 /** Scrolls to the comment that the person clicked in the text. */
 const reveal = modifier((element: HTMLElement, [picked]: [boolean]) => {
