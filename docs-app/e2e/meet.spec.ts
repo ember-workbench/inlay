@@ -716,8 +716,6 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
   const bar = (page: Page) => page.getByRole('group', { name: 'Meeting controls' })
-  const noSideScroll = async (page: Page) =>
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
   test('the reactions are a menu above the controls, in the screen', async ({ page }) => {
     await startRoom(page)
