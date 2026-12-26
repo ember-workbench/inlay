@@ -78,7 +78,7 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
   },
   form: async () => {
     const form = FormHarness.at(ember(), role('form'), BEN)
-    await form.value('Title').should.equal('Team lunch')
+    await form.value('Where do we eat?').should.equal('Noodle House')
   },
   whiteboard: async () => {
     const whiteboard = WhiteboardHarness.at(ember(), role('application'), BEN)
