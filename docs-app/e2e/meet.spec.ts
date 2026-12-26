@@ -63,9 +63,14 @@ const shot = (page: Page, name: string) =>
 
 type Box = { x: number; y: number; width: number; height: number }
 const box = async (locator: Locator): Promise<Box> => {
-  const found = await locator.boundingBox()
-  if (!found) throw new Error('The element has no box.')
-  return found
+  // A tile is a new element when an other person speaks or when the layout changes, so an element
+  // can go between the search and the measure. The search then starts again.
+  for (let tries = 0; tries < 40; tries++) {
+    const found = await locator.boundingBox()
+    if (found) return found
+    await locator.page().waitForTimeout(100)
+  }
+  throw new Error('The element has no box.')
 }
 
 /**
@@ -438,7 +443,9 @@ test('the camera has a sharp picture, and the content of a doc fills its pane', 
   // The page has no margin: it goes from the left edge of the pane to the right edge.
   const edges = async () => {
     const sheet = await box(page.locator('.demo-docs-page'))
-    return [sheet.x - pane.x, pane.x + pane.width - (sheet.x + sheet.width)].map(Math.round)
+    return [sheet.x - pane.x, pane.x + pane.width - (sheet.x + sheet.width)].map(edge =>
+      Math.abs(Math.round(edge)),
+    )
   }
   expect(await edges()).toEqual([0, 0])
   // The comments open at the right edge, beside the page.
@@ -1655,6 +1662,32 @@ test.describe('three people', () => {
             await expect(tile).toBeInViewport({ ratio: 0.99, timeout: 1000 })
         }).toPass({ timeout: 15_000 })
         await shot(page, `three-${name.toLowerCase()}-${size.width}`)
+      }
+    }
+    await others.close()
+  })
+
+  test('a person who hides the own picture can show it again, in each mode', async ({
+    page,
+    browser,
+  }) => {
+    const others = await three(page, browser)
+    const show = page.getByRole('button', { name: 'Show', exact: true })
+    for (const size of [
+      { width: 1280, height: 720 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(size)
+      for (const name of ['Grid', 'Stage', 'Workspace']) {
+        await toMode(page, name)
+        const close = page.getByRole('button', { name: 'Close the panel' })
+        if (await close.isVisible()) await close.click()
+        await control(page, 'More').click()
+        await page.getByRole('menuitemcheckbox', { name: 'Hide my picture' }).click()
+        await expect(tiles(page)).toHaveCount(2)
+        // Nothing covers the control: a click goes to it.
+        await show.click({ timeout: 5000 })
+        await expect(tiles(page), `${name} ${size.width}`).toHaveCount(3)
       }
     }
     await others.close()
