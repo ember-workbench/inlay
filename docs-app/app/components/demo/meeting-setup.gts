@@ -56,7 +56,7 @@ function roomStyle(livery: Livery) {
 }
 
 export class MeetingSetupDemo extends Component {
-  readonly draft = new SetupDraft()
+  readonly draft = new SetupDraft({ zone: 'America/New_York' })
   readonly agent = new ScriptedSetupAgent({ library: LIBRARY })
   @tracked meeting: Meeting | undefined
   @tracked livery: Livery | undefined

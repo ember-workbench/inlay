@@ -8,14 +8,17 @@ import { htmlSafe } from '@ember/template'
 import type { TOC } from '@ember/component/template-only'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Button, Checkbox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
+import { Button, Checkbox, Combobox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
 import {
   AGENT_IMAGE_TYPES,
   AGENT_LIMITS,
+  browserZone,
   CONTRAST_LIMIT,
   contrast,
   ROOM_BRAND_LIMIT,
   themeFile,
+  timeZone,
+  timeZones,
 } from '@inlay-ts/core'
 import type {
   AgentImage,
@@ -23,6 +26,7 @@ import type {
   AudioPlace,
   Kind,
   Meeting,
+  TimeZone,
   TranscriptionConfig,
 } from '@inlay-ts/core'
 import { mainColours } from '../../remote-setup-agent.ts'
@@ -43,7 +47,6 @@ import {
   SAMPLE_DROPS,
   SETUP_KINDS,
   SETUP_LENGTHS,
-  SETUP_ZONES,
   SetupDraft,
   setupWhen,
   textsFromDefault,
@@ -92,6 +95,8 @@ export interface MeetingSetupSignature {
      * waits until the meeting has no more than that. No limit without it.
      */
     maxDocuments?: number | undefined
+    /** The line beside "Documents": what the room does with them. */
+    documentsNote?: string | undefined
     /** The meeting that "Open the room" writes. */
     meeting?: Meeting | undefined
     /** The id of the host, for `Meeting.setup`. */
@@ -460,6 +465,7 @@ const HIDDEN = css(
 )
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const SMALL_END = css('margin-left: auto; font-size: 13px; color: var(--muted-foreground)')
+const OVER_END = css('margin-left: auto; font-size: 13px; font-weight: 500; color: var(--warn-fg)')
 const NAME_CONTROL = css(`${TEXT_CONTROL.toString()}; font-size: 16px`)
 const DOC_CONTROL = css(`${TEXT_CONTROL.toString()}; flex: 1 1 140px`)
 const DROP_CODE = css(`font: 13px ${MONO}`)
@@ -482,7 +488,6 @@ const PRE = css(
 )
 
 const GOOD = { bg: '#e6f4ec', fg: '#116139' }
-const WARN = { bg: '#fbf1dd', fg: '#8a4b0f' }
 const BAD = { bg: '#fbeae8', fg: '#a11f15' }
 
 /**
@@ -549,6 +554,23 @@ async function readImage(file: File): Promise<AgentImage | string> {
 
 const imageFiles = (list: FileList | null | undefined): File[] =>
   Array.from(list ?? []).filter(file => file.type.startsWith('image/'))
+
+const isZone = (value: unknown): value is TimeZone =>
+  typeof value === 'object' && value !== null && 'zone' in value
+const sameZone = (a: unknown, b: unknown) => isZone(a) && isZone(b) && a.zone === b.zone
+
+/** The search of the zones: the name in the list, or the IANA name, for example `edmonton`. */
+const findsZone = (item: unknown, query: string): boolean => {
+  if (!isZone(item)) return false
+  const words = query
+    .trim()
+    .toLowerCase()
+    .split(/[\s,/_]+/u)
+  const text = `${item.label} ${item.zone.replaceAll('_', ' ')}`.toLowerCase()
+  return words.every(word => text.includes(word))
+}
+
+const or = (value: string | undefined, fallback: string) => value ?? fallback
 
 export default class MeetingSetup extends Component<MeetingSetupSignature> {
   readonly id = guidFor(this)
@@ -1258,7 +1280,9 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   setDate = (value: string) => this.draft.setDate(value)
   setStart = (value: string) => this.draft.setStart(value)
   setLength = (value: string) => this.draft.setMinutes(Number(value))
-  setZone = (value: string) => this.draft.setZone(value)
+  setZone = (value: unknown) => {
+    if (isZone(value)) this.draft.setZone(value.zone)
+  }
 
   get lengths() {
     const list = SETUP_LENGTHS.includes(this.draft.minutes)
@@ -1267,10 +1291,18 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     return list.map(minutes => ({ value: String(minutes), label: `${minutes} minutes` }))
   }
 
-  get zones() {
-    return SETUP_ZONES.some(zone => zone.zone === this.draft.zone)
-      ? SETUP_ZONES
-      : [...SETUP_ZONES, { zone: this.draft.zone, label: this.draft.zone, short: this.draft.zone }]
+  get zones(): readonly TimeZone[] {
+    return timeZones(this.draft.zone)
+  }
+
+  /** The zone of the draft, as an item of the list. */
+  get zone(): TimeZone {
+    return timeZone(this.draft.zone)
+  }
+
+  /** True while the draft has the zone of this computer: the form says where it comes from. */
+  get zoneIsOwn(): boolean {
+    return this.draft.zone === browserZone()
   }
 
   get lengthValue(): string {
@@ -1291,16 +1323,17 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     }))
   }
 
+  /** How the agenda fits: `15 of 30 min planned`, or `35 of 30 min, 5 over` as a warning. */
   get fit() {
-    const { state, minutes } = this.draft.fit
-    const look = state === 'fits' ? GOOD : state === 'over' ? BAD : WARN
-    const text =
-      state === 'fits'
-        ? 'Fits'
-        : state === 'over'
-          ? `Over by ${minutes} min`
-          : `${minutes} min free`
-    return { state, text, style: css(`${PILL}; background: ${look.bg}; color: ${look.fg}`) }
+    const { total, minutes, fit } = this.draft
+    const over = fit.state === 'over'
+    return {
+      state: fit.state,
+      text: over
+        ? `${total} of ${minutes} min, ${fit.minutes} over`
+        : `${total} of ${minutes} min planned`,
+      style: over ? OVER_END : SMALL_END,
+    }
   }
 
   setItemDraft = (value: string) => (this.itemDraft = value)
@@ -1579,6 +1612,19 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       <style>
         [data-inlay-setup-wide] > .jn-native-select-wrapper {
           width: 100%;
+        }
+        .inlay-setup-zone {
+          width: 100%;
+          height: auto;
+          min-height: 44px;
+          border: 1px solid var(--input);
+          border-radius: 8px;
+          background: var(--card);
+          box-shadow: none;
+        }
+        .inlay-setup-zone input {
+          font-size: 15px;
+          text-overflow: ellipsis;
         }
         @keyframes inlay-setup-pulse {
           from {
@@ -2484,40 +2530,51 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                   </div>
                   <div data-inlay-setup-wide style={{FIELD}}>
                     <label for={{this.fieldId 'zone'}} style={{LABEL}}>Time zone</label>
-                    <NativeSelect
-                      id={{this.fieldId 'zone'}}
-                      data-test-inlay-setup-zone
-                      style={{SELECT}}
-                      @value={{this.draft.zone}}
+                    <Combobox
+                      @items={{this.zones}}
+                      @value={{this.zone}}
                       @onValueChange={{this.setZone}}
-                      as |s|
+                      @isItemEqualToValue={{sameZone}}
+                      @filter={{findsZone}}
+                      @autoHighlight={{true}}
+                      as |c|
                     >
-                      {{#each this.zones key='zone' as |zone|}}
-                        <s.Option
-                          @value={{zone.zone}}
-                          data-test-inlay-setup-zone-option
-                        >{{zone.label}}</s.Option>
-                      {{/each}}
-                    </NativeSelect>
+                      <c.Input
+                        id={{this.fieldId 'zone'}}
+                        data-test-inlay-setup-zone
+                        data-inlay-setup-zone
+                        autocomplete='off'
+                        aria-describedby={{if this.zoneIsOwn (this.fieldId 'zone-hint')}}
+                        @triggerLabel='Show the time zones'
+                        @groupClass='inlay-setup-zone'
+                      />
+                      <c.Content>
+                        <c.Empty>No time zone has this name.</c.Empty>
+                        <c.List as |zone|>
+                          <c.Item @value={{zone}} data-test-inlay-setup-zone-option>
+                            {{zone.label}}
+                          </c.Item>
+                        </c.List>
+                      </c.Content>
+                    </Combobox>
                   </div>
+                  {{#if this.zoneIsOwn}}
+                    <p
+                      id={{this.fieldId 'zone-hint'}}
+                      data-test-inlay-setup-zone-hint
+                      style='grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted-foreground)'
+                    >Time zone comes from this computer.</p>
+                  {{/if}}
                 </div>
 
                 <div style='display: flex; flex-direction: column; gap: 8px'>
                   <div style='display: flex; align-items: baseline; gap: 10px'>
                     <h3 style={{H3}}>Agenda</h3>
-                    <span data-test-inlay-setup-total style={{SMALL_END}}>
-                      {{this.draft.total}}
-                      of
-                      {{this.draft.minutes}}
-                      min
-                    </span>
                     <span
-                      data-test-inlay-setup-fit
+                      data-test-inlay-setup-total
                       data-fit={{this.fit.state}}
                       style={{this.fit.style}}
-                    >
-                      {{this.fit.text}}
-                    </span>
+                    >{{this.fit.text}}</span>
                   </div>
                   <ol style={{LIST}}>
                     {{#each this.agenda key='id' as |item|}}
@@ -2574,7 +2631,10 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                 >
                   <div style='display: flex; align-items: baseline; gap: 10px'>
                     <h3 style={{H3}}>Documents</h3>
-                    <span style={{SMALL_END}}>Open beside the call, for each person</span>
+                    <span data-test-inlay-setup-documents-note style={{SMALL_END}}>{{or
+                        @documentsNote
+                        'Open beside the call, for each person'
+                      }}</span>
                   </div>
                   <ul style={{LIST}}>
                     {{#each this.documents key='id' as |document|}}
@@ -3090,7 +3150,7 @@ const SetupSummary = <template>
             data-test-inlay-setup-summary-fit
             data-fit={{@setup.fit.state}}
             style={{@setup.fit.style}}
-          >{{@setup.draft.total}} of {{@setup.draft.minutes}} min · {{@setup.fit.text}}</span>
+          >{{@setup.fit.text}}</span>
         {{else}}
           <span style={{SUMMARY_SOFT}}>None</span>
         {{/if}}

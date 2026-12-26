@@ -905,7 +905,7 @@ export class MeetingHeaderHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-title')))
   }
 
-  /** For example `Thursday 14 January · 10:00 to 10:45 AM Eastern`. */
+  /** For example `Thu Jan 14, 10:00 to 10:45 AM Eastern`. */
   async when(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-when')))
   }

@@ -92,7 +92,7 @@ describe('the theme file', () => {
   it('has a plain default with no brand', () => {
     expect(DEFAULT_LIVERY).toMatchObject({
       tenant: 'meetings',
-      brand: 'Meetings',
+      brand: 'Inlay',
       accent: '#047857',
       accentForeground: '#ffffff',
       background: '#ffffff',
@@ -200,7 +200,7 @@ describe('the livery of a room (2026-12-17)', () => {
     expect(roomLivery({ ...stored, accent: '#1E3A5F', extra: 'x' })?.accent).toBe('#1e3a5f')
     expect(roomLivery({ ...stored, brand: '' })).toMatchObject({
       brand: '',
-      mark: 'M',
+      mark: 'I',
       tenant: 'default',
     })
   })

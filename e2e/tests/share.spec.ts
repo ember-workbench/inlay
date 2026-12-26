@@ -12,7 +12,7 @@ it('the share sheet has the short link, the time and the calendar links', async 
     sheet.getByRole('heading', { name: 'Throughline with Tina and Devin' }),
   ).toBeVisible()
   await expect(sheet.locator('[data-test-meet-share-when]')).toHaveText(
-    'Mon 21 Dec · 10:00–10:45 AM PST',
+    'Mon Dec 21, 10:00 to 10:45 AM Pacific',
   )
   const google = new URL(
     (await sheet.getByRole('link', { name: 'Google Calendar' }).getAttribute('href'))!,

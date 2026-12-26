@@ -14,8 +14,6 @@ const field = (page: Page, label: string) => setup(page).getByLabel(label, { exa
 const room = (page: Page) => page.getByRole('region', { name: 'Meet room' })
 const prejoin = (page: Page) => page.locator('[data-test-inlay-meeting-prejoin]')
 const panel = (page: Page) => page.locator('[data-test-inlay-meeting-panel]')
-const control = (page: Page, name: string) =>
-  page.getByRole('group', { name: 'Meeting controls' }).getByRole('button', { name, exact: true })
 
 /**
  * The day of the meeting: a week from now. The relay gives no short link for a meeting that is
@@ -25,7 +23,7 @@ const DAY = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
 const DATE = DAY.toISOString().slice(0, 10)
 const part = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(DAY)
-const WHEN = `${part({ weekday: 'long' })} ${part({ day: 'numeric' })} ${part({ month: 'long' })}`
+const WHEN = `${part({ weekday: 'short' })} ${part({ month: 'short', day: 'numeric' })}`
 
 /** The short link of a room, as the page shows it. */
 const SHORT_LINK = /\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/
@@ -76,7 +74,9 @@ async function setUpAndOpen(page: Page): Promise<string> {
   await field(page, 'Date').fill(DATE)
   await field(page, 'Start').fill('14:30')
   await field(page, 'Length').selectOption({ label: '60 minutes' })
-  await field(page, 'Time zone').selectOption({ label: 'Mountain (Denver)' })
+  await field(page, 'Time zone').fill('denver')
+  await field(page, 'Time zone').press('Enter')
+  await expect(field(page, 'Time zone')).toHaveValue('Mountain, Denver')
   for (const item of ['Minutes of the last meeting', 'Budget', 'Questions']) {
     await field(page, 'New agenda item').fill(item)
     await field(page, 'New agenda item').press('Enter')
@@ -109,7 +109,7 @@ async function expectSetUpRoom(page: Page): Promise<void> {
     'Board review',
   )
   await expect(prejoin(page).locator('[data-test-inlay-meeting-prejoin-when]')).toHaveText(
-    `${WHEN} · 2:30 to 3:30 PM Mountain`,
+    `${WHEN}, 2:30 to 3:30 PM Mountain`,
   )
   await expect(page.locator('[data-test-meet-brand]')).toHaveText('Acme Legal')
   await expect(page.getByRole('banner')).not.toContainText('Inlay')
@@ -138,8 +138,9 @@ test('a host sets up a meeting by hand, and a guest of the link sees it in its r
   )
   await expect.poll(() => livery(guest)).toEqual(ACME)
 
+  // The meeting has a document, so the call starts in the workspace, with its panel open.
+  await expect(guest.locator('[data-test-meet-layout]')).toHaveAttribute('data-state', 'workspace')
   // The agenda with the minutes of each item, in the panel.
-  await control(guest, 'Chat').click()
   await panel(guest).getByRole('tab', { name: 'Agenda' }).click()
   await expect(panel(guest)).toContainText('3 items · 15 min')
   await expect
@@ -157,8 +158,6 @@ test('a host sets up a meeting by hand, and a guest of the link sees it in its r
   await expect(panel(guest).locator('[data-test-inlay-meeting-document-title]')).toHaveText([
     'Budget deck',
   ])
-  await panel(guest).getByRole('button', { name: 'Open Budget deck' }).click()
-  await guest.getByRole('tab', { name: 'Workspace', exact: true }).click()
   await expect(
     guest
       .getByRole('tablist', { name: 'Documents of the meeting' })
@@ -166,6 +165,86 @@ test('a host sets up a meeting by hand, and a guest of the link sees it in its r
   ).toHaveAttribute('aria-selected', 'true')
   await expect(guest.locator('.meet-doc [data-test-inlay-slides]')).toBeVisible()
   await context.close()
+})
+
+test.describe('from Edmonton', () => {
+  test.use({ timezoneId: 'America/Edmonton' })
+
+  /** Fills the time of the setup page by hand, and gives the meeting a document. */
+  async function plan(page: Page): Promise<void> {
+    await page.goto(`/meet?relay=${RELAY}`)
+    await page.getByRole('button', { name: 'Set up a meeting' }).click()
+    await page.getByRole('button', { name: 'By hand' }).click()
+    await field(page, 'Name').fill('Restore drill review')
+    await field(page, 'Date').fill(DATE)
+    await field(page, 'Start').fill('14:30')
+  }
+
+  test('the time zone starts from the browser, and each zone is there with a search', async ({
+    page,
+  }) => {
+    await plan(page)
+    const zone = field(page, 'Time zone')
+    await expect(zone).toHaveValue('Mountain, Edmonton')
+    await expect(setup(page).getByText('Time zone comes from this computer.')).toBeVisible()
+
+    // The list has each IANA zone of the browser, and a search finds one of them.
+    const count = await page.evaluate(() => Intl.supportedValuesOf('timeZone').length)
+    await zone.click()
+    await expect.poll(() => page.getByRole('option').count()).toBeGreaterThanOrEqual(count)
+    await zone.fill('kathmandu')
+    await expect(page.getByRole('option')).toHaveCount(1)
+    await zone.press('Enter')
+    await expect(zone).toHaveValue(/Kathmandu$/)
+    await expect(setup(page).getByText('Time zone comes from this computer.')).toHaveCount(0)
+  })
+
+  test('one date format: the setup, the invite and the join screen', async ({ page }) => {
+    await plan(page)
+    const when = `${WHEN}, 2:30 to 3:00 PM Mountain`
+    await expect(setup(page).locator('[data-test-inlay-setup-when]')).toHaveText(when)
+    // Free time in the agenda is not a warning: it has the grey of the notes.
+    const total = setup(page).locator('[data-test-inlay-setup-total]')
+    await expect(total).toHaveText('0 of 30 min planned')
+    const grey = await computed(total, 'color')
+    for (const item of ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']) {
+      await field(page, 'New agenda item').fill(item)
+      await field(page, 'New agenda item').press('Enter')
+    }
+    await expect(total).toHaveText('35 of 30 min, 5 over')
+    expect(await computed(total, 'color')).not.toBe(grey)
+
+    await setup(page).getByRole('button', { name: 'Open the room' }).click()
+    await expect(page.locator('[data-test-meet-share-when]')).toHaveText(when)
+    await page.getByRole('button', { name: 'Go to the room' }).click()
+    await expect(prejoin(page).locator('[data-test-inlay-meeting-prejoin-when]')).toHaveText(when)
+  })
+
+  test('with no brand, the call has the name Inlay, and it opens the first document', async ({
+    page,
+  }) => {
+    await plan(page)
+    await field(page, 'Title of the new document').fill('Drill board')
+    await field(page, 'Title of the new document').press('Enter')
+    await setup(page).getByRole('button', { name: 'Open the room' }).click()
+    await page.getByRole('button', { name: 'Go to the room' }).click()
+    await expect(page.getByRole('banner')).toContainText('Inlay')
+    await expect(page.getByRole('banner')).not.toContainText('Meetings')
+    await page.getByLabel('Your name').fill('Joe')
+    await page.getByRole('button', { name: 'Join now' }).click()
+    await expect(page.locator('[data-test-inlay-meeting-call]')).toHaveAttribute(
+      'data-state',
+      'connected',
+    )
+    // The document of the setup is open: the workspace is not an empty page.
+    await expect(
+      page.getByRole('tab', { name: 'Drill board', exact: true, selected: true }),
+    ).toBeVisible()
+    const document = page.locator('[data-test-meet-document][data-kind="board"]')
+    await expect(document).toBeVisible()
+    expect((await document.boundingBox())!.height).toBeGreaterThan(500)
+    await expect(page.getByRole('banner')).toContainText('Inlay')
+  })
 })
 
 test('a plain room of Start a room keeps the look of the page', async ({ page }) => {

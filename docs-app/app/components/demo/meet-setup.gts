@@ -86,6 +86,7 @@ export const MeetSetup = <template>
     @level={{1}}
     @hostName='You'
     @maxDocuments={{@maxDocuments}}
+    @documentsNote='The first one opens when the call starts'
     @onOpenRoom={{@onOpenRoom}}
     @transcription={{@transcription}}
     @devices={{@devices}}

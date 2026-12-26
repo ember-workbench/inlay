@@ -161,11 +161,11 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
   await expect(setup.form.getByRole('button', { name: 'Add, 5 min' })).toBeFocused()
-  await expectLine(test(setup.form, 'inlay-setup-total'), '5 of 45 min')
+  await expectLine(test(setup.form, 'inlay-setup-total'), '5 of 45 min planned')
   const remove = setup.form.getByRole('button', { name: 'Remove the agenda item Welcome' })
   await remove.focus()
   await page.keyboard.press('Space')
-  await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min')
+  await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min planned')
 
   await setup.field('Corners').focus()
   await page.keyboard.type('Slight')

@@ -17,7 +17,7 @@ import {
 
 ensureFakeVoice()
 
-const draft = new SetupDraft()
+const draft = new SetupDraft({ zone: 'America/New_York' })
 const agent = new RemoteSetupAgent({
   url: 'https://agent.example',
   library: SETUP_LIBRARY,

@@ -96,6 +96,13 @@ export class SetupPage {
     return this.region('Interview')
   }
 
+  /** Searches for a time zone by its city, and chooses the first one. */
+  async chooseZone(city: string): Promise<void> {
+    await this.field('Time zone').fill(city)
+    await this.field('Time zone').press('Enter')
+    await expect(this.field('Time zone')).toHaveValue(new RegExp(city))
+  }
+
   /** The summary of the meeting: in the interview, the last one; at the check step, the only one. */
   get summary(): Locator {
     return test(this.root, 'inlay-setup-summary').last()
