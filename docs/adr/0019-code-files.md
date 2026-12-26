@@ -1,7 +1,6 @@
 # 0019: A code document has files
 
-Status: proposed (2026-12-26). The maintainer approved the design of the code document (finding 1 of
-`doc-code`) and the dependency on `@lezer/highlight`. The form of the data below is for his review.
+Status: accepted (2026-12-26), with the dependency on `@lezer/highlight`.
 
 ## Context
 

@@ -1,8 +1,6 @@
 # 0018: The questions of a form are records
 
-Status: proposed (2026-12-26). The maintainer approved the design of the form and that it changes the
-data of the document. The form of the data below is for his review. This ADR adds to
-[ADR 0001](0001-record-documents.md).
+Status: accepted (2026-12-26). This ADR adds to [ADR 0001](0001-record-documents.md).
 
 ## Context
 
