@@ -1,5 +1,5 @@
 // The call controls of `<MeetingCall>` as one Switchyard statechart: the screen share, the
-// transcript of the user, the own tile, the pin, the captions, the stage and the video effect. The component does the work of each emit, and sends each result of
+// transcript of the user, the own tile, the pin, the captions, the stage, the video effect and the sound. The component does the work of each emit, and sends each result of
 // the browser and of the engine as an event. Each state value and each event method has a JSDoc
 // line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
@@ -73,6 +73,19 @@ export class Effect extends State {
   static Failed = Effect.of('failed')
 }
 
+/** The keyboard sound in the microphone of the user. */
+export class Sound extends State {
+  declare private readonly brand: never
+  /** The call has the plain microphone. */
+  static Off = Sound.of('off')
+  /** The view asked the engine to remove the keyboard sound. The plain microphone continues. */
+  static Loading = Sound.of('loading')
+  /** The call has the microphone with no keyboard sound. */
+  static On = Sound.of('on')
+  /** The engine refused. The call has the plain microphone, and says so. */
+  static Failed = Sound.of('failed')
+}
+
 /** The captions: the last line of the transcript on the video, in the view of the user only. */
 export class Captions extends State {
   declare private readonly brand: never
@@ -95,7 +108,7 @@ export class Stage extends State {
 
 /**
  * The call controls. It emits `askScreen`, `stopScreen`, `askDevice`, `askFull`, `askFloating`,
- * `askWindow`, `askEffect` and `stopEffect`.
+ * `askWindow`, `askEffect`, `stopEffect`, `askSound` and `stopSound`.
  */
 export class CallMachine extends Machine<{
   share: Share
@@ -106,6 +119,7 @@ export class CallMachine extends Machine<{
   captions: Captions
   stage: Stage
   effect: Effect
+  sound: Sound
 }> {
   @region(Share) declare share: Share
   @region(Transcript) declare transcript: Transcript
@@ -115,6 +129,7 @@ export class CallMachine extends Machine<{
   @region(Captions) declare captions: Captions
   @region(Stage) declare stage: Stage
   @region(Effect) declare effect: Effect
+  @region(Sound) declare sound: Sound
 
   /** The level of the blur that the user asked for last, or undefined for none. */
   wanted: 'light' | 'strong' | undefined = undefined
@@ -210,6 +225,27 @@ export class CallMachine extends Machine<{
     this.emit(this.stopEffect)
   }
 
+  /** The user wants no keyboard sound: a first time, again after a refusal, or for a new
+   * microphone. */
+  @transition({ from: [Sound.Off, Sound.Loading, Sound.On, Sound.Failed], to: Sound.Loading })
+  removeKeyboard() {
+    this.emit(this.askSound)
+  }
+
+  /** The call has the microphone with no keyboard sound. */
+  @transition({ from: Sound.Loading, to: Sound.On })
+  soundOn() {}
+
+  /** The engine refused. */
+  @transition({ from: Sound.Loading, to: Sound.Failed })
+  soundRefused() {}
+
+  /** The user goes back to the plain microphone, also while the engine starts. */
+  @transition({ from: [Sound.Loading, Sound.On, Sound.Failed], to: Sound.Off })
+  plainSound() {
+    this.emit(this.stopSound)
+  }
+
   /** The user turns the captions on. */
   @transition({ from: Captions.Off, to: Captions.On })
   showCaptions() {}
@@ -282,4 +318,8 @@ export class CallMachine extends Machine<{
   askEffect() {}
   /** The view stops the engine, and gives the plain camera to the call. */
   stopEffect() {}
+  /** The view asks the engine to remove the keyboard sound. */
+  askSound() {}
+  /** The view stops the engine, and gives the plain microphone to the call. */
+  stopSound() {}
 }

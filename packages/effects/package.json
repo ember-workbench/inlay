@@ -1,7 +1,7 @@
 {
   "name": "@inlay-ts/effects",
   "version": "0.13.0",
-  "description": "Video effects for Inlay meetings: a background blur that runs in the browser of the person.",
+  "description": "Effects for Inlay meetings: a background blur and the removal of the keyboard sound, in the browser of the person.",
   "license": "MIT AND Apache-2.0",
   "author": "Joe Gaudet <joe@joegaudet.com>",
   "repository": {
@@ -13,6 +13,7 @@
   "bugs": "https://github.com/ember-workbench/inlay/issues",
   "keywords": [
     "background-blur",
+    "noise-suppression",
     "video",
     "meetings",
     "mediapipe"
@@ -24,6 +25,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./keyboard-worklet.js": "./dist/keyboard-worklet.js",
     "./models/*": "./models/*",
     "./package.json": "./package.json"
   },

@@ -84,6 +84,7 @@ export type {
   TranscriberState,
 } from './meeting.ts'
 export type { VideoEffect, VideoEffectRun } from './video-effect.ts'
+export type { SoundEffect, SoundEffectRun } from './sound-effect.ts'
 export type { ViewStore } from './view-store.ts'
 export type {
   CallLike,

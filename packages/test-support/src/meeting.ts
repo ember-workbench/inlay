@@ -467,6 +467,15 @@ export class MeetingCallHarness extends InlayHarness {
     return (await this.elementBy(testId('inlay-meeting-menu-item')).texts()).map(oneLine)
   }
 
+  /** The names of the items of the open menu that are on. */
+  async menuItemsOn(): Promise<string[]> {
+    const names: string[] = []
+    for (const item of await this.elementBy(testId('inlay-meeting-menu-item')).all()) {
+      if ((await item.attribute('aria-checked')) === 'true') names.push(oneLine(await item.text()))
+    }
+    return names
+  }
+
   /** Chooses the item `name` of the open menu. */
   async chooseMenuItem(name: string): Promise<void> {
     const items = this.elementBy(testId('inlay-meeting-menu-item'))

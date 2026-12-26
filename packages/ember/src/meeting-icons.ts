@@ -64,6 +64,10 @@ export const EYE_OFF: IconNode = [
   ['circle', { cx: '12', cy: '12', r: '2.5' }],
   ['path', { d: 'M4 4l16 16' }],
 ]
+export const KEYBOARD: IconNode = [
+  ['rect', { x: '2', y: '4', width: '20', height: '16', rx: '2' }],
+  ['path', { d: 'M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10' }],
+]
 /** An arrow up: the devices of a control. */
 export const CHEVRON_UP: IconNode = [['path', { d: 'M6 15l6-6 6 6' }]]
 /** A screen with lines of text: the captions. */

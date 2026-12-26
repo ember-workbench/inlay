@@ -1,4 +1,5 @@
-// The choices of the meeting view that a host app keeps between visits (hide self, the blur).
+// The choices of the meeting view that a host app keeps between visits (hide self, the blur, the
+// keyboard sound).
 
 /** Where a host app keeps the choices of the view: `localStorage`, or a fake in a test. */
 export type ViewStore = Pick<Storage, 'getItem' | 'setItem'>
@@ -8,6 +9,8 @@ export interface KeptView {
   selfHidden: boolean
   /** The level of the blur, or undefined for the plain camera. */
   effect: 'light' | 'strong' | undefined
+  /** True when the call removes the keyboard sound, or undefined for the plain microphone. */
+  noKeyboard: true | undefined
 }
 
 const VIEW_KEY = 'inlay:meeting:view'
@@ -25,6 +28,7 @@ export function readView(store: ViewStore | undefined): KeptView {
   return {
     selfHidden: fields['selfHidden'] === true,
     effect: effect === 'light' || effect === 'strong' ? effect : undefined,
+    noKeyboard: fields['noKeyboard'] === true || undefined,
   }
 }
 
