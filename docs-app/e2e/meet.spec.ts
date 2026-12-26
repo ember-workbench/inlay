@@ -355,7 +355,7 @@ test('a person leaves the call and joins again', async ({ page }) => {
   await join(page, 'Ada')
   await control(page, 'Leave').click()
 
-  await expect(page.getByText('You left the meeting')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'You left the meeting' })).toBeVisible()
   await expect(call(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Join again' }).click()
   await join(page, 'Ada')
@@ -1134,7 +1134,7 @@ test.describe('on a phone', () => {
     }
     // A finger on Leave leaves the call.
     await control(page, 'Leave').tap()
-    await expect(page.getByText('You left the meeting')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'You left the meeting' })).toBeVisible()
   })
 
   test('nothing prints on the words of the header', async ({ page, browser }) => {
@@ -1431,7 +1431,7 @@ test.describe('the state of the call', () => {
     // The relay finds a closed browser after a time.
     await expect(tiles(page)).toHaveCount(2, { timeout: 20_000 })
     await control(page, 'Leave').click()
-    await expect(page.getByText('You left the meeting')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'You left the meeting' })).toBeVisible()
     expect(pageErrors()).toEqual([])
     await others[1]!.context().close()
   })
@@ -1992,7 +1992,10 @@ test.describe('the transcript', () => {
     await expect(onSwitch(page)).toHaveAttribute('aria-pressed', 'true')
     await expect(onSwitch(page)).toHaveText('Stop')
     await expect(notice(page)).toHaveText('This meeting writes a transcript.')
-    await expect(note(page)).toContainText('The meeting writes a transcript of your words.')
+    await expect(note(page)).toContainText('Your words go into the transcript')
+    await expect(note(page)).toContainText('Everyone in the call can read it. The audio ')
+    // The host can stop it here. A guest cannot stop the transcript of the meeting.
+    await expect(note(page).getByRole('button', { name: 'Stop the transcript' })).toBeVisible()
     const state = page.locator('[data-test-meet-transcript-state]')
     await expect(state).toHaveText('Transcript on')
 
@@ -2000,6 +2003,7 @@ test.describe('the transcript', () => {
     await mode(ben, 'Stage').click()
     await openTranscript(ben)
     await expect(note(ben)).toBeVisible()
+    await expect(note(ben).getByRole('button')).toHaveCount(0)
     // The words show while the person speaks, before they are a line.
     await say(page, 'Welcome. Today', false)
     await expect(hearing(page)).toContainText('Welcome. Today')
@@ -2039,7 +2043,7 @@ test.describe('the transcript', () => {
     await shot(ben, 'transcript-stage-guest')
 
     // The host turns the transcript off: the notices go away, and the lines stay.
-    await onSwitch(page).click()
+    await note(page).getByRole('button', { name: 'Stop the transcript' }).click()
     await expect(note(page)).toHaveCount(0)
     await expect(note(ben)).toHaveCount(0)
     await expect(notice(ben)).toHaveCount(0)
@@ -2063,9 +2067,14 @@ test.describe('the transcript', () => {
       const line = await box(note(page))
       const tile = await box(tiles(page).first())
       expect(line.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
-      // One line of 20 px, its padding and its hairline. The side column of the workspace is narrow:
-      // there the note has two lines, because it says where the audio goes and must not be cut.
-      expect(line.height).toBeLessThan(name === 'Workspace' ? 60 : 40)
+      // A title, one line, the padding and the hairline. The side column of the workspace is narrow:
+      // there the line wraps, because it says where the audio goes and must not be cut.
+      expect(line.height).toBeLessThan(name === 'Workspace' ? 96 : 64)
+      const symbol = await box(note(page).locator('svg'))
+      const stop = await box(note(page).getByRole('button'))
+      const words = await box(note(page).getByText('Your words go into the transcript'))
+      expect(symbol.x + symbol.width).toBeLessThanOrEqual(words.x)
+      expect(words.x + words.width).toBeLessThanOrEqual(stop.x)
       expect(await note(page).evaluate(one => one.scrollWidth - one.clientWidth)).toBe(0)
       // The name of each tab is in its tab, also in the narrow side of the workspace.
       const cut = await panel(page)
@@ -2153,14 +2162,14 @@ test.describe('at a short link that the page wrote', () => {
     await expect(page.locator('[data-test-inlay-meeting-prejoin]')).toHaveCount(0)
   })
 
-  test('Start a new room opens a new room, not the room of the old short link', async ({
+  test('Start a new meeting opens a new room, not the room of the old short link', async ({
     page,
   }) => {
     await startRoom(page)
     const first = await page.getByLabel('Meeting link').inputValue()
     await join(page, 'Ana')
     await control(page, 'Leave').click()
-    await page.getByRole('button', { name: 'Start a new room' }).click()
+    await page.getByRole('button', { name: 'Start a new meeting' }).click()
     const field = page.getByLabel('Meeting link')
     await expect(field).toHaveValue(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
     await expect(field).not.toHaveValue(first)

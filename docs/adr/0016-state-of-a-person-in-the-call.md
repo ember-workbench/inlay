@@ -33,6 +33,11 @@ ADR adds to [ADR 0006](0006-meeting-kind.md).
 
 - The meeting keeps the time at which the call started (`began` in `meeting:info`), so each person
   sees how long the meeting has run. The first person in an empty call writes it.
+- The meeting keeps the time at which its room opened (`opened` in `meeting:info`). The person who
+  makes the room writes it. With it, the screen after the call says until when the room is open, by
+  the rule of the relay: 24 hours after the opening, or 24 hours after the planned end, whichever is
+  later. The relay does not change, and it alone closes a room. The time comes from the clock of
+  that person, so a wrong clock gives a wrong time on the screen.
 
 ## Consequences
 

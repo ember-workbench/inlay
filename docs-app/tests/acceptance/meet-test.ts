@@ -546,12 +546,12 @@ module('Acceptance | the meet page', function (hooks) {
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
   })
 
-  test('a person who left starts a new room', async function () {
+  test('a person who left starts a new meeting', async function () {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
     await join()
     await call().leave()
-    await button('Start a new room').self.click()
+    await button('Start a new meeting').self.click()
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     // The new room has a new short link.
     await linkIs(`${MEET}/bcd-fghj-kmn`)
@@ -670,7 +670,7 @@ module('Acceptance | the meet page', function (hooks) {
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
     await layout().state.should.equal('grid')
     await button('Panel').should.be.absent()
-    await button('Retry').self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Try again').self.waitFor('visible', { timeout: TIMEOUT })
     await a11yAudit()
   })
 })

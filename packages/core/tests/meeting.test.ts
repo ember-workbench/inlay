@@ -564,3 +564,14 @@ describe('the colour of a person', () => {
       expect(contrast('#ffffff', colour), colour).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+describe('the opening of the room', () => {
+  it('is in the meeting, and a value that is not a time is ignored', () => {
+    const meeting = weekly()
+    expect(meeting.openedAt()).toBeUndefined()
+    meeting.markOpened(1_766_000_000_000)
+    expect(meeting.openedAt()).toBe(1_766_000_000_000)
+    meeting.infoMap.set('opened', 'yesterday')
+    expect(meeting.openedAt()).toBeUndefined()
+  })
+})

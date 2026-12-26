@@ -582,7 +582,6 @@ body:has(.meet-page) {
 }
 
 /* The notices are above the room. */
-.meet-main .demo-room > .jn-alert,
 .meet-main .demo-room > .meet-link {
   margin: 0 1.5rem 0.5rem;
 }
@@ -705,6 +704,164 @@ body:has(.meet-page) {
   font-size: 0.875rem;
   line-height: 1.25rem;
   color: var(--muted-foreground);
+}
+
+/* A notice of the page is a row above the room, from side to side. */
+.meet-main .demo-room > .meet-trouble {
+  flex: none;
+  padding: 0.75rem 1.25rem;
+  border-width: 0 0 1px;
+}
+
+/* A notice of the call: the note of the transcript is a row above the people, so it does not cover
+   a tile. A fault is a card on the tiles. */
+.meet-call > .meet-trouble {
+  gap: 0.75rem;
+  padding: 0.5rem 1.25rem;
+}
+
+.meet-call > .meet-trouble > svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.meet-call > .meet-trouble strong {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.meet-call > .meet-trouble span {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.meet-call > .meet-transcribing {
+  border-width: 0 0 1px;
+  background: var(--background);
+}
+
+.meet-call > .meet-call-trouble {
+  position: absolute;
+  z-index: 1;
+  top: 0.75rem;
+  inset-inline: 0.75rem;
+  max-width: 35.25rem;
+  border-radius: 8px;
+}
+
+/* After the call: one column in the middle, with the documents of the meeting. */
+.meet-left {
+  width: min(35rem, calc(100% - 2rem));
+  margin: auto;
+  padding-block: 2rem;
+}
+
+.meet-left h2 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 2.5rem;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.meet-left-line {
+  margin: 0.5rem 0 1.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+  color: var(--muted-foreground);
+}
+
+.meet-left-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.meet-left-actions > button {
+  height: 3rem;
+  padding: 0 1.375rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.meet-left-room {
+  margin-block-start: 2.75rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.meet-left h3 {
+  margin: 0;
+  padding: 1.125rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.meet-left ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meet-left li {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.5rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.meet-left li > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.meet-left li > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.meet-left li :is(strong, span) {
+  display: block;
+}
+
+.meet-left li strong {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+.meet-left li span {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--muted-foreground);
+}
+
+.meet-left li > button {
+  flex: none;
+  height: 2.125rem;
+  padding: 0 0.875rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.meet-left-note {
+  margin: 0;
+  padding-block: 1.125rem 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 860px), (pointer: coarse) {
+  .meet-left li > button {
+    height: 2.75rem;
+  }
 }
 
 /* A room that is full: the row is alone on the page. */
@@ -850,8 +1007,7 @@ body:has(.meet-page) {
 }
 
 /* The state of the call ("Joining the meeting.") is a label on the tiles. */
-.meet-call > p:not([data-test-inlay-meeting-transcribing]),
-.meet-call > .jn-alert {
+.meet-call > .meet-call-state {
   position: absolute;
   z-index: 1;
   top: 0.75rem;
@@ -861,16 +1017,6 @@ body:has(.meet-page) {
   background: var(--background);
   border-radius: 8px;
   font-size: 0.9375rem;
-}
-
-/* The note of the transcript is a row above the people, so it does not cover a tile. */
-.meet-call > p[data-test-inlay-meeting-transcribing] {
-  padding: 0.5rem 1.25rem;
-  border-block-end: 1px solid var(--border);
-  background: var(--background);
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
 }
 
 /* The note of a hidden own tile, and the caption of the transcript, are above the bar. */
@@ -1442,6 +1588,11 @@ body:has(.meet-page) {
   font-weight: 400 !important;
 }
 
+/* As in the header: green is for the person who speaks. */
+.meet-panel [data-test-inlay-meeting-transcript-notice] > span {
+  background: var(--foreground) !important;
+}
+
 .meet-panel :has(> [role='tablist']) {
   padding-inline: var(--meet-panel-side);
 }
@@ -1575,7 +1726,7 @@ body:has(.meet-page) {
     min-height: 26rem;
   }
 
-  .meet-call > p[data-test-inlay-meeting-transcribing] {
+  .meet-call > .meet-transcribing {
     grid-area: 1 / 1 / 2 / 3;
   }
 
@@ -1684,8 +1835,20 @@ body:has(.meet-page) {
     overscroll-behavior: contain;
   }
 
-  .meet-layout[data-state='workspace'] .meet-call > p[data-test-inlay-meeting-transcribing] {
+  /* The side column is 360 px: the title is on one line. */
+  .meet-layout[data-state='workspace'] .meet-call > .meet-transcribing {
     grid-area: 1 / 3 / 2 / 4;
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > .meet-transcribing > svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call > .meet-transcribing > button {
+    padding-inline: 0.75rem;
   }
 
   .meet-layout[data-state='workspace'] .meet-call > figure {
@@ -1761,7 +1924,7 @@ body:has(.meet-page) {
     border-inline-start: 1px solid var(--border);
   }
 
-  .meet-layout[data-state='workspace'] .meet-call > p:not([data-test-inlay-meeting-transcribing]) {
+  .meet-layout[data-state='workspace'] .meet-call > .meet-call-state {
     inset-inline-start: 5.75rem;
   }
 }
@@ -2038,7 +2201,7 @@ body:has(.meet-page) {
     --meet-row-page: minmax(0, 1fr);
   }
 
-  .meet-call > p[data-test-inlay-meeting-transcribing] {
+  .meet-call > .meet-transcribing {
     grid-area: 1 / 1 / 2 / -1;
     padding: 0.375rem 1rem;
   }

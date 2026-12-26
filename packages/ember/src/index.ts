@@ -52,6 +52,8 @@ export type {
 } from './components/inlay/meeting-call.gts'
 export type {
   MeetingCallControls,
+  MeetingCallNotice,
+  MeetingCallNoticeKind,
   MeetingCallMark,
   PeerMedia,
   MeetingCallSignature,

@@ -1477,6 +1477,33 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.speaker.should.be.null()
   })
 
+  test('a host gives its own look to each notice in the notice block', async function () {
+    const call = new FakeCall()
+    call.setState('joining')
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}}>
+          <:notice as |notice|>
+            <p
+              role={{if notice.alert "alert" "status"}}
+              data-kind={{notice.kind}}
+              data-test-inlay-meeting-message
+            >{{notice.kind}}: {{notice.text}}</p>
+          </:notice>
+        </MeetingCall>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.message.should.equal('joining: Joining the meeting.')
+    call.setState('reconnecting')
+    await settled()
+    await view.message.should.equal('reconnecting: The connection dropped. Reconnecting.')
+    call.setState('connected')
+    await settled()
+    await view.message.should.be.null()
+    await a11yAuditChecked()
+  })
+
   test('a host gives its own controls in the controls block', async function () {
     const call = threePeople()
     const out = new Log()

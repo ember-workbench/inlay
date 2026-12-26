@@ -39,11 +39,11 @@ async function record(page: Page, query: string): Promise<void> {
   )
   await page
     .getByRole('group', { name: 'Meeting controls' })
-    .getByRole('button', { name: 'Chat', exact: true })
+    .getByRole('button', { name: 'Panel', exact: true })
     .click()
   await page.getByRole('tab', { name: 'Transcript' }).click()
   await page.getByRole('button', { name: 'Record' }).click()
-  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
 }
 
 test('the server engine: speech becomes a line, and the audio stays with the host', async ({

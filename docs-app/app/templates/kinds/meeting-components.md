@@ -122,6 +122,10 @@ await render(
 The mute and camera controls show when the call has a local track of that kind. The share
 control needs `@devices` with `getDisplayMedia`. Without it, the view has no share control. The view does not start the call: the app calls `join()`.
 
+The `:notice` block gives each notice of the view the look of the app: the block gets the `kind`
+(for example `reconnecting` or `transcribing`), the `text`, `alert` and `retry`. The `:controls`
+block does the same for the controls. Keep the text of `transcribing`: it says where the audio goes.
+
 The view says when the call joins, reconnects or ends. A call is a mesh: each person connects to
 each other person, peer to peer. **A meeting takes up to 4 people.** With more, the view says
 that the meeting is full.

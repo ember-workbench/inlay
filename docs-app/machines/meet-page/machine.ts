@@ -24,7 +24,7 @@ export class Page extends State {
   static Connected = Page.of('connected')
   /** The connection dropped. The call tries again, and the tiles stay. */
   static Reconnecting = Page.of('reconnecting')
-  /** The person left the call. The page offers Join again and Start a new room. */
+  /** The person left the call. The page offers Join again, the documents and a new meeting. */
   static Left = Page.of('left')
   /** The call ended by itself: the relay gave no call to this page. The page offers Join again. */
   static Unavailable = Page.of('unavailable')
