@@ -291,7 +291,7 @@ it('decision 12: a person on the stage cannot move or delete a node of a whitebo
   await expect(mine).not.toContainText('Ben was here')
 })
 
-it('decision 14: the header of a document shows each person one time', async ({ browser }) => {
+it('decision 14: the row of a document shows each person one time', async ({ browser }) => {
   const { ana, ben, chidi } = await meeting(browser)
   for (const page of [ben, chidi]) {
     await mode(page, 'Workspace').click()
@@ -301,13 +301,17 @@ it('decision 14: the header of a document shows each person one time', async ({ 
   // Each person has a connection for the call and one for each open document. The call
   // connections are there before the documents open, so when the three names show, each
   // connection of the three people is there.
-  const people = ana.getByRole('list', { name: 'People in the file' }).getByRole('listitem')
+  const list = ana.getByRole('list', { name: 'People in the file' })
   for (const name of ['Ana Lima', 'Ben Okafor', 'Chidi Mensah'])
-    await expect(people.filter({ hasText: name }).first()).toBeAttached()
+    await expect(list.getByRole('listitem').filter({ hasText: name }).first()).toBeAttached()
+  // What a screen reader gets: each name one time, with no initials.
   await expect
-    .poll(async () => (await people.allTextContents()).map(text => text.trim()).sort())
-    .toEqual(['Ana Lima', 'Ben Okafor', 'Chidi Mensah'])
-  await expect(test(ana, 'demo-app-status')).toContainText('3 people here')
+    .poll(async () => {
+      const lines = (await list.ariaSnapshot()).split('\n').slice(1)
+      return lines.map(line => line.trim()).sort()
+    })
+    .toEqual(['- listitem: Ana Lima', '- listitem: Ben Okafor', '- listitem: Chidi Mensah'])
+  await expect(test(ana, 'meet-people')).toHaveText('3 people')
 })
 
 it('decision 15: on a phone, the stage shows the rule below the slide title', async ({
