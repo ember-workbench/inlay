@@ -12,6 +12,7 @@ import { PostgresDocPersistence, PostgresServerBus } from '@dovetail-ts/server/p
 import type { PgListener, PgQueryable } from '@dovetail-ts/server/postgres'
 import { LimitedDocs } from './docs.ts'
 import type { IceServer } from './env.ts'
+import { forLog } from './log.ts'
 import { allowedOrigin } from './origin.ts'
 import { pathOf } from './path.ts'
 import type { RoomArchive } from './archive.ts'
@@ -76,6 +77,7 @@ export interface RelayOptions {
   meetOrigin?: string
   /** The `index.html` of the meet page, for the page of a share link. Without it, no such page. */
   meetIndex?: () => Promise<string>
+  /** Gets each error, for the log: `forLog` takes the values out. Default: `console.error`. */
   onError?: (error: unknown) => void
 }
 
@@ -252,8 +254,10 @@ const shareOptions = (options: RelayOptions, codes: Codes): ShareOptions => ({
   onError: options.onError ?? console.error,
 })
 
-export async function createRelay(options: RelayOptions): Promise<Relay> {
-  const { db, listener, cronSecret, now = Date.now, onError = console.error } = options
+export async function createRelay(given: RelayOptions): Promise<Relay> {
+  const { db, listener, cronSecret, now = Date.now, onError: report = console.error } = given
+  const onError = (error: unknown) => report(forLog(error))
+  const options = { ...given, onError }
   const rooms = new Rooms(db, now, options.archive ? { archive: options.archive } : {})
   const codes = new Codes(db, now)
   await codes.migrate()

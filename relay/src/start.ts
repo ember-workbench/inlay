@@ -5,6 +5,7 @@ import pg from 'pg'
 import { migrate, pgListener } from '@dovetail-ts/server/postgres'
 import { RoomArchive } from './archive.ts'
 import { bucketStore, openBucket, postgresStore } from './archive-store.ts'
+import { forLog } from './log.ts'
 import { createRelay } from './relay.ts'
 import { cachedIndex } from './share.ts'
 import type { Relay } from './relay.ts'
@@ -20,7 +21,7 @@ export interface StartedRelay {
 export async function startRelay(env: RelayEnv): Promise<StartedRelay> {
   const { url, listenUrl, cronSecret, iceServers, archiveRetentionMs, archiveMaxBytes } = env
   const { archiveBucket } = env
-  const onError = (error: unknown) => console.error(error)
+  const onError = (error: unknown) => console.error(forLog(error))
 
   const db = new pg.Pool({ connectionString: url, max: 5 })
   db.on('error', onError)
