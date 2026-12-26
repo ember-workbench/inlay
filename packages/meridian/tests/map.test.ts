@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryAwareness, MemoryMap, records, views } from '@inlay-ts/core'
 import type { JsonObject } from '@inlay-ts/core'
-import { cameraWriter, drawSync, isUserMove, readCamera, sameCamera } from '../src/index.ts'
+import {
+  cameraOn,
+  cameraWriter,
+  drawSync,
+  isUserMove,
+  readCamera,
+  sameCamera,
+} from '../src/index.ts'
 import type { StoredFeature } from '../src/index.ts'
 
 const ID1 = '0b5e9c1e-6d1f-4c39-9a0e-1f2b3c4d5e61'
@@ -250,5 +257,38 @@ describe('cameraWriter, in a listener of its own writes', () => {
     expect(writes).toBe(1)
     write.cancel()
     vi.useRealTimers()
+  })
+})
+
+describe('cameraOn', () => {
+  const camera = { lng: 0, lat: 0, zoom: 12, bearing: 10, pitch: 0 }
+  const size = { width: 600, height: 400 }
+  const area = (side: number): Pick<StoredFeature, 'geometry'> => ({
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [10, 0],
+          [10 + side, 0],
+          [10 + side, side],
+          [10, 0],
+        ],
+      ],
+    },
+  })
+
+  it('puts a point at the centre, with the zoom and the bearing of the camera', () => {
+    const on = cameraOn(point(ID1, -123.12, 49.29), camera, size)
+    expect(on).toEqual({ ...camera, lng: -123.12, lat: expect.closeTo(49.29, 6) as number })
+  })
+
+  it('keeps the zoom for a small feature, and shows all of a large feature', () => {
+    expect(cameraOn(area(0.01), camera, size).zoom).toBe(12)
+    const { lng, lat, zoom } = cameraOn(area(10), camera, size)
+    expect(lng).toBe(15)
+    expect(lat).toBeCloseTo(5, 1)
+    // 10 degrees of 360 are not more than 60% of the smaller side.
+    expect((10 / 360) * 512 * 2 ** zoom).toBeLessThanOrEqual(400 * 0.6)
+    expect((10 / 360) * 512 * 2 ** zoom).toBeGreaterThan(400 * 0.55)
   })
 })

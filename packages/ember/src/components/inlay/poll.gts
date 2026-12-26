@@ -89,7 +89,6 @@ interface Row {
   votesId: string
   mine: boolean
   count: number
-  percent: string
   /** The width of the bar. */
   bar: SafeString
   /** What a screen reader says after the name of the option. */
@@ -255,7 +254,6 @@ export default class Poll extends Component<PollSignature> {
         votesId: `${this.id}-${id}-votes`,
         mine: mine === id,
         count: users.length,
-        percent,
         bar: htmlSafe(`inline-size: ${percent}`),
         votes: [votes(users.length), ...(names.length ? [`: ${list(names)}`] : [])].join(''),
         faces: [
@@ -283,8 +281,8 @@ export default class Poll extends Component<PollSignature> {
       .map(({ name }) => firstName(name) || 'a guest')
     const more = names.length - WAITING
     const shown = more > 0 ? [...names.slice(0, WAITING), `${more} more`] : names
-    const wait = shown.length && !this.poll.closed ? ` · waiting for ${list(shown)}` : ''
-    return `${voted} of ${plural(people, 'person', 'people')} voted${wait}`
+    const wait = shown.length && !this.poll.closed ? `, waiting for ${list(shown)}` : ''
+    return `${voted} of ${people} voted${wait}`
   }
 
   get help(): string | null {
@@ -318,14 +316,14 @@ export default class Poll extends Component<PollSignature> {
     const { creator, closed } = this.poll
     const verb = closed ? 'reopen' : 'close'
     if (!creator) return this.args.readOnly ? '' : `Each person can ${verb} this poll`
-    if (this.isCreator && !this.args.readOnly) return `You asked this · you can ${verb} it`
+    if (this.isCreator && !this.args.readOnly) return `You asked this, so you can ${verb} it`
     const name = creator.name || 'a person who is not here'
     const asked = `Asked by ${name}`
     if (this.args.readOnly) return asked
     const short = firstName(creator.name) || 'that person'
     return this.creatorAway
-      ? `${asked} · ${short} is away, so you can ${verb} it`
-      : `${asked} · only ${short} can ${verb} it`
+      ? `${asked}. ${short} is away, so you can ${verb} it`
+      : `${asked}. Only ${short} can ${verb} it`
   }
 
   get emptyNote(): string | null {
@@ -610,18 +608,23 @@ export default class Poll extends Component<PollSignature> {
         <div class='inlay-poll-empty'>
           <span class='inlay-poll-icon' aria-hidden='true'><Icon
               @icon={{POLL}}
-              @size={{24}}
+              @size={{32}}
             /></span>
-          <p class='inlay-poll-empty-title'>This poll has no question yet</p>
-          <p class='inlay-poll-empty-text'>Write a question and two or more options. Nobody can vote
-            until you start the poll.</p>
+          <p class='inlay-poll-empty-text'>
+            <strong>Ask the room something</strong>
+            <span>Yes or no, or answers of your own</span>
+          </p>
           {{#if this.canWrite}}
-            <Button class='inlay-poll-main' {{on 'click' this.write}}>Write the poll</Button>
-          {{/if}}
-          {{#if this.emptyNote}}
-            <p class='inlay-poll-tip' role='status' data-test-inlay-poll-note>{{this.emptyNote}}</p>
+            <Button class='inlay-poll-main' {{on 'click' this.write}}>Write a question</Button>
           {{/if}}
         </div>
+        {{#if this.emptyNote}}
+          <p
+            class='inlay-poll-tip inlay-poll-empty-note'
+            role='status'
+            data-test-inlay-poll-note
+          >{{this.emptyNote}}</p>
+        {{/if}}
       {{else}}
         <div class='inlay-poll-status'>
           {{#if this.poll.closed}}
@@ -630,8 +633,6 @@ export default class Poll extends Component<PollSignature> {
                 @size={{13}}
                 @strokeWidth={{2.4}}
               />Closed</span>
-          {{else}}
-            <span class='inlay-poll-pill'><span class='inlay-poll-dot'></span>Open</span>
           {{/if}}
           <span class='inlay-poll-turnout' data-test-inlay-poll-turnout>{{this.turnout}}</span>
           {{#if this.canEdit}}
@@ -695,10 +696,8 @@ export default class Poll extends Component<PollSignature> {
                       >{{face.initials}}</span>
                     {{/each}}
                   </span>
-                {{else}}
-                  <span class='inlay-poll-count' aria-hidden='true'>{{row.count}}</span>
                 {{/if}}
-                <span class='inlay-poll-percent' aria-hidden='true'>{{row.percent}}</span>
+                <span class='inlay-poll-count' aria-hidden='true'>{{row.count}}</span>
               {{/if}}
             </div>
           {{/each}}

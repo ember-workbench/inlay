@@ -1,0 +1,213 @@
+/*
+ * The map with the people: the layout, the chips, the pointers and the messages of
+ * `<Inlay::MapFollow>`.
+ */
+/* The tools are a row above the map, and the list is at its side. In a narrow map the list
+   is below it. The map is the first element of the block. An element that is over the map
+   has the area of the map as its box. */
+.inlay-map {
+  position: relative;
+  display: grid;
+  grid-template:
+    'tools tools' auto
+    'map side' minmax(0, 1fr)
+    'foot foot' auto
+    / minmax(0, 1fr) auto;
+  container-type: inline-size;
+}
+.inlay-map > :first-child,
+.inlay-map > :is(.inlay-map-pointers, .inlay-map-frame, .inlay-map-people),
+.inlay-map > :is(.inlay-map-note, .inlay-map-failed) {
+  grid-area: map;
+  min-width: 0;
+}
+/* A message over the map. The features stay on the map. */
+.inlay-map-failed {
+  position: absolute;
+  inset-block-end: 1rem;
+  inset-inline: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 0.875rem;
+}
+.inlay-map-failed[data-failed='false'] {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* The zoom buttons and the attribution of MapLibre, in the tokens of Joinery. An icon
+   of MapLibre is a black image: in the dark scheme, it shows white. */
+.inlay-map .maplibregl-ctrl-group,
+.inlay-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+.inlay-map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.inlay-map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+.dark .inlay-map .maplibregl-ctrl-icon,
+.dark .inlay-map .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+.inlay-map-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 4px var(--inlay-person);
+}
+.inlay-map-people {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-end: 0.75rem;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  /* The chips stay clear of the note at the centre. */
+  max-width: calc(50% - 7rem);
+}
+.inlay-map-chip.inlay-map-chip {
+  gap: 0.5rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding-inline: 0.4375rem 0.875rem;
+  border-radius: 999px;
+}
+/* The focus ring of Joinery is also a shadow. */
+.inlay-map-chip.inlay-map-chip:not(:focus-visible) {
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 10%),
+    0 6px 16px rgb(0 0 0 / 14%);
+}
+.inlay-map-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--inlay-person);
+  color: var(--inlay-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+/* The initial is not in the text of the chip, so the name of the chip is plain. */
+.inlay-map-face::before {
+  content: attr(data-initial);
+}
+/* The pointers are on the map and under its controls. The map is the first element of
+   the block, so a point of the map is a point of this layer. */
+.inlay-map-pointers {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.inlay-map-pointer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  margin: 14px 0 0 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--inlay-person);
+  color: var(--inlay-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.inlay-map-pointer::before {
+  content: '';
+  position: absolute;
+  inset: -14px auto auto -10px;
+  width: 14px;
+  height: 18px;
+  background: var(--inlay-person);
+  clip-path: polygon(0 0, 0 100%, 34% 72%, 100% 70%);
+}
+.inlay-map-note {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0.25rem 0.25rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 10%),
+    0 6px 16px rgb(0 0 0 / 14%);
+}
+/* The status is always in the page: a screen reader reads a change of it, not a new one. */
+.inlay-map[data-state='idle'] > .inlay-map-note {
+  display: block;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* The chips and the tools have no room for the note: the chip of the person stops follow. */
+@container (max-width: 760px) {
+  .inlay-map-people {
+    max-width: calc(100% - 8.5rem);
+  }
+  .inlay-map > .inlay-map-note {
+    display: block;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .inlay-map-note > button {
+    display: none;
+  }
+}
+@container (max-width: 640px) {
+  .inlay-map-failed > button {
+    height: 2.75rem;
+  }
+}
+@container (max-width: 480px) {
+  .inlay-map-chip.inlay-map-chip[data-followed='false'] {
+    padding-inline: 0.4375rem;
+  }
+  .inlay-map-chip[data-followed='false'] > .inlay-map-chip-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
