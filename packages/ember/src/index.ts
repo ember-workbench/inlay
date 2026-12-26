@@ -71,6 +71,7 @@ export {
   DEFAULT_CAMERA_QUALITY,
   cameraSize,
   deviceOptions,
+  initials,
   isCameraQuality,
   meetingTexts,
   REACTION_SYMBOLS,

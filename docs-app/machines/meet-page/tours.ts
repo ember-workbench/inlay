@@ -548,6 +548,34 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    name: 'Look around while a different person presents, and come back',
+    steps: [
+      ...INTO_THE_CALL,
+      {
+        say: 'Ana presents Slides. The page goes to the stage.',
+        send: 'presentationStarted',
+        args: ['Ana Lima', SLIDES],
+        expect: { presentation: 'theirs', mode: 'workspace' },
+      },
+      {
+        say: 'Click Look around. The page has the view of before, and the modes are there again.',
+        send: 'lookAround',
+        expect: { presentation: 'lookingAround', mode: 'grid', stageDocument: 'idle' },
+      },
+      {
+        say: 'Ana presents Board. The person stays where they are.',
+        send: 'presentationStarted',
+        args: ['Ana Lima', BOARD],
+        expect: { presentation: 'lookingAround', mode: 'grid', stageDocument: 'idle' },
+      },
+      {
+        say: 'Click "Back to the presentation". The stage asks the relay for Board.',
+        send: 'comeBack',
+        expect: { presentation: 'theirs', mode: 'workspace', stageDocument: 'opening' },
+      },
+    ],
+  },
+  {
     name: 'A different person presents: the stage, and the view of before',
     steps: [
       ...INTO_THE_CALL,

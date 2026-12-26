@@ -285,9 +285,9 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await presentControl().self.click()
     await menu().self.waitFor('visible', { timeout: TIMEOUT })
     await menu().rows.should.deep.equal([
-      'Slides: Open now',
-      'Board: Not open',
-      'Your screen or a window: The browser asks which one',
+      'Slides: Slides, open now',
+      'Board: Board',
+      'Your screen: Your browser asks which window',
     ])
     await a11yAudit()
     await presentControl().self.press('Escape')
@@ -297,7 +297,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
   test('with no document in the meeting, the menu has only the screen row', async function () {
     await joinAs('Ben Okafor')
     await presentControl().self.click()
-    await menu().rows.should.deep.equal(['Your screen or a window: The browser asks which one'])
+    await menu().rows.should.deep.equal(['Your screen: Your browser asks which window'])
   })
 
   test('criterion 2: a choice of Slides writes the presentation, and shows the bar, the LIVE mark and the pressed control', async function () {
@@ -312,7 +312,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     if (presentation?.name !== 'Ben Okafor' || presentation.document !== documentOf('Slides').id)
       throw new Error(`The meeting has: ${JSON.stringify(presentation)}`)
     await bar().message.should.equal('You present Slides. No other person is in the meeting.')
-    await bar().buttons.should.deep.equal(['Stop presenting'])
+    await bar().buttons.should.deep.equal(['Tools', 'Stop presenting'])
     await part('meet-live').text.should.equal('LIVE')
     await tab('Slides LIVE').self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => presentControl().self.attribute('aria-pressed'), 'true', 'aria-pressed')
@@ -325,8 +325,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await presentControl().self.click()
     await menu().rows.should.deep.equal([
       'Slides: Stop presenting',
-      'Board: Not open',
-      'Your screen or a window: The browser asks which one',
+      'Board: Board',
+      'Your screen: Your browser asks which window',
     ])
     await menu().choose('Slides')
     await bar().should.be.absent()
@@ -344,10 +344,10 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await tab('Board').self.click()
     await eventually(
       () => bar().message(),
-      'You present Slides. You look at Board now.',
+      'You present Slides. No other person is in the meeting.',
       'The bar of the presenter',
     )
-    await bar().buttons.should.deep.equal(['Present this document', 'Stop presenting'])
+    await bar().buttons.should.deep.equal(['Present Board', 'Stop presenting'])
     if (meeting().presentation()?.document !== documentOf('Slides').id)
       throw new Error('A different tab changed the presentation.')
     await a11yAudit()
@@ -358,7 +358,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
       'The presented document',
     )
     await bar().message.should.equal('You present Board. No other person is in the meeting.')
-    await bar().buttons.should.deep.equal(['Stop presenting'])
+    await bar().buttons.should.deep.equal(['Tools', 'Stop presenting'])
     await bar().stop()
     await bar().should.be.absent()
   })
@@ -369,9 +369,9 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await anaPresents('Slides')
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => stage().state(), 'shown', 'The stage')
-    await stage().title.should.equal('Ana Lima presents Slides')
-    await stage().place.should.equal('Slide 1 of 3')
-    await stage().mark.should.equal('View only')
+    await stage().title.should.equal('Ana is presenting Slides.')
+    await stage().place.should.equal('Slide 1 of 3.')
+    await stage().mark.should.equal('You can look, not edit.')
     await stage().kind.should.equal('slides')
     await stage().slideTitle.should.equal('Intro')
     // The document tabs and the tools do not show.
@@ -379,10 +379,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await button('New document').should.be.absent()
     await button('New slide').should.be.absent()
     await stage().controls.should.equal(0)
-    // The mode tabs are disabled.
-    for (const name of ['Grid', 'Stage', 'Workspace'])
-      await eventually(() => tab(name).self.attribute('aria-disabled'), 'true', 'aria-disabled')
-    await tab('Grid').self.click()
+    // The modes do not show: Look around is the way out.
+    for (const name of ['Grid', 'Stage', 'Workspace']) await tab(name).should.be.absent()
     await layout().state.should.equal('workspace')
     // In the Docs tab of the panel, the Open buttons are disabled.
     await panel().open('Docs')
@@ -464,9 +462,9 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await eventually(() => stage().state(), 'shown', 'The stage')
     await presentControl().self.click()
     await menu().rows.should.deep.equal([
-      'Slides: Not open',
-      'Board: Not open',
-      'Your screen or a window: The browser asks which one',
+      'Slides: Slides',
+      'Board: Board',
+      'Your screen: Your browser asks which window',
     ])
     await menu().choose('Board')
     await question().self.waitFor('visible', { timeout: TIMEOUT })
@@ -479,7 +477,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     // Cancel keeps the stage.
     await question().cancel()
     await question().should.be.absent()
-    await stage().title.should.equal('Ana Lima presents Slides')
+    await stage().title.should.equal('Ana is presenting Slides.')
     if (meeting().presentation()?.user !== ANA) throw new Error('Cancel changed the presenter.')
     // Esc closes the question, and the person stays on the stage.
     await panel().open('Docs')
@@ -528,10 +526,39 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await joinAs('Chidi Mensah', 'grid')
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => stage().state(), 'shown', 'The stage')
-    await stage().title.should.equal('Ana Lima presents Slides')
+    await stage().title.should.equal('Ana is presenting Slides.')
     await layout().state.should.equal('workspace')
     await anaStops()
     await layout().state.should.equal('grid')
+  })
+
+  test('Look around leaves the stage, keeps the presentation, and has a way back', async function () {
+    await joinAs('Ben Okafor')
+    await makeSlidesAndBoard()
+    await tab('Board').self.click()
+    await anaPresents('Slides')
+    await eventually(() => stage().state(), 'shown', 'The stage')
+    await stage().lookAround()
+    await stage().should.be.absent()
+    await part('meet-around').text.should.contain('Ana is presenting Slides.')
+    // The modes and the documents are there again. The presentation goes on.
+    await tab('Workspace').self.waitFor('visible', { timeout: TIMEOUT })
+    await eventually(() => part('meet-document').self.attribute('data-kind'), 'board', 'The tab')
+    if (meeting().presentation()?.user !== ANA) throw new Error('The presentation stopped.')
+    // The presented document cannot change here: the page says where to see it.
+    await tab('Slides').self.click()
+    await part('meet-document').should.be.absent()
+    await a11yAudit()
+    // Ana presents a different document: the person stays where they are.
+    await anaPresents('Board')
+    await part('meet-around').text.should.contain('Ana is presenting Board.')
+    await stage().should.be.absent()
+    await button('Back to the presentation').self.click()
+    await eventually(() => stage().state(), 'shown', 'The stage')
+    await stage().title.should.equal('Ana is presenting Board.')
+    await stage().lookAround()
+    await anaStops()
+    await part('meet-around').should.be.absent()
   })
 
   test('criterion 14: a screen share stops the presentation of the same person', async function () {
@@ -547,9 +574,9 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await eventually(() => presentControl().self.attribute('aria-pressed'), 'true', 'aria-pressed')
     await presentControl().self.click()
     await menu().rows.should.deep.equal([
-      'Slides: Open now',
-      'Board: Not open',
-      'Your screen or a window: Stop sharing',
+      'Slides: Slides, open now',
+      'Board: Board',
+      'Your screen: Stop sharing',
     ])
   })
 
@@ -564,7 +591,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => stage().state(), 'failed', 'The stage')
     await stage().message.should.equal('The relay did not give the document. Retry')
-    await stage().title.should.equal('Ana Lima presents Slides')
+    await stage().title.should.equal('Ana is presenting Slides.')
     await a11yAudit()
     docs.refuse.clear()
     await stage().retry()
@@ -594,8 +621,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
     for (const [, title, kind] of KINDS) {
       await anaPresents(title)
       await eventually(() => stage().kind(), kind, `The stage of ${title}`)
-      await stage().title.should.equal(`Ana Lima presents ${title}`)
-      await stage().mark.should.equal('View only')
+      await stage().title.should.equal(`Ana is presenting ${title}.`)
+      await stage().mark.should.equal('You can look, not edit.')
       // The sheet loads in a worker after the stage shows: count its controls after the load.
       if (kind === 'sheet')
         await eventually(

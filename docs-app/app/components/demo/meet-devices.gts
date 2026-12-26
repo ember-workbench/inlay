@@ -17,6 +17,13 @@ interface Choice {
   label: string
 }
 
+/** A row of the page in the More menu. */
+export interface MoreRow {
+  label: string
+  icon: IconNode
+  run: () => void
+}
+
 interface MoreSignature {
   Args: {
     controls: MeetingCallControls
@@ -28,6 +35,8 @@ interface MoreSignature {
     phone: boolean
     /** True when the meeting is there, so the person can react. */
     canReact: boolean
+    /** More rows of the page. */
+    rows: readonly MoreRow[]
     /** The picture quality, for example `720p`. Empty with no camera. */
     quality: string
     icons: { present: IconNode; react: IconNode; devices: IconNode }
@@ -82,6 +91,12 @@ export const MeetMore: TOC<MoreSignature> = <template>
         Devices and background
         <span class='meet-more-value'>{{@quality}}</span>
       </m.Item>
+      {{#each @rows key='label' as |row|}}
+        <m.Item @onSelect={{row.run}} data-test-meet-more-row>
+          <Icon @icon={{row.icon}} />
+          {{row.label}}
+        </m.Item>
+      {{/each}}
       <m.Separator />
       {{#each (others @controls) key='name' as |item|}}
         <m.CheckboxItem

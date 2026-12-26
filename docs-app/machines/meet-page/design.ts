@@ -173,6 +173,8 @@ export default defineDesign<MeetMachine>({
       confirmTakeOver: { say: 'A click on "Present <title>", in the take-over question' },
       cancelTakeOver: { say: 'A click on Cancel, in the take-over question' },
       retryStageDocument: { say: 'A click on Retry, on the stage' },
+      lookAround: { say: 'A click on Look around, on the stage' },
+      comeBack: { say: 'A click on "Back to the presentation"' },
     },
     'The browser': {
       microphoneReady: { say: 'The browser gave the microphone' },

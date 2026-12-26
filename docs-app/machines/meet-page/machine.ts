@@ -100,8 +100,13 @@ export class Presentation extends State {
   static Mine = Presentation.of('mine')
   /** This person presents and looks at a different tab. The stage of the others does not change. */
   static MineAway = Presentation.of('mineAway')
-  /** A different person presents. This page is on the stage, and it cannot leave the stage. */
+  /** A different person presents, and this page is on the stage. */
   static Theirs = Presentation.of('theirs')
+  /**
+   * A different person presents, and this person left the stage with "Look around". The page has
+   * the view of before, and a line with the way back.
+   */
+  static LookingAround = Presentation.of('lookingAround')
   /** The take-over question shows above the stage. */
   static TakeOverAsked = Presentation.of('takeOverAsked')
 }
@@ -323,6 +328,8 @@ export class MeetMachine extends Machine<{
   restoreDocument: string | null = null
   /** The panel as it was before the stage, until the person opens or closes it. */
   restorePanel: 'open' | 'closed' | null = null
+  /** This person looks around while a different person presents. The body of an event reads it. */
+  looksAround = false
   /** The text of the live region: who presents, and who stopped. */
   announcement = ''
   /** The setup that the page writes into the new room, until the relay gives its meeting. */
@@ -401,6 +408,11 @@ export class MeetMachine extends Machine<{
   /** The page is on the stage, and the workspace, the place of the stage, can show. */
   get stageInView(): boolean {
     return this.onStage && this.workspaceOpen
+  }
+
+  /** A different person presents: on the stage, or while this person looks around. */
+  get othersPresent(): boolean {
+    return this.onStage || this.matches(Presentation.LookingAround)
   }
 
   /** This person presents a document. */
@@ -502,7 +514,7 @@ export class MeetMachine extends Machine<{
    * reads this, because the region has no state while its event runs.
    */
   get presentsByFields(): boolean {
-    return this.presenterName !== null && this.restoreMode === null
+    return this.presenterName !== null && this.restoreMode === null && !this.looksAround
   }
 
   /** The person is out of the call. */
@@ -1127,6 +1139,7 @@ export class MeetMachine extends Machine<{
    */
   choose(target: PresentTarget): void {
     if (this.matches(Menu.Present)) this.closeMenu()
+    if (this.matches(Presentation.LookingAround)) this.comeBack()
     if (this.onStage) return this.askTakeOver(target)
     if (target === 'screen') return this.sharing ? this.stopShare() : this.shareScreen()
     if (this.presents && target.id === this.presentedDocument) return this.stopPresenting()
@@ -1156,6 +1169,7 @@ export class MeetMachine extends Machine<{
     this.presentedDocument = null
     this.takeOver = null
     this.stageRequest = false
+    this.looksAround = false
   }
 
   /**
@@ -1259,22 +1273,43 @@ export class MeetMachine extends Machine<{
     to: Presentation.Theirs,
   })
   @transition({ from: Presentation.TakeOverAsked, to: Presentation.TakeOverAsked })
+  @transition({ from: Presentation.LookingAround, to: Presentation.LookingAround })
   presentationStarted(name: string, document: MeetDocumentRef) {
-    // `restoreMode` has a value from the start of the stage to its end.
-    if (this.restoreMode === null) {
-      this.restoreMode = this.matches(Mode.Grid)
-        ? 'grid'
-        : this.matches(Mode.Stage)
-          ? 'stage'
-          : 'workspace'
-      this.restoreDocument = this.shownDocument?.id ?? null
-      this.restorePanel = this.matches(Panel.Open) ? 'open' : 'closed'
-    }
     this.presenterName = name
     this.presentedDocument = document.id
     this.presentedTitle = document.title
     this.announcement = `${name} presents ${document.title}.`
+    if (!this.looksAround) this.recordView()
+  }
+
+  /** Records the view that the page puts back after the stage, and asks for the stage document. */
+  private recordView(): void {
     this.stageRequest = true
+    // `restoreMode` has a value from the start of the stage to its end.
+    if (this.restoreMode !== null) return
+    this.restoreMode = this.matches(Mode.Grid)
+      ? 'grid'
+      : this.matches(Mode.Stage)
+        ? 'stage'
+        : 'workspace'
+    this.restoreDocument = this.shownDocument?.id ?? null
+    this.restorePanel = this.matches(Panel.Open) ? 'open' : 'closed'
+  }
+
+  /**
+   * The person uses "Look around". The page has the view of before the stage again, and the person
+   * can choose a mode and open the other documents. The presentation goes on.
+   */
+  @transition({ from: Presentation.Theirs, to: Presentation.LookingAround })
+  lookAround() {
+    this.looksAround = true
+  }
+
+  /** The person goes back to the view of the presenter. */
+  @transition({ from: Presentation.LookingAround, to: Presentation.Theirs })
+  comeBack() {
+    this.looksAround = false
+    this.recordView()
   }
 
   /** The meeting has no presentation: the presenter stopped, or closed the document. */
@@ -1283,6 +1318,7 @@ export class MeetMachine extends Machine<{
       Presentation.Mine,
       Presentation.MineAway,
       Presentation.Theirs,
+      Presentation.LookingAround,
       Presentation.TakeOverAsked,
     ],
     to: Presentation.None,
@@ -1296,7 +1332,7 @@ export class MeetMachine extends Machine<{
    * clears the presentation in the meeting, for each person.
    */
   @transition({
-    from: [Presentation.Theirs, Presentation.TakeOverAsked],
+    from: [Presentation.Theirs, Presentation.LookingAround, Presentation.TakeOverAsked],
     to: Presentation.None,
   })
   presenterLeft() {
