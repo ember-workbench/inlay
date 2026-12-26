@@ -1,6 +1,7 @@
 // The relay as one Node server, for a host such as Railway (ADR 0003, section "Railway"). The
 // WebSockets stay open: no function stops them after 300 s.
 import { readEnv, readPort } from './env.ts'
+import { forLog } from './log.ts'
 import { startRelay } from './start.ts'
 
 const port = readPort(process.env)
@@ -15,7 +16,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     started.close().then(
       () => process.exit(0),
       error => {
-        console.error(error)
+        console.error(forLog(error))
         process.exit(1)
       },
     )
