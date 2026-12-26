@@ -11,7 +11,7 @@ and no email. The meeting link goes to `meet.example`, which is not a real servi
 3. The page shows the booking and the meeting link.
 4. Go to an other page of the guide, then come back. The time that you booked is not open now.
 
-The page reads the theme of the guide: it follows the light and the dark scheme.
+The page reads the theme of the guide.
 
 ## The demo
 

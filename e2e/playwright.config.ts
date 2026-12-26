@@ -51,6 +51,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${SITE_PORT}/inlay/`,
     trace: 'off',
     locale: 'en-US',
+    // The setup page starts from the time zone of the browser.
+    timezoneId: 'America/New_York',
   },
   expect: {
     // The design pictures: a small change of anti-aliasing must not fail the test.

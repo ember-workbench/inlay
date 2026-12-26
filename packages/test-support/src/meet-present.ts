@@ -12,7 +12,7 @@ const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim()
 /** The menu "Present to the meeting": a row for each document of the meeting, then the screen. */
 @Harness({ host: testId('meet-present-menu') })
 export class MeetPresentMenuHarness extends InlayHarness {
-  /** Each row in order, as `Slides: Open now`. The screen row is last, when the menu has it. */
+  /** Each row in order, as `Slides: Slides, open now`. The screen row is last, when the menu has it. */
   async rows(): Promise<string[]> {
     const titles = await this.elementBy(testId('meet-present-row-title')).texts()
     const notes = await this.elementBy(testId('meet-present-row-note')).texts()
@@ -20,7 +20,7 @@ export class MeetPresentMenuHarness extends InlayHarness {
     const screen = this.elementBy(testId('meet-present-screen'))
     if ((await screen.count()) === 0) return rows
     const note = await this.elementBy(testId('meet-present-screen-note')).text()
-    return [...rows, `Your screen or a window: ${oneLine(note)}`]
+    return [...rows, `Your screen: ${oneLine(note)}`]
   }
 
   /** Chooses the row of the document `title`. */
@@ -31,7 +31,7 @@ export class MeetPresentMenuHarness extends InlayHarness {
     await this.elementBy(testId('meet-present-row')).nth(index).click()
   }
 
-  /** Chooses the row "Your screen or a window". */
+  /** Chooses the row "Your screen". */
   async chooseScreen(): Promise<void> {
     await this.elementBy(testId('meet-present-screen')).click()
   }
@@ -40,7 +40,7 @@ export class MeetPresentMenuHarness extends InlayHarness {
 /** The bar of the presenter, below the document tabs. */
 @Harness({ host: testId('meet-presenter-bar') })
 export class MeetPresenterBarHarness extends InlayHarness {
-  /** For example `You present Slides. Ben Okafor sees this document. They cannot change it.` */
+  /** For example `Ben and Chidi see this`. */
   async message(): Promise<string> {
     return oneLine(await this.elementBy(testId('meet-presenter-text')).text())
   }
@@ -67,20 +67,25 @@ export class MeetPresenterBarHarness extends InlayHarness {
  */
 @Harness({ host: testId('meet-stage') })
 export class MeetStageHarness extends InlayHarness {
-  /** For example `Ana Lima presents Slides`. */
+  /** For example `Ana is presenting Slides.` */
   async title(): Promise<string> {
     return oneLine(await this.elementBy(testId('meet-stage-title')).text())
   }
 
-  /** `Slide 2 of 3` for a slides document, else null. */
+  /** `Slide 2 of 3.` for a slides document, else null. */
   async place(): Promise<string | null> {
     const place = this.elementBy(testId('meet-stage-place'))
     return (await place.count()) === 0 ? null : oneLine(await place.text())
   }
 
-  /** The mark of the bar: `View only`. */
+  /** The rule of the stage: `You can look, not edit.` */
   async mark(): Promise<string> {
     return oneLine(await this.elementBy(testId('meet-stage-mark')).text())
+  }
+
+  /** Uses Look around: the page has the view of before. */
+  async lookAround(): Promise<void> {
+    await this.elementBy(testId('meet-look-around')).click()
   }
 
   /** The kind of the presented document, or null while the stage has no document. */

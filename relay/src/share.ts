@@ -56,23 +56,30 @@ function cardOf(body: string): CodeCard | undefined {
   }
 }
 
-/** `Mon 21 Dec, 10:00 AM PST · 45 min · Join on Inlay Meet` */
+/** `Mountain`: the name of the time in `zone`, as the setup page of the meet page writes it. */
+function zoneName(zone: string, at: number): string {
+  if (zone === 'UTC') return zone
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longGeneric' })
+    .formatToParts(at)
+    .find(part => part.type === 'timeZoneName')?.value
+  return name?.replace(/ (?:Standard )?Time$/, '') ?? zone
+}
+
+/** `Mon Dec 21, 10:00 to 10:45 AM Pacific · Join on Inlay Meet` */
 export function cardDescription(info: Pick<CodeInfo, 'start' | 'time'>): string {
   const join = 'Join on Inlay Meet'
   if (info.start === undefined || !info.time) return join
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: info.time.zone,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }).format(info.start)
-  const clock = new Intl.DateTimeFormat('en-US', {
-    timeZone: info.time.zone,
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(info.start)
-  return `${parts.replace(/(\w+) (\d+) (\w+)/, '$1 $2 $3')}, ${clock} · ${info.time.minutes} min · ${join}`
+  const { zone, minutes } = info.time
+  const write = (at: number, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone: zone, ...options }).format(at)
+  const clock = (at: number) => write(at, { hour: 'numeric', minute: '2-digit' })
+  const start = info.start
+  const day = `${write(start, { weekday: 'short' })} ${write(start, { month: 'short', day: 'numeric' })}`
+  const from = clock(start)
+  const to = clock(start + minutes * 60_000)
+  // `10:00 AM` and `10:45 AM` give `10:00 to 10:45 AM`.
+  const first = from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from
+  return `${day}, ${first} to ${to} ${zoneName(zone, start)} · ${join}`
 }
 
 /** The meet page with the card of `info` in its head, in the place of the tags of the plain page. */
