@@ -1523,7 +1523,9 @@ test.describe('the state of the call', () => {
       'background-color',
       seen[0]![1]!,
     )
-    const wall = await box(await start('whiteboard'))
+    const board = (await start('whiteboard')).locator('[data-test-whiteboard]')
+    await expect(board).toBeVisible()
+    const wall = await box(board)
     await ben.mouse.move(wall.x + wall.width / 2, wall.y + wall.height * 0.7)
     await ben.mouse.move(wall.x + wall.width / 2 + 9, wall.y + wall.height * 0.7)
     await expect(page.locator('[data-test-wbd-cursor]')).toHaveCSS('background-color', seen[0]![1]!)
