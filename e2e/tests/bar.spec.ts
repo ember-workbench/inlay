@@ -89,7 +89,8 @@ it('on the meet page, the setup page has the one bar of the page', async ({ page
   await expect(bar(page)).toBeVisible()
   await expect(page.locator('.meet-header')).toHaveCount(0)
   await expect(page.locator('header')).toHaveCount(1)
-  await expect(bar(page)).toContainText('Meet')
+  await expect(bar(page)).toContainText('Inlay')
+  await expect(bar(page)).toContainText('New meeting')
   await expect(bar(page).getByRole('button', { name: /Use the (light|dark) mode/ })).toBeVisible()
 
   await bar(page).getByRole('button', { name: 'Back' }).click()

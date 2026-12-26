@@ -81,34 +81,31 @@ module('Unit | landing page', function () {
     assert.strictEqual(tokens('f(a,\n  b,\n)'), 'f(a,b)')
   })
 
-  test('the bar has the gem, the sections, the guide, the stories, GitHub and the theme toggle', function (assert) {
-    const nav = /<nav class="site-nav"[\s\S]*?<\/nav>/.exec(PAGE)?.[0] ?? ''
-    const links = attributes(nav, 'href')
-    for (const href of [
-      './',
-      '#meetings',
-      '#kinds',
-      '#how-it-works',
-      '#install',
-      'guide/',
-      'stories/',
-    ])
-      assert.true(links.includes(href), `the bar links ${href}`)
-    assert.true(links.includes('https://github.com/ember-workbench/inlay'), 'the bar links GitHub')
-    assert.true(nav.includes('src="logo.svg"'), 'the bar has the gem')
-    assert.true(nav.includes('data-site-scheme-toggle'), 'the bar has the theme toggle')
+  test('the shared header has the gem, the guide, the stories, GitHub and the search', function (assert) {
+    const header = /<header class="wb-header"[\s\S]*?<\/header>/.exec(PAGE)?.[0] ?? ''
+    const links = attributes(header, 'href')
+    for (const href of ['./', 'guide/', 'stories/', 'https://github.com/ember-workbench/inlay'])
+      assert.true(links.includes(href), `the header links ${href}`)
+    assert.true(header.includes('src="logo.svg"'), 'the header has the gem')
+    assert.true(header.includes('data-workbench-search="header"'), 'the header has the search')
+    assert.false(PAGE.includes('data-site-scheme-toggle'), 'the page is dark, with no toggle')
   })
 
-  test('the hero has the eyebrow, the buttons, the install line and the live demo', function (assert) {
-    const hero = /<header class="hero-band"[\s\S]*?<\/header>/.exec(PAGE)?.[0] ?? ''
-    assert.true(/Co-editing for Ember apps/i.test(text(hero)), 'the eyebrow')
-    assert.true(/Documents and meetings that\s+people edit together/.test(text(hero)), 'the title')
-    for (const label of ['Try a live demo', 'Read the guide', 'GitHub'])
-      assert.true(text(hero).includes(label), `the button ${label}`)
-    assert.true(text(hero).includes('pnpm add @inlay-ts/core @inlay-ts/ember'), 'the install line')
-    assert.true(hero.includes('src="guide/#demo=showcase"'), 'the frame of the live meeting')
-    assert.true(text(hero).includes('This is not a video.'), 'the caption of the live demo')
-    assert.false(/Joinery, Lattice, CodeMirror/.test(text(hero)), 'no list of libraries')
+  test('the hero has the title, the two buttons and the drawn app', function (assert) {
+    const hero = section(PAGE, 'top')
+    const words = text(hero).replace(/\s+/g, ' ')
+    assert.true(words.includes('Documents and meetings that people edit together'), 'the title')
+    for (const label of ['Try a live demo', 'Read the guide'])
+      assert.true(words.includes(label), `the button ${label}`)
+    assert.deepEqual(attributes(hero, 'href'), ['#kinds', 'guide/'], 'the links of the buttons')
+    assert.true(PAGE.includes('class="stage"'), 'the drawn app')
+  })
+
+  test('the live meeting is on the page, with its caption', function (assert) {
+    const live = section(PAGE, 'live')
+    assert.true(live.includes('src="guide/#demo=showcase"'), 'the frame of the live meeting')
+    assert.true(live.includes('data-site-demo'), 'the frame gets the dark scheme of the page')
+    assert.true(text(live).includes('This is not a video.'), 'the caption of the live demo')
   })
 
   test('the facts are the facts of the guide', function (assert) {
@@ -152,11 +149,7 @@ module('Unit | landing page', function () {
       'the apps, in order',
     )
     const card = section(PAGE, 'office-whiteboard')
-    for (const scheme of ['light', 'dark'])
-      assert.true(
-        card.includes(`src="images/office/whiteboard-${scheme}.png"`),
-        `the ${scheme} picture`,
-      )
+    assert.true(card.includes('src="images/office/whiteboard-dark.png"'), 'the dark picture')
     assert.true(card.includes('>Spline<'), 'the library')
     assert.true(
       attributes(card, 'href').includes('guide/demos/whiteboard.md'),
@@ -195,7 +188,7 @@ module('Unit | landing page', function () {
     const html = section(PAGE, 'storage')
     assert.true(
       /<iframe[^>]*src="guide\/#demo=versions"[^>]*data-site-demo/.test(html),
-      'the frame of the versions demo, which follows the theme of the page',
+      'the frame of the versions demo, which gets the dark scheme of the page',
     )
     assert.true(/<iframe[^>]*loading="lazy"/.test(html), 'the frame loads when it is near')
     assert.true(attributes(html, 'href').includes('guide/storage/demo.md'), 'a link to the demo')
