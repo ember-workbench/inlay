@@ -9,7 +9,7 @@ import { archiveMeeting, createStorage } from '@inlay-ts/storage'
 import type { MeetingArchive, Storage } from '@inlay-ts/storage'
 import { postgresStore } from './archive-store.ts'
 import type { ArchiveStore } from './archive-store.ts'
-import { roomMark } from './log.ts'
+import { copyOf, roomMark, textOf } from './log.ts'
 
 type YjsHandle = ReturnType<ReturnType<typeof yjsEngine>['create']>
 
@@ -19,11 +19,22 @@ export const MEETING_DOC = 'meeting'
 /** The bytes of the archive of one room: 5 MB (ADR 0009). */
 export const MAX_ROOM_BYTES = 5 * 1024 * 1024
 
+/** The characters of a line in the log. */
+const MAX_LINE = 300
+
 const PREFIX = 'inlay-demo:'
 
 /** The owner of the archive of `room`: the id after `inlay-demo:`. It matches `checkId`. */
 export function ownerOf(room: string): string {
   return room.slice(PREFIX.length)
+}
+
+/** `text` with the mark of each of `rooms` in place of its id. */
+function markRooms(text: string, rooms: readonly string[]): string {
+  // The longest id first: an id can be the start of a different id.
+  return rooms
+    .toSorted((a, b) => b.length - a.length)
+    .reduce((marked, room) => marked.replaceAll(ownerOf(room), () => roomMark(room)), text)
 }
 
 export interface RoomArchiveOptions {
@@ -60,10 +71,10 @@ export class RoomArchive {
     this.log = options.log ?? (line => console.warn(line))
   }
 
-  /** Logs `line` with the mark of `room`. An error of the store can have the id in its text. */
-  logRoom(room: string, line: string): void {
-    const mark = roomMark(room)
-    this.log(`Room ${mark}: ${line.replaceAll(ownerOf(room), mark)}`)
+  /** Logs `text` as one line of `MAX_LINE` characters or fewer, with the mark of `room`. */
+  logRoom(room: string, text: string): void {
+    const line = `Room ${roomMark(room)}: ${markRooms(text, [room])}`
+    this.log(line.replace(/[\s\p{Cc}]+/gu, ' ').slice(0, MAX_LINE))
   }
 
   /** Makes the tables of the archives when they are not there. */
@@ -118,7 +129,12 @@ export class RoomArchive {
   /** Deletes the archives of `rooms`. The daily purge can end many rooms. */
   async remove(rooms: readonly string[]): Promise<void> {
     if (rooms.length === 0) return
-    await this.store.remove(rooms.map(ownerOf))
+    try {
+      await this.store.remove(rooms.map(ownerOf))
+    } catch (error) {
+      // An error has the mark of a room too, as a line of the log has.
+      throw copyOf(error, text => markRooms(text, rooms))
+    }
   }
 
   /** The Yjs meeting of `room`, or undefined when the room has none that the relay can read. */
@@ -127,8 +143,7 @@ export class RoomArchive {
     try {
       meeting = await open(MEETING_DOC)
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      this.logRoom(room, `the meeting is not a Yjs document, and it is not kept. ${message}`)
+      this.logRoom(room, `the meeting is not a Yjs document, and it is not kept. ${textOf(error)}`)
       return undefined
     }
     // The key of the kind in `inlay:meta` of `@inlay-ts/core` (META).

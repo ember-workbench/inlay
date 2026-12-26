@@ -1,6 +1,7 @@
 // The place of the meeting archives (ADR 0003): a bucket, with a list of its objects in Postgres.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { inspect } from 'node:util'
 import type { PGlite } from '@electric-sql/pglite'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { createDoc } from '@inlay-ts/core'
@@ -9,12 +10,20 @@ import type { BlobTarget } from '@inlay-ts/storage'
 import { PostgresTarget } from '@inlay-ts/storage/postgres'
 import { RoomArchive, ownerOf } from '../src/archive.ts'
 import { bucketStore, postgresStore } from '../src/archive-store.ts'
-import { roomMark } from '../src/log.ts'
+import { forLog, roomMark } from '../src/log.ts'
 import { ROOM_LIFETIME_MS, Rooms } from '../src/rooms.ts'
 import { HOUR, clock, database, updates } from './helpers.ts'
 
 const DAY = 24 * HOUR
 const ROOM = 'inlay-demo:abcd1234'
+
+/** The error of a bucket that refuses a delete. Its text and its cause have the key. */
+const refused = (key: string) =>
+  Object.assign(new Error(`no delete of ${key}`, { cause: new TypeError(`${key} is locked`) }), {
+    name: 'AccessDenied',
+    code: 'AccessDenied',
+    Key: key,
+  })
 
 /** A bucket in memory. A test makes one of its operations fail. */
 class FakeBucket implements BlobTarget {
@@ -30,7 +39,7 @@ class FakeBucket implements BlobTarget {
     return this.objects.get(key)
   }
   async delete(key: string) {
-    if (this.fails === 'delete') throw new Error('no delete')
+    if (this.fails === 'delete') throw refused(key)
     await this.objects.delete(key)
   }
   list(prefix: string) {
@@ -220,12 +229,35 @@ describe('the archive of a room in a bucket', () => {
     await rooms.purgeOld()
     time.advance(7 * DAY)
     bucket.fails = 'delete'
-    await assert.rejects(rooms.purgeOld(), /no delete/)
+    await assert.rejects(rooms.purgeOld(), (error: Error) => {
+      const mark = roomMark(ROOM)
+      const line = inspect(forLog(error), { depth: null, showHidden: true })
+      assert.match(line, new RegExp(`^AccessDenied: no delete of ${mark}/e/.*\n +at `))
+      assert.match(line, new RegExp(`TypeError: ${mark}/e/.* is locked\n +at `))
+      assert.match(line, /code: 'AccessDenied'/)
+      for (const text of [line, inspect(error, { depth: null, showHidden: true })])
+        assert.ok(!text.includes(ownerOf(ROOM)), text)
+      return true
+    })
     assert.equal(await rowsOf(db, 'inlay_relay_rooms'), 1)
     bucket.fails = undefined
     await rooms.purgeOld()
     assert.deepEqual(await bucket.list(''), [])
     assert.equal(await rowsOf(db, 'inlay_relay_rooms'), 0)
+  })
+
+  it('gives an error the mark of each room', async () => {
+    const { db, store } = await setup()
+    const longer = `${ROOM}5`
+    const remove = ([a, b]: readonly string[]) => Promise.reject(new Error(`${a}/e, ${b}/e`))
+    const archive = new RoomArchive(db, {
+      store: { ...store, remove },
+      maxBytes: 0,
+      retentionMs: 0,
+    })
+    await assert.rejects(archive.remove([ROOM, longer]), {
+      message: `${roomMark(ROOM)}/e, ${roomMark(longer)}/e`,
+    })
   })
 
   it('archives nothing when the objects of the bucket are at the limit', async () => {
