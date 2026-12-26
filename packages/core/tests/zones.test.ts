@@ -32,6 +32,16 @@ describe('the time zones of the setup page', () => {
     expect(timeZone('UTC')).toEqual({ zone: 'UTC', label: 'UTC', short: 'UTC' })
   })
 
+  it('names a city as people do today, also when the browser has an old name', () => {
+    expect(timeZone('Asia/Calcutta').label).toMatch(/, Kolkata$/)
+    expect(timeZone('Asia/Kolkata').label).toMatch(/, Kolkata$/)
+    expect(timeZone('Asia/Katmandu').label).toMatch(/, Kathmandu$/)
+    expect(timeZone('Europe/Kiev').label).toMatch(/, Kyiv$/)
+    expect(timeZone('Asia/Saigon').label).toMatch(/, Ho Chi Minh City$/)
+    // The zone itself stays: it is the name that `Intl` of this browser takes.
+    expect(timeZone('Asia/Calcutta').zone).toBe('Asia/Calcutta')
+  })
+
   it('is in the order of the names', () => {
     const labels = timeZones('UTC').map(({ label }) => label)
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'en-US')))

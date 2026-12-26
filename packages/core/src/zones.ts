@@ -45,8 +45,30 @@ export function zoneShort(zone: string): string {
   return name?.replace(/ (?:Standard )?Time$/, '') ?? zone
 }
 
-/** The city of `zone`: `Edmonton`, `Buenos Aires`. */
-const cityOf = (zone: string) => (zone.split('/').at(-1) ?? zone).replaceAll('_', ' ')
+/**
+ * The cities whose name in the list of the browser is an old one: Chrome says `Asia/Calcutta`. A
+ * person looks for the name of today. The search finds the old name too: it is in the zone.
+ */
+const CITY_NOW: Readonly<Record<string, string>> = {
+  Asmera: 'Asmara',
+  Calcutta: 'Kolkata',
+  'Coral Harbour': 'Atikokan',
+  Enderbury: 'Kanton',
+  Faeroe: 'Faroe',
+  Godthab: 'Nuuk',
+  Katmandu: 'Kathmandu',
+  Kiev: 'Kyiv',
+  Ponape: 'Pohnpei',
+  Rangoon: 'Yangon',
+  Saigon: 'Ho Chi Minh City',
+  Truk: 'Chuuk',
+}
+
+/** The city of `zone`: `Edmonton`, `Buenos Aires`, `Kolkata`. */
+function cityOf(zone: string): string {
+  const city = (zone.split('/').at(-1) ?? zone).replaceAll('_', ' ')
+  return CITY_NOW[city] ?? city
+}
 
 const made = new Map<string, TimeZone>()
 
