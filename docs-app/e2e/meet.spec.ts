@@ -1377,7 +1377,7 @@ test.describe('three people', () => {
         mark: mark ? getComputedStyle(mark).color : '',
       }
     })
-    expect(seen.ring).toBe('rgb(4, 120, 87)')
+    expect(seen.ring).toBe(true)
     // The name has a dark surface on a picture, so its mark is the light green in each theme.
     expect(seen.mark).toBe('rgb(52, 211, 153)')
   })

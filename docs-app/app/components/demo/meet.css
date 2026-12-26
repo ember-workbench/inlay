@@ -2092,7 +2092,7 @@ body:has(.meet-page) {
 
   /* The menu goes to the edge of the screen. The other panels of the bar end 10 px before it. */
   .meet-page .meet-reactions-menu {
-    margin-inline-end: 0.625rem;
+    translate: -0.625rem 0;
   }
 
   .meet-page .meet-present-menu,
