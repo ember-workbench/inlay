@@ -317,7 +317,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await tab('Slides LIVE').self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => presentControl().self.attribute('aria-pressed'), 'true', 'aria-pressed')
     // criterion 17: the tile of the presenter has the mark.
-    await call().presenting.should.deep.equal(['Ben Okafor (you)'])
+    await call().presenting.should.deep.equal(['You'])
     await call().presentingMark.should.equal('Presenting')
     await part('meet-announce').text.should.equal('You present Slides.')
     await a11yAudit()

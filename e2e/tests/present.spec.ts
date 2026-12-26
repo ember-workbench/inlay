@@ -43,7 +43,7 @@ it('criteria 3, 5, 6 and 17: the others are on the stage, and see the slide and 
   }
   await expect(
     ana.locator('[data-test-inlay-meeting-tile][data-presenting="true"]'),
-  ).toHaveAttribute('aria-label', /^Ana Lima \(you\)/u)
+  ).toHaveAttribute('aria-label', /^You/u)
   // Ana opens slide 2.
   await ana.getByRole('button', { name: 'Plan', exact: true }).click()
   await expectLine(test(ben, 'meet-stage-place'), 'Slide 2 of 3')

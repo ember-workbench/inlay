@@ -56,7 +56,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
   const ben = await person(browser, link, 'Ben')
   const cy = await person(browser, link, 'Cy')
   await expect(tiles(page)).toHaveCount(3)
-  await expect(tiles(page).first()).toHaveAttribute('aria-label', 'Ada (you)')
+  await expect(tiles(page).first()).toHaveAttribute('aria-label', 'You')
 
   // The name is white text on a dark pill. The page does not change these colours.
   const names = async () => {
@@ -124,7 +124,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await expect(tiles(ben)).toHaveCount(3)
 
   // The blur: MediaPipe loads from this site, and the call gets the blurred picture.
-  const ownVideo = page.locator('[data-test-inlay-meeting-tile][aria-label="Ada (you)"] video')
+  const ownVideo = page.locator('[data-test-inlay-meeting-tile][aria-label="You"] video')
   const cameraLabel = () =>
     ownVideo.evaluate(video =>
       (video as HTMLVideoElement).srcObject instanceof MediaStream

@@ -697,6 +697,11 @@ export class MeetingPanelHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-chat-input')).fill(text)
   }
 
+  /** The name of the send control. It is an icon, so the name is not in its text. */
+  async sendName(): Promise<string> {
+    return (await this.elementBy(testId('inlay-meeting-chat-send')).attribute('aria-label')) ?? ''
+  }
+
   /** Types `text` and sends it with the send button. */
   async send(text: string): Promise<void> {
     await this.type(text)
