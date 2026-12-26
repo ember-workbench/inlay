@@ -134,11 +134,13 @@ module('Acceptance | features of the demo apps', function (hooks) {
     await open('board')
     const lane = BoardLaneHarness.at(ember(), role('listbox', { name: 'Doing' }), ANA)
     await lane.waitForCard('Build the relay', TIMEOUT)
-    await partOf(ANA, 'demo-board-found').text.should.equal('6 cards')
+    // The status bar has the number of cards. The tools show a number only during a search.
+    await windowOf(ANA).status.should.contain('6 cards')
+    await partOf(ANA, 'demo-board-found').should.be.absent()
     await windowOf(ANA).fill('Find a card', 'relay')
     await partOf(ANA, 'demo-board-found').text.should.equal('1 of 6 cards')
     // The find field is of one person: the board of Ben does not change.
-    await partOf(BEN, 'demo-board-found').text.should.equal('6 cards')
+    await partOf(BEN, 'demo-board-found').should.be.absent()
   })
 
   test('share: the button of a window starts a room, and the room has a link', async function () {

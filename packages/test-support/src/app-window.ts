@@ -44,6 +44,17 @@ export class AppWindowHarness extends InlayHarness {
     await this.elementBy(label(name)).fill(value)
   }
 
+  /** Types `value` in the field with the label `name`, and presses Enter: for example a new tag. */
+  async enter(name: string, value: string): Promise<void> {
+    await this.fill(name, value)
+    await this.elementBy(label(name)).press('Enter')
+  }
+
+  /** Presses `key` in the field with the label `name`. */
+  async key(name: string, key: string): Promise<void> {
+    await this.elementBy(label(name)).press(key)
+  }
+
   /** Chooses the option `option` of the select with the label `name`, for example `Lane`. */
   async choose(name: string, option: string): Promise<void> {
     await this.elementBy(label(name)).selectOption(option)
