@@ -129,9 +129,9 @@ const CSS =
   'justify-content:center;gap:0.625rem;pointer-events:none}' +
   '[data-inlay-prejoin-switches]>*{pointer-events:auto}' +
   '[data-inlay-prejoin-devices]{display:flex;flex-wrap:wrap;gap:0.625rem}' +
-  '[data-inlay-prejoin-devices]>button{height:2.75rem;max-width:100%;padding:0 0.875rem;gap:0.75rem;' +
+  '[data-inlay-prejoin-device]{height:2.75rem;max-width:100%;padding:0 0.875rem;gap:0.75rem;' +
   'border-radius:0.5rem;font-size:0.875rem;font-weight:500}' +
-  '[data-inlay-prejoin-devices]>button>span{overflow:hidden;text-overflow:ellipsis}' +
+  '[data-inlay-prejoin-device]>span{overflow:hidden;text-overflow:ellipsis}' +
   '[data-inlay-prejoin-trouble]{display:flex;align-items:center;gap:1.25rem;padding:0 1.5rem;' +
   'max-width:30rem;text-align:start}' +
   '[data-inlay-prejoin-trouble]>svg{flex:none}' +
@@ -233,6 +233,7 @@ const DeviceMenu: TOC<{ Args: { control: DeviceControl; round?: boolean } }> = <
       <Button
         @variant='outline'
         type='button'
+        data-inlay-prejoin-device
         data-test-inlay-meeting-prejoin-devices={{@control.id}}
         {{m.trigger}}
       >
