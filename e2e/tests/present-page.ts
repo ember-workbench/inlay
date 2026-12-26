@@ -2,6 +2,7 @@
 // Okafor and Chidi Mensah in one call on the meet page of the built site, with a Slides and a
 // Board document, as in the pictures of the design (docs/design/meet-present/). The call and the
 // documents use the relay in memory (docs-app/e2e/relay.ts).
+import { expect } from '@playwright/test'
 import type { Browser, Locator, Page } from '@playwright/test'
 import { MEET } from './share-page'
 import { test } from './setup-page'
@@ -115,6 +116,32 @@ export const presenterBar = (page: Page): Locator => test(page, 'meet-presenter-
 export const menuRow = (page: Page, title: string): Locator =>
   test(page, 'meet-present-row').filter({ hasText: title })
 
+/** The slides of the deck. A new deck has no slide, so the person who starts it writes them. */
+const DECK = [
+  ['Intro', 'Two people edit this deck at the same time.'],
+  ['Plan', 'The initials on a small slide are the people who look at it.'],
+  ['Ship', 'Click New slide to add a slide at the end of the deck.'],
+] as const
+
+/** Writes the three slides in the open deck, and goes back to the first one. */
+async function writeDeck(page: Page): Promise<void> {
+  const slides = page.locator('[data-test-meet-document][data-kind="slides"]')
+  const title = slides.getByRole('textbox', { name: 'Slide title' })
+  const thumb = (name: string) => slides.getByRole('button', { name, exact: true })
+  for (const [index, [name, text]] of DECK.entries()) {
+    await slides.getByRole('button', { name: 'New slide' }).first().click()
+    // A deck can open the new slide itself. Else a click in the list opens it.
+    const made = thumb(`Slide ${index + 1}`)
+    if (await made.isVisible()) await made.click()
+    await title.fill(name)
+    await slides.getByRole('textbox', { name: /^Slide of/u }).click()
+    await page.keyboard.type(text)
+    await expect(thumb(name)).toBeVisible()
+  }
+  await thumb('Intro').click()
+  await expect(title).toHaveValue('Intro')
+}
+
 /**
  * Opens a room with the three people in the call, and a Slides and a Board document. Ana has the
  * Slides tab open. A page has the tiles in the order of the joins, so the starter and the order
@@ -135,6 +162,7 @@ export async function meeting(
   await mode(start, 'Workspace').click()
   await start.getByRole('button', { name: 'New slides', exact: true }).click()
   await start.getByRole('tab', { name: 'Slides' }).waitFor()
+  await writeDeck(start)
   await start.getByRole('button', { name: 'New document' }).click()
   await start.getByRole('button', { name: 'New board', exact: true }).click()
   await start.getByRole('tab', { name: 'Board' }).waitFor()

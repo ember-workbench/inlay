@@ -857,25 +857,8 @@ body:has(.meet-page) {
 }
 
 @media (max-width: 860px), (pointer: coarse) {
-  .meet-left li > button,
-  .meet-page .meet-doc-share {
+  .meet-left li > button {
     height: 2.75rem;
-  }
-}
-
-/* On a phone, the tools have the row: they scroll, and the header has the count of the people. */
-@media (max-width: 860px) {
-  .meet-document:has(.demo-window-tools, .doc-tools) .meet-doc-people {
-    display: none;
-  }
-
-  .meet-document:has(> .meet-doc-row):has(.demo-window-tools, .doc-tools) {
-    --meet-doc-end: 5.75rem !important;
-  }
-
-  .meet-page .meet-document .demo-window-tools {
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 }
 
@@ -1327,6 +1310,31 @@ body:has(.meet-page) {
     border: 0;
     background: none;
     box-shadow: none;
+  }
+}
+
+/* On a phone, the tools have the row: they scroll, and the header has the count of the people. */
+@media (max-width: 860px) {
+  .meet-page .meet-doc-share,
+  .meet-page .meet-document .demo-window-tools :is(button, select) {
+    height: 2.75rem;
+  }
+
+  .meet-page .meet-document .demo-window-tools button {
+    min-width: 2.75rem;
+  }
+
+  .meet-document:has(.demo-window-tools, .doc-tools) .meet-doc-people {
+    display: none;
+  }
+
+  .meet-document:has(> .meet-doc-row):has(.demo-window-tools, .doc-tools) {
+    --meet-doc-end: 5.75rem !important;
+  }
+
+  .meet-page .meet-document .demo-window-tools {
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 }
 

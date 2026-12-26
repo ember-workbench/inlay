@@ -24,6 +24,12 @@ import { openDoc } from '@inlay-ts/core'
 import { board } from '@inlay-ts/lattice'
 import type { Meeting } from '@inlay-ts/core'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
+import { seedDocs } from 'docs-app/components/demo/docs'
+import { seedMap } from 'docs-app/components/demo/rich'
+import { seedSheet } from 'docs-app/components/demo/sheet'
+import { seedCode, seedForm, seedOutline } from 'docs-app/components/demo/simple'
+import { seedSlides } from 'docs-app/components/demo/slides'
+import { seedWhiteboard } from 'docs-app/components/demo/whiteboard'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 
@@ -121,7 +127,7 @@ interface StageKind {
   /** A part of the content, by role or by text, and the text that a screen reader reads there. */
   part: Selector
   reads: string
-  /** Writes more content before the presentation. */
+  /** Writes the content before the presentation: a new document has nothing in it. */
   fill?: (handle: DocHandle) => void
 }
 
@@ -129,6 +135,7 @@ const STAGE_KINDS: readonly StageKind[] = [
   {
     name: 'doc',
     title: 'Doc',
+    fill: seedDocs,
     part: role('heading', { name: 'Plan for the quarter' }),
     reads: 'Plan for the quarter',
   },
@@ -147,29 +154,39 @@ const STAGE_KINDS: readonly StageKind[] = [
   {
     name: 'slides',
     title: 'Slides',
+    fill: seedSlides,
     part: text('Two people edit this deck at the same time.'),
     reads: 'Two people edit this deck at the same time.',
   },
-  { name: 'sheet', title: 'Sheet', part: role('gridcell', { name: 'Laptops' }), reads: 'Laptops' },
+  {
+    name: 'sheet',
+    title: 'Sheet',
+    fill: seedSheet,
+    part: role('gridcell', { name: 'Laptops' }),
+    reads: 'Laptops',
+  },
   {
     name: 'outline',
     title: 'Outline',
+    fill: seedOutline,
     part: role('treeitem', { name: 'Plan the release' }),
     reads: 'Plan the release',
   },
   {
     name: 'whiteboard',
     title: 'Whiteboard',
+    fill: seedWhiteboard,
     part: text('Read the bank feed each morning'),
     reads: 'Read the bank feed each morning',
   },
   {
     name: 'code',
     title: 'Code',
+    fill: seedCode,
     part: text('function add(a, b) {'),
     reads: 'function add(a, b) {',
   },
-  { name: 'map', title: 'Map', part: text('Lunch'), reads: 'Lunch' },
+  { name: 'map', title: 'Map', fill: seedMap, part: text('Lunch'), reads: 'Lunch' },
   {
     name: 'poll',
     title: 'Poll',
@@ -182,7 +199,13 @@ const STAGE_KINDS: readonly StageKind[] = [
         { id: 'thu', label: 'Thursday' },
       ]),
   },
-  { name: 'form', title: 'Form', part: role('textbox', { name: 'Title' }), reads: 'Team lunch' },
+  {
+    name: 'form',
+    title: 'Form',
+    fill: seedForm,
+    part: role('textbox', { name: 'Title' }),
+    reads: 'Team lunch',
+  },
 ]
 
 /** The bytes of `bytes`, as text that a test can compare. */
@@ -261,6 +284,10 @@ module('Acceptance | the meet page | present a document on the stage', function 
   async function makeSlidesAndBoard() {
     await button('New slides').self.click()
     await tab('Slides').self.waitFor('visible', { timeout: TIMEOUT })
+    const deck = docs.handles.get(documentOf('Slides').doc)
+    if (!deck) throw new Error('The page did not open Slides.')
+    seedSlides(deck)
+    await settled()
     await button('New document').self.click()
     await button('New board').self.click()
     await tab('Board').self.waitFor('visible', { timeout: TIMEOUT })

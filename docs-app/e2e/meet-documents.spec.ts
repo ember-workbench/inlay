@@ -95,18 +95,17 @@ test('each kind has its name on the tab only, and one row of 48 px with the peop
     await expect(page.getByRole('list', { name: 'People in the file' })).toHaveCount(1)
     // The tools are in the same row, and they end before the people.
     const tools = pane(page).locator('.demo-window-tools :is(button, select):visible')
-    const start = (await box(people(page))).x
+    const end = (await box(people(page))).x
     for (const tool of await tools.all()) {
       const found = await box(tool)
-      expect(found.x + found.width, kind).toBeLessThanOrEqual(start)
+      expect(found.x + found.width, kind).toBeLessThanOrEqual(end)
       expect(found.y + found.height, kind).toBeLessThanOrEqual(tabs.y + tabs.height + 48)
     }
     await shot(page, `new-${kind.toLowerCase()}`)
   }
-  const zoom = await (async () => {
-    await documents(page).getByRole('tab', { name: 'Whiteboard' }).click()
-    return box(pane(page).getByRole('group', { name: 'Zoom' }))
-  })()
+  // The zoom of the whiteboard is in the row too.
+  await documents(page).getByRole('tab', { name: 'Whiteboard' }).click()
+  const zoom = await box(pane(page).getByRole('group', { name: 'Zoom' }))
   const bar = await box(page.locator('.meet-doc-bar'))
   expect(zoom.y + zoom.height).toBeLessThanOrEqual(bar.y + bar.height + 48)
 })
