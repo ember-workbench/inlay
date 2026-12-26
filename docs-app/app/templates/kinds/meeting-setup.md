@@ -30,13 +30,14 @@ a colour input for each colour, the corners, the font, and "Reset to the default
 length, the time zone, the agenda, the documents and the colours, in any order. A typo in a month
 name is accepted ("Janaury"). The agent asks only for what is missing. It reads with fixed rules,
 calls no model and needs no network. `library` is the list of the Inlay documents that the meeting can link.
+`zone` is the time zone at the start. Without it, the draft has the time zone of the browser.
 
 ```gts
 const library: LibraryDocument[] = [
   { doc: 'sheet-q4', kind: 'sheet', title: 'Q4 numbers' },
   { doc: 'slides-hiring', kind: 'slides', title: 'Hiring plan' },
 ]
-const draft = new SetupDraft()
+const draft = new SetupDraft({ zone: 'America/New_York' })
 const agent = new ScriptedSetupAgent({ library, today: '2026-12-17' })
 await render(
   <template><MeetingSetup @draft={{draft}} @agent={{agent}} @library={{library}} /></template>,
