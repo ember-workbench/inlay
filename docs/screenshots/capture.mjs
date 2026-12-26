@@ -2,8 +2,6 @@
 // Captures the pictures of the landing page (docs/site/index.html) from the built guide demos:
 //
 //   - images/kinds/<kind>-<scheme>.png: the pane of Ana on the demo page of each kind;
-//   - images/hero-poster-<scheme>.png: the live demo (guide/#hero), which shows in the frame of
-//     the hero until the frame draws;
 //   - images/office/<app>-<scheme>.png: the two windows of an app of the office suite (Docs,
 //     Sheets, Slides, Board and Whiteboard), in full screen.
 //
@@ -53,9 +51,6 @@ const WIDE_PANES = `
   .cm-editor { min-height: 220px }
   .demo-room-panes:has(.inlay-sheet-pane) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 `
-
-/** The size of the frame of the live demo on a wide screen (site.css). */
-const HERO = { width: 736, height: 336 }
 
 /**
  * Ben edits his pane before the capture, so the pane of Ana shows a change that came from Ben.
@@ -237,6 +232,9 @@ const OFFICE_EDITS = {
   async whiteboard(page) {
     // Ana moves her pointer on her whiteboard: the window of Ben shows the cursor of Ana.
     // The pointer goes into the whiteboard first, then moves on it.
+    // Full screen makes the window larger, so Fit puts all the items in it again.
+    for (const fit of await page.getByRole('button', { name: /^Fit/ }).all()) await fit.click()
+    await page.waitForTimeout(800)
     const board = page.getByRole('group', { name: 'Pane of Ana' }).locator('.wbd')
     const box = await board.first().boundingBox()
     await page.mouse.move(box.x + 60, box.y + 60)
@@ -284,23 +282,6 @@ async function captureOffice(browser, base, app, scheme) {
   return file
 }
 
-async function captureHero(browser, base, scheme) {
-  const context = await browser.newContext({
-    viewport: HERO,
-    deviceScaleFactor: 2,
-    colorScheme: scheme,
-  })
-  const page = await context.newPage()
-  await page.goto(`${base}guide/#hero`)
-  await page.locator('[data-test-demo-panes]').waitFor({ state: 'visible', timeout: 30000 })
-  await setScheme(page, scheme)
-  await page.waitForTimeout(2000)
-  const file = join(OUT, `hero-poster-${scheme}.png`)
-  await page.screenshot({ path: file })
-  await context.close()
-  return file
-}
-
 async function main() {
   const only = process.argv.slice(2)
   const kinds = only.length > 0 ? KINDS.filter(kind => only.includes(kind)) : KINDS
@@ -312,7 +293,6 @@ async function main() {
   const browser = await chromium.launch()
   try {
     for (const scheme of SCHEMES) {
-      if (only.length === 0) console.log(await captureHero(browser, base, scheme))
       for (const kind of kinds) console.log(await captureKind(browser, base, kind, scheme))
       for (const app of office) console.log(await captureOffice(browser, base, app, scheme))
     }

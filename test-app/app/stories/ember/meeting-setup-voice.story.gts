@@ -17,7 +17,7 @@ import {
 
 ensureFakeVoice()
 
-const draft = new SetupDraft()
+const draft = new SetupDraft({ zone: 'America/New_York' })
 const agent = new RemoteSetupAgent({
   url: 'https://agent.example',
   library: SETUP_LIBRARY,
@@ -41,7 +41,6 @@ export const template = <template>
     @draft={{draft}}
     @agent={{agent}}
     @library={{SETUP_LIBRARY}}
-    @hostName="Ana Lima"
     @appearance="dark"
     @transcription={{transcription}}
     @devices={{silentDevices}}

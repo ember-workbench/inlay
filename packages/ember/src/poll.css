@@ -1,25 +1,25 @@
 /*
- * The Inlay poll: one card for the question, the votes and the form. The design is
- * docs/design/poll. The colours are the tokens of Joinery and the accent of Inlay, with the value
- * of the (dark) design in the comments. The font is the font of the design, from the files of the
+ * The Inlay poll: one card for the question, the votes and the form. The design started from
+ * docs/design/poll. The colours are the tokens of Joinery. They are neutral: a green bar reads as the
+ * correct answer, so the vote of the person has a dark ring. The font is the font of the design, from the files of the
  * package (see board.css).
  */
 @import '@fontsource-variable/inter/wght.css';
 
 .inlay-poll {
-  --inlay-poll-accent: #047857;
-  --inlay-poll-on-accent: #ffffff;
-  --inlay-poll-accent-text: #065f46;
-  --inlay-poll-accent-soft: #d1fae5;
-  --inlay-poll-result-text: #065f46;
+  --inlay-poll-accent: var(--foreground);
+  --inlay-poll-on-accent: var(--background);
+  --inlay-poll-accent-text: var(--foreground);
+  --inlay-poll-accent-soft: var(--muted);
+  --inlay-poll-result-text: var(--foreground);
   --inlay-poll-quiet: var(--muted);
   --inlay-poll-quiet-text: var(--foreground);
-  --inlay-poll-row: var(--card);
-  --inlay-poll-line: var(--border);
+  --inlay-poll-row: var(--background);
+  --inlay-poll-line: color-mix(in srgb, var(--border) 88%, var(--foreground));
   --inlay-poll-field-line: color-mix(in srgb, var(--border) 88%, var(--foreground));
   --inlay-poll-ring: color-mix(in srgb, var(--muted-foreground) 70%, var(--background));
-  --inlay-poll-mine: rgb(4 120 87 / 0.16);
-  --inlay-poll-other: rgb(81 96 106 / 0.12);
+  /* #e6ecef in the light scheme. */
+  --inlay-poll-share: color-mix(in srgb, var(--foreground) 10%, var(--background));
   --inlay-poll-warn: #b45309;
   --inlay-poll-on-warn: #ffffff;
   --inlay-poll-warn-back: #fffbeb;
@@ -47,11 +47,6 @@
 }
 
 .dark .inlay-poll {
-  --inlay-poll-accent: #34d399;
-  --inlay-poll-on-accent: #052e1f;
-  --inlay-poll-accent-text: #6ee7b7;
-  --inlay-poll-accent-soft: #12352a;
-  --inlay-poll-result-text: #d1fae5;
   --inlay-poll-quiet: #2a2f33;
   --inlay-poll-quiet-text: #cbd5db;
   /* #2c3d47 */
@@ -59,8 +54,7 @@
   /* #4b5d67 */
   --inlay-poll-ring: color-mix(in srgb, var(--muted-foreground) 50%, var(--background));
   --inlay-poll-hint: #7d8f98;
-  --inlay-poll-mine: rgb(52 211 153 / 0.22);
-  --inlay-poll-other: rgb(147 164 173 / 0.14);
+  --inlay-poll-share: color-mix(in srgb, var(--foreground) 14%, var(--background));
   --inlay-poll-warn: #f59e0b;
   --inlay-poll-on-warn: #1f1a0e;
   --inlay-poll-warn-back: #1f1a0e;
@@ -109,11 +103,11 @@
 .inlay-poll .inlay-poll-main {
   min-block-size: 44px;
   padding-inline: 20px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--inlay-poll-accent);
   color: var(--inlay-poll-on-accent);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 /* The state, the turnout and Edit. */
@@ -152,23 +146,18 @@
   color: var(--inlay-poll-quiet-text);
 }
 
-.inlay-poll-dot {
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: 50%;
-  background: var(--inlay-poll-accent);
-}
-
 .inlay-poll-turnout {
   flex: 1;
   color: var(--muted-foreground);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .inlay-poll [data-slot='button'].inlay-poll-edit {
   min-block-size: 32px;
   padding-inline: 12px;
-  color: var(--muted-foreground);
+  margin-inline-end: -12px;
+  color: var(--foreground);
+  font-size: 15px;
   font-weight: 400;
 }
 
@@ -179,14 +168,9 @@
 .inlay-poll-question {
   overflow-wrap: anywhere;
   font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-}
-
-.inlay-poll[data-voters] .inlay-poll-question {
-  font-size: 28px;
-  letter-spacing: 0;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 38px;
 }
 
 .inlay-poll .inlay-poll-help {
@@ -198,7 +182,7 @@
 .inlay-poll .inlay-poll-rows {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .inlay-poll-row {
@@ -211,7 +195,7 @@
   padding: 8px 18px;
   overflow: hidden;
   border: 1px solid var(--inlay-poll-line);
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--inlay-poll-row);
 }
 
@@ -219,9 +203,15 @@
   padding-inline: 16px;
 }
 
+/* The vote of the person: a dark ring of 2px. The share of the votes has one colour in each row. */
 .inlay-poll-row[data-mine],
 .inlay-poll-row:focus-within:has(:focus-visible) {
   border-color: var(--inlay-poll-accent);
+  box-shadow: inset 0 0 0 1px var(--inlay-poll-accent);
+}
+
+.inlay-poll-row[data-mine] .inlay-poll-label {
+  font-weight: 500;
 }
 
 .inlay-poll-row:focus-within:has(:focus-visible) {
@@ -236,12 +226,8 @@
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  background: var(--inlay-poll-other);
+  background: var(--inlay-poll-share);
   transition: inline-size 240ms ease-out;
-}
-
-.inlay-poll-row[data-mine] .inlay-poll-bar {
-  background: var(--inlay-poll-mine);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -295,8 +281,8 @@
   flex: 1;
   min-inline-size: 0;
   overflow-wrap: anywhere;
-  font-size: 16px;
-  font-weight: 500;
+  font-size: 17px;
+  font-weight: 400;
   line-height: normal;
   opacity: 1;
 }
@@ -314,14 +300,12 @@
 
 .inlay-poll-label,
 .inlay-poll-count,
-.inlay-poll-percent,
 .inlay-poll-faces {
   /* Over the bar. The label has no own position: its cover fills the row. */
   isolation: isolate;
 }
 
 .inlay-poll-count,
-.inlay-poll-percent,
 .inlay-poll-faces {
   /* A click goes to the label below, which votes. */
   pointer-events: none;
@@ -329,18 +313,11 @@
 }
 
 .inlay-poll-count {
-  font-weight: 600;
-}
-
-.inlay-poll-percent {
-  inline-size: 48px;
+  min-inline-size: 24px;
   color: var(--inlay-poll-on-bar);
-  font-size: 14px;
+  font-size: 15px;
   text-align: end;
-}
-
-.inlay-poll[data-voters] .inlay-poll-percent {
-  inline-size: 44px;
+  font-variant-numeric: tabular-nums;
 }
 
 .inlay-poll-faces {
@@ -400,36 +377,45 @@
 }
 
 /* The poll with no question. */
+/* The icon is at the left of the two lines, and the button is at the right. */
 .inlay-poll-empty {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  padding: 48px 32px;
-  border: 1px dashed var(--inlay-poll-field-line);
-  border-radius: 16px;
-  text-align: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 48px 16px;
 }
 
 .inlay-poll-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 48px;
-  block-size: 48px;
-  border-radius: 12px;
-  background: var(--inlay-poll-accent-soft);
-  color: var(--inlay-poll-accent);
-}
-
-.inlay-poll-empty-title {
-  font-size: 22px;
-  font-weight: 700;
+  color: var(--muted-foreground);
 }
 
 .inlay-poll-empty-text {
-  max-inline-size: 420px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.inlay-poll-empty-text strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.inlay-poll-empty-text span {
   color: var(--muted-foreground);
+}
+
+.inlay-poll-empty > .inlay-poll-main {
+  margin-inline-start: 24px;
+}
+
+.inlay-poll-empty-note {
+  text-align: center;
 }
 
 /* The form. */

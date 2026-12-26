@@ -510,7 +510,7 @@ module('Guide | meeting', function (hooks) {
       'Documents',
       'Transcript',
     ])
-    await panel.text.should.contain('Envoyer')
-    await panel.text.should.not.contain('Send')
+    // The send control is an icon, so its text is its name.
+    await panel.sendName.should.equal('Envoyer')
   })
 })

@@ -1,0 +1,203 @@
+/* The row of the draw tools and the list of the features of `<Inlay::MapTools>`. */
+.inlay-map-tools {
+  display: contents;
+}
+.inlay-map-toolbar {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  box-sizing: border-box;
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  border-block-end: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+.inlay-map-tool.inlay-map-tool {
+  gap: 0.4375rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.inlay-map-tool.inlay-map-tool[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--foreground) 9%, var(--background));
+  font-weight: 500;
+}
+.inlay-map-card {
+  grid-area: map / side / foot / side;
+  position: relative;
+  box-sizing: border-box;
+  width: 17.5rem;
+  border-inline-start: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+/* The list does not make the map higher: a long list scrolls. */
+.inlay-map-list {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+}
+.inlay-map-card-head {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border-block-end: 1px solid var(--border);
+  font-size: inherit;
+  font-weight: 500;
+  line-height: inherit;
+}
+.inlay-map-card-head > span,
+.inlay-map-count {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.inlay-map-card-toggle.inlay-map-card-toggle {
+  display: none;
+}
+.inlay-map-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inlay-map-card li {
+  margin: 0;
+  border-block-end: 1px solid var(--border);
+}
+.inlay-map-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.inlay-map-row {
+  cursor: pointer;
+}
+button.inlay-map-row:hover {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+}
+button.inlay-map-row:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+.inlay-map-card li[data-mine='true'] > .inlay-map-row {
+  background: color-mix(in srgb, var(--foreground) 9%, var(--background));
+}
+.inlay-map-feature-icon {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.inlay-map-feature-text {
+  flex: 1;
+  min-width: 0;
+}
+.inlay-map-feature-text > span {
+  display: block;
+}
+.inlay-map-feature-text > :first-child {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inlay-map-feature-text > :last-child {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+/* The colour of the row and the face show who edits. A screen reader gets the words. */
+.inlay-map-who {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.inlay-map-card .inlay-map-feature-none {
+  padding: 0.75rem 1rem;
+  color: var(--muted-foreground);
+}
+.inlay-map-card .inlay-map-face {
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 0;
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.inlay-map-delete.inlay-map-delete {
+  gap: 0.5rem;
+  max-width: calc(100% - 1rem);
+  height: 2rem;
+  margin: 1rem 0.5rem;
+  padding: 0 0.5rem;
+  color: var(--destructive);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.inlay-map-delete > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 640px) {
+  .inlay-map-toolbar {
+    min-height: 3.25rem;
+    padding: 0 0.5rem;
+    overflow-x: auto;
+  }
+  .inlay-map-tool.inlay-map-tool {
+    flex: none;
+    height: 2.75rem;
+  }
+  .inlay-map-card {
+    grid-area: foot;
+    width: auto;
+    border-block-start: 1px solid var(--border);
+    border-inline-start: 0;
+  }
+  .inlay-map-list {
+    position: static;
+  }
+  .inlay-map-card-head {
+    display: none;
+  }
+  .inlay-map-card-toggle.inlay-map-card-toggle {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    height: 3rem;
+    padding: 0 1rem;
+    border-radius: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .inlay-map-chevron {
+    color: var(--muted-foreground);
+  }
+  .inlay-map-card[data-open='false'] .inlay-map-chevron {
+    rotate: 180deg;
+  }
+  .inlay-map-card[data-open='false'] :is(ul, .inlay-map-delete) {
+    display: none;
+  }
+  .inlay-map-card[data-open='true'] ul {
+    max-height: 14rem;
+    overflow-y: auto;
+    border-block-start: 1px solid var(--border);
+  }
+  .inlay-map-delete.inlay-map-delete {
+    height: 2.75rem;
+    margin: 0.25rem 0.5rem;
+  }
+}

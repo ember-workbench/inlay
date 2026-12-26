@@ -11,6 +11,7 @@ import { guidFor } from '@ember/object/internals'
 import type Owner from '@ember/owner'
 import { htmlSafe } from '@ember/template'
 import { modifier } from 'ember-modifier'
+import { Icon } from '@ember-joinery/ember'
 import { Flow } from '@spline-ts/ember'
 import type { FlowApi } from '@spline-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
@@ -21,6 +22,9 @@ import type { EdgeChange, FlowEdge, NodeChange, SplineSync } from '@inlay-ts/spl
 import { localUser } from './people.ts'
 import { NODE_TYPES, WITH_TEXT, blank, is, pathOf, seedWhiteboard } from './whiteboard-nodes.gts'
 import type { Tool, WbNode } from './whiteboard-nodes.gts'
+import { placeBar } from './whiteboard-bar.ts'
+import EmptyState from './empty-state.gts'
+import { EXPAND_VIEW, WHITEBOARD_NODES } from './icons.ts'
 import AppWindow from './app-window.gts'
 import DemoRoom from './room.gts'
 import './whiteboard.css'
@@ -83,6 +87,8 @@ export class WhiteboardPane extends Component<PaneSignature> {
   @tracked view = { x: 0, y: 0, zoom: 1 }
   /** The pen stroke in progress: its path in pane pixels. */
   @tracked draft = ''
+  /** Only a board with something on it fits its view at the start: the first note stays in place. */
+  readonly fits: boolean
   flow?: FlowApi<WbNode, FlowEdge>
   #pane?: HTMLElement
   #stroke: number[] = []
@@ -96,6 +102,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
     })
     this.nodes = this.sync.nodes()
     this.edges = this.sync.edges()
+    this.fits = this.nodes.length > 0
     const { awareness } = args.handle
     registerDestructor(
       this,
@@ -133,11 +140,12 @@ export class WhiteboardPane extends Component<PaneSignature> {
 
   /** The cursor of each other person, in pane pixels. */
   get pointers(): { id: string; label: string; style: ReturnType<typeof htmlSafe> }[] {
-    const { flow, view } = this
+    // The first render has no flow. The read of `peers` here starts this again at the next cursor.
+    const { flow, view, peers } = this
     const pane = this.#pane
     if (!flow || !pane || !view) return []
     const box = pane.getBoundingClientRect()
-    return this.peers.map(({ clientId, user, value }) => {
+    return peers.map(({ clientId, user, value }) => {
       const at = flow.flowToScreenPosition(value)
       const moves = Object.keys(value.drag ?? {}).length > 0
       return {
@@ -167,6 +175,21 @@ export class WhiteboardPane extends Component<PaneSignature> {
   pane = modifier((element: HTMLElement) => {
     this.#pane = element
   })
+
+  /** Keeps the bar of the selected node in its place, and at its size, when the view changes. */
+  bar = modifier((element: HTMLElement, [view]: [{ zoom: number }, WbNode[]]) => {
+    element.style.setProperty('--wbd-zoom', String(view.zoom))
+    placeBar(element)
+  })
+
+  /** True for a board with nothing on it, until the person takes a tool. */
+  get blank(): boolean {
+    return !this.args.readOnly && this.tool === 'select' && this.nodes.length === 0
+  }
+
+  addNote = () => {
+    if (this.flow) this.#add('sticky', this.flow.viewCenter())
+  }
 
   /** Keeps the API that the flow yields. It renders nothing. */
   keep = (flow: FlowApi<WbNode, FlowEdge>) => {
@@ -243,6 +266,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
     if (event.detail === 0 && this.flow) this.#add(tool, this.flow.viewCenter())
   }
 
+  fit = () => void this.flow?.fitView(FIT)
   zoomIn = () => void this.flow?.zoomIn()
   zoomOut = () => void this.flow?.zoomOut()
 
@@ -367,6 +391,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
       data-read-only={{if @readOnly 'true'}}
       style={{this.markerStyle}}
       {{this.pane}}
+      {{this.bar this.view this.nodes}}
       {{on 'pointermove' this.track}}
       {{on 'pointerup' this.track}}
       {{on 'pointerleave' this.leave}}
@@ -394,7 +419,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
         @edges={{this.edges}}
         @nodeTypes={{NODE_TYPES}}
         @ariaLabel={{@label}}
-        @fitView={{true}}
+        @fitView={{this.fits}}
         @fitViewOptions={{FIT}}
         @onNodesChange={{this.onNodesChange}}
         @onEdgesChange={{this.onEdgesChange}}
@@ -409,6 +434,17 @@ export class WhiteboardPane extends Component<PaneSignature> {
         {{this.keep flow}}
         <flow.Background />
       </Flow>
+
+      {{#if this.blank}}
+        <EmptyState
+          class='wbd-blank'
+          @icon={{WHITEBOARD_NODES}}
+          @title='A blank wall'
+          @hint='Drop a note, or draw'
+          @action='Add a note'
+          @onStart={{this.addNote}}
+        />
+      {{/if}}
 
       {{#if this.covers}}
         <div
@@ -448,6 +484,12 @@ export class WhiteboardPane extends Component<PaneSignature> {
         </div>
 
         <div class='wbd-zoom' role='group' aria-label='Zoom'>
+          <button
+            type='button'
+            class='wbd-fit'
+            aria-label='Fit the whiteboard'
+            {{on 'click' this.fit}}
+          ><Icon @icon={{EXPAND_VIEW}} @size={{16}} />Fit</button>
           <button type='button' aria-label='Zoom out' {{on 'click' this.zoomOut}}>−</button>
           <span>{{this.percent}}%</span>
           <button type='button' aria-label='Zoom in' {{on 'click' this.zoomIn}}>+</button>

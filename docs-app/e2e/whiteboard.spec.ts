@@ -123,6 +123,51 @@ test.describe('the whiteboard demo', () => {
     await expect(notes(ben)).toHaveCount(3)
   })
 
+  test('the bar of a selected note is one frame of 44px with square colours', async ({ page }) => {
+    const [ana] = await demo(page)
+    await notes(ana).filter({ hasText: 'Read the bank feed' }).click()
+    const bar = ana.getByRole('toolbar', { name: 'Selected item' })
+    await expect(bar).toHaveCount(1)
+    // A phone has buttons of 44px in the same frame, so the frame adds its two lines.
+    const height = (await box(bar)).height
+    expect(height).toBeGreaterThanOrEqual(43.5)
+    expect(height).toBeLessThan(47)
+    const look = await bar.evaluate(element => {
+      const style = getComputedStyle(element)
+      const inner = [...element.querySelectorAll('*')].filter(
+        child => child.tagName !== 'SPAN' && getComputedStyle(child).borderTopWidth !== '0px',
+      )
+      const swatch = element.querySelector('.wbd-swatch span')
+      return {
+        frame: style.borderTopWidth,
+        inner: inner.length,
+        swatch: swatch ? getComputedStyle(swatch).borderTopLeftRadius : '',
+      }
+    })
+    expect(look).toEqual({ frame: '1px', inner: 0, swatch: '0px' })
+  })
+
+  test('the bar is above a note near the bottom, and it does not touch the tools', async ({
+    page,
+  }) => {
+    const [ana] = await demo(page)
+    const pane = await box(ana)
+    const tools = await box(ana.getByRole('toolbar', { name: 'Whiteboard tools' }))
+    await tool(ana, 'Sticky note').click()
+    await page.mouse.click(pane.x + pane.width / 2, tools.y - 70)
+    await page.keyboard.type('Low')
+    await page.keyboard.press('Escape')
+    const note = notes(ana).filter({ hasText: 'Low' })
+    await note.click()
+    const bar = ana.getByRole('toolbar', { name: 'Selected item' })
+    await expect
+      .poll(async () => (await box(bar)).y + (await box(bar)).height)
+      .toBeLessThanOrEqual((await box(note)).y)
+    const at = await box(bar)
+    expect(at.x).toBeGreaterThanOrEqual(pane.x)
+    expect(at.x + at.width).toBeLessThanOrEqual(pane.x + pane.width)
+  })
+
   test('the pen draws a stroke that the other person sees', async ({ page }) => {
     const [ana, ben] = await demo(page)
     await tool(ana, 'Pen').click()
@@ -201,23 +246,44 @@ test.describe('the whiteboard in a meeting', () => {
   async function join(page: Page, name: string): Promise<void> {
     await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
     await page.getByLabel('Your name').fill(name)
-    await page.getByRole('button', { name: 'Join now' }).click()
+    await page.getByRole('button', { name: 'Join' }).click()
     await expect(page.locator('[data-test-inlay-meeting-call]')).toHaveAttribute(
       'data-state',
       'connected',
     )
   }
 
-  /** A host with a new whiteboard in the workspace, and a guest who has it open. */
+  /** The notes of the host. A new whiteboard has nothing on it. */
+  const NOTES = [
+    'Read the bank feed each morning',
+    'Match it to the open invoices',
+    'Who owns each step?',
+    'Ask the client',
+  ]
+
+  /** Writes the notes on the new board, in two rows. */
+  async function writeNotes(page: Page, pane: Locator): Promise<void> {
+    const { x, y } = await box(pane)
+    for (const [index, note] of NOTES.entries()) {
+      await tool(pane, 'Sticky note').click()
+      await page.mouse.click(x + 200 + (index % 2) * 320, y + 200 + Math.floor(index / 2) * 260)
+      await page.keyboard.type(note)
+      await page.keyboard.press('Escape')
+      await expect(notes(pane)).toHaveCount(index + 1)
+    }
+  }
+
+  /** A host with four notes on a whiteboard in the workspace, and a guest who has it open. */
   async function meeting(page: Page, browser: Browser): Promise<[Locator, Locator, Page]> {
     await page.goto(`/meet?relay=${RELAY}`)
-    await page.getByRole('button', { name: 'Start a room' }).click()
+    await page.getByRole('button', { name: 'Start now' }).click()
     await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
     await join(page, 'Ada')
     await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
     await page.getByRole('button', { name: 'New whiteboard', exact: true }).click()
     const ada = board(page, 'Ada')
-    await expect(notes(ada)).toHaveCount(4)
+    await expect(notes(ada)).toHaveCount(0)
+    await writeNotes(page, ada)
 
     const guest = await (await browser.newContext()).newPage()
     await guest.goto(page.url())
@@ -246,9 +312,27 @@ test.describe('the whiteboard in a meeting', () => {
     expect(pane.y + pane.height - (tools.y + tools.height)).toBeCloseTo(16, -1)
     expect(select.width).toBeCloseTo(48, 0)
     expect(select.height).toBeCloseTo(48, 0)
-    // The zoom control is in the corner at the end.
-    expect(pane.x + pane.width - (zoom.x + zoom.width)).toBeCloseTo(16, -1)
-    expect(pane.y + pane.height - (zoom.y + zoom.height)).toBeCloseTo(16, -1)
+    // Fit and the zoom are at the start of the row of 48 px, where each document has its tools.
+    const row = await box(page.locator('[data-test-meet-doc-row]'))
+    expect(zoom.x).toBeGreaterThanOrEqual(pane.x)
+    expect(zoom.x + zoom.width).toBeLessThan(row.x)
+    expect(zoom.y).toBeGreaterThanOrEqual(pane.y)
+    expect(zoom.y + zoom.height).toBeLessThanOrEqual(pane.y + 48)
+    // Fit shows each note, also after a person zoomed in.
+    const group = ada.getByRole('group', { name: 'Zoom' })
+    for (let press = 0; press < 4; press++)
+      await group.getByRole('button', { name: 'Zoom in' }).click()
+    await expect(group).not.toContainText('100%')
+    await group.getByRole('button', { name: 'Fit the whiteboard' }).click()
+    await expect
+      .poll(async () => {
+        const places = await Promise.all((await notes(ada).all()).map(box))
+        return places.every(
+          note =>
+            note.x >= pane.x && note.x + note.width <= pane.x + pane.width && note.y >= pane.y,
+        )
+      })
+      .toBe(true)
     // The board fills the workspace.
     expect(pane.height).toBeGreaterThan(500)
     await shot(page, 'meet-whiteboard')

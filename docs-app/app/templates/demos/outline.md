@@ -4,8 +4,10 @@ Two people edit one outline. Each pane is one person: Ana has the first pane, an
 
 ## Try it in this page
 
-1. Select an item in the outline of Ana, and press Tab to indent it.
-2. The item moves in the outline of Ben too.
+1. Click an item in the outline of Ana, and type its text. Press Enter to add an item below it.
+2. Press Tab to make the item a child of the item above it. The item moves in the outline of Ben too.
+3. Press Escape to end the edit, then press Delete. The message at the bottom has **Undo**, which gives the item and its children back to the two people.
+4. Click the arrow before an item to close it.
 
 ## Try it with a second person
 

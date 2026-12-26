@@ -8,10 +8,11 @@ import { htmlSafe } from '@ember/template'
 import { Button } from '@ember-joinery/ember'
 import { cursors, setCursor, setSelection, setView, views } from '@inlay-ts/core'
 import type { PeerUser, PresenceAwareness, Selection } from '@inlay-ts/core'
-import { cameraWriter, isUserMove, readCamera, sameCamera } from '@inlay-ts/meridian'
-import type { Camera } from '@inlay-ts/meridian'
+import { cameraOn, cameraWriter, isUserMove, readCamera, sameCamera } from '@inlay-ts/meridian'
+import type { Camera, StoredFeature } from '@inlay-ts/meridian'
 import { FollowMachine, FollowState } from '../../follow.ts'
 import { initialOf, inkOn } from '../../ink.ts'
+import '../../map-follow.css'
 
 /** A camera event of `<MeridianMap>`: its `viewState`, and the DOM event of a move of the user. */
 export interface MapMoveEvent {
@@ -37,13 +38,41 @@ export interface MapFollowApi {
   /** The arguments `@onSelect` and `@onDeselect` of `<Draw>`: they write which feature the user edits. */
   onSelect: (feature: { id?: string | number }) => void
   onDeselect: () => void
+  /** Moves the map to a feature, for example from the list of `<Inlay::MapTools>`. */
+  show: (feature: Pick<StoredFeature, 'geometry'>) => void
+  /**
+   * The argument `@onError` of the map. When the style or the pictures of the map do not load, the
+   * component says so, with a button that tries again.
+   */
+  onError: (event: MapErrorEvent) => void
+  /**
+   * True while the message shows. Show a new map with a style that has no pictures then: the
+   * features stay on the map. After "Try again" it is false: show a new map with its own style.
+   */
+  failed: boolean
 }
+
+/** An error event of MapLibre. An error of one picture has its `tile`. */
+export interface MapErrorEvent {
+  /** `error` for an event of a map that runs. A map that cannot start has no event. */
+  type?: string | undefined
+  error?: unknown
+  tile?: unknown
+}
+
+/**
+ * The number of pictures with an error that shows the message. MapLibre gives no error for a
+ * picture that a server does not have (404), so an error is the network or the server.
+ */
+const LOST_PICTURES = 4
 
 /** The parts of a MapLibre map that the pointers use. */
 export interface PointerSource {
   on(type: 'mousemove' | 'mouseout', listener: (event: { lngLat: MapPlace }) => void): unknown
   /** The point of a place, in pixels from the top left corner of the map. */
   project(place: [number, number]): { x: number; y: number }
+  /** The element of the map: `show` uses its size. */
+  getContainer?(): { clientWidth: number; clientHeight: number }
 }
 
 export interface MapFollowSignature {
@@ -67,15 +96,23 @@ export interface MapFollowSignature {
  * that the map makes to follow has no original event, so it does not stop follow.
  *
  * The chips, the note and the frame are on top of the map. In a map narrower than 760 px the note
- * does not show, and the pressed chip is the control that stops follow.
+ * does not show, and the chip of the followed person is the control that stops follow.
  */
 export default class MapFollow extends Component<MapFollowSignature> {
   /** Changes at each change of the awareness or follow, so the getters read again. */
   @tracked private changes = 0
   @tracked private own: Camera
   @tracked private map: PointerSource | undefined
+  /** True when the map did not load. */
+  @tracked failed = false
+  /** False for a map that cannot start, for example with no WebGL: a new try does not help. */
+  @tracked private running = true
+  /** The number of pictures that did not load since the start or the last try. */
+  #lost = 0
   readonly machine: FollowMachine
   readonly #write
+  /** The frame that writes the pointer of the user, or 0. */
+  #frame = 0
 
   constructor(owner: Owner, args: MapFollowSignature['Args']) {
     super(owner, args)
@@ -94,6 +131,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
     registerDestructor(this, () => {
       stop()
       this.#write.cancel()
+      cancelAnimationFrame(this.#frame)
       // The awareness can live longer than the map, for example when a different document opens.
       setView(awareness, null)
       setCursor(awareness, null)
@@ -176,10 +214,43 @@ export default class MapFollow extends Component<MapFollowSignature> {
 
   onLoad = (map: PointerSource) => {
     this.map = map
-    map.on('mousemove', ({ lngLat }) =>
-      setCursor(this.args.awareness, { x: lngLat.lng, y: lngLat.lat }),
-    )
-    map.on('mouseout', () => setCursor(this.args.awareness, null))
+    // Each write renders the maps of all the people, so there is one write in each frame.
+    map.on('mousemove', ({ lngLat }) => {
+      cancelAnimationFrame(this.#frame)
+      this.#frame = requestAnimationFrame(() =>
+        setCursor(this.args.awareness, { x: lngLat.lng, y: lngLat.lat }),
+      )
+    })
+    map.on('mouseout', () => {
+      cancelAnimationFrame(this.#frame)
+      setCursor(this.args.awareness, null)
+    })
+  }
+
+  show = (feature: Pick<StoredFeature, 'geometry'>) => {
+    const { clientWidth: width = 640, clientHeight: height = 480 } =
+      this.map?.getContainer?.() ?? {}
+    const camera = cameraOn(feature, this.camera, { width, height })
+    // The user moves the map here, so it stops follow, as a pan does.
+    if (this.following) this.machine.moved()
+    this.own = camera
+    this.changes++
+    this.#write(camera)
+  }
+
+  onError = (event: MapErrorEvent) => {
+    if (event.type === undefined) this.running = false
+    this.#lost += event.tile === undefined ? LOST_PICTURES : 1
+    if (this.#lost >= LOST_PICTURES) this.failed = true
+  }
+
+  get canRetry(): boolean {
+    return this.failed && this.running
+  }
+
+  retry = () => {
+    this.#lost = 0
+    this.failed = false
   }
 
   onSelect = (feature: { id?: string | number }) =>
@@ -194,7 +265,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
     })
   }
 
-  /** The chip of a person: it follows the person, or stops follow when it is pressed. */
+  /** The chip of a person: it follows the person, or stops follow of that person. */
   toggle = (person: string) => (this.isFollowed(person) ? this.unfollow() : this.follow(person))
 
   follow = (person: string) => {
@@ -240,8 +311,25 @@ export default class MapFollow extends Component<MapFollowSignature> {
           onLoad=this.onLoad
           onSelect=this.onSelect
           onDeselect=this.onDeselect
+          show=this.show
+          onError=this.onError
+          failed=this.failed
         )
       }}
+      <div class='inlay-map-failed' data-failed={{if this.failed 'true' 'false'}}>
+        <span role='status' data-test-inlay-map-failed>{{if
+            this.failed
+            'The map did not load'
+          }}</span>
+        {{#if this.canRetry}}
+          <Button
+            @variant='outline'
+            @size='sm'
+            data-test-inlay-map-retry
+            {{on 'click' this.retry}}
+          >Try again</Button>
+        {{/if}}
+      </div>
       {{! The names of the people are in the chips, so the pointers are not for a screen reader. }}
       <div class='inlay-map-pointers' aria-hidden='true'>
         {{#each this.pointers key='clientId' as |pointer|}}
@@ -264,7 +352,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
           <Button
             class='inlay-map-chip'
             @variant={{if (this.isFollowed peer.user.id) 'default' 'outline'}}
-            aria-pressed={{if (this.isFollowed peer.user.id) 'true' 'false'}}
+            data-followed={{if (this.isFollowed peer.user.id) 'true' 'false'}}
             data-test-inlay-map-follow
             {{on 'click' (fn this.toggle peer.user.id)}}
           >
@@ -292,169 +380,6 @@ export default class MapFollow extends Component<MapFollowSignature> {
           >Stop</Button>
         {{/if}}
       </div>
-      <style>
-        .inlay-map {
-          position: relative;
-          container-type: inline-size;
-        }
-        /* The zoom buttons and the attribution of MapLibre, in the tokens of Joinery. An icon
-           of MapLibre is a black image: in the dark scheme, it shows white. */
-        .inlay-map .maplibregl-ctrl-group,
-        .inlay-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
-          background: var(--popover);
-          color: var(--popover-foreground);
-        }
-        .inlay-map .maplibregl-ctrl-attrib a {
-          color: inherit;
-        }
-        .inlay-map .maplibregl-ctrl-group button + button {
-          border-top-color: var(--border);
-        }
-        .dark .inlay-map .maplibregl-ctrl-icon,
-        .dark .inlay-map .maplibregl-ctrl-attrib-button {
-          filter: invert(1);
-        }
-        .inlay-map-frame {
-          position: absolute;
-          inset: 0;
-          z-index: 2;
-          pointer-events: none;
-          box-shadow: inset 0 0 0 4px var(--inlay-person);
-        }
-        .inlay-map-people {
-          position: absolute;
-          inset-block-start: 0.75rem;
-          inset-inline-end: 0.75rem;
-          z-index: 3;
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: flex-end;
-          gap: 0.5rem;
-          /* The chips stay clear of the note at the centre. */
-          max-width: calc(50% - 7rem);
-        }
-        .inlay-map-chip.inlay-map-chip {
-          gap: 0.5rem;
-          min-width: 2.75rem;
-          height: 2.75rem;
-          padding-inline: 0.4375rem 0.875rem;
-          border-radius: 999px;
-        }
-        /* The focus ring of Joinery is also a shadow. */
-        .inlay-map-chip.inlay-map-chip:not(:focus-visible) {
-          box-shadow:
-            0 1px 2px rgb(0 0 0 / 10%),
-            0 6px 16px rgb(0 0 0 / 14%);
-        }
-        .inlay-map-face {
-          flex: none;
-          display: grid;
-          place-items: center;
-          width: 1.75rem;
-          height: 1.75rem;
-          border: 2px solid #fff;
-          border-radius: 50%;
-          background: var(--inlay-person);
-          color: var(--inlay-ink);
-          font-size: 0.75rem;
-          font-weight: 700;
-        }
-        /* The initial is not in the text of the chip, so the name of the chip is plain. */
-        .inlay-map-face::before {
-          content: attr(data-initial);
-        }
-        /* The pointers are on the map and under its controls. The map is the first element of
-           the block, so a point of the map is a point of this layer. */
-        .inlay-map-pointers {
-          position: absolute;
-          inset: 0;
-          z-index: 1;
-          overflow: hidden;
-          pointer-events: none;
-        }
-        .inlay-map-pointer {
-          position: absolute;
-          inset: 0 auto auto 0;
-          margin: 14px 0 0 10px;
-          padding: 2px 6px;
-          border-radius: 6px;
-          background: var(--inlay-person);
-          color: var(--inlay-ink);
-          font-size: 0.75rem;
-          font-weight: 700;
-          white-space: nowrap;
-        }
-        .inlay-map-pointer::before {
-          content: '';
-          position: absolute;
-          inset: -14px auto auto -10px;
-          width: 14px;
-          height: 18px;
-          background: var(--inlay-person);
-          clip-path: polygon(0 0, 0 100%, 34% 72%, 100% 70%);
-        }
-        .inlay-map-note {
-          position: absolute;
-          inset-block-start: 0.75rem;
-          inset-inline-start: 50%;
-          z-index: 3;
-          transform: translateX(-50%);
-          display: flex;
-          align-items: center;
-          gap: 0.75rem;
-          padding: 0.25rem 0.25rem 0.25rem 1rem;
-          border: 1px solid var(--border);
-          border-radius: 999px;
-          background: var(--popover);
-          color: var(--popover-foreground);
-          font-size: 0.875rem;
-          font-weight: 600;
-          white-space: nowrap;
-          box-shadow:
-            0 1px 2px rgb(0 0 0 / 10%),
-            0 6px 16px rgb(0 0 0 / 14%);
-        }
-        /* The status is always in the page: a screen reader reads a change of it, not a new one. */
-        .inlay-map[data-state='idle'] > .inlay-map-note {
-          display: block;
-          width: 1px;
-          height: 1px;
-          padding: 0;
-          border: 0;
-          overflow: hidden;
-          clip-path: inset(50%);
-        }
-        /* The chips and the tools have no room for the note: the pressed chip stops follow. */
-        @container (max-width: 760px) {
-          .inlay-map-people {
-            max-width: calc(100% - 8.5rem);
-          }
-          .inlay-map > .inlay-map-note {
-            display: block;
-            width: 1px;
-            height: 1px;
-            padding: 0;
-            border: 0;
-            overflow: hidden;
-            clip-path: inset(50%);
-          }
-          .inlay-map-note > button {
-            display: none;
-          }
-        }
-        @container (max-width: 480px) {
-          .inlay-map-chip.inlay-map-chip[aria-pressed='false'] {
-            padding-inline: 0.4375rem;
-          }
-          .inlay-map-chip[aria-pressed='false'] > .inlay-map-chip-text {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
-          }
-        }
-      </style>
     </section>
   </template>
 }

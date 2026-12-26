@@ -182,12 +182,12 @@ module('Ember | <Inlay::Poll>', function (hooks) {
       <template><PollView @poll={{poll}} @user="ana" @awareness={{awareness}} /></template>,
     )
     const view = new PollHarness(ember())
-    await view.owner.should.equal('Asked by Ben Okafor · only Ben can close it')
+    await view.owner.should.equal('Asked by Ben Okafor. Only Ben can close it')
     await view.buttons.should.deep.equal([])
     // Ben leaves: the others can close the poll, and cannot edit it.
     awareness.leave('c1')
     await settled()
-    await view.owner.should.equal('Asked by Ben Okafor · Ben is away, so you can close it')
+    await view.owner.should.equal('Asked by Ben Okafor. Ben is away, so you can close it')
     await view.buttons.should.deep.equal(['Close the poll'])
   })
 
@@ -198,7 +198,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
       <template><PollView @poll={{poll}} @user="ana" @awareness={{awareness}} /></template>,
     )
     const view = new PollHarness(ember())
-    await view.owner.should.equal('You asked this · you can close it')
+    await view.owner.should.equal('You asked this, so you can close it')
     await view.buttons.should.deep.equal(['Edit', 'Close the poll'])
     await view.toggle()
     await view.buttons.should.deep.equal(['Edit', 'Reopen the poll'])
@@ -228,7 +228,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
       </template>,
     )
     const view = new PollHarness(ember())
-    await view.turnout.should.equal('2 of 4 people voted · waiting for Ben and Chidi')
+    await view.turnout.should.equal('2 of 4 voted, waiting for Ben and Chidi')
     await view.faces.should.deep.equal(['AL', '+1'])
   })
 
@@ -240,7 +240,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     )
     const view = new PollHarness(ember())
     await view.state.should.equal('empty')
-    await view.press('Write the poll')
+    await view.press('Write a question')
     await view.state.should.equal('writing')
     await view.note.should.equal('Draft · the others see “Ana Lima is writing a poll”')
     await view.draftOptions.should.deep.equal(['', '', ''])
@@ -258,7 +258,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     await view.state.should.equal('open')
     await view.question.should.equal('Which room?')
     await view.tally.should.deep.equal(['Room 2', 'Room 3'])
-    await view.owner.should.equal('You asked this · you can close it')
+    await view.owner.should.equal('You asked this, so you can close it')
   })
 
   test('the draft is not in the document, and Discard drops it', async function () {
@@ -271,7 +271,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
       </template>,
     )
     const view = new PollHarness(ember())
-    await view.press('Write the poll')
+    await view.press('Write a question')
     await view.note.should.equal('Draft · only you can see it')
     await view.writeQuestion('Which room?')
     seen.write(poll.state().question)
@@ -279,7 +279,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     await logged().text.should.equal('""')
     await view.press('Discard')
     await view.state.should.equal('empty')
-    await view.press('Write the poll')
+    await view.press('Write a question')
     await view.draftQuestion.should.equal('')
   })
 
@@ -287,7 +287,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     const poll = empty()
     await render(<template><PollView @poll={{poll}} @user="ana" /></template>)
     const view = new PollHarness(ember())
-    await view.press('Write the poll')
+    await view.press('Write a question')
     await view.writeQuestion('Which room?')
     await view.writeOption(1, 'A')
     await view.writeOption(2, 'B')
@@ -310,7 +310,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
     await view.buttons.should.deep.equal([])
     awareness.leave('c1')
     await settled()
-    await view.buttons.should.deep.equal(['Write the poll'])
+    await view.buttons.should.deep.equal(['Write a question'])
   })
 
   test('a draft does not replace the poll that a different person started first', async function () {
@@ -320,7 +320,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
       <template><PollView @poll={{poll}} @user="ana" @awareness={{awareness}} /></template>,
     )
     const view = new PollHarness(ember())
-    await view.press('Write the poll')
+    await view.press('Write a question')
     await view.writeQuestion('Which room?')
     await view.writeOption(1, 'A')
     await view.writeOption(2, 'B')
@@ -505,7 +505,7 @@ module('Ember | <Inlay::Poll>', function (hooks) {
       await view.writeOption(1, 'A')
       await view.writeOption(2, 'B')
     }
-    await view.press('Write the poll')
+    await view.press('Write a question')
     await write('First?')
     await view.press('Start the poll')
     await logged().text.should.equal('"First?"')

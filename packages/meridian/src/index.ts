@@ -243,6 +243,50 @@ export function sameCamera(a: Camera, b: Camera): boolean {
   )
 }
 
+/** The size of the world in pixels at zoom 0 (MapLibre). */
+const WORLD = 512
+
+/** The share of the map that a feature fills at most, after the map moves to it. */
+const FILL = 0.6
+
+/** The place of a latitude in the Mercator projection: 0 at the north end, 1 at the south end. */
+function mercator(lat: number): number {
+  const angle = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180
+  return (1 - Math.log(Math.tan(angle) + 1 / Math.cos(angle)) / Math.PI) / 2
+}
+
+function positionsOf(geometry: MapGeometry): Position[] {
+  if (geometry.type === 'Point') return [geometry.coordinates]
+  return geometry.type === 'LineString' ? geometry.coordinates : geometry.coordinates.flat()
+}
+
+/**
+ * The camera that shows a feature at the centre of a map of `size` pixels. The zoom of `camera`
+ * stays, but a feature that is too large for it gets a smaller zoom.
+ */
+export function cameraOn(
+  feature: { geometry: MapGeometry },
+  camera: Camera,
+  size: { width: number; height: number },
+): Camera {
+  const positions = positionsOf(feature.geometry)
+  const lngs = positions.map(([lng = 0]) => lng)
+  const ys = positions.map(([, lat = 0]) => mercator(lat))
+  const [west, east] = [Math.min(...lngs), Math.max(...lngs)]
+  const [north, south] = [Math.min(...ys), Math.max(...ys)]
+  const wide = ((east - west) / 360) * WORLD
+  const high = (south - north) * WORLD
+  const fit = Math.log2(Math.min((size.width * FILL) / wide, (size.height * FILL) / high))
+  const middle = (north + south) / 2
+  return {
+    ...camera,
+    lng: (west + east) / 2,
+    lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * middle))) * 180) / Math.PI,
+    // A point has no size, so its `fit` is not a finite number.
+    zoom: Math.max(0, Number.isFinite(fit) ? Math.min(camera.zoom, fit) : camera.zoom),
+  }
+}
+
 /** True for a move event of MapLibre that the user made. A move that the code made has none. */
 export function isUserMove(event: { originalEvent?: unknown }): boolean {
   return event.originalEvent !== undefined && event.originalEvent !== null

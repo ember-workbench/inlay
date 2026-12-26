@@ -13,8 +13,8 @@ panes of one page cannot both use one camera.
 
 ## Try a call in this page
 
-1. In the pane of Ana, let the browser use your camera, then click **Join now**.
-2. In the pane of Ben, click **Join now**.
+1. In the pane of Ana, let the browser use your camera, then click **Join**.
+2. In the pane of Ben, click **Join**.
 3. The call of Ana shows the test pattern of Ben. The call of Ben shows your camera.
 
 If you refuse the camera, Ana can still join with no video.
@@ -32,7 +32,7 @@ If you refuse the camera, Ana can still join with no video.
 2. Click **Copy link**, then send the link to the second person.
 3. The second person opens the link in a different browser.
 4. Each person edits the document. The changes show on both screens.
-5. Each person clicks **Join now** in a pane. The call goes through the relay, so the people in the
+5. Each person clicks **Join** in a pane. The call goes through the relay, so the people in the
    two browsers see each other.
 
 A call between two different networks can need a TURN server. The demo relay may not have one.

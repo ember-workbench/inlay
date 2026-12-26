@@ -1,5 +1,9 @@
 # Present a document: the stage (design and spec)
 
+**Changed on 2026-12-26.** [ADR 0017](../../adr/0017-people-strip-of-a-presentation.md) changes the bar
+of the presenter, the stage on a phone, and what the audience can do (Look around). Where this
+page says something else, the ADR is correct.
+
 The design and the spec of "present" on the meet page. The owner approved design B ("On stage")
 on 2026-12-21. The canvas is "Inlay Meet: present a document"
 (<https://claude.ai/artifact/HrLVLFQEJbWhVT56NLY97d>).

@@ -22,8 +22,15 @@ import {
 } from '@inlay-ts/test-support'
 import { openDoc } from '@inlay-ts/core'
 import { board } from '@inlay-ts/lattice'
+import { writeSheetOps } from '@inlay-ts/lattice/sheet'
 import type { Meeting } from '@inlay-ts/core'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
+import { seedDocs } from 'docs-app/components/demo/docs'
+import { seedMap } from 'docs-app/components/demo/rich'
+import { budgetOps } from 'docs-app/components/demo/sheet-pane'
+import { seedCode, seedForm, seedOutline } from 'docs-app/components/demo/simple'
+import { seedSlides } from 'docs-app/components/demo/slides'
+import { seedWhiteboard } from 'docs-app/components/demo/whiteboard'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 
@@ -121,7 +128,7 @@ interface StageKind {
   /** A part of the content, by role or by text, and the text that a screen reader reads there. */
   part: Selector
   reads: string
-  /** Writes more content before the presentation. */
+  /** Writes the content before the presentation: a new document has nothing in it. */
   fill?: (handle: DocHandle) => void
 }
 
@@ -129,6 +136,7 @@ const STAGE_KINDS: readonly StageKind[] = [
   {
     name: 'doc',
     title: 'Doc',
+    fill: seedDocs,
     part: role('heading', { name: 'Plan for the quarter' }),
     reads: 'Plan for the quarter',
   },
@@ -147,29 +155,45 @@ const STAGE_KINDS: readonly StageKind[] = [
   {
     name: 'slides',
     title: 'Slides',
+    fill: seedSlides,
     part: text('Two people edit this deck at the same time.'),
     reads: 'Two people edit this deck at the same time.',
   },
-  { name: 'sheet', title: 'Sheet', part: role('gridcell', { name: 'Laptops' }), reads: 'Laptops' },
+  {
+    name: 'sheet',
+    title: 'Sheet',
+    // The new sheet has its rows and columns, so only the cells of the sample go in.
+    fill: handle =>
+      writeSheetOps(
+        handle,
+        budgetOps().filter(({ type }) => type !== 'addSheet'),
+      ),
+    part: role('gridcell', { name: 'Laptops' }),
+    reads: 'Laptops',
+  },
   {
     name: 'outline',
     title: 'Outline',
+    fill: seedOutline,
     part: role('treeitem', { name: 'Plan the release' }),
     reads: 'Plan the release',
   },
   {
     name: 'whiteboard',
     title: 'Whiteboard',
+    fill: seedWhiteboard,
     part: text('Read the bank feed each morning'),
     reads: 'Read the bank feed each morning',
   },
   {
     name: 'code',
     title: 'Code',
-    part: text('function add(a, b) {'),
-    reads: 'function add(a, b) {',
+    fill: seedCode,
+    // The colours of the syntax split a line in parts: this is the part of a string.
+    part: text("'./math.js'"),
+    reads: "'./math.js'",
   },
-  { name: 'map', title: 'Map', part: text('Lunch'), reads: 'Lunch' },
+  { name: 'map', title: 'Map', fill: seedMap, part: text('Lunch'), reads: 'Lunch' },
   {
     name: 'poll',
     title: 'Poll',
@@ -182,7 +206,14 @@ const STAGE_KINDS: readonly StageKind[] = [
         { id: 'thu', label: 'Thursday' },
       ]),
   },
-  { name: 'form', title: 'Form', part: role('textbox', { name: 'Title' }), reads: 'Team lunch' },
+  {
+    name: 'form',
+    title: 'Form',
+    fill: seedForm,
+    // The sample of a form has questions now, and not the two fields "Title" and "Place".
+    part: role('textbox', { name: 'Where do we eat?' }),
+    reads: 'Noodle House',
+  },
 ]
 
 /** The bytes of `bytes`, as text that a test can compare. */
@@ -218,6 +249,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
   })
 
   hooks.afterEach(() => {
+    // The page keeps the name of the person for the next visit.
+    window.localStorage.removeItem('inlay-meet-name')
     delete (globalThis as Record<string, unknown>)['JOINERY_DEVICE_POSTURE']
     window.dispatchEvent(new Event('resize'))
   })
@@ -259,6 +292,10 @@ module('Acceptance | the meet page | present a document on the stage', function 
   async function makeSlidesAndBoard() {
     await button('New slides').self.click()
     await tab('Slides').self.waitFor('visible', { timeout: TIMEOUT })
+    const deck = docs.handles.get(documentOf('Slides').doc)
+    if (!deck) throw new Error('The page did not open Slides.')
+    seedSlides(deck)
+    await settled()
     await button('New document').self.click()
     await button('New board').self.click()
     await tab('Board').self.waitFor('visible', { timeout: TIMEOUT })
@@ -278,16 +315,16 @@ module('Acceptance | the meet page | present a document on the stage', function 
       'Present',
       'Hand',
       'React',
-      'Chat',
+      'Panel',
       'More',
       'Leave',
     ])
     await presentControl().self.click()
     await menu().self.waitFor('visible', { timeout: TIMEOUT })
     await menu().rows.should.deep.equal([
-      'Slides: Open now',
-      'Board: Not open',
-      'Your screen or a window: The browser asks which one',
+      'Slides: Slides, open now',
+      'Board: Board',
+      'Your screen: Your browser asks which window',
     ])
     await a11yAudit()
     await presentControl().self.press('Escape')
@@ -297,7 +334,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
   test('with no document in the meeting, the menu has only the screen row', async function () {
     await joinAs('Ben Okafor')
     await presentControl().self.click()
-    await menu().rows.should.deep.equal(['Your screen or a window: The browser asks which one'])
+    await menu().rows.should.deep.equal(['Your screen: Your browser asks which window'])
   })
 
   test('criterion 2: a choice of Slides writes the presentation, and shows the bar, the LIVE mark and the pressed control', async function () {
@@ -312,12 +349,12 @@ module('Acceptance | the meet page | present a document on the stage', function 
     if (presentation?.name !== 'Ben Okafor' || presentation.document !== documentOf('Slides').id)
       throw new Error(`The meeting has: ${JSON.stringify(presentation)}`)
     await bar().message.should.equal('You present Slides. No other person is in the meeting.')
-    await bar().buttons.should.deep.equal(['Stop presenting'])
+    await bar().buttons.should.deep.equal(['Tools', 'Stop presenting'])
     await part('meet-live').text.should.equal('LIVE')
     await tab('Slides LIVE').self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => presentControl().self.attribute('aria-pressed'), 'true', 'aria-pressed')
     // criterion 17: the tile of the presenter has the mark.
-    await call().presenting.should.deep.equal(['Ben Okafor (you)'])
+    await call().presenting.should.deep.equal(['You'])
     await call().presentingMark.should.equal('Presenting')
     await part('meet-announce').text.should.equal('You present Slides.')
     await a11yAudit()
@@ -325,8 +362,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await presentControl().self.click()
     await menu().rows.should.deep.equal([
       'Slides: Stop presenting',
-      'Board: Not open',
-      'Your screen or a window: The browser asks which one',
+      'Board: Board',
+      'Your screen: Your browser asks which window',
     ])
     await menu().choose('Slides')
     await bar().should.be.absent()
@@ -344,10 +381,10 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await tab('Board').self.click()
     await eventually(
       () => bar().message(),
-      'You present Slides. You look at Board now.',
+      'You present Slides. No other person is in the meeting.',
       'The bar of the presenter',
     )
-    await bar().buttons.should.deep.equal(['Present this document', 'Stop presenting'])
+    await bar().buttons.should.deep.equal(['Present Board', 'Stop presenting'])
     if (meeting().presentation()?.document !== documentOf('Slides').id)
       throw new Error('A different tab changed the presentation.')
     await a11yAudit()
@@ -358,7 +395,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
       'The presented document',
     )
     await bar().message.should.equal('You present Board. No other person is in the meeting.')
-    await bar().buttons.should.deep.equal(['Stop presenting'])
+    await bar().buttons.should.deep.equal(['Tools', 'Stop presenting'])
     await bar().stop()
     await bar().should.be.absent()
   })
@@ -369,9 +406,9 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await anaPresents('Slides')
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => stage().state(), 'shown', 'The stage')
-    await stage().title.should.equal('Ana Lima presents Slides')
-    await stage().place.should.equal('Slide 1 of 3')
-    await stage().mark.should.equal('View only')
+    await stage().title.should.equal('Ana is presenting Slides.')
+    await stage().place.should.equal('Slide 1 of 3.')
+    await stage().mark.should.equal('You can look, not edit.')
     await stage().kind.should.equal('slides')
     await stage().slideTitle.should.equal('Intro')
     // The document tabs and the tools do not show.
@@ -379,10 +416,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await button('New document').should.be.absent()
     await button('New slide').should.be.absent()
     await stage().controls.should.equal(0)
-    // The mode tabs are disabled.
-    for (const name of ['Grid', 'Stage', 'Workspace'])
-      await eventually(() => tab(name).self.attribute('aria-disabled'), 'true', 'aria-disabled')
-    await tab('Grid').self.click()
+    // The modes do not show: Look around is the way out.
+    for (const name of ['Grid', 'Stage', 'Workspace']) await tab(name).should.be.absent()
     await layout().state.should.equal('workspace')
     // In the Docs tab of the panel, the Open buttons are disabled.
     await panel().open('Docs')
@@ -429,7 +464,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await makeSlidesAndBoard()
     await tab('Grid').self.click()
     await layout().state.should.equal('grid')
-    await button('Chat').self.click()
+    await button('Panel').self.click()
     await panel().should.be.absent()
     await anaPresents('Board')
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
@@ -464,9 +499,9 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await eventually(() => stage().state(), 'shown', 'The stage')
     await presentControl().self.click()
     await menu().rows.should.deep.equal([
-      'Slides: Not open',
-      'Board: Not open',
-      'Your screen or a window: The browser asks which one',
+      'Slides: Slides',
+      'Board: Board',
+      'Your screen: Your browser asks which window',
     ])
     await menu().choose('Board')
     await question().self.waitFor('visible', { timeout: TIMEOUT })
@@ -479,7 +514,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     // Cancel keeps the stage.
     await question().cancel()
     await question().should.be.absent()
-    await stage().title.should.equal('Ana Lima presents Slides')
+    await stage().title.should.equal('Ana is presenting Slides.')
     if (meeting().presentation()?.user !== ANA) throw new Error('Cancel changed the presenter.')
     // Esc closes the question, and the person stays on the stage.
     await panel().open('Docs')
@@ -528,10 +563,39 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await joinAs('Chidi Mensah', 'grid')
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => stage().state(), 'shown', 'The stage')
-    await stage().title.should.equal('Ana Lima presents Slides')
+    await stage().title.should.equal('Ana is presenting Slides.')
     await layout().state.should.equal('workspace')
     await anaStops()
     await layout().state.should.equal('grid')
+  })
+
+  test('Look around leaves the stage, keeps the presentation, and has a way back', async function () {
+    await joinAs('Ben Okafor')
+    await makeSlidesAndBoard()
+    await tab('Board').self.click()
+    await anaPresents('Slides')
+    await eventually(() => stage().state(), 'shown', 'The stage')
+    await stage().lookAround()
+    await stage().should.be.absent()
+    await part('meet-around').text.should.contain('Ana is presenting Slides.')
+    // The modes and the documents are there again. The presentation goes on.
+    await tab('Workspace').self.waitFor('visible', { timeout: TIMEOUT })
+    await eventually(() => part('meet-document').self.attribute('data-kind'), 'board', 'The tab')
+    if (meeting().presentation()?.user !== ANA) throw new Error('The presentation stopped.')
+    // The presented document cannot change here: the page says where to see it.
+    await tab('Slides').self.click()
+    await part('meet-document').should.be.absent()
+    await a11yAudit()
+    // Ana presents a different document: the person stays where they are.
+    await anaPresents('Board')
+    await part('meet-around').text.should.contain('Ana is presenting Board.')
+    await stage().should.be.absent()
+    await button('Back to the presentation').self.click()
+    await eventually(() => stage().state(), 'shown', 'The stage')
+    await stage().title.should.equal('Ana is presenting Board.')
+    await stage().lookAround()
+    await anaStops()
+    await part('meet-around').should.be.absent()
   })
 
   test('criterion 14: a screen share stops the presentation of the same person', async function () {
@@ -547,9 +611,9 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await eventually(() => presentControl().self.attribute('aria-pressed'), 'true', 'aria-pressed')
     await presentControl().self.click()
     await menu().rows.should.deep.equal([
-      'Slides: Open now',
-      'Board: Not open',
-      'Your screen or a window: Stop sharing',
+      'Slides: Slides, open now',
+      'Board: Board',
+      'Your screen: Stop sharing',
     ])
   })
 
@@ -564,7 +628,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => stage().state(), 'failed', 'The stage')
     await stage().message.should.equal('The relay did not give the document. Retry')
-    await stage().title.should.equal('Ana Lima presents Slides')
+    await stage().title.should.equal('Ana is presenting Slides.')
     await a11yAudit()
     docs.refuse.clear()
     await stage().retry()
@@ -594,8 +658,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
     for (const [, title, kind] of KINDS) {
       await anaPresents(title)
       await eventually(() => stage().kind(), kind, `The stage of ${title}`)
-      await stage().title.should.equal(`Ana Lima presents ${title}`)
-      await stage().mark.should.equal('View only')
+      await stage().title.should.equal(`Ana is presenting ${title}.`)
+      await stage().mark.should.equal('You can look, not edit.')
       // The sheet loads in a worker after the stage shows: count its controls after the load.
       if (kind === 'sheet')
         await eventually(

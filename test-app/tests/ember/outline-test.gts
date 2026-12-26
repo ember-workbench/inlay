@@ -5,7 +5,8 @@ import { ember } from '@harnessed-ts/ember'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { Outline, PresenceRing } from '@inlay-ts/ember'
-import { MemoryAwareness, MemoryMap, records } from '@inlay-ts/core'
+import type { OutlineAction, OutlineControls } from '@inlay-ts/ember'
+import { MemoryAwareness, MemoryMap, RecordHistory, records } from '@inlay-ts/core'
 import { InlayHarness, OutlineHarness, PresenceRingHarness } from '@inlay-ts/test-support'
 
 /** Counts the reads of a map. `show(max)` shows `under` when the count is under `max`. */
@@ -125,7 +126,6 @@ module('Ember | <Inlay::Outline>', function (hooks) {
       ['Build', 'ArrowDown'],
       ['Build', 'ArrowRight'],
       ['Build', 'ArrowLeft'],
-      ['Build', 'Enter'],
     ] as const)
       await tree.press(item, key)
     await tree.lines.should.deep.equal(lines)
@@ -167,9 +167,9 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     )
     const tree = new OutlineHarness(ember())
     await tree.focus('Plan')
-    await new PresenceRingHarness(ember()).nth(1).names.should.deep.equal(['Ben'])
+    await (await tree.item('Build')).people.should.deep.equal(['Ben'])
     await tree.selected.should.equal('Plan')
-    await new PresenceRingHarness(ember()).nth(0).names.should.deep.equal([])
+    await (await tree.item('Plan')).people.should.deep.equal([])
   })
 
   test('renders and moves 300 items with few reads of the map (review 5)', async function () {
@@ -272,5 +272,163 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     page.open = false
     await settled()
     await ring.names.should.deep.equal([])
+  })
+
+  test('Enter starts an edit and adds an item, Tab moves it in, and Escape ends the edit', async function () {
+    const items = outline('Plan', 'Build')
+    await render(<template><Outline @records={{items}} @label="Release" /></template>)
+    const tree = new OutlineHarness(ember())
+    await tree.press('Plan', 'Enter')
+    await tree.editing.should.equal('Plan')
+    await tree.write('Plan the release')
+    await tree.key('Enter')
+    await tree.editing.should.equal('')
+    await tree.write('Write the PRD')
+    await tree.key('Tab')
+    await tree.lines.should.deep.equal(['Plan the release', '  Write the PRD', 'Build'])
+    // The edit goes on after the move.
+    await tree.editing.should.equal('Write the PRD')
+    await tree.key('Enter')
+    await tree.write('Write the ADR')
+    await tree.key('Shift+Tab')
+    await tree.key('Escape')
+    await tree.editing.should.be.null()
+    await tree.selected.should.equal('Write the ADR')
+    await tree.lines.should.deep.equal([
+      'Plan the release',
+      '  Write the PRD',
+      'Write the ADR',
+      'Build',
+    ])
+  })
+
+  test('Enter on an open item adds its first child, and an item with no text goes away', async function () {
+    const items = outline('Plan', 'Build')
+    items.put({ id: 'Spec', title: 'Spec' }, { parent: 'Plan' })
+    await render(<template><Outline @records={{items}} @label="Release" /></template>)
+    const tree = new OutlineHarness(ember())
+    await (await tree.item('Plan')).edit()
+    await tree.key('Enter')
+    await tree.lines.should.deep.equal(['Plan', '  ', '  Spec', 'Build'])
+    await tree.key('Escape')
+    await tree.lines.should.deep.equal(['Plan', '  Spec', 'Build'])
+    // A person empties an item that has items inside: it stays, so nothing inside goes.
+    await (await tree.item('Plan')).edit()
+    await tree.write('')
+    await tree.key('Backspace')
+    await tree.key('Escape')
+    await tree.lines.should.deep.equal(['', '  Spec', 'Build'])
+  })
+
+  test('Delete removes the item and the items inside it, and one undo gives them back', async function () {
+    const history = new RecordHistory(new MemoryMap())
+    const items = records(history.map)
+    history.step(() => {
+      items.put({ id: 'plan', title: 'Plan' })
+      items.put({ id: 'spec', title: 'Spec' }, { parent: 'plan' })
+      items.put({ id: 'mock', title: 'Mock' }, { parent: 'spec' })
+      items.put({ id: 'build', title: 'Build' })
+    })
+    await render(
+      <template><Outline @records={{items}} @label="Release" @history={{history}} /></template>,
+    )
+    const tree = new OutlineHarness(ember())
+    await tree.press('Plan', 'Delete')
+    await tree.lines.should.deep.equal(['Build'])
+    await tree.selected.should.equal('Build')
+    history.undo()
+    await settled()
+    await tree.lines.should.deep.equal(['Plan', '  Spec', '    Mock', 'Build'])
+
+    // A new item and its first text are one step.
+    await tree.press('Build', 'Enter')
+    await tree.key('Enter')
+    await tree.write('Ship')
+    await tree.key('Escape')
+    await tree.titles.should.contain('Ship')
+    history.undo()
+    await settled()
+    await tree.lines.should.deep.equal(['Plan', '  Spec', '    Mock', 'Build'])
+  })
+
+  test('an item with items inside has a chevron, and a closed one shows its count', async function () {
+    const items = outline('Plan', 'Build')
+    items.put({ id: 'Spec', title: 'Spec' }, { parent: 'Plan' })
+    items.put({ id: 'Mock', title: 'Mock' }, { parent: 'Plan' })
+    await render(<template><Outline @records={{items}} @label="Release" /></template>)
+    const tree = new OutlineHarness(ember())
+    const plan = await tree.item('Plan')
+    await plan.hasToggle.should.equal(true)
+    await (await tree.item('Build')).hasToggle.should.equal(false)
+    await plan.toggle()
+    await tree.lines.should.deep.equal(['Plan', 'Build'])
+    await plan.text.should.contain('2 items')
+    await plan.toggle()
+    await tree.lines.should.deep.equal(['Plan', '  Spec', '  Mock', 'Build'])
+  })
+
+  test('the app runs the actions of the outline on the item with the focus', async function () {
+    const items = outline('A', 'B', 'C')
+    let controls: OutlineControls | undefined
+    const take = (given: OutlineControls) => (controls = given)
+    await render(
+      <template><Outline @records={{items}} @label="Letters" @onReady={{take}} /></template>,
+    )
+    const tree = new OutlineHarness(ember())
+    const run = async (action: OutlineAction) => {
+      controls?.run(action)
+      await settled()
+    }
+    // With no focus yet, there is no item to move.
+    await run('up')
+    await tree.lines.should.deep.equal(['A', 'B', 'C'])
+    await tree.focus('C')
+    await run('up')
+    await tree.lines.should.deep.equal(['A', 'C', 'B'])
+    await run('in')
+    await tree.lines.should.deep.equal(['A', '  C', 'B'])
+    await run('out')
+    await run('down')
+    await tree.lines.should.deep.equal(['A', 'B', 'C'])
+    if (controls?.can('down')) throw new Error('The last item cannot move down.')
+    controls?.add()
+    await settled()
+    await tree.editing.should.equal('')
+    await tree.write('D')
+    await tree.key('Escape')
+    await tree.lines.should.deep.equal(['A', 'B', 'C', 'D'])
+    await run('delete')
+    await tree.lines.should.deep.equal(['A', 'B', 'C'])
+  })
+
+  test('with @readOnly, a person cannot edit, add or delete an item', async function () {
+    const items = outline('Plan', 'Build')
+    await render(
+      <template><Outline @records={{items}} @label="Release" @readOnly={{true}} /></template>,
+    )
+    const tree = new OutlineHarness(ember())
+    await tree.press('Plan', 'Enter')
+    await (await tree.item('Plan')).edit()
+    await tree.press('Plan', 'Delete')
+    await tree.editing.should.be.null()
+    await tree.lines.should.deep.equal(['Plan', 'Build'])
+  })
+
+  test('the name tag of a different person has the first name, and it goes with the person', async function () {
+    const items = outline('Plan', 'Build')
+    const awareness = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    awareness.peer('c2', {
+      user: { id: 'ben', name: 'Ben Okafor', color: '#b91c1c' },
+      selection: { kind: 'outline', ids: ['Build'] },
+    })
+    await render(
+      <template><Outline @records={{items}} @label="Release" @awareness={{awareness}} /></template>,
+    )
+    const tree = new OutlineHarness(ember())
+    await (await tree.item('Build')).people.should.deep.equal(['Ben'])
+    await (await tree.item('Plan')).people.should.deep.equal([])
+    awareness.leave('c2')
+    await settled()
+    await (await tree.item('Build')).people.should.deep.equal([])
   })
 })

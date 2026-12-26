@@ -19,7 +19,7 @@ export function designSetup(sample: string | undefined): {
   draft: SetupDraft
   agent: ScriptedSetupAgent
 } {
-  const draft = new SetupDraft()
+  const draft = new SetupDraft({ zone: 'America/New_York' })
   const agent = new ScriptedSetupAgent({ library: SETUP_LIBRARY, today: '2026-12-17' })
   for (const answer of DESIGN_ANSWERS) void agent.answer(answer, draft)
   const drop = SAMPLE_DROPS.find(entry => entry.id === sample)

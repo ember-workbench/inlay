@@ -100,14 +100,21 @@ test('a copy installs the Inlay packages at the version of this release', () => 
   assert.ok(manifest.items['map-follow'].dependencies.includes('@inlay-ts/meridian'))
 })
 
-test('add outline copies the outline and the presence ring into app/inlay', async () => {
+test('add outline copies the outline and the files that it imports into app/inlay', async () => {
   const { cwd, installs, out } = await add('outline')
-  assertCopied(cwd, ['components/inlay/outline.gts', 'components/inlay/presence-ring.gts'])
+  assertCopied(cwd, ['components/inlay/outline.gts', 'outline.css', 'ink.ts'])
   assert.ok(existsSync(join(cwd, 'inlay.json')))
   assert.equal(installs[0].pm, 'npm')
   assert.ok(installs[0].specs.includes(`@inlay-ts/core@^${version('core')}`))
   assert.ok(installs[0].specs.some(spec => spec.startsWith('@ember-joinery/ember@')))
   assert.match(out, /joinery\.css/)
+})
+
+test('the landing page shows the files that add outline creates', async () => {
+  const { out } = await add('outline')
+  const page = readFileSync(join(root, 'docs/site/index.html'), 'utf8')
+  const created = text => text.match(/^Created \S+?(?=<|$)/gm)
+  assert.deepEqual(created(page), created(out))
 })
 
 test('add slides copies the follow statechart that the slides import', async () => {

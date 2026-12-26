@@ -51,13 +51,17 @@
 
   <!-- The notices. -->
   <p class="mp-note" data-when="meeting.unavailable">
-    The relay did not give the meeting of this room. The call still works, but the chat and the
-    workspace are locked.
-    <button type="button" class="sd-btn small" data-send="retryMeeting">Retry</button>
+    <b>The chat and the documents did not open</b> The call still works.
+    <button type="button" class="sd-btn small" data-send="retryMeeting">Try again</button>
   </p>
   <p class="mp-note" data-when="page.joining">Joining the meeting.</p>
-  <p class="mp-note" data-when="page.reconnecting">The connection dropped. Reconnecting.</p>
-  <p class="mp-note" data-when="screen.refused">The screen share did not start.</p>
+  <p class="mp-note" data-when="page.reconnecting">
+    <b>Reconnecting</b> You can still read and type. It syncs when you are back.
+  </p>
+  <p class="mp-note" data-when="screen.refused">
+    <b>Your screen was not shared</b> The browser said no, or you closed its window.
+    <button type="button" class="sd-btn small" data-send="shareScreen">Try again</button>
+  </p>
   <!-- The take-over question, above the stage. -->
   <p class="mp-note mp-accent" data-when="presentation.takeOverAsked">
     <b><span data-text="Presenter"></span> now.</b>
@@ -67,7 +71,7 @@
     <span class="mp-muted">Esc closes the question.</span>
   </p>
   <p class="mp-note mp-danger" data-when="muteRequest.asked">
-    A host asks you to mute.
+    <b>A host asks you to mute</b> The others hear you until you do.
     <button type="button" class="sd-btn small primary" data-send="acceptMuteRequest">
       Mute now
     </button>
@@ -77,8 +81,8 @@
   <!-- No room. -->
   <section class="mp-center" data-when="page.home">
     <h3>No room yet</h3>
-    <p class="mp-muted">Start a room, then send its link to the other people.</p>
-    <button type="button" class="sd-btn primary" data-send="startRoom">Start a room</button>
+    <p class="mp-muted">Start now, then send its link to the other people.</p>
+    <button type="button" class="sd-btn primary" data-send="startRoom">Start now</button>
   </section>
 
   <!-- The join screen. -->
@@ -118,12 +122,12 @@
       </div>
     </div>
     <div class="mp-form">
-      <h3>Ready to join?</h3>
+      <h3>Your meeting</h3>
       <p class="mp-muted" data-when="microphone.blocked camera.blocked">
         The browser gives no camera or no microphone. You can join without them.
       </p>
       <label>Your name <input type="text" value="Dara Park" /></label>
-      <button type="button" class="sd-btn primary" data-send="join">Join now</button>
+      <button type="button" class="sd-btn primary" data-send="join">Join</button>
     </div>
   </section>
 
@@ -263,7 +267,7 @@
           <p class="mp-muted" data-when="document.opening">The relay opens the document.</p>
           <div class="mp-tile mp-big" data-when="document.open">The document of the meeting</div>
           <p class="mp-note mp-danger" data-when="document.failed">
-            The relay did not give the document. A room has up to 16 documents.
+            <b>The document did not open</b> A room holds up to 16 documents.
           </p>
         </div>
       </div>
@@ -382,10 +386,10 @@
   <!-- The end screens. -->
   <section class="mp-center" data-when="page.left">
     <h3>You left the meeting</h3>
-    <p class="mp-muted">The camera and the microphone are off.</p>
+    <p class="mp-muted">Your camera and microphone are off.</p>
     <div class="mp-row">
       <button type="button" class="sd-btn primary" data-send="joinAgain">Join again</button>
-      <button type="button" class="sd-btn" data-send="startRoom">Start a new room</button>
+      <button type="button" class="sd-btn" data-send="startRoom">Start a new meeting</button>
     </div>
   </section>
   <section class="mp-center" data-when="page.unavailable">
@@ -393,15 +397,15 @@
     <p class="mp-muted">The relay gave no call to this page.</p>
     <div class="mp-row">
       <button type="button" class="sd-btn primary" data-send="joinAgain">Join again</button>
-      <button type="button" class="sd-btn" data-send="startRoom">Start a new room</button>
+      <button type="button" class="sd-btn" data-send="startRoom">Start a new meeting</button>
     </div>
   </section>
   <section class="mp-center" data-when="page.full">
-    <h3>This meeting is full</h3>
+    <h3>Four people are in this room</h3>
     <p class="mp-muted">A meeting takes up to 4 people now.</p>
     <div class="mp-row">
       <button type="button" class="sd-btn primary" data-send="tryAgain">Try again</button>
-      <button type="button" class="sd-btn" data-send="startRoom">Start a new room</button>
+      <button type="button" class="sd-btn" data-send="startRoom">Start a new meeting</button>
     </div>
   </section>
 </div>
