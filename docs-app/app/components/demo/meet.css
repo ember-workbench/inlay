@@ -651,6 +651,11 @@ body:has(.meet-page) {
   --inlay-meeting-speaking-mark: var(--meet-speaking);
 }
 
+/* The call touches the edges of the page. */
+.meet-page .meet-call {
+  border-radius: 0 !important;
+}
+
 .meet-page .meet-call figure {
   container-type: inline-size;
   border-radius: 0 !important;
@@ -1561,7 +1566,11 @@ body:has(.meet-page) {
     justify-content: flex-start;
   }
 
-  .meet-page .meet-layout[data-state='workspace'] .meet-controls button:not(.meet-devices) {
+  /* The rows of a menu are in the bar too, and they have the width of their menu. */
+  .meet-page
+    .meet-layout[data-state='workspace']
+    .meet-controls
+    button:not(.meet-devices, .meet-menu *, [data-inlay-meeting-menu] *) {
     width: 4rem;
   }
 
@@ -1957,6 +1966,28 @@ body:has(.meet-page) {
 
   .meet-layout[data-state='workspace'] .meet-call figure {
     --meet-face: 2.5rem;
+  }
+
+  /* A tile of the strip has room for the face and the name. The actions of a tile are in the grid
+     and on the stage, and a raised hand is its icon only. The mark keeps its name. */
+  .meet-page .meet-layout[data-state='workspace'] .meet-call [data-inlay-meeting-tile-actions] {
+    display: none !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call [data-inlay-meeting-tile-marks] {
+    inset: 0.25rem 0.25rem auto auto !important;
+  }
+
+  .meet-layout[data-state='workspace'] .meet-call [data-inlay-meeting-tile-marks] > [data-text] {
+    padding: 0.25rem !important;
+  }
+
+  .meet-layout[data-state='workspace']
+    .meet-call
+    [data-inlay-meeting-tile-marks]
+    > [data-text]
+    > span {
+    display: none;
   }
 
   .meet-page

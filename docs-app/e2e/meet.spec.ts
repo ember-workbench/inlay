@@ -1034,6 +1034,7 @@ test.describe('on a phone', () => {
     const ben = await person(browser, link, 'Ben')
     const cy = await person(browser, link, 'Cy')
     await expect(tiles(page)).toHaveCount(3)
+    await control(ben, 'Raise hand').click()
     await mode(page, 'Workspace').click()
     await noSideScroll(page)
     // The strip is 88 px high, and the people share the width of the screen.
@@ -1041,7 +1042,12 @@ test.describe('on a phone', () => {
       const { width, height } = await box(one)
       expect(Math.abs(height - 88)).toBeLessThanOrEqual(1)
       expect(Math.abs(width - 130)).toBeLessThanOrEqual(1)
+      await expect(one.locator('[data-inlay-meeting-tile-actions]')).toBeHidden()
     }
+    // A raised hand is one icon in the corner: it does not cover the face.
+    const hand = page.getByRole('figure', { name: 'Ben' }).getByRole('img', { name: 'Hand raised' })
+    await expect(hand).toBeVisible()
+    expect((await box(hand)).width).toBeLessThanOrEqual(32)
     const tile = await box(tiles(page).first())
 
     const kinds = page.getByRole('button', { name: /^New / })
