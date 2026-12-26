@@ -177,11 +177,9 @@ export default class MapPane extends Component<MapPaneSignature> {
 
   /** A click on a row: the feature is selected in Draw, and the map moves to it. */
   select = (follow: MapFollowApi, feature: StoredFeature) => {
-    if (!this.args.readOnly) {
-      this.mode = 'select'
-      this.#draw?.selectFeature(feature.id)
-      follow.onSelect(feature)
-    }
+    this.mode = 'select'
+    this.#draw?.selectFeature(feature.id)
+    follow.onSelect(feature)
     follow.show(feature)
   }
 
@@ -263,7 +261,7 @@ export default class MapPane extends Component<MapPaneSignature> {
             @features={{this.listed}}
             @mode={{this.mode}}
             @onMode={{this.choose}}
-            @onSelect={{fn this.select follow}}
+            @onSelect={{unless @readOnly (fn this.select follow)}}
             @onDelete={{fn this.remove follow}}
             @readOnly={{@readOnly}}
           />

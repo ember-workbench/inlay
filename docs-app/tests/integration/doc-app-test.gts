@@ -56,11 +56,11 @@ module('Integration | the Docs app', function (hooks) {
 
   test('the comments open from a button, and the text has the full window before that', async function () {
     await renderOffline()
-    await commentsOf(ANA).self.count.should.equal(0)
+    await commentsOf(ANA).should.be.absent()
     await windowOf(ANA).press('Comment')
     await commentsOf(ANA).text.should.contain('No comments')
     await windowOf(ANA).press('Comment')
-    await commentsOf(ANA).self.count.should.equal(0)
+    await commentsOf(ANA).should.be.absent()
   })
 
   test('a comment of Ana marks its text for Ben, and Ben answers and resolves it', async function () {
@@ -100,7 +100,7 @@ module('Integration | the Docs app', function (hooks) {
         ember(),
         role('button', { name: '2 comments' }),
         pane,
-      ).self.count.should.equal(1)
+      ).text.should.equal('2 comments')
     }
   })
 
@@ -124,6 +124,6 @@ module('Integration | the Docs app', function (hooks) {
       'Nothing written yet',
     )
     await textOf(ANA).fill('The first line')
-    await InlayHarness.at(ember(), testId('doc-empty'), ANA).self.count.should.equal(0)
+    await InlayHarness.at(ember(), testId('doc-empty'), ANA).should.be.absent()
   })
 })

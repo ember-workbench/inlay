@@ -470,10 +470,10 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     const map = new MapHarness(ember())
     await map.fault.should.equal('')
     // One picture that is lost is not a map that did not load.
-    yielded.api!.onError({ error: new Error('a picture'), tile: {} })
+    yielded.api!.onError({ type: 'error', error: new Error('a picture'), tile: {} })
     await settled()
     await map.fault.should.equal('')
-    yielded.api!.onError({ error: new Error('the style') })
+    yielded.api!.onError({ type: 'error', error: new Error('the style') })
     await settled()
     await map.fault.should.equal('The map did not load')
     assert.true(yielded.api!.failed)

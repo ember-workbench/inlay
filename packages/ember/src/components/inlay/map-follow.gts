@@ -53,6 +53,8 @@ export interface MapFollowApi {
 
 /** An error event of MapLibre. An error of one picture has its `tile`. */
 export interface MapErrorEvent {
+  /** `error` for an event of a map that runs. A map that cannot start has no event. */
+  type?: string | undefined
   error?: unknown
   tile?: unknown
 }
@@ -102,6 +104,8 @@ export default class MapFollow extends Component<MapFollowSignature> {
   @tracked private map: PointerSource | undefined
   /** True when the map did not load. */
   @tracked failed = false
+  /** False for a map that cannot start, for example with no WebGL: a new try does not help. */
+  @tracked private running = true
   /** The number of pictures that did not load since the start or the last try. */
   #lost = 0
   readonly machine: FollowMachine
@@ -234,8 +238,13 @@ export default class MapFollow extends Component<MapFollowSignature> {
   }
 
   onError = (event: MapErrorEvent) => {
+    if (event.type === undefined) this.running = false
     this.#lost += event.tile === undefined ? LOST_PICTURES : 1
     if (this.#lost >= LOST_PICTURES) this.failed = true
+  }
+
+  get canRetry(): boolean {
+    return this.failed && this.running
   }
 
   retry = () => {
@@ -311,7 +320,7 @@ export default class MapFollow extends Component<MapFollowSignature> {
             this.failed
             'The map did not load'
           }}</span>
-        {{#if this.failed}}
+        {{#if this.canRetry}}
           <Button
             @variant='outline'
             @size='sm'

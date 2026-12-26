@@ -92,7 +92,7 @@ module('Integration | the Map app', function (hooks) {
     await empty.text.should.contain('Nothing on the map yet')
     await windowOf(ANA).press('Add a point')
     await listOf(ANA).pressed.should.deep.equal(['Point'])
-    await empty.self.count.should.equal(0)
+    await empty.should.be.absent()
   })
 
   test('a map that does not load says so, and the list keeps the features', async function () {
