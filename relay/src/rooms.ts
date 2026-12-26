@@ -3,6 +3,7 @@
 // 24 hours, and purges its documents.
 import type { PgQueryable } from '@dovetail-ts/server/postgres'
 import type { RoomArchive } from './archive.ts'
+import { textOf } from './log.ts'
 
 /** The names of the rooms that the relay accepts. */
 export const ROOM = /^inlay-demo:[a-z0-9-]{8,64}$/
@@ -209,8 +210,8 @@ export class Rooms {
       try {
         await this.archive.archive(room)
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        this.archive.log(`${room}: the archive failed, and the documents stay. ${message}`)
+        const text = `the archive failed, and the documents stay. ${textOf(error)}`
+        this.archive.logRoom(room, text)
         return
       }
     }

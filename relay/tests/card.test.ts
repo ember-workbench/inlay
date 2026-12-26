@@ -57,6 +57,15 @@ describe('the text and the colours of a card', () => {
     ['a longer brand', { brand: 'x'.repeat(81) }, 'The brand is too long.'],
     ['a brand that is not text', { brand: undefined }, 'The brand is too long.'],
     [
+      'each character that the database can keep',
+      { title: 'a\u0001\n\uffff \u{1f600}' },
+      undefined,
+    ],
+    ['a title with U+0000', { title: 'a\0b' }, 'The title has a character that is not text.'],
+    ['a brand with U+0000', { brand: '\0' }, 'The brand has a character that is not text.'],
+    ['half a pair in a title', { title: 'a\ud83d' }, 'The title has a character that is not text.'],
+    ['half a pair in a brand', { brand: '\ude00a' }, 'The brand has a character that is not text.'],
+    [
       'the name of a colour',
       { colours: { ...colours, accent: 'red' } },
       'A colour is not a hex colour.',

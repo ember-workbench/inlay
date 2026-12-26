@@ -182,6 +182,26 @@ test('a turn that stops during a load gives the error of the browser', async () 
   await assert.rejects(report, /^Error: closed$/)
 })
 
+test('the browser starts with the proxy for its pages and calls, and looks up no name', async () => {
+  let args: string[] = []
+  const inspector = browserInspector({
+    resolve: () => Promise.resolve(['1.1.1.1']),
+    launch: given => {
+      args = given
+      return Promise.reject(new Error('no browser'))
+    },
+  })
+  const signal = new AbortController().signal
+  await assert.rejects(inspector.inspect(new URL('https://a.test/'), signal), /no browser/)
+  assert.match(args[0]!, /^--proxy-server=http:\/\/127\.0\.0\.1:\d+$/)
+  assert.deepEqual(args.slice(1), [
+    '--proxy-bypass-list=<-loopback>',
+    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+    '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
+  ])
+})
+
 test('a browser that does not start gives its error', async () => {
   const inspector = browserInspector({
     resolve: () => Promise.resolve(['1.1.1.1']),

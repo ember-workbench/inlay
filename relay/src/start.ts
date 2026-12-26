@@ -5,9 +5,10 @@ import pg from 'pg'
 import { migrate, pgListener } from '@dovetail-ts/server/postgres'
 import { RoomArchive } from './archive.ts'
 import { bucketStore, openBucket, postgresStore } from './archive-store.ts'
+import { forLog } from './log.ts'
 import { createRelay } from './relay.ts'
 import { cachedIndex } from './share.ts'
-import type { Relay } from './relay.ts'
+import type { Relay, RelayOptions } from './relay.ts'
 import type { RelayEnv } from './env.ts'
 import { Rooms } from './rooms.ts'
 
@@ -17,10 +18,27 @@ export interface StartedRelay {
   close(): Promise<void>
 }
 
+/** The open connections of a relay, and its archive. */
+type Connections = Required<Pick<RelayOptions, 'db' | 'listener' | 'archive'>>
+
+/**
+ * The relay of `env` on `connections`. It gives no `onError`: `createRelay` calls `forLog` one time
+ * for each error, and writes it with `console.error`.
+ */
+export function relayOf(env: RelayEnv, connections: Connections): Promise<Relay> {
+  const { cronSecret, iceServers, meetOrigin, meetIndexUrl } = env
+  return createRelay({
+    ...connections,
+    cronSecret,
+    iceServers,
+    meetOrigin,
+    ...(meetIndexUrl ? { meetIndex: cachedIndex(meetIndexUrl) } : {}),
+  })
+}
+
 export async function startRelay(env: RelayEnv): Promise<StartedRelay> {
-  const { url, listenUrl, cronSecret, iceServers, archiveRetentionMs, archiveMaxBytes } = env
-  const { archiveBucket } = env
-  const onError = (error: unknown) => console.error(error)
+  const { url, listenUrl, archiveBucket, archiveRetentionMs, archiveMaxBytes } = env
+  const onError = (error: unknown) => console.error(forLog(error))
 
   const db = new pg.Pool({ connectionString: url, max: 5 })
   db.on('error', onError)
@@ -43,16 +61,7 @@ export async function startRelay(env: RelayEnv): Promise<StartedRelay> {
     { onError },
   )
 
-  const relay = await createRelay({
-    db,
-    listener,
-    cronSecret,
-    iceServers,
-    archive,
-    onError,
-    meetOrigin: env.meetOrigin,
-    ...(env.meetIndexUrl ? { meetIndex: cachedIndex(env.meetIndexUrl) } : {}),
-  })
+  const relay = await relayOf(env, { db, listener, archive })
   return {
     relay,
     close: async () => {

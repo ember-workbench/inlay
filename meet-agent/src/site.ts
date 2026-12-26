@@ -2,7 +2,7 @@
 //
 // The guard: the address must be public (`publicSiteAddress`), and the browser reaches the
 // network only through `guardProxy`, which connects only to public addresses on ports 80 and
-// 443. A load stops after 15 s.
+// 443. This includes WebRTC and the look-up of names. A load stops after 15 s.
 import { lookup } from 'node:dns/promises'
 import { once } from 'node:events'
 import { createServer, request as httpRequest } from 'node:http'
@@ -336,8 +336,17 @@ const startBrowser = async (
   options: BrowserInspectorOptions,
   proxy: GuardProxy,
 ): Promise<Browser> =>
-  // `<-loopback>` sends the names of the loopback through the proxy too, which refuses them.
-  options.launch([`--proxy-server=${proxy.server}`, '--proxy-bypass-list=<-loopback>'])
+  options.launch([
+    `--proxy-server=${proxy.server}`,
+    // `<-loopback>` sends the names of the loopback through the proxy too, which refuses them.
+    '--proxy-bypass-list=<-loopback>',
+    // WebRTC uses the proxy too, or it does not connect. The headless shell of Chromium reads the
+    // first name of this switch, and the full Chromium reads the second one.
+    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+    // The proxy looks up each name. The browser asks no name server.
+    '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
+  ])
 
 /** Opens `url` in a new context of `browser` and reads the page. */
 async function loadReport(browser: Browser, url: URL, timeout: number): Promise<SiteReport> {
