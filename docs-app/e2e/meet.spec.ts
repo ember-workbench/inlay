@@ -431,13 +431,19 @@ test('the camera has a sharp picture, and the content of a doc fills its pane', 
   await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
   await page.getByRole('button', { name: 'New doc', exact: true }).click()
   const pane = await box(page.locator('[data-test-meet-document][data-kind="text"]'))
-  // The page has no margin: it starts at the left edge of the pane, and the comments at its side
-  // end at the right edge.
-  const sheet = await box(page.locator('.demo-docs-page'))
-  const comments = await box(page.locator('.demo-comments'))
-  expect(Math.abs(sheet.x - pane.x)).toBeLessThan(2)
-  expect(comments.x - (sheet.x + sheet.width)).toBeLessThanOrEqual(16)
+  // The page has no margin: it goes from the left edge of the pane to the right edge.
+  const edges = async () => {
+    const sheet = await box(page.locator('.demo-docs-page'))
+    return [sheet.x - pane.x, pane.x + pane.width - (sheet.x + sheet.width)].map(Math.round)
+  }
+  expect(await edges()).toEqual([0, 0])
+  // The comments open at the right edge, beside the page.
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
+  const comments = await box(page.getByRole('complementary', { name: /^Comments of/ }))
   expect(Math.abs(comments.x + comments.width - (pane.x + pane.width))).toBeLessThan(2)
+  const [start = 0, end = 0] = await edges()
+  expect(start).toBe(0)
+  expect(Math.abs(end - comments.width)).toBeLessThan(2)
 })
 
 test.describe('one interface in each mode', () => {
