@@ -54,6 +54,38 @@ const box = async (locator: Locator) => {
   return found
 }
 
+/**
+ * Waits for the end of the animations of an element and of its parents, for example the zoom of a
+ * menu that opens. Its box is final only then. An animation that does not end is an error.
+ */
+const still = (locator: Locator) =>
+  locator.evaluate(async element => {
+    const running = () => {
+      const all: Animation[] = []
+      for (let one: Element | null = element; one; one = one.parentElement)
+        all.push(...one.getAnimations())
+      return all.filter(({ playState }) => playState !== 'finished')
+    }
+    const end = performance.now() + 5000
+    while (running().length > 0) {
+      if (performance.now() > end) {
+        const names = running().map(one => {
+          const name = 'animationName' in one ? one.animationName : 'transition'
+          return `${String(name)} ${one.playState} at ${String(one.currentTime)} ms`
+        })
+        throw new Error(`These animations do not end: ${names.join(', ')}`)
+      }
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+  })
+
+/** A panel that a row of a menu opened stays open, also after the menu gave its focus back. */
+async function stays(panel: Locator): Promise<void> {
+  await expect(panel).toBeVisible()
+  await panel.page().waitForTimeout(700)
+  await expect(panel).toBeVisible()
+}
+
 test('a person starts a room, checks the camera and joins the call', async ({ page }) => {
   await startRoom(page)
   await join(page, 'Ada')
@@ -711,6 +743,31 @@ test.describe('in a wide and low window', () => {
     await expect(message).toBeInViewport({ ratio: 1 })
     await shot(page, 'low-chat')
   })
+
+  test('each control is in the window in each mode, and a finger can hit it', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    const group = page.getByRole('group', { name: 'Meeting controls' })
+    for (const name of ['Grid', 'Stage', 'Workspace']) {
+      await mode(page, name).click()
+      await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+      for (const one of await group.getByRole('button').all()) {
+        await expect(one).toBeInViewport({ ratio: 1 })
+        const { width, height } = await box(one)
+        expect(width).toBeGreaterThanOrEqual(44)
+        expect(height).toBeGreaterThanOrEqual(44)
+      }
+      await shot(page, `low-${name.toLowerCase()}`)
+    }
+    // With the toolbars of a browser, the window is lower. Leave stays in it.
+    await page.setViewportSize({ width: 957, height: 460 })
+    for (const one of await group.getByRole('button').all())
+      await expect(one).toBeInViewport({ ratio: 1 })
+    // In a window that is lower than the rail, a finger scrolls to Leave.
+    await page.setViewportSize({ width: 957, height: 380 })
+    await swipe(page, group)
+    await expect(control(page, 'Leave')).toBeInViewport({ ratio: 1 })
+  })
 })
 
 // The phone layouts (the "Phone" artboards): one column, the modes below the header, the controls
@@ -719,11 +776,180 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
   const bar = (page: Page) => page.getByRole('group', { name: 'Meeting controls' })
+  const noSideScroll = async (page: Page) =>
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  test('the grid has the modes below the header and the controls in a bar at the end', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    await noSideScroll(page)
+
+    // The header has one row: the count of people and the Invite control are in it.
+    const header = await box(page.getByRole('banner'))
+    const copy = await box(page.getByRole('button', { name: 'Invite' }))
+    expect(header.height).toBeLessThanOrEqual(60)
+    expect(copy.y).toBeGreaterThanOrEqual(header.y)
+    expect(copy.y + copy.height).toBeLessThanOrEqual(header.y + header.height)
+    await expect(page.locator('[data-test-meet-people]')).toHaveText('1 person')
+
+    // The modes are one row below the header, as wide as the page.
+    const modes = await box(page.getByRole('tablist', { name: 'Mode' }))
+    expect(modes.y).toBeGreaterThanOrEqual(header.y + header.height)
+    expect(modes.width).toBeGreaterThan(340)
+    expect(modes.height).toBeLessThanOrEqual(48)
+
+    // The controls are one row at the end of the screen. A finger can hit each one.
+    const controls = bar(page).getByRole('button')
+    const group = await box(bar(page))
+    expect(group.y + group.height).toBeCloseTo(844, 0)
+    const boxes = await Promise.all((await controls.all()).map(box))
+    expect(boxes).toHaveLength(6)
+    for (const control of boxes) {
+      expect(control.width).toBeGreaterThanOrEqual(44)
+      expect(control.height).toBeGreaterThanOrEqual(44)
+      expect(Math.abs(control.y - boxes[0]!.y)).toBeLessThan(2)
+      expect(control.x + control.width).toBeLessThanOrEqual(390)
+    }
+
+    // The tile fills the space between the modes and the bar.
+    const tile = await box(tiles(page).first())
+    expect(tile.y).toBeGreaterThanOrEqual(modes.y + modes.height)
+    expect(tile.y + tile.height).toBeLessThanOrEqual(group.y + 1)
+    expect(tile.height).toBeGreaterThan(500)
+    await shot(page, 'phone-grid')
+  })
+
+  test('with the camera and the microphone on, the six controls share the width of the screen', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    const video = tiles(page).first().locator('video')
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth))
+      .toBeGreaterThan(0)
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const name of ['Grid', 'Stage', 'Workspace']) {
+        await mode(page, name).click()
+        const controls = await bar(page).getByRole('button').all()
+        expect(controls).toHaveLength(6)
+        const names: string[] = []
+        for (const one of controls) {
+          await expect(one).toBeInViewport({ ratio: 1 })
+          const found = await box(one)
+          expect(found.x, name).toBeGreaterThanOrEqual(0)
+          expect(found.x + found.width, name).toBeLessThanOrEqual(width)
+          expect(found.width, name).toBeGreaterThanOrEqual(44)
+          expect(found.height, name).toBeGreaterThanOrEqual(44)
+          // The name of the control shows, and it is not cut.
+          const label = one.locator('[data-jn-rail-label]')
+          await expect(label).toBeVisible()
+          const text = await box(label)
+          expect(text.x).toBeGreaterThanOrEqual(found.x)
+          expect(text.x + text.width).toBeLessThanOrEqual(found.x + found.width)
+          names.push((await label.innerText()).trim())
+        }
+        expect(names).toEqual(['Mute', 'Camera', 'Hand', 'Chat', 'More', 'Leave'])
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        )
+      }
+    }
+    // A finger on Leave leaves the call.
+    await control(page, 'Leave').tap()
+    await expect(page.getByText('You left the meeting')).toBeVisible()
+  })
+
+  test('nothing prints on the words of the header', async ({ page, browser }) => {
+    const link = await startRoom(page)
+    await join(page, 'Ada')
+    await person(browser, link, 'Ben')
+    const people = page.locator('[data-test-meet-people]')
+    await expect(people).toHaveText('2 people')
+    for (const name of ['Grid', 'Stage', 'Workspace']) {
+      await mode(page, name).click()
+      const words = await box(people)
+      // The icons, also those that stay when their control is hidden.
+      for (const icon of await page.locator('.meet-header svg').all()) {
+        if (!(await icon.isVisible())) continue
+        const found = await box(icon)
+        const apart =
+          found.x >= words.x + words.width ||
+          found.x + found.width <= words.x ||
+          found.y >= words.y + words.height ||
+          found.y + found.height <= words.y
+        expect(apart, `${name}: an icon at ${JSON.stringify(found)}`).toBe(true)
+      }
+      expect(words.x + words.width).toBeLessThanOrEqual(390)
+    }
+    await shot(page, 'phone-header')
+  })
+
+  test('More has Present, React, the own picture and the devices', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    const more = page.locator('[data-test-meet-more]')
+    const row = (name: string | RegExp) =>
+      more.getByRole(/picture/.test(String(name)) ? 'menuitemcheckbox' : 'menuitem', { name })
+
+    await control(page, 'More').tap()
+    await expect(row('Present')).toBeVisible()
+    for (const name of ['Present', 'React', 'Hide my picture', /^Devices and background/]) {
+      await still(row(name))
+      const found = await box(row(name))
+      expect(Math.round(found.height * 10) / 10).toBeGreaterThanOrEqual(44)
+      expect(found.x + found.width).toBeLessThanOrEqual(390)
+    }
+    await expect(row(/^Devices and background/)).toContainText('720p')
+    await shot(page, 'phone-more')
+
+    // Present opens the documents and the screen above the bar.
+    await row('Present').tap()
+    await expect(more).toHaveCount(0)
+    const present = page.locator('[data-test-meet-present-menu]')
+    await stays(present)
+    const menu = await box(page.locator('.meet-present-menu'))
+    expect(menu.x).toBeGreaterThanOrEqual(0)
+    expect(menu.x + menu.width).toBeLessThanOrEqual(390)
+    expect(menu.y + menu.height).toBeLessThanOrEqual((await box(bar(page))).y + 1)
+    await shot(page, 'phone-present-menu')
+    await page.keyboard.press('Escape')
+    await expect(present).toHaveCount(0)
+    await expect(control(page, 'More')).toBeFocused()
+
+    // The devices are native selects, and a choice changes the camera of the call.
+    await control(page, 'More').tap()
+    await row(/^Devices and background/).tap()
+    const devices = page.locator('[data-test-meet-devices]')
+    await stays(devices)
+    for (const name of ['Microphone', 'Camera', 'Picture quality', 'Background']) {
+      const field = devices.getByLabel(name, { exact: true })
+      await still(field)
+      expect(Math.round((await box(field)).height * 10) / 10, name).toBeGreaterThanOrEqual(44)
+    }
+    await devices.getByLabel('Picture quality').selectOption('360p')
+    await expect
+      .poll(() =>
+        tiles(page)
+          .first()
+          .locator('video')
+          .evaluate((element: HTMLVideoElement) => element.videoWidth),
+      )
+      .toBe(640)
+    await shot(page, 'phone-devices')
+    await devices.getByRole('button', { name: 'Done' }).tap()
+    await expect(devices).toHaveCount(0)
+  })
 
   test('the reactions are a menu above the controls, in the screen', async ({ page }) => {
     await startRoom(page)
     await join(page, 'Ada')
-    await control(page, 'React').click()
+    await control(page, 'More').click()
+    await page.getByRole('menuitem', { name: 'React' }).click()
+    await stays(page.getByRole('toolbar', { name: 'Reactions' }))
     const reactions = await box(page.getByRole('toolbar', { name: 'Reactions' }))
     const group = await box(bar(page))
     expect(reactions.y + reactions.height).toBeLessThanOrEqual(group.y + 1)
@@ -750,12 +976,9 @@ test.describe('on a phone', () => {
       expect(Math.abs(side.y + side.height - group.y)).toBeLessThan(4)
       expect(side.height).toBeGreaterThan(300)
       await expect(panel(page).getByPlaceholder('Write a message')).toBeVisible()
-      // The Chat control is light while the panel is open, as each control that is on.
+      // The Chat control has a raised surface while the panel is open.
       await expect(control(page, 'Chat')).toHaveAttribute('aria-pressed', 'true')
-      const light = await control(page, 'Mute microphone').evaluate(
-        element => getComputedStyle(element).color,
-      )
-      await expect(control(page, 'Chat')).toHaveCSS('background-color', light)
+      await expect(control(page, 'Chat')).toHaveCSS('background-color', 'rgb(27, 39, 45)')
       await shot(page, `phone-${name.toLowerCase()}-panel`)
       // The same control closes the panel.
       await control(page, 'Chat').click()

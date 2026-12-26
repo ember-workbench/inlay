@@ -270,7 +270,7 @@ it.describe('the tile actions and the menus of the call', () => {
       await tile(ana, OWN)
         .getByRole('button', { name: `Options for ${OWN}` })
         .click()
-      await ana.getByRole('menuitem', { name: 'Hide self view' }).hover()
+      await ana.getByRole('menuitem', { name: 'Hide my picture' }).hover()
       await picture('menu')
 
       await ana.getByRole('button', { name: 'Microphone and speaker devices' }).click()

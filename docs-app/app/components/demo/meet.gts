@@ -126,6 +126,7 @@ import {
   ShareLink,
   ShareSheet as Sheet,
 } from '../../../machines/meet-page/machine.ts'
+import { MeetDevices, MeetMore } from './meet-devices.gts'
 import { ShareSheet } from './meet-share-sheet.gts'
 import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
@@ -165,6 +166,8 @@ const CAMERA: IconNode = [
 ]
 /** The same width as the wide layout of the styles (`meet.css`). */
 const NARROW = window.matchMedia('(max-width: 860px)')
+/** A wide and low window, for example a phone that is open flat (`meet.css`). */
+const LOW = window.matchMedia('(min-width: 861px) and (max-height: 700px)')
 
 const ICONS = {
   chevronDown: [path('m6 9 6 6 6-6')],
@@ -196,6 +199,14 @@ const ICONS = {
     path('M12 17v4'),
     path('m9 10 3-3 3 3'),
     path('M12 13V7'),
+  ],
+  devices: [
+    path('M4 7h9'),
+    path('M17 7h3'),
+    path('M4 17h3'),
+    path('M11 17h9'),
+    ['circle', { cx: 15, cy: 7, r: 2.5 }],
+    ['circle', { cx: 9, cy: 17, r: 2.5 }],
   ],
   link: [
     path('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'),
@@ -281,6 +292,15 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
 /** The engines of the transcript, from the build variables and the link. */
 registerWhisperTranscriber()
 const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
+
+/** The id of the More control in a small bar. */
+const MORE_ID = 'meet-more-control'
+
+/** The texts of the call on this page. */
+const CALL_TEXTS = { hideSelf: 'Hide my picture' }
+
+/** The icons of the More menu of a phone. */
+const MORE_ICONS = { present: ICONS.share, react: ICONS.react, devices: ICONS.devices }
 
 /** The call keeps the choices of the person here, for the next meeting on this device. */
 const VIEW_STORE = window.localStorage
@@ -443,6 +463,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   @tracked clock = ''
   /** A narrow window (a phone): one column, and the panel is a sheet above the controls. */
   @tracked narrow = NARROW.matches
+  /** A wide and low window: the rail has the small controls of a phone. */
+  @tracked low = LOW.matches
 
   /** The id of the person in the call and in the meeting. Each tab of a browser has its own. */
   readonly user = personId()
@@ -511,6 +533,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     narrow()
     NARROW.addEventListener('change', narrow)
     registerDestructor(this, () => NARROW.removeEventListener('change', narrow))
+    const low = () => (this.low = LOW.matches)
+    LOW.addEventListener('change', low)
+    registerDestructor(this, () => LOW.removeEventListener('change', low))
     // The app follows the system and the saved choice (color-scheme.ts). The machine follows it.
     const root = document.documentElement
     const scheme = () =>
@@ -1065,6 +1090,24 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.m.matches(Menu.More)
   }
 
+  get devicesOpen(): boolean {
+    return this.m.matches(Menu.Devices)
+  }
+
+  /**
+   * A phone, and a window that is as low as one: a control has no arrow for its devices, because
+   * a finger cannot hit it. The devices are in the More menu.
+   */
+  get smallBar(): boolean {
+    return this.narrow || this.low
+  }
+
+  /** The picture quality for the More menu, for example `720p`. Empty with no camera. */
+  get qualityLabel(): string {
+    const label = QUALITY_OPTIONS.find(({ id }) => id === this.quality)?.label
+    return this.hasCamera && label ? label : ''
+  }
+
   get offline(): boolean {
     return this.m.matches(MeetingDoc.Unavailable)
   }
@@ -1184,18 +1227,49 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * A menu of the page tells the machine that its control, a press out of it or Esc changed it.
    * Each menu uses this, so each one opens and closes the same way.
    */
-  setMenu = (menu: 'reactions' | 'start' | 'more' | 'present', open: boolean) => {
+  /** The panel that a row of the More menu opens, when the menu is gone. */
+  #afterMore: 'reactions' | 'present' | 'devices' | undefined
+
+  /**
+   * A row of the More menu opens `menu`. While the menu closes, it still takes the focus, and a
+   * panel closes when the focus goes out of it. So the panel opens after the menu is gone.
+   */
+  openAfterMore = (menu: 'reactions' | 'present' | 'devices') => (this.#afterMore = menu)
+
+  /** The More menu is gone, and is going to give the focus back to its control. */
+  moreClosed = (event: Event) => {
+    const menu = this.#afterMore
+    this.#afterMore = undefined
+    if (!menu) return
+    event.preventDefault()
+    // The menu goes in a render, and the panel changes a value of that render.
+    void Promise.resolve().then(() => {
+      if (!isDestroying(this)) this.setMenu(menu, true)
+    })
+  }
+
+  /** A panel with no control of its own closed: the focus goes to More, which opened it. */
+  focusMore = (event: Event) => {
+    if (!this.smallBar) return
+    event.preventDefault()
+    // The person can have gone to an other control: then the focus stays there.
+    if (document.activeElement === document.body) document.getElementById(MORE_ID)?.focus()
+  }
+
+  setMenu = (menu: 'reactions' | 'start' | 'more' | 'present' | 'devices', open: boolean) => {
     const shown = {
       reactions: this.reactionsOpen,
       start: this.startOpen,
       more: this.moreOpen,
       present: this.presentOpen,
+      devices: this.devicesOpen,
     }
     if (open === shown[menu]) return
     if (!open) return this.m.closeMenu()
     if (menu === 'reactions') return this.m.toggleReactions()
     if (menu === 'start') return this.m.toggleStart()
     if (menu === 'more') return this.m.toggleMore()
+    if (menu === 'devices') return this.m.toggleDevices()
     this.m.togglePresent()
   }
 
@@ -2167,9 +2241,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @videoEffect={{BLUR}}
                       @devices={{this.devices}}
                       @onDevice={{this.setDevice}}
+                      @texts={{CALL_TEXTS}}
                     >
                       <:controls as |controls|>
-                        <div class='meet-controls'>
+                        <div class='meet-controls' data-small={{if this.smallBar 'true'}}>
                           <time class='meet-clock' data-test-meet-clock>{{this.clock}}</time>
                           {{#if this.hasMicrophone}}
                             <span class='meet-split'>
@@ -2186,13 +2261,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                 data-test-inlay-meeting-mute
                                 {{on 'click' this.toggleMicrophone}}
                               />
-                              {{#if controls.microphoneMenu}}
-                                <MeetingDeviceMenu
-                                  class='meet-devices'
-                                  @menu={{controls.microphoneMenu}}
-                                  @placement={{this.reactionsSide}}
-                                />
-                              {{/if}}
+                              {{#unless this.smallBar}}{{#if controls.microphoneMenu}}
+                                  <MeetingDeviceMenu
+                                    class='meet-devices'
+                                    @menu={{controls.microphoneMenu}}
+                                    @placement={{this.reactionsSide}}
+                                  />
+                                {{/if}}{{/unless}}
                             </span>
                           {{/if}}
                           {{#if this.hasCamera}}
@@ -2206,13 +2281,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                 data-test-inlay-meeting-camera-off
                                 {{on 'click' (fn this.toggleCamera controls)}}
                               />
-                              {{#if controls.cameraMenu}}
-                                <MeetingDeviceMenu
-                                  class='meet-devices'
-                                  @menu={{controls.cameraMenu}}
-                                  @placement={{this.reactionsSide}}
-                                />
-                              {{/if}}
+                              {{#unless this.smallBar}}{{#if controls.cameraMenu}}
+                                  <MeetingDeviceMenu
+                                    class='meet-devices'
+                                    @menu={{controls.cameraMenu}}
+                                    @placement={{this.reactionsSide}}
+                                  />
+                                {{/if}}{{/unless}}
                             </span>
                           {{/if}}
                           <Popover
@@ -2220,21 +2295,27 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                             @onOpenChange={{fn this.setMenu 'present'}}
                             as |p|
                           >
-                            <RailButton
-                              @icon={{ICONS.share}}
-                              @label='Present'
-                              aria-label='Present'
-                              aria-pressed={{if this.presentPressed 'true' 'false'}}
-                              data-test-meet-present
-                              {{p.trigger}}
-                            />
+                            {{! On a phone, Present is in the More menu, and this menu is above the bar. }}
+                            {{#if this.narrow}}
+                              <span class='meet-anchor' {{p.anchor}}></span>
+                            {{else}}
+                              <RailButton
+                                @icon={{ICONS.share}}
+                                @label='Present'
+                                aria-label='Present'
+                                aria-pressed={{if this.presentPressed 'true' 'false'}}
+                                data-test-meet-present
+                                {{p.trigger}}
+                              />
+                            {{/if}}
                             <p.Content
                               class='meet-menu meet-present-menu'
+                              @onCloseAutoFocus={{this.focusMore}}
                               aria-labelledby='meet-present-title'
                               @side={{this.reactionsSide}}
-                              @align='start'
+                              @align={{if this.narrow 'end' 'start'}}
                               @sideOffset={{11}}
-                              @alignOffset={{-12}}
+                              @alignOffset={{if this.narrow 0 -12}}
                             >
                               <PresentMenu
                                 @rows={{this.presentRows}}
@@ -2260,14 +2341,20 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               @onOpenChange={{fn this.setMenu 'reactions'}}
                               as |p|
                             >
-                              <RailButton
-                                @icon={{ICONS.react}}
-                                @label='React'
-                                data-test-meet-react
-                                {{p.trigger}}
-                              />
+                              {{#if this.narrow}}
+                                <span class='meet-anchor' {{p.anchor}}></span>
+                              {{else}}
+                                <RailButton
+                                  @icon={{ICONS.react}}
+                                  @label='React'
+                                  data-test-meet-react
+                                  {{p.trigger}}
+                                />
+                              {{/if}}
                               <p.Content
                                 class='meet-menu meet-reactions-menu'
+                                @onCloseAutoFocus={{this.focusMore}}
+                                aria-label='Reactions'
                                 @side={{this.reactionsSide}}
                                 @sideOffset={{12}}
                               >
@@ -2281,7 +2368,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                     ><span aria-hidden='true'>{{reaction.symbol}}</span></button>
                                   {{/each}}
                                 </div>
-                                <p.Arrow class='meet-menu-arrow' />
+                                {{#unless this.narrow}}<p.Arrow
+                                    class='meet-menu-arrow'
+                                  />{{/unless}}
                               </p.Content>
                             </Popover>
                           {{/if}}
@@ -2294,20 +2383,69 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               {{on 'click' (send this.m 'toggleChat')}}
                             />
                           {{/if}}
-                          <MeetingMoreMenu
-                            @controls={{controls}}
-                            @open={{this.moreOpen}}
-                            @onOpenChange={{fn this.setMenu 'more'}}
-                            @placement={{this.reactionsSide}}
-                            as |trigger|
-                          >
-                            <RailButton
-                              @icon={{ICONS.more}}
-                              @label='More'
-                              data-test-inlay-meeting-more
-                              {{trigger}}
-                            />
-                          </MeetingMoreMenu>
+                          {{#if this.smallBar}}
+                            <Popover
+                              @open={{this.devicesOpen}}
+                              @onOpenChange={{fn this.setMenu 'devices'}}
+                              as |p|
+                            >
+                              <span class='meet-anchor' {{p.anchor}}></span>
+                              <p.Content
+                                class='meet-menu meet-devices-menu'
+                                @onCloseAutoFocus={{this.focusMore}}
+                                aria-labelledby='meet-devices-title'
+                                @side={{this.reactionsSide}}
+                                @align='end'
+                                @sideOffset={{11}}
+                              >
+                                <MeetDevices
+                                  @controls={{controls}}
+                                  @qualities={{QUALITY_OPTIONS}}
+                                  @quality={{this.quality}}
+                                  @onQuality={{this.chooseQuality}}
+                                  @onDone={{fn this.setMenu 'devices' false}}
+                                />
+                              </p.Content>
+                            </Popover>
+                            <MeetMore
+                              @controls={{controls}}
+                              @open={{this.moreOpen}}
+                              @onOpenChange={{fn this.setMenu 'more'}}
+                              @phone={{this.narrow}}
+                              @placement={{if this.narrow 'top-end' 'right'}}
+                              @canReact={{this.hasMeeting}}
+                              @quality={{this.qualityLabel}}
+                              @icons={{MORE_ICONS}}
+                              @onPresent={{fn this.openAfterMore 'present'}}
+                              @onReact={{fn this.openAfterMore 'reactions'}}
+                              @onDevices={{fn this.openAfterMore 'devices'}}
+                              @onCloseAutoFocus={{this.moreClosed}}
+                              as |trigger|
+                            >
+                              <RailButton
+                                id={{MORE_ID}}
+                                @icon={{ICONS.more}}
+                                @label='More'
+                                data-test-inlay-meeting-more
+                                {{trigger}}
+                              />
+                            </MeetMore>
+                          {{else}}
+                            <MeetingMoreMenu
+                              @controls={{controls}}
+                              @open={{this.moreOpen}}
+                              @onOpenChange={{fn this.setMenu 'more'}}
+                              @placement={{this.reactionsSide}}
+                              as |trigger|
+                            >
+                              <RailButton
+                                @icon={{ICONS.more}}
+                                @label='More'
+                                data-test-inlay-meeting-more
+                                {{trigger}}
+                              />
+                            </MeetingMoreMenu>
+                          {{/if}}
                           <RailButton
                             class='meet-leave'
                             @icon={{ICONS.leave}}
