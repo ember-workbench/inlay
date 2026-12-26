@@ -1586,17 +1586,23 @@ test.describe('three people', () => {
       await page.setViewportSize(size)
       for (const name of ['Grid', 'Stage', 'Workspace']) {
         await toMode(page, name)
-        for (const face of await page.locator('[data-test-inlay-meeting-tile-initials]').all()) {
-          const { width, height } = await box(face)
-          expect(Math.abs(width - height), `${name} ${size.width}`).toBeLessThan(1)
-          const letters = await face.evaluate(element =>
-            parseFloat(getComputedStyle(element).fontSize),
-          )
-          expect(letters / width).toBeCloseTo(0.36, 2)
-        }
-        // Each tile is in the window.
-        for (const tile of await tiles(page).all())
-          await expect(tile).toBeInViewport({ ratio: 0.99 })
+        // A tile is a new element when the layout changes, so the check starts again until the
+        // three tiles are there.
+        await expect(async () => {
+          const faces = await page.locator('[data-test-inlay-meeting-tile-initials]').all()
+          expect(faces).toHaveLength(3)
+          for (const face of faces) {
+            const { width, height } = await box(face)
+            expect(Math.abs(width - height), `${name} ${size.width}`).toBeLessThan(1)
+            const letters = await face.evaluate(element =>
+              parseFloat(getComputedStyle(element).fontSize),
+            )
+            expect(letters / width).toBeCloseTo(0.36, 2)
+          }
+          // Each tile is in the window.
+          for (const tile of await tiles(page).all())
+            await expect(tile).toBeInViewport({ ratio: 0.99, timeout: 1000 })
+        }).toPass({ timeout: 15_000 })
         await shot(page, `three-${name.toLowerCase()}-${size.width}`)
       }
     }
