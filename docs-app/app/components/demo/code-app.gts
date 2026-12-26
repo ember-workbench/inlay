@@ -19,6 +19,7 @@ import { CodeFiles, setView, views } from '@inlay-ts/core'
 import type { CodeFile, PeerUser } from '@inlay-ts/core'
 import { Code, initialsOf } from '@inlay-ts/ember'
 import EmptyState, { pasteOf } from './empty-state.gts'
+import { focusOnce } from './focus-once.ts'
 import { CODE, PLUS } from './icons.ts'
 import './code-app.css'
 
@@ -32,7 +33,7 @@ const MAX_DROP = 500_000
 const faceStyle = ({ color }: PeerUser) => htmlSafe(`background: ${color}`)
 
 const startNaming = modifier((input: HTMLInputElement) => {
-  input.focus()
+  if (!focusOnce(input, true)) return
   // The end of the name (`.js`) stays: the person types the part before it.
   const end = input.value.lastIndexOf('.')
   input.setSelectionRange(0, end > 0 ? end : input.value.length)
