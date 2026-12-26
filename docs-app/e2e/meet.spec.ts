@@ -54,6 +54,31 @@ const box = async (locator: Locator) => {
   return found
 }
 
+/**
+ * Waits for the end of the animations of an element and of its parents, for example the zoom of a
+ * menu that opens. Its box is final only then. An animation that does not end is an error.
+ */
+const still = (locator: Locator) =>
+  locator.evaluate(async element => {
+    const running = () => {
+      const all: Animation[] = []
+      for (let one: Element | null = element; one; one = one.parentElement)
+        all.push(...one.getAnimations())
+      return all.filter(({ playState }) => playState !== 'finished')
+    }
+    const end = performance.now() + 5000
+    while (running().length > 0) {
+      if (performance.now() > end) {
+        const names = running().map(one => {
+          const name = 'animationName' in one ? one.animationName : 'transition'
+          return `${String(name)} ${one.playState} at ${String(one.currentTime)} ms`
+        })
+        throw new Error(`These animations do not end: ${names.join(', ')}`)
+      }
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+  })
+
 test('a person starts a room, checks the camera and joins the call', async ({ page }) => {
   await startRoom(page)
   await join(page, 'Ada')
@@ -866,11 +891,9 @@ test.describe('on a phone', () => {
     await control(page, 'More').tap()
     await expect(row('Present')).toBeVisible()
     for (const name of ['Present', 'React', 'Hide my picture', /^Devices and background/]) {
-      // The menu opens with a small zoom, so a box is final only after it.
-      await expect
-        .poll(async () => Math.round((await box(row(name))).height * 10) / 10)
-        .toBeGreaterThanOrEqual(44)
+      await still(row(name))
       const found = await box(row(name))
+      expect(Math.round(found.height * 10) / 10).toBeGreaterThanOrEqual(44)
       expect(found.x + found.width).toBeLessThanOrEqual(390)
     }
     await expect(row(/^Devices and background/)).toContainText('720p')
@@ -896,10 +919,8 @@ test.describe('on a phone', () => {
     await expect(devices).toBeVisible()
     for (const name of ['Microphone', 'Camera', 'Picture quality', 'Background']) {
       const field = devices.getByLabel(name, { exact: true })
-      // The panel opens with a small zoom, so a box is final only after it.
-      await expect
-        .poll(async () => Math.round((await box(field)).height * 10) / 10)
-        .toBeGreaterThanOrEqual(44)
+      await still(field)
+      expect(Math.round((await box(field)).height * 10) / 10, name).toBeGreaterThanOrEqual(44)
     }
     await devices.getByLabel('Picture quality').selectOption('360p')
     await expect
