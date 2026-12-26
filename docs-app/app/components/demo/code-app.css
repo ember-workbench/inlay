@@ -1,0 +1,112 @@
+/* The Code app: the files as tabs in the tool row, and the editor below. The tokens are of Joinery. */
+.code-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  outline: none;
+  container-type: inline-size;
+}
+
+.code-app-tools {
+  min-width: 0;
+}
+
+.code-app-tabs {
+  display: flex;
+  align-self: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.code-app-tab,
+.code-app-name {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+}
+
+.doc-tools .code-app-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: auto;
+  padding: 0 12px;
+  border: 0;
+  border-block: 2px solid transparent;
+  background: none;
+  color: var(--muted-foreground);
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.doc-tools .code-app-tab[aria-selected='true'] {
+  border-block-end-color: var(--foreground);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.doc-tools .code-app-tab:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -4px;
+}
+
+.code-app-face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  font:
+    500 8px/1 Inter,
+    system-ui,
+    sans-serif;
+}
+
+.code-app-name {
+  align-self: center;
+  width: 16ch;
+  height: 32px;
+  box-sizing: border-box;
+  margin: 0 4px;
+  padding: 0 8px;
+  border: 1px solid var(--foreground);
+  border-radius: 6px;
+  outline: none;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.code-app-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.code-app-editor > .inlay-code-editor {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.code-app-editor .cm-editor {
+  height: 100%;
+}
+
+.code-app-empty {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 860px) {
+  .code-app-name {
+    height: 44px;
+    font-size: 16px;
+  }
+}

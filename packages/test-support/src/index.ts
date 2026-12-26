@@ -12,7 +12,7 @@ export {
 } from './meeting'
 export { MeetingSetupHarness } from './meeting-setup'
 export { SlidesHarness } from './slides'
-export { CodeHarness } from './code'
+export { CodeFilesHarness, CodeHarness } from './code'
 export { MapHarness, MapToolsHarness } from './map'
 export type { MapCamera, MapFeatureRow } from './map'
 export { BoardCardHarness, BoardHarness, BoardLaneHarness, BoardLaneHeaderHarness } from './board'

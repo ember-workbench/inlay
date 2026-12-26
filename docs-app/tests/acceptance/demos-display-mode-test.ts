@@ -62,8 +62,8 @@ const PAINT: Record<Scheme, Paint> = {
   dark: { background: 'dark', text: 'light' },
 }
 
-/** The Code and Meeting windows are dark in each scheme, as a code editor and a call are. */
-const ALWAYS_DARK = new Set(['code', 'meeting'])
+/** The Meeting window is dark in each scheme, as a call is. */
+const ALWAYS_DARK = new Set(['meeting'])
 
 /** The whiteboard is white paper with dark ink in each scheme, as a real whiteboard is. */
 const ALWAYS_LIGHT = new Set(['whiteboard'])

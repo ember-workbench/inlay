@@ -7,6 +7,7 @@ import { ember } from '@harnessed-ts/ember'
 import {
   AppWindowHarness,
   BoardLaneHarness,
+  CodeFilesHarness,
   CodeHarness,
   DemoHarness,
   InlayHarness,
@@ -109,12 +110,16 @@ module('Acceptance | features of the demo apps', function (hooks) {
 
   test('code: each person opens a file of the project, and the two edit the same files', async function () {
     await open('code')
-    await windowOf(ANA).press('math.js')
+    const files = (pane: typeof ANA) => CodeFilesHarness.at(ember(), role('tablist'), pane)
+    await files(ANA).names.should.deep.equal(['main.js', 'math.js'])
+    await files(ANA).choose('math.js')
     const ana = CodeHarness.at(ember(), testId('inlay-code'), ANA)
     const ben = CodeHarness.at(ember(), testId('inlay-code'), BEN)
     await ana.code.should.contain('export function subtract(a, b) {')
     await ben.code.should.contain("import { subtract } from './math.js'")
-    await windowOf(BEN).press('math.js')
+    // The tab of the file shows the initial of the person who is in it.
+    await files(BEN).people('math.js').should.deep.equal(['A'])
+    await files(BEN).choose('math.js')
     await ben.code.should.contain('export function subtract(a, b) {')
   })
 
