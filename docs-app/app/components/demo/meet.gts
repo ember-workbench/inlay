@@ -773,8 +773,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       : undefined
   }
 
+  /**
+   * The header reads this before the machine runs. A read starts a machine that does not run, and
+   * a machine that starts in a render changes a value that the render already used.
+   */
   get inCall(): boolean {
-    return this.m.inCall
+    return this.ready && this.m.inCall
   }
 
   get hasLeft(): boolean {
