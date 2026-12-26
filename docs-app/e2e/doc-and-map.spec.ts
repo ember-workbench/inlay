@@ -132,6 +132,24 @@ test.describe('the map', () => {
     await page.screenshot({ path: test.info().outputPath('map.png') })
   })
 
+  test('a new scheme of the page changes the streets, and keeps the camera and the features', async ({
+    page,
+  }) => {
+    const [ana] = await map(page)
+    const camera = () => ana.locator('[data-test-inlay-map]').getAttribute('data-camera')
+    await page.getByRole('button', { name: 'Full screen' }).click()
+    await row(ana, 'Lunch').click()
+    await expect.poll(async () => (await camera()) ?? '').toContain('-123.12')
+    const before = await camera()
+    await expect.poll(() => [...new Set(styles)]).toEqual(['/styles/dark'])
+    await page.evaluate(() => (document.documentElement.dataset['scheme'] = 'light'))
+    await expect.poll(() => [...new Set(styles)]).toEqual(['/styles/dark', '/styles/positron'])
+    await expect(ana.locator('.maplibregl-ctrl-attrib')).toContainText(CREDIT)
+    expect(await camera()).toBe(before)
+    await expect(ana.locator('[data-test-inlay-map-feature]')).toHaveCount(3)
+    await expect(ana.getByText('The map did not load')).toHaveCount(0)
+  })
+
   test('with no answer of the service, the map says so and the features stay', async ({
     page,
     context,
