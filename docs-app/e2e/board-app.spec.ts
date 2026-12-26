@@ -116,6 +116,20 @@ test.describe('delete a card', () => {
   })
 })
 
+test('a new card takes the focus one time: the title keeps its text, and the next field too', async ({
+  page,
+}) => {
+  const [, ben] = await demo(page)
+  await pane(page, 'Ana').getByRole('button', { name: 'New card' }).first().click()
+  await page.keyboard.type('Pause the jobs')
+  await expect(editor(page, 'Ana').getByLabel('Card title')).toHaveValue('Pause the jobs')
+  await expect(card(ben, 'Pause the jobs')).toBeVisible()
+  await editor(page, 'Ana').getByLabel('Add a tag').click()
+  await page.keyboard.type('Night')
+  await expect(editor(page, 'Ana').getByLabel('Add a tag')).toHaveValue('Night')
+  await expect(editor(page, 'Ana').getByLabel('Card title')).toHaveValue('Pause the jobs')
+})
+
 test('a person adds a tag of their own, and takes it away', async ({ page }) => {
   const [ana, ben] = await demo(page)
   const tags = card(ben, 'Record the demo video').locator('[data-test-inlay-board-card-tag]')

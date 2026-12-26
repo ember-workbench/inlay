@@ -122,7 +122,14 @@
   inset-block-start: 4px;
   inset-inline-end: 4px;
   background: var(--background);
+  /* The ring of Joinery is a shadow, and it covers the line of the open slide. */
+  box-shadow: none;
   opacity: 0;
+}
+
+.deck .inlay-slides-more:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
 }
 
 .deck .inlay-slides-item:is(:hover, :focus-within, [data-current]) .inlay-slides-more {

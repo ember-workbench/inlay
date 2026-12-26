@@ -97,7 +97,7 @@
   background: var(--inlay-board-lane);
   transition: background 0.18s;
 }
-.inlay-board .lt-board-lane:last-of-type {
+.inlay-board .lt-board-lane:not(:has(~ .lt-board-lane)) {
   border-inline-end-width: 0;
 }
 .inlay-board .lt-board-lane[data-drop-target] {

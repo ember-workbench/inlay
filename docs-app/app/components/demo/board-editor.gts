@@ -15,6 +15,7 @@ import type { BoardPalette } from '@inlay-ts/ember'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { beside } from './beside.ts'
 import { LANES, ownersOf, tagNamed, tagsOf } from './board-data.ts'
+import { focusOnce } from './focus-once.ts'
 import { CLOSE, TRASH } from './icons.ts'
 
 const textOf = (card: Card, field: string): string => {
@@ -25,10 +26,8 @@ const titleOf = (card: Card) => textOf(card, 'title')
 const statusOf = (card: Card) => textOf(card, 'status')
 
 /** The focus goes to the title, with its text selected, so the first key replaces it. */
-const startInTitle = modifier((input: HTMLInputElement, [on]: [boolean]) => {
-  if (!on) return
-  input.focus({ preventScroll: true })
-  input.select()
+const startInTitle = modifier((input: HTMLInputElement, [start]: [number | null]) => {
+  if (focusOnce(input, start)) input.select()
 })
 
 interface CardEditorSignature {
@@ -42,7 +41,8 @@ interface CardEditorSignature {
     palette: BoardPalette
     /** The name of the person of the pane. */
     name: string
-    startsInTitle: boolean
+    /** The number of the start, when the title takes the focus. Null: the focus stays. */
+    startsInTitle: number | null
     onClose: (event?: Event) => void
     onDelete: (id: string) => void
   }

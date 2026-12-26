@@ -251,9 +251,10 @@ test.describe('the board demo', () => {
     const selected = card(ben, 'Build the relay').locator('[data-test-inlay-board-card]')
     await expect(selected).toHaveAttribute('data-state', 'selected')
     await expect(selected.locator('[data-test-inlay-board-card-ring]')).toHaveText('Ana')
-    await expect(selected).toHaveCSS('outline-style', 'solid')
-    await expect(selected).toHaveCSS('outline-width', '2px')
-    await expect(selected).toHaveCSS('outline-offset', '1px')
+    // The ring is 2px at the edge of the card, as on the artboard, in the colour of Ana.
+    const ring = await selected.getAttribute('data-ring')
+    const [r, g, b] = [1, 3, 5].map(at => parseInt((ring ?? '').slice(at, at + 2), 16))
+    await expect(selected).toHaveCSS('box-shadow', `rgb(${r}, ${g}, ${b}) 0px 0px 0px 2px`)
   })
 
   test('a typed due date goes to the other pane only when it is complete', async ({ page }) => {

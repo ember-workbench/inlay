@@ -19,6 +19,7 @@ import type { SlidesControls } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import { DeckUndo } from './deck-undo.ts'
+import { focusOnce } from './focus-once.ts'
 import EmptyState, { pasteOf, pastedLines } from './empty-state.gts'
 import { PLUS, SLIDES } from './icons.ts'
 import DemoRoom from './room.gts'
@@ -83,10 +84,8 @@ const richTextPicture = modifier(
 )
 
 /** The focus goes to the title of a new slide, with its text selected. */
-const startInTitle = modifier((input: HTMLInputElement, [on]: [boolean]) => {
-  if (!on) return
-  input.focus({ preventScroll: true })
-  input.select()
+const startInTitle = modifier((input: HTMLInputElement, [slide]: [string | undefined]) => {
+  if (focusOnce(input, slide)) input.select()
 })
 
 const titleOf = (slide: DocRecord) => (typeof slide['title'] === 'string' ? slide['title'] : '')
@@ -208,7 +207,8 @@ export class SlidesPane extends Component<{ Args: SlidesPaneArgs }> {
     this.slides.setField(slide.id, 'title', (event.target as HTMLInputElement).value)
   }
 
-  isAdded = (slide: DocRecord) => slide.id === this.added
+  /** The id of a slide that this person added last, so its title takes the focus one time. */
+  addedOf = (slide: DocRecord) => (slide.id === this.added ? slide.id : undefined)
 
   copyBody = (from: string, to: string) => copyRichText(this.args.handle, from, to)
 
@@ -303,7 +303,7 @@ export class SlidesPane extends Component<{ Args: SlidesPaneArgs }> {
                     placeholder='Title'
                     autocomplete='off'
                     value={{titleOf slide}}
-                    {{startInTitle (this.isAdded slide)}}
+                    {{startInTitle (this.addedOf slide)}}
                     {{on 'input' (fn this.rename slide)}}
                   />
                   <RichText

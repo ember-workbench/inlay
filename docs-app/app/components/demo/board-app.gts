@@ -53,8 +53,12 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
   @tracked query = ''
   /** Changes at each change of the awareness, so the rings read it again. */
   @tracked private presence = 0
-  /** True: the editor of the next card that opens takes the focus, with the title selected. */
-  startsInTitle = false
+  /**
+   * The number of the last edit that starts in the title, with its text selected. Null after a
+   * click on a card: the focus stays on the card.
+   */
+  @tracked startsInTitle: number | null = null
+  #edits = 0
 
   constructor(owner: Owner, args: BoardAppPaneSignature['Args']) {
     super(owner, args)
@@ -86,6 +90,11 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
 
   get empty(): boolean {
     return this.items.length === 0
+  }
+
+  /** True: the pane says how to start. The stage has a person who only looks, so it shows the lanes. */
+  get starts(): boolean {
+    return this.empty && !this.args.readOnly
   }
 
   setQuery = (query: string) => (this.query = query)
@@ -141,7 +150,7 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
     // The add button of a lane opens the editor of its new card.
     if (event.target instanceof Element && event.target.closest('button')) return
     const id = cardIdOf(event)
-    this.startsInTitle = false
+    this.startsInTitle = null
     this.select(id)
   }
 
@@ -161,7 +170,7 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
 
   /** Opens the editor of a card, with the focus in its title. */
   edit = (id: string) => {
-    this.startsInTitle = true
+    this.startsInTitle = ++this.#edits
     if (this.selected === id) this.selected = null
     this.select(id)
   }
@@ -242,13 +251,13 @@ export class BoardAppPane extends Component<BoardAppPaneSignature> {
           {{on 'keydown' this.keydown}}
           {{on 'paste' this.paste}}
         >
-          {{#if this.empty}}
+          {{#if this.starts}}
             <EmptyState
               @icon={{BOARD}}
               @title='No cards yet'
               @hint='Add one, or paste a list to get a card per line'
               @action='New card'
-              @onStart={{unless @readOnly this.addCard}}
+              @onStart={{this.addCard}}
             />
           {{else}}
             {{! The cards take the keys. The click is of the pointer only: Enter opens a card. }}
