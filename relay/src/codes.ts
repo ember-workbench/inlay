@@ -123,11 +123,19 @@ function cardJson({ title, brand, time, start, end, colours }: CodeCard): string
   })
 }
 
+/** Why a text is refused, or undefined. The database keeps no U+0000 and no half of a pair. */
+function textProblem(name: string, text: unknown, limit: number): string | undefined {
+  if (typeof text !== 'string' || text.length > limit) return `The ${name} is too long.`
+  if (text.includes('\0') || !text.isWellFormed())
+    return `The ${name} has a character that is not text.`
+  return undefined
+}
+
 /** Why the card is refused, or undefined. */
 function problem(card: CodeCard, now: number): string | undefined {
   if (!ROOM.test(`inlay-demo:${card.room}`)) return 'The room is not a room of the relay.'
-  if (typeof card.title !== 'string' || card.title.length > 200) return 'The title is too long.'
-  if (typeof card.brand !== 'string' || card.brand.length > 80) return 'The brand is too long.'
+  const text = textProblem('title', card.title, 200) ?? textProblem('brand', card.brand, 80)
+  if (text) return text
   if (card.image && !isCardPng(card.image)) return 'The picture is not a PNG of 1200 x 630.'
   return coloursProblem(card.colours) ?? timeProblem(card, now)
 }

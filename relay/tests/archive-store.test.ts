@@ -9,6 +9,7 @@ import type { BlobTarget } from '@inlay-ts/storage'
 import { PostgresTarget } from '@inlay-ts/storage/postgres'
 import { RoomArchive, ownerOf } from '../src/archive.ts'
 import { bucketStore, postgresStore } from '../src/archive-store.ts'
+import { roomMark } from '../src/log.ts'
 import { ROOM_LIFETIME_MS, Rooms } from '../src/rooms.ts'
 import { HOUR, clock, database, updates } from './helpers.ts'
 
@@ -21,7 +22,7 @@ class FakeBucket implements BlobTarget {
   fails: 'put' | 'put after the write' | 'delete' | undefined
 
   async put(key: string, bytes: Uint8Array) {
-    if (this.fails === 'put') throw new Error('no put')
+    if (this.fails === 'put') throw new Error(`no put of ${key}`)
     await this.objects.put(key, bytes)
     if (this.fails === 'put after the write') throw new Error('no answer')
   }
@@ -186,10 +187,10 @@ describe('the archive of a room in a bucket', () => {
     bucket.fails = 'put'
     await rooms.purgeOld()
     assert.equal(await updates(db, ROOM), 1)
-    assert.ok(
-      logs.some(line => line.includes(ROOM)),
-      logs.join('\n'),
-    )
+    const mark = roomMark(ROOM)
+    assert.deepEqual(logs, [
+      `Room ${mark}: the archive failed, and the documents stay. no put of ${mark}/e/meeting-archive/meta.json`,
+    ])
     bucket.fails = undefined
     await rooms.purgeOld()
     assert.equal(await updates(db, ROOM), 0)

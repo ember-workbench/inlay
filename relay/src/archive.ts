@@ -9,6 +9,7 @@ import { archiveMeeting, createStorage } from '@inlay-ts/storage'
 import type { MeetingArchive, Storage } from '@inlay-ts/storage'
 import { postgresStore } from './archive-store.ts'
 import type { ArchiveStore } from './archive-store.ts'
+import { roomMark } from './log.ts'
 
 type YjsHandle = ReturnType<ReturnType<typeof yjsEngine>['create']>
 
@@ -59,6 +60,12 @@ export class RoomArchive {
     this.log = options.log ?? (line => console.warn(line))
   }
 
+  /** Logs `line` with the mark of `room`. An error of the store can have the id in its text. */
+  logRoom(room: string, line: string): void {
+    const mark = roomMark(room)
+    this.log(`Room ${mark}: ${line.replaceAll(ownerOf(room), mark)}`)
+  }
+
   /** Makes the tables of the archives when they are not there. */
   async migrate(): Promise<void> {
     await this.store.migrate()
@@ -83,7 +90,7 @@ export class RoomArchive {
       const meeting = await this.#meeting(room, open)
       if (!meeting) return null
       if ((await this.store.bytes()) >= this.maxBytes) {
-        this.log(`The archives are at their limit of ${this.maxBytes} bytes: ${room} is not kept.`)
+        this.logRoom(room, `not kept. The archives are at their limit of ${this.maxBytes} bytes.`)
         return null
       }
       let bytes = meeting.encodeUpdate().byteLength
@@ -100,7 +107,7 @@ export class RoomArchive {
         },
       })
       for (const { doc, reason } of archive.skipped) {
-        this.log(`${room}: ${doc} is not kept. ${reason}`)
+        this.logRoom(room, `${doc} is not kept. ${reason}`)
       }
       return archive
     } finally {
@@ -121,12 +128,12 @@ export class RoomArchive {
       meeting = await open(MEETING_DOC)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      this.log(`${room}: the meeting is not a Yjs document, and it is not kept. ${message}`)
+      this.logRoom(room, `the meeting is not a Yjs document, and it is not kept. ${message}`)
       return undefined
     }
     // The key of the kind in `inlay:meta` of `@inlay-ts/core` (META).
     if (meeting && meeting.map('inlay:meta').get('kind') !== 'meeting') {
-      this.log(`${room}: the document meeting is not a meeting, and it is not kept.`)
+      this.logRoom(room, 'the document meeting is not a meeting, and it is not kept.')
       return undefined
     }
     return meeting

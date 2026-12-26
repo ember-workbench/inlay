@@ -2,6 +2,8 @@ import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { inspect } from 'node:util'
+import type { PGlite } from '@electric-sql/pglite'
 import { createRelay } from '../src/relay.ts'
 import type { Relay } from '../src/relay.ts'
 import { CODE } from '../src/codes.ts'
@@ -25,17 +27,20 @@ const CARD = {
   colours: { background: '#f4f1ea', foreground: '#0c1a3c', accent: '#0c1a3c' },
 }
 
+let db: PGlite
 let relay: Relay
 let port: number
+const errors: unknown[] = []
 
 before(async () => {
-  const db = await database()
+  db = await database()
   relay = await createRelay({
     db,
     listener: db,
     now: clock(Date.UTC(2026, 11, 20, 12)).now,
     meetOrigin: MEET,
     meetIndex: async () => INDEX,
+    onError: error => errors.push(error),
   })
   await new Promise<void>(done => relay.http.listen(0, '127.0.0.1', done))
   port = (relay.http.address() as AddressInfo).port
@@ -162,6 +167,32 @@ describe('share codes on the relay', () => {
       assert.equal(JSON.parse(bad.body.toString()).error, 'The time is wrong.')
     }
     assert.equal((await post({ ...card, start: null, end: null })).status, 400)
+  })
+
+  it('refuses a title that the database cannot keep, with no error', async () => {
+    for (const title of ['Weekly\0', 'Weekly \ud83d']) {
+      const bad = await post({ ...CARD, title })
+      assert.equal(bad.status, 400)
+      assert.equal(
+        JSON.parse(bad.body.toString()).error,
+        'The title has a character that is not text.',
+      )
+    }
+    assert.deepEqual(errors, [])
+  })
+
+  it('reports an error of the database without the card and the room', async () => {
+    await db.query(`alter table inlay_relay_codes add constraint no_brand
+      check (card->>'brand' <> 'refused')`)
+    const failed = await post({ ...CARD, brand: 'refused', room: 'a-different-room' })
+    assert.equal(failed.status, 500)
+    assert.equal(failed.body.toString(), '')
+    assert.equal(errors.length, 1)
+    const line = inspect(errors.pop(), { depth: null, showHidden: true })
+    assert.match(line, /23514.*inlay_relay_codes.*no_brand/)
+    assert.match(line, /\n +at /)
+    for (const text of ['Throughline', "refused'", 'a-different-room'])
+      assert.ok(!line.includes(text), line)
   })
 
   it('serves the plain page for an unknown code', async () => {

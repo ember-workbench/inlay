@@ -9,6 +9,7 @@ import { createDoc, openDoc } from '@inlay-ts/core'
 import { createStorage } from '@inlay-ts/storage'
 import { PostgresTarget } from '@inlay-ts/storage/postgres'
 import { RoomArchive, ownerOf } from '../src/archive.ts'
+import { roomMark } from '../src/log.ts'
 import { createRelay } from '../src/relay.ts'
 import { ROOM_LIFETIME_MS, Rooms } from '../src/rooms.ts'
 import { HOUR, clock, database, updates } from './helpers.ts'
@@ -64,6 +65,15 @@ function setup(options: { maxBytes?: number; maxRoomBytes?: number } = {}) {
   })
 }
 
+/** Checks that a line of `logs` has the mark of `room`, and that no line has its name. */
+function marked(logs: string[], room: string) {
+  assert.ok(
+    logs.some(line => line.includes(roomMark(room))),
+    logs.join('\n'),
+  )
+  assert.ok(!logs.join('\n').includes(ownerOf(room)), logs.join('\n'))
+}
+
 describe('the owner of an archive', () => {
   it('is the id of the room, after inlay-demo:', () => {
     assert.equal(ownerOf('inlay-demo:abcd1234'), 'abcd1234')
@@ -116,6 +126,7 @@ describe('the archive before the purge', () => {
       logs.some(line => line.includes('d-board')),
       logs.join('\n'),
     )
+    marked(logs, ROOM)
   })
 
   it('archives nothing when all archives are at the limit, and still purges', async () => {
@@ -130,6 +141,7 @@ describe('the archive before the purge', () => {
       logs.some(line => line.includes('limit')),
       logs.join('\n'),
     )
+    marked(logs, ROOM)
   })
 
   it('purges a meeting document that is not a Yjs meeting, keeps nothing, and logs it', async () => {
@@ -148,10 +160,7 @@ describe('the archive before the purge', () => {
       await rooms.purge(room)
       assert.equal(await updates(db, room), 0, room)
       assert.deepEqual(await storage.list(ownerOf(room)), [], room)
-      assert.ok(
-        logs.some(line => line.includes(room)),
-        logs.join('\n'),
-      )
+      marked(logs, room)
     }
   })
 
@@ -162,10 +171,7 @@ describe('the archive before the purge', () => {
     await db.query('drop table inlay_storage_blobs')
     await rooms.purge(ROOM)
     assert.equal(await updates(db, ROOM), 2)
-    assert.ok(
-      logs.some(line => line.includes(ROOM)),
-      logs.join('\n'),
-    )
+    marked(logs, ROOM)
   })
 })
 
