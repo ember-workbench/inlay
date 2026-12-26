@@ -31,7 +31,7 @@ it('a meeting set up by hand opens a room with its title, time, agenda, document
   await setup.field('Date').fill('2027-03-02')
   await setup.field('Start').fill('14:30')
   await setup.field('Length').selectOption({ label: '60 minutes' })
-  await setup.field('Time zone').selectOption({ label: 'Mountain (Denver)' })
+  await setup.chooseZone('Denver')
   for (const item of ['Minutes of the last meeting', 'Budget', 'Questions']) {
     await setup.field('New agenda item').fill(item)
     await setup.field('New agenda item').press('Enter')
