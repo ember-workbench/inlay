@@ -443,7 +443,7 @@ test('the camera has a sharp picture, and the content of a doc fills its pane', 
   expect(await edges()).toEqual([0, 0])
   // The comments open at the right edge, beside the page.
   await page.getByRole('button', { name: 'Comment', exact: true }).click()
-  const comments = await box(page.locator('[data-test-demo-comments]'))
+  const comments = await box(page.getByRole('complementary', { name: /^Comments of/ }))
   expect(Math.abs(comments.x + comments.width - (pane.x + pane.width))).toBeLessThan(2)
   const [start = 0, end = 0] = await edges()
   expect(start).toBe(0)
@@ -709,6 +709,7 @@ test.describe('one interface in each mode', () => {
     expect(add.y + add.height).toBeLessThanOrEqual(bar.y + bar.height)
 
     // The code editor shows the caret in the colour of the text.
+    await code.locator('[data-test-doc-empty]').getByRole('button').click()
     await code.locator('.cm-content').click()
     const caret = await code.locator('.cm-content').evaluate(element => {
       const text = getComputedStyle(element.closest('.cm-editor')!).color

@@ -97,7 +97,7 @@ test('each kind has its name on the tab only, and one row of 48 px with the peop
     await expect(page.getByRole('list', { name: 'People in the file' })).toHaveCount(1)
     // The tools are in the same row, and they end before the people.
     const tools = pane(page).locator(
-      ':is(.demo-window-tools, .doc-tools) :is(button, select):visible',
+      ':is(.demo-window-tools, .doc-tools, .inlay-map-tools) :is(button, select):visible',
     )
     const end = (await box(people(page))).x
     for (const tool of await tools.all()) {
@@ -191,7 +191,7 @@ test.describe('on a phone', () => {
         390,
       )
       // The tools are on one row: they scroll at the side.
-      const tools = pane(page).locator(':is(.demo-window-tools, .doc-tools)')
+      const tools = pane(page).locator(':is(.demo-window-tools, .doc-tools, .inlay-map-tools)')
       if (await tools.count()) expect((await box(tools)).height, kind).toBeLessThanOrEqual(52)
       // No tool is on an other one.
       const places = await tools.getByRole('button').evaluateAll(all =>

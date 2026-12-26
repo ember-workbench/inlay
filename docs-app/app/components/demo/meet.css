@@ -1238,7 +1238,7 @@ body:has(.meet-page) {
 
 /* A kind with tools of its own has one row: the tools at the start, and the people and Share on the
    end of it. The tools keep that room free, for up to four people. */
-.meet-document:has(> .meet-doc-row):has(.demo-window-tools, .doc-tools) {
+.meet-document:has(> .meet-doc-row):has(.demo-window-tools, .doc-tools, .inlay-map-tools) {
   --meet-doc-end: 8.25rem;
 
   > .meet-doc-row {
@@ -1249,7 +1249,8 @@ body:has(.meet-page) {
   }
 
   .demo-window-tools,
-  .doc-tools {
+  .doc-tools,
+  .inlay-map-tools {
     padding-inline-end: var(--meet-doc-end);
   }
 }
@@ -1334,15 +1335,15 @@ body:has(.meet-page) {
     min-width: 2.75rem;
   }
 
-  .meet-document:has(.demo-window-tools, .doc-tools) .meet-doc-people {
+  .meet-document:has(.demo-window-tools, .doc-tools, .inlay-map-tools) .meet-doc-people {
     display: none;
   }
 
-  .meet-document:has(> .meet-doc-row):has(.demo-window-tools, .doc-tools) {
+  .meet-document:has(> .meet-doc-row):has(.demo-window-tools, .doc-tools, .inlay-map-tools) {
     --meet-doc-end: 5.75rem !important;
   }
 
-  .meet-page .meet-document :is(.demo-window-tools, .doc-tools) {
+  .meet-page .meet-document :is(.demo-window-tools, .doc-tools, .inlay-map-tools) {
     min-height: 3rem;
     overflow-x: auto;
     scrollbar-width: none;

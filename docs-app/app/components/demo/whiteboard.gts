@@ -87,6 +87,8 @@ export class WhiteboardPane extends Component<PaneSignature> {
   @tracked view = { x: 0, y: 0, zoom: 1 }
   /** The pen stroke in progress: its path in pane pixels. */
   @tracked draft = ''
+  /** Only a board with something on it fits its view at the start: the first note stays in place. */
+  readonly fits: boolean
   flow?: FlowApi<WbNode, FlowEdge>
   #pane?: HTMLElement
   #stroke: number[] = []
@@ -100,6 +102,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
     })
     this.nodes = this.sync.nodes()
     this.edges = this.sync.edges()
+    this.fits = this.nodes.length > 0
     const { awareness } = args.handle
     registerDestructor(
       this,
@@ -415,7 +418,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
         @edges={{this.edges}}
         @nodeTypes={{NODE_TYPES}}
         @ariaLabel={{@label}}
-        @fitView={{true}}
+        @fitView={{this.fits}}
         @fitViewOptions={{FIT}}
         @onNodesChange={{this.onNodesChange}}
         @onEdgesChange={{this.onEdgesChange}}
