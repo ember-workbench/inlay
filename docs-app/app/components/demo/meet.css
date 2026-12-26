@@ -1724,10 +1724,12 @@ body:has(.meet-page) {
   }
 
   .meet-page .meet-layout[data-state='workspace'] .meet-call [data-test-inlay-meeting-self-hidden] {
+    z-index: 3 !important;
     bottom: calc(100% + 0.75rem) !important;
   }
 
   .meet-page .meet-layout[data-state='workspace'] .meet-call [data-test-inlay-meeting-caption] {
+    z-index: 3 !important;
     bottom: calc(100% + 3rem) !important;
   }
 
