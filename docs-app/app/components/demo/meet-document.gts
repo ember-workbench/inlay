@@ -1,5 +1,5 @@
 // The documents of the workspace of the meet page: each kind that a person can start, with its
-// icon and its first content, the start menu, and the pane that shows a document of a kind.
+// icon, the start menu, and the pane that shows a document of a kind.
 import type { TOC } from '@ember/component/template-only'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
@@ -9,23 +9,16 @@ import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc } from '@inlay-ts/core'
 import type { Kind } from '@inlay-ts/core'
 import type { PollDraft } from '@inlay-ts/ember'
+import { writeSheetOps } from '@inlay-ts/lattice/sheet'
 import { DEMO_MAP } from '../../demos/room.ts'
-import { DocsPane, seedDocs } from './docs.gts'
+import { DocsPane } from './docs.gts'
 import { BOARD, SHEETS, SLIDES } from './icons.ts'
-import { BoardAppPane, MapPane, seedMap } from './rich.gts'
-import { seedSheet } from './sheet.gts'
+import { BoardAppPane, MapPane } from './rich.gts'
+import MeetRow from './meet-row.gts'
 import { SheetPane } from './sheet-pane.gts'
-import {
-  CodePane,
-  FormPane,
-  OutlinePane,
-  PollPane,
-  seedCode,
-  seedForm,
-  seedOutline,
-} from './simple.gts'
-import { SlidesPane, seedSlides } from './slides.gts'
-import { WhiteboardPane, seedWhiteboard } from './whiteboard.gts'
+import { CodePane, FormPane, OutlinePane, PollPane } from './simple.gts'
+import { SlidesPane } from './slides.gts'
+import { WhiteboardPane } from './whiteboard.gts'
 
 const path = (d: string) => ['path', { d }] as const
 
@@ -75,56 +68,44 @@ export interface MeetKind {
   /** What the document is for, in a few words. */
   hint: string
   icon: IconNode
-  /** Writes the first content of a new document. */
-  seed: (handle: DocHandle) => void
+  /** Makes a new document: it is empty, and it has the name `title`. */
+  seed: (handle: DocHandle, title: string) => void
 }
 
-export const MEET_KINDS: readonly MeetKind[] = [
-  {
-    id: 'text',
-    title: 'Doc',
-    hint: 'Text with headings',
-    icon: TEXT,
-    seed: handle => {
-      createDoc(handle, 'text')
-      seedDocs(handle)
-    },
-  },
-  {
-    id: 'board',
-    title: 'Board',
-    hint: 'Cards in lanes',
-    icon: BOARD,
-    seed: handle => {
-      createDoc(handle, 'board')
-      handle.map(DEMO_MAP).set('title', 'Board')
-    },
-  },
-  { id: 'slides', title: 'Slides', hint: 'A deck to present', icon: SLIDES, seed: seedSlides },
-  { id: 'sheet', title: 'Sheet', hint: 'Cells and formulas', icon: SHEETS, seed: seedSheet },
-  { id: 'outline', title: 'Outline', hint: 'A list with levels', icon: OUTLINE, seed: seedOutline },
-  {
-    id: 'whiteboard',
-    title: 'Whiteboard',
-    hint: 'Boxes and arrows',
-    icon: WHITEBOARD,
-    seed: seedWhiteboard,
-  },
-  { id: 'code', title: 'Code', hint: 'One file for all', icon: CODE, seed: seedCode },
-  { id: 'map', title: 'Map', hint: 'Points and areas', icon: MAP, seed: seedMap },
-  {
-    id: 'poll',
-    title: 'Poll',
-    hint: 'One question, one vote',
-    icon: POLL,
-    // No question: the person writes it in the form of the poll.
-    seed: handle => {
-      createDoc(handle, 'poll')
-      handle.map(DEMO_MAP).set('title', 'Poll')
-    },
-  },
-  { id: 'form', title: 'Form', hint: 'Answers in fields', icon: FORM, seed: seedForm },
+/** A new document has nothing in it. Its name is the text of its tab. */
+const empty = (kind: Kind) => (handle: DocHandle, title: string) => {
+  createDoc(handle, kind)
+  handle.map(DEMO_MAP).set('title', title)
+}
+
+const ids = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`)
+
+/** A sheet needs its rows and columns before a person can type in a cell. */
+const emptySheet = (handle: DocHandle, title: string) => {
+  empty('sheet')(handle, title)
+  writeSheetOps(handle, [
+    { type: 'addSheet', id: 's1', name: 'Sheet 1', rows: ids('r', 100), cols: ids('c', 26) },
+  ])
+}
+
+const KINDS: readonly Omit<MeetKind, 'seed'>[] = [
+  { id: 'text', title: 'Doc', hint: 'Text with headings', icon: TEXT },
+  { id: 'board', title: 'Board', hint: 'Cards in lanes', icon: BOARD },
+  { id: 'slides', title: 'Slides', hint: 'A deck to present', icon: SLIDES },
+  { id: 'sheet', title: 'Sheet', hint: 'Cells and formulas', icon: SHEETS },
+  { id: 'outline', title: 'Outline', hint: 'A list with levels', icon: OUTLINE },
+  { id: 'whiteboard', title: 'Whiteboard', hint: 'Boxes and arrows', icon: WHITEBOARD },
+  { id: 'code', title: 'Code', hint: 'One file for all', icon: CODE },
+  { id: 'map', title: 'Map', hint: 'Points and areas', icon: MAP },
+  { id: 'poll', title: 'Poll', hint: 'One question, one vote', icon: POLL },
+  { id: 'form', title: 'Form', hint: 'Answers in fields', icon: FORM },
 ]
+
+export const MEET_KINDS: readonly MeetKind[] = KINDS.map(kind => ({
+  ...kind,
+  seed: kind.id === 'sheet' ? emptySheet : empty(kind.id),
+}))
 
 export const meetKind = (id: string): MeetKind | undefined =>
   MEET_KINDS.find(kind => kind.id === id)
@@ -161,6 +142,7 @@ const is = (kind: string, id: Kind) => kind === id
 /** The document of `handle`, in the pane of its kind. */
 export const MeetDocument = <template>
   <div class='meet-document' data-test-meet-document data-kind={{@kind}}>
+    {{#if @onShare}}<MeetRow @handle={{@handle}} @onShare={{@onShare}} />{{/if}}
     {{#if (is @kind 'text')}}
       <DocsPane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{else if (is @kind 'board')}}
@@ -211,6 +193,8 @@ export const MeetDocument = <template>
      * it. A screen reader reads the content. Slides has its own stage form (`SlidesStage`).
      */
     readOnly?: boolean
+    /** Opens the invite. The stage of the audience has no row with the people and Share. */
+    onShare?: (() => void) | undefined
     /** The draft of the person for a poll. The page keeps it while the person is on other tabs. */
     pollDraft?: PollDraft | undefined
     /** Tells the others in the chat that a poll started. */

@@ -256,10 +256,17 @@ it('decision 12: a person on the stage cannot move or delete a node of a whitebo
   await ana.getByRole('button', { name: 'New document' }).click()
   await ana.getByRole('button', { name: 'New whiteboard', exact: true }).click()
   await ana.getByRole('tab', { name: 'Whiteboard' }).waitFor()
+  // A new whiteboard is empty, so Ana writes a note first.
+  await ana.getByRole('button', { name: 'Sticky note' }).click()
+  const wall = await test(ana, 'meet-document').boundingBox()
+  if (!wall) throw new Error('Ana has no whiteboard.')
+  await ana.mouse.click(wall.x + wall.width / 2, wall.y + wall.height / 2)
+  await ana.keyboard.type('Plan')
+  await ana.keyboard.press('Escape')
   await present(ana, 'Whiteboard')
   await expect(ben.locator(shown)).toBeVisible()
   const node = (page: typeof ana, where: string) =>
-    page.locator(`[${where}] .spline-node[data-id="p1"]`)
+    page.locator(`[${where}] .spline-node`).filter({ hasText: 'Plan' })
   const mine = node(ana, 'data-test-meet-document')
   const staged = node(ben, 'data-test-meet-stage-document')
   // A screen reader reads the node on the stage: it is not in an inert part.

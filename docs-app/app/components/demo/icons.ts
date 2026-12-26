@@ -158,3 +158,10 @@ export const WHITEBOARD_NODES: IconNode = [['path', { d: 'M3 4h8v7H3zM13 13h8v7h
 export const COMMENT: IconNode = [
   ['path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }],
 ]
+/** The four corners of a view: Fit shows all of a whiteboard. */
+export const EXPAND_VIEW: IconNode = [
+  ['path', { d: 'M8 4H4v4' }],
+  ['path', { d: 'M16 4h4v4' }],
+  ['path', { d: 'M8 20H4v-4' }],
+  ['path', { d: 'M16 20h4v-4' }],
+]
