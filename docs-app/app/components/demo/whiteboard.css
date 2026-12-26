@@ -433,7 +433,9 @@
   .wbd-tools {
     bottom: 8px;
     gap: 0;
+    max-width: 100%;
     padding: 1px;
+    overflow-x: auto;
   }
 
   .wbd-tools button {

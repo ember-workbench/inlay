@@ -35,6 +35,8 @@ export const LAND: StyleSpecification = {
   sources: {},
   layers: [{ id: 'land', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }],
 }
+/** The same style for a map that did not load: a different object makes a new map. */
+const BLANK: StyleSpecification = { ...LAND }
 const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
 
 /** The features of the sample, near the centre of the camera. */
@@ -149,7 +151,8 @@ export default class MapPane extends Component<MapPaneSignature> {
     return !this.args.readOnly && this.mode === 'select' && this.listed.length === 0
   }
 
-  styleOf = (failed: boolean) => (failed ? LAND : (this.args.mapStyle ?? LAND))
+  /** The style of the map, as a list of one item. With no pictures, the features stay on the land. */
+  stylesOf = (failed: boolean) => [failed ? BLANK : (this.args.mapStyle ?? LAND)]
 
   read = () => (this.features = this.listed = this.sync.features())
 
@@ -223,29 +226,32 @@ export default class MapPane extends Component<MapPaneSignature> {
         {{this.keys}}
       >
         <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
-          <MeridianMap
-            class='demo-pane-canvas map-app-canvas'
-            @mapStyle={{this.styleOf follow.failed}}
-            @options={{this.options}}
-            @viewState={{follow.camera}}
-            @onMove={{follow.onMove}}
-            @onLoad={{follow.onLoad}}
-            @onError={{follow.onError}}
-            as |map|
-          >
-            {{! Read-only: the static mode draws nothing, and no change goes to the document. }}
-            <Draw
-              @map={{map}}
-              @mode={{if @readOnly 'static' this.mode}}
-              @modes={{this.look.modes}}
-              @features={{this.features}}
-              @onChange={{unless @readOnly this.change}}
-              @onSelect={{follow.onSelect}}
-              @onDeselect={{follow.onDeselect}}
-              @onReady={{this.ready}}
-            />
-            <map.NavigationControl @position='bottom-right' @showCompass={{false}} />
-          </MeridianMap>
+          {{! A map whose style did not load never starts, so a different style makes a new map. }}
+          {{#each (this.stylesOf follow.failed) key='@identity' as |style|}}
+            <MeridianMap
+              class='demo-pane-canvas map-app-canvas'
+              @mapStyle={{style}}
+              @options={{this.options}}
+              @viewState={{follow.camera}}
+              @onMove={{follow.onMove}}
+              @onLoad={{follow.onLoad}}
+              @onError={{follow.onError}}
+              as |map|
+            >
+              {{! Read-only: the static mode draws nothing, and no change goes to the document. }}
+              <Draw
+                @map={{map}}
+                @mode={{if @readOnly 'static' this.mode}}
+                @modes={{this.look.modes}}
+                @features={{this.features}}
+                @onChange={{unless @readOnly this.change}}
+                @onSelect={{follow.onSelect}}
+                @onDeselect={{follow.onDeselect}}
+                @onReady={{this.ready}}
+              />
+              <map.NavigationControl @position='bottom-right' @showCompass={{false}} />
+            </MeridianMap>
+          {{/each}}
           {{#if this.blank}}
             <EmptyState
               class='map-app-blank'

@@ -29,6 +29,8 @@ export interface Comment {
   quote: string
   from: JsonValue | undefined
   to: JsonValue | undefined
+  /** True: `from` is one character after the start of the text (see `aim`). */
+  inside: boolean
   /** The id of the comment that this one answers, or empty. */
   parent: string
   resolved: boolean
@@ -49,7 +51,7 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
 /** A remote value is not trusted: a value that is not a comment does not show. */
 export function readComment(value: unknown): Comment | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const { id, name, text, at, color, quote, from, to, parent, resolved } = value as {
+  const { id, name, text, at, color, quote, from, to, inside, parent, resolved } = value as {
     [key: string]: JsonValue | undefined
   }
   if (typeof id !== 'string' || typeof name !== 'string' || typeof text !== 'string') return null
@@ -62,6 +64,7 @@ export function readComment(value: unknown): Comment | null {
     quote: textOf(quote),
     from,
     to,
+    inside: inside === true,
     parent: textOf(parent),
     resolved: resolved === true,
   }
@@ -71,23 +74,30 @@ export function readComment(value: unknown): Comment | null {
 interface Target {
   from: JsonValue
   to: JsonValue
+  inside: boolean
   quote: string
 }
 
 const key = new PluginKey('inlay-doc-comments')
 
+/** The parts of a comment that give its place in the text. */
+interface Anchors {
+  from?: JsonValue | undefined
+  to?: JsonValue | undefined
+  inside: boolean
+}
+
 /** The place of a comment in the text now, or null when the text is not there. */
 function placeOf(
   state: EditorState,
-  { from, to }: { from?: JsonValue | undefined; to?: JsonValue | undefined },
+  { from, to, inside }: Anchors,
 ): { from: number; to: number } | null {
   if (from === undefined || to === undefined) return null
   try {
     const [start, end] = [yjsBinding.resolve(state, from), yjsBinding.resolve(state, to)]
-    const size = state.doc.content.size
-    return start !== null && end !== null && start < end && end <= size
-      ? { from: start, to: end }
-      : null
+    if (start === null || end === null || end > state.doc.content.size || start > end) return null
+    const first = inside ? Math.max(start - 1, state.doc.resolve(start).start()) : start
+    return first < end ? { from: first, to: end } : null
   } catch {
     // An anchor of a peer is not trusted: a value that is not an anchor marks nothing.
     return null
@@ -197,9 +207,14 @@ export class DocComments {
     const { from, to } = state.selection
     const quote = this.selected
     if (!quote) return false
+    // An anchor at the start of a paragraph is on the paragraph, and not on its first character, so
+    // a text that a person writes before it goes in the mark. Then the anchor is one character on.
+    const at = state.doc.resolve(from)
+    const inside = at.parent.isTextblock && at.parentOffset === 0
     this.target = {
-      from: yjsBinding.anchor(state, from),
+      from: yjsBinding.anchor(state, inside ? from + 1 : from),
       to: yjsBinding.anchor(state, to),
+      inside,
       quote,
     }
     this.#paint()
@@ -243,10 +258,7 @@ export class DocComments {
 
   #marks(state: EditorState): DecorationSet {
     const color = localUser(this.#handle.awareness)?.color ?? FALLBACK_COLOR
-    const comments: { id: string; color: string; from?: JsonValue; to?: JsonValue }[] =
-      this.open.flatMap(({ id, color, from, to }) =>
-        from === undefined || to === undefined ? [] : [{ id, color, from, to }],
-      )
+    const comments: (Anchors & { id: string; color: string })[] = [...this.open]
     if (this.target) comments.push({ id: '', color, ...this.target })
     return DecorationSet.create(
       state.doc,

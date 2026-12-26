@@ -45,8 +45,8 @@ export interface MapFollowApi {
    */
   onError: (event: MapErrorEvent) => void
   /**
-   * True while the message shows. Give the map a style with no pictures then: the features stay on
-   * the map. After "Try again" it is false, so the map loads its own style again.
+   * True while the message shows. Show a new map with a style that has no pictures then: the
+   * features stay on the map. After "Try again" it is false: show a new map with its own style.
    */
   failed: boolean
 }

@@ -123,7 +123,8 @@ note "You follow Ben". In a map narrower than 760 px, only the chip shows the fo
   smaller zoom.
 - `onError` goes to `@onError` of the map. When the style or the pictures of the map do not load,
   the component shows "The map did not load" with the button **Try again**. `failed` is true during
-  that time: give the map a style with no pictures then, so the features stay on the map.
+  that time: show a new map with a style that has no pictures then, so the features stay. A map
+  whose first style did not load does not take a different style.
 
 `<MapTools>` goes in the block of `<MapFollow>`, after the map. It shows the tools Select, Point,
 Line and Area in a row above the map. At the side of the map, the list "On the map" has the name and
