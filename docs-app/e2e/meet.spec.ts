@@ -1568,7 +1568,9 @@ test.describe('the transcript', () => {
     await ben.context().close()
   })
 
-  test('in each mode the note of the call is one line above the people', async ({ page }) => {
+  test('in each mode the note of the call is above the people, and it is not cut', async ({
+    page,
+  }) => {
     await host(page)
     await mode(page, 'Stage').click()
     await openTranscript(page)
@@ -1582,8 +1584,10 @@ test.describe('the transcript', () => {
       const line = await box(note(page))
       const tile = await box(tiles(page).first())
       expect(line.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
-      // One line of 20 px, its padding and its hairline.
-      expect(line.height).toBeLessThan(40)
+      // One line of 20 px, its padding and its hairline. The side column of the workspace is narrow:
+      // there the note has two lines, because it says where the audio goes and must not be cut.
+      expect(line.height).toBeLessThan(name === 'Workspace' ? 60 : 40)
+      expect(await note(page).evaluate(one => one.scrollWidth - one.clientWidth)).toBe(0)
       // The name of each tab is in its tab, also in the narrow side of the workspace.
       const cut = await panel(page)
         .getByRole('tab')

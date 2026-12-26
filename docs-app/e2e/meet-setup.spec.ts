@@ -151,7 +151,8 @@ test('a host sets up a meeting by hand, and a guest of the link sees it in its r
       lines(panel(guest).getByRole('list', { name: 'Agenda items' }).getByRole('listitem')),
     )
     .toEqual([
-      expect.stringMatching(/^Minutes of the last meeting\b.*\b5 min/),
+      // The current item has the mark Now in the place of its minutes.
+      expect.stringMatching(/^Minutes of the last meeting\b.*\bNow\b/),
       expect.stringMatching(/^Budget\b.*\b5 min/),
       expect.stringMatching(/^Questions\b.*\b5 min/),
     ])
