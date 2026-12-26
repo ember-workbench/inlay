@@ -26,7 +26,7 @@ for (const [name, viewport] of [
   it(`on ${name}, only the thread scrolls and the box stays in view`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await page.goto('guide/meet')
-    await page.getByRole('button', { name: 'Set up a meeting' }).click()
+    await page.getByRole('button', { name: 'Plan one' }).click()
     const setup = new SetupPage(page)
     for (const text of [
       'Throughline weekly',

@@ -1,6 +1,6 @@
 // The share sheet of the meet page (canvas "Meet: fixes, share links and invites", artboard
 // "Sent: share sheet after Open the room"): the short link with Copy, the calendar links, the
-// .ics file, Share of the system, and Go to the room. The page keeps its state in the machine
+// .ics file and Share of the system. Before the call it also has Go to the room. The page keeps its state in the machine
 // (ShareSheet, ShareLink); this component only shows it.
 import { on } from '@ember/modifier'
 import { Button, Dialog, Icon, Input } from '@ember-joinery/ember'
@@ -11,6 +11,8 @@ export interface ShareSheetSignature {
   Args: {
     open: boolean
     title: string
+    /** The person is in the room, so the sheet has no way to it. */
+    inCall: boolean
     /** The time of the meeting, or empty. */
     when: string
     /** The short link, or the long link while the short one is not there. */
@@ -42,8 +44,8 @@ export const ShareSheet: TOC<ShareSheetSignature> = <template>
   <Dialog @open={{@open}} @onOpenChange={{openChange @onClose}} as |d|>
     <d.Content class='meet-share' data-test-meet-share-sheet>
       <d.Header>
-        <p class='meet-share-ready'>The room is ready</p>
-        <d.Title>{{@title}}</d.Title>
+        {{#unless @inCall}}<p class='meet-share-ready'>The room is ready</p>{{/unless}}
+        <d.Title>Invite to {{@title}}</d.Title>
         {{#if @when}}
           <d.Description data-test-meet-share-when>{{@when}}</d.Description>
         {{/if}}
@@ -63,7 +65,6 @@ export const ShareSheet: TOC<ShareSheetSignature> = <template>
       </div>
       {{#if @google}}
         <div class='meet-share-invite'>
-          <p class='meet-share-label'>Send the invite</p>
           <div class='meet-share-grid'>
             <a
               class='meet-share-option'
@@ -71,7 +72,7 @@ export const ShareSheet: TOC<ShareSheetSignature> = <template>
               target='_blank'
               rel='noopener noreferrer'
               data-test-meet-share-google
-            >Google Calendar</a>
+            >Google</a>
             <a
               class='meet-share-option'
               href={{@outlook}}
@@ -85,7 +86,7 @@ export const ShareSheet: TOC<ShareSheetSignature> = <template>
                 class='meet-share-option'
                 data-test-meet-share-ics
                 {{on 'click' @onIcs}}
-              >Download .ics</button>
+              >.ics file</button>
             {{/if}}
             {{#if @canShare}}
               <button
@@ -105,9 +106,11 @@ export const ShareSheet: TOC<ShareSheetSignature> = <template>
           {{on 'click' @onShare}}
         >Share…</button>
       {{/if}}
-      <d.Footer @close={{d.close}}>
-        <Button @variant='outline' data-test-meet-share-go {{d.close}}>Go to the room</Button>
-      </d.Footer>
+      {{#unless @inCall}}
+        <d.Footer @close={{d.close}}>
+          <Button @variant='outline' data-test-meet-share-go {{d.close}}>Go to the room</Button>
+        </d.Footer>
+      {{/unless}}
     </d.Content>
   </Dialog>
 </template>

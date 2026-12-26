@@ -14,6 +14,7 @@ test('the gate runs each check of CI, format first, then the site build and the 
       'unit',
       'ember',
       'guide',
+      'meet',
       'conformance',
       'site',
       'e2e',
@@ -36,6 +37,19 @@ test('each step is a script of the root package.json', () => {
   for (const [, command] of STEPS) assert.ok(scripts[command.replace('pnpm ', '')], command)
 })
 
+test('the meet step runs on the app that the guide step builds, and leaves out the real speech model', () => {
+  const names = STEPS.map(([name]) => name)
+  assert.equal(names.indexOf('meet'), names.indexOf('guide') + 1)
+  const scripts = JSON.parse(
+    readFileSync(new URL('../docs-app/package.json', import.meta.url)),
+  ).scripts
+  // A development build: Ember checks the page more, and the `meet` step runs on it.
+  assert.match(scripts.test, /^NODE_ENV=development vite build --mode development/)
+  assert.match(scripts['test:meet'], /MEET_GATE=1/)
+  const config = readFileSync(new URL('../docs-app/playwright.config.ts', import.meta.url), 'utf8')
+  assert.ok(config.includes('transcript-engines.spec.ts'))
+})
+
 test('CI runs the gate and no other check', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const runs = [...ci.matchAll(/^\s+(?:- )?run: (.+)$/gm)].map(match => match[1])
@@ -50,7 +64,7 @@ test('CI runs the gate and no other check', () => {
 test('stepsFrom starts at a step, and refuses a step that does not exist', () => {
   assert.deepEqual(
     stepsFrom('guide').map(([name]) => name),
-    ['guide', 'conformance', 'site', 'e2e'],
+    ['guide', 'meet', 'conformance', 'site', 'e2e'],
   )
   assert.throws(() => stepsFrom('nope'), /no step nope/)
 })

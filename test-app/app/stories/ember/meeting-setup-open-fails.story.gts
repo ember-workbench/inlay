@@ -20,6 +20,5 @@ export const template = <template>
     @meeting={{meeting}}
     @user="ana"
     @createDocument={{createDocument}}
-    @hostName="Ana Lima"
   />
 </template>

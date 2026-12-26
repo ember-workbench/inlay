@@ -21,4 +21,6 @@ Change a decision only with the maintainer's agreement, and record the change in
 | [0013](0013-field-writes.md)                   | Field writes of records                                    | Accepted |
 | [0014](0014-background-blur.md)                | A background blur with MediaPipe in the browser            | Accepted |
 | [0015](0015-poll-creator.md)                   | The creator of a poll, and a chat message about a document | Accepted |
+| [0016](0016-state-of-a-person-in-the-call.md)  | The camera, the microphone and the colour of a person      | Accepted |
+| [0017](0017-people-strip-of-a-presentation.md) | The strip of people on a phone, and Look around            | Accepted |
 | [0019](0019-code-files.md)                     | A code document has files                                  | Proposed |

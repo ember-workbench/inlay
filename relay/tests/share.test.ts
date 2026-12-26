@@ -127,7 +127,7 @@ describe('share codes on the relay', () => {
     assert.match(html, /property="og:title" content="Throughline &lt;with&gt; Tina &amp; Devin"/)
     assert.match(
       html,
-      /property="og:description" content="Mon 21 Dec, 10:00 AM PST · 45 min · Join on Inlay Meet"/,
+      /property="og:description" content="Mon Dec 21, 10:00 to 10:45 AM Pacific · Join on Inlay Meet"/,
     )
     assert.ok(html.includes(`property="og:image" content="${MEET}/og/${code}.png"`))
     assert.ok(html.includes(`property="og:url" content="${MEET}/${code}"`))
