@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inlay Meet, Leaving and trouble design audit</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}button svg{vertical-align:middle}
+.t{border-collapse:separate;border-spacing:0;width:100%}
+.t th,.t td{text-align:left;vertical-align:top;font-weight:400}
+.f td,.f th{padding:14px 20px 14px 0;border-bottom:1px solid #d5d9de;font-size:17px;line-height:25px}
+.f thead th{font-size:15px;color:#59616b;padding-top:0}
+a{color:#047857;text-decoration:none}a:hover{color:#065f46}
+</style>
+</helmet>
+<div style="width:3120px;min-height:2300px;box-sizing:border-box;padding:80px;background:#eef0f2;color:#16181c;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:64px;font-variant-numeric:tabular-nums">
+
+<header style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:80px;align-items:end">
+<div style="display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;align-items:center;gap:20px"><img src="/_blob/3e3c2e9c539a4b5920e53101add44c18" alt="" style="width:64px;height:64px;border-radius:14px"><h1 style="margin:0;font-size:56px;line-height:64px;font-weight:500;letter-spacing:-0.02em">Leaving and trouble</h1></div>
+<p style="margin:0;font-size:26px;line-height:38px;color:#3b424b;max-width:1240px">These screens are honest and plain. They stop one step short of telling you what to do next.</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;font-size:17px;line-height:26px"><div><div style="color:#59616b;font-size:15px">Screens</div>Left, blocked, offline, refused, transcript</div><div><div style="color:#59616b;font-size:15px">Who</div>Someone whose call just went wrong</div><div><div style="color:#59616b;font-size:15px">Moment</div>The next step</div><div><div style="color:#59616b;font-size:15px">Rule</div>What happened, then the one thing to do</div></div>
+</header>
+
+<section style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:80px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<h2 style="margin:0;font-size:22px;line-height:30px;font-weight:500">Now: after you leave</h2>
+<div style="position:relative;width:1440px;height:900px;box-sizing:border-box;border:1px solid #cfd4da;overflow:hidden"><img src="/_blob/52e16d41729c4ab57b8e63aacfa3a852" alt="The screen after you leave a call today" style="width:1440px;height:900px;display:block"><div style="position:absolute;left:832px;top:506px;width:32px;height:32px;border-radius:16px;background:#16181c;color:#fff;font-size:16px;line-height:32px;text-align:center;font-weight:500">3</div></div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<h2 style="margin:0;font-size:22px;line-height:30px;font-weight:500">Proposed: after you leave</h2>
+<div style="width:1440px;height:900px;box-sizing:border-box;border:1px solid #cfd4da;background:#fff;color:#172026;display:flex;overflow:hidden;font-size:14px;line-height:20px;"><div style="flex:1;min-width:0;display:flex;flex-direction:column"><div style="height:56px;flex:none;box-sizing:border-box;border-bottom:1px solid #dfe6ea;display:flex;align-items:center;gap:16px;padding:0 20px"><span style="font-size:18px;font-weight:600">Inlay</span><span style="width:1px;height:20px;background:#dfe6ea"></span><h3 style="margin:0;font-size:15px;font-weight:500">Restore drill review</h3><span style="color:#51606a"></span><div style="margin-left:auto;display:flex;align-items:center;gap:12px"></div></div><div style="flex:1;display:flex;align-items:center;justify-content:center"><div style="width:560px"><h4 style="margin:0;font-size:32px;line-height:40px;font-weight:600;letter-spacing:-0.01em">You left Restore drill review</h4><p style="margin:8px 0 28px;font-size:17px;line-height:26px;color:#51606a">Your camera and microphone are off. Ana and Ray are still there.</p><div style="display:flex;gap:10px"><button style="height:48px;border:0;border-radius:8px;background:#047857;color:#fff;font-weight:500;padding:0 16px;white-space:nowrap;padding:0 22px;font-size:16px;">Join again</button><button style="height:48px;border:1px solid #c9d4d9;border-radius:8px;background:#fff;color:#172026;font-weight:500;padding:0 16px;white-space:nowrap;padding:0 22px;font-size:16px;">Start a new meeting</button></div><div style="margin-top:44px;border-top:1px solid #dfe6ea"><div style="font-size:16px;font-weight:500;padding:18px 0 8px">Documents from this meeting</div><div style="display:flex;align-items:center;gap:14px;min-height:56px;border-bottom:1px solid #dfe6ea"><span style="color:#51606a;line-height:0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v14M12 4v8M19 4v11"></path></svg></span><span><span style="display:block;font-size:15px;line-height:22px;font-weight:500">Actions</span><span style="display:block;font-size:13px;line-height:18px;color:#51606a">Board, 5 cards</span></span><span style="margin-left:auto"><button style="height:34px;border:1px solid #c9d4d9;border-radius:8px;background:#fff;color:#172026;font-weight:500;padding:0 16px;white-space:nowrap;padding:0 14px;">Open</button></span></div><div style="display:flex;align-items:center;gap:14px;min-height:56px;border-bottom:1px solid #dfe6ea"><span style="color:#51606a;line-height:0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6V3ZM9 12h6M9 16h6"></path></svg></span><span><span style="display:block;font-size:15px;line-height:22px;font-weight:500">Runbook</span><span style="display:block;font-size:13px;line-height:18px;color:#51606a">Doc</span></span><span style="margin-left:auto"><button style="height:34px;border:1px solid #c9d4d9;border-radius:8px;background:#fff;color:#172026;font-weight:500;padding:0 16px;white-space:nowrap;padding:0 14px;">Open</button></span></div><div style="display:flex;align-items:center;gap:14px;min-height:56px;border-bottom:1px solid #dfe6ea"><span style="color:#51606a;line-height:0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16M8 6h10M8 12h6M8 18h12"></path></svg></span><span><span style="display:block;font-size:15px;line-height:22px;font-weight:500">Next date</span><span style="display:block;font-size:13px;line-height:18px;color:#51606a">Poll, 3 votes</span></span><span style="margin-left:auto"><button style="height:34px;border:1px solid #c9d4d9;border-radius:8px;background:#fff;color:#172026;font-weight:500;padding:0 16px;white-space:nowrap;padding:0 14px;">Open</button></span></div></div></div></div></div></div>
+</div>
+</section>
+
+<section style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:80px;align-items:start">
+<div>
+<h2 style="margin:0 0 24px;font-size:22px;line-height:30px;font-weight:500">What to polish</h2>
+<table class="t f">
+<thead><tr><th scope="col" style="width:4%"><br></th><th scope="col" style="width:9%">Priority</th><th scope="col" style="width:43%">Finding</th><th scope="col" style="width:44%">Change</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Medium</td><td>The end screen does not name the meeting or mention the documents you made in it.</td><td>Name it, and list its documents with Open. This needs a rule for how long a room keeps them.</td></tr>
+<tr><td>2</td><td>Medium</td><td>“The browser gives no camera or microphone” reads as a fault, with no way to fix it.</td><td>Say the browser is blocking it, where to tap, and offer to join without.</td></tr>
+<tr><td>3</td><td>Low</td><td>Join again and Start a new room are joined like one switch, though one takes you back and one starts over.</td><td>Two separate buttons.</td></tr>
+<tr><td>4</td><td>Low</td><td>Each kind of trouble has its own layout.</td><td>One pattern: icon beside a title and a line, with one action at the right.</td></tr>
+</tbody></table>
+</div>
+
+<div style="display:grid;grid-template-columns:390px 390px minmax(0,1fr);gap:48px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:16px"><h2 style="margin:0;font-size:22px;line-height:30px;font-weight:500">Now: camera blocked</h2>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;overflow:hidden;border:1px solid #cfd4da"><img src="/_blob/a92f3c9af77717d1fea02514270a4536" alt="The join screen on a phone today with the camera blocked" style="width:390px;height:844px;display:block"><div style="position:absolute;left:330px;top:172px;width:32px;height:32px;border-radius:16px;background:#16181c;color:#fff;font-size:16px;line-height:32px;text-align:center;font-weight:500">2</div></div></div>
+
+<div style="display:flex;flex-direction:column;gap:16px"><h2 style="margin:0;font-size:22px;line-height:30px;font-weight:500">Proposed: camera blocked</h2>
+<div style="width:390px;height:844px;box-sizing:border-box;border:1px solid #cfd4da;background:#fff;color:#172026;overflow:hidden;display:flex;flex-direction:column;font-size:15px;line-height:22px"><div style="flex:none;height:300px;background:#f4f7f8;border-bottom:1px solid #dfe6ea;display:flex;align-items:center;padding:0 24px"><div style="display:flex;align-items:center;gap:18px"><span style="color:#51606a;line-height:0"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.200 3.500a.5.5 0 0 0 .8-.4V7.900a.5.5 0 0 0-.8-.4L16 10.500M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"></path></svg></span><span><span style="display:block;font-size:17px;line-height:24px;font-weight:500">Your browser is blocking the camera</span><span style="display:block;color:#51606a;margin-top:4px">Tap the icon beside the address, then allow the camera and microphone.</span></span></div></div><div style="padding:24px 16px 0"><h3 style="margin:0;font-size:26px;line-height:32px;font-weight:600">Restore drill review</h3><p style="margin:4px 0 22px;color:#51606a">Tue Jan 12, 2:30 to 3:00 PM Mountain<br>Joe and Ana are here</p><div style="display:flex;flex-direction:column;gap:6px;"><span style="font-weight:500">Your name</span><div style="height:52px;box-sizing:border-box;border:1px solid #c9d4d9;border-radius:8px;background:#fff;padding:0 12px;display:flex;align-items:center;font-size:15px;color:#172026;font-size:17px;border:2px solid #172026;">Ray Kim</div></div><button style="height:56px;border:0;border-radius:8px;background:#047857;color:#fff;font-weight:500;padding:0 16px;white-space:nowrap;width:100%;margin-top:14px;font-size:17px;border-radius:12px;">Join without a camera</button><button style="height:52px;border:1px solid #c9d4d9;border-radius:8px;background:#fff;color:#172026;font-weight:500;padding:0 16px;white-space:nowrap;width:100%;margin-top:10px;font-size:16px;border-radius:12px;">Try the camera again</button></div></div></div>
+
+<div style="display:flex;flex-direction:column;gap:36px;padding-top:46px">
+<div style="display:flex;flex-direction:column;gap:14px"><h2 style="margin:0;font-size:18px;line-height:26px;font-weight:500">Lost connection</h2>
+<div style="background:#fff;color:#172026;border:1px solid #cfd4da;padding:20px;font-size:14px;line-height:20px"><div style="display:flex;align-items:center;gap:16px"><span style="color:#51606a;line-height:0"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"></path></svg></span><span><span style="display:block;font-size:16px;line-height:24px;font-weight:500">Reconnecting</span><span style="color:#51606a">You can still read and type. It syncs when you are back.</span></span><span style="margin-left:auto"></span></div></div></div><div style="display:flex;flex-direction:column;gap:14px"><h2 style="margin:0;font-size:18px;line-height:26px;font-weight:500">Screen share refused</h2>
+<div style="background:#fff;color:#172026;border:1px solid #cfd4da;padding:20px;font-size:14px;line-height:20px"><div style="display:flex;align-items:center;gap:16px"><span style="color:#51606a;line-height:0"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 21h8M12 17v4M9 10l3-3 3 3M12 13V7"></path></svg></span><span><span style="display:block;font-size:16px;line-height:24px;font-weight:500">Your screen was not shared</span><span style="color:#51606a">The browser said no, or you closed its window.</span></span><span style="margin-left:auto"><button style="height:40px;border:1px solid #c9d4d9;border-radius:8px;background:#fff;color:#172026;font-weight:500;padding:0 16px;white-space:nowrap;">Try again</button></span></div></div></div><div style="display:flex;flex-direction:column;gap:14px"><h2 style="margin:0;font-size:18px;line-height:26px;font-weight:500">Transcript on</h2>
+<div style="background:#fff;color:#172026;border:1px solid #cfd4da;padding:20px;font-size:14px;line-height:20px"><div style="display:flex;align-items:center;gap:16px"><span style="color:#51606a;line-height:0"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"></path></svg></span><span><span style="display:block;font-size:16px;line-height:24px;font-weight:500">Your words go into the transcript</span><span style="color:#51606a">Everyone in the call can read it.</span></span><span style="margin-left:auto"><button style="height:40px;border:1px solid #c9d4d9;border-radius:8px;background:#fff;color:#172026;font-weight:500;padding:0 16px;white-space:nowrap;">Stop</button></span></div></div></div>
+</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3120,"height":2300}}'>
+class Component extends DCLogic {
+
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
