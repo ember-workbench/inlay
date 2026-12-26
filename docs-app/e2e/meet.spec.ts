@@ -14,7 +14,20 @@ const panel = (page: Page) => page.locator('[data-test-inlay-meeting-panel]')
 const layout = (page: Page) => page.locator('[data-test-meet-layout]')
 const control = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Meeting controls' }).getByRole('button', { name, exact: true })
+/** The control of the panel: Panel, or Chat on a phone. */
+const panelControl = (page: Page) =>
+  page
+    .getByRole('group', { name: 'Meeting controls' })
+    .getByRole('button', { name: /^(Panel|Chat)$/ })
 const mode = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
+
+/** Goes to a mode. On a phone the modes come back when the open panel closes. */
+async function toMode(page: Page, name: string): Promise<void> {
+  const close = page.getByRole('button', { name: 'Close the panel' })
+  if (await close.isVisible()) await close.click()
+  await mode(page, name).click()
+  await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+}
 
 /** Starts a new room and gives its link. */
 async function startRoom(page: Page, query = ''): Promise<string> {
@@ -48,10 +61,16 @@ async function person(browser: Browser, link: string, name: string): Promise<Pag
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 
-const box = async (locator: Locator) => {
-  const found = await locator.boundingBox()
-  if (!found) throw new Error('The element has no box.')
-  return found
+type Box = { x: number; y: number; width: number; height: number }
+const box = async (locator: Locator): Promise<Box> => {
+  // A tile is a new element when an other person speaks or when the layout changes, so an element
+  // can go between the search and the measure. The search then starts again.
+  for (let tries = 0; tries < 40; tries++) {
+    const found = await locator.boundingBox()
+    if (found) return found
+    await locator.page().waitForTimeout(100)
+  }
+  throw new Error('The element has no box.')
 }
 
 /**
@@ -99,7 +118,7 @@ test('a person starts a room, checks the camera and joins the call', async ({ pa
     'Present',
     'Raise hand',
     'React',
-    'Chat',
+    'Panel',
     'Leave',
   ])
     await expect(control(page, name)).toBeVisible()
@@ -118,9 +137,12 @@ test('a person chooses the picture quality, on the join screen and in the call',
   await join(page, 'Ada')
   const tile = tiles(page).first().locator('video')
   await width(tile).toBe(1920)
-  // The control of the call keeps the choice of the join screen, and it changes the camera.
-  await expect(quality).toHaveValue('1080')
-  await quality.selectOption('360p')
+  // The menu of the camera keeps the choice of the join screen, and it changes the camera. The
+  // header has no place for it.
+  await expect(page.getByRole('banner').getByLabel('Picture quality')).toHaveCount(0)
+  await control(page, 'Camera devices').click()
+  await expect(page.getByRole('menuitemradio', { name: '1080p' })).toBeChecked()
+  await page.getByRole('menuitemradio', { name: '360p' }).click()
   await width(tile).toBe(640)
 })
 
@@ -144,8 +166,13 @@ test('on the join screen, a microphone or a camera that is off is red, as in the
   await expect(camera).toHaveCSS('background-color', red)
   await shot(page, 'join-off')
   await camera.click()
+  // In the call, the microphone that stays off has the red of Leave.
   await join(page, 'Ada')
-  await expect(control(page, 'Leave')).toHaveCSS('background-color', red)
+  await expect(control(page, 'Mute microphone')).toHaveText('Muted')
+  const leave = await control(page, 'Leave').evaluate(
+    element => getComputedStyle(element).backgroundColor,
+  )
+  await expect(control(page, 'Mute microphone')).toHaveCSS('background-color', leave)
 })
 
 test('the grid follows the artboard: the tiles fill the page above a bar of controls', async ({
@@ -156,19 +183,20 @@ test('the grid follows the artboard: the tiles fill the page above a bar of cont
 
   const tile = await box(tiles(page).first())
   const bar = await box(page.getByRole('group', { name: 'Meeting controls' }))
-  // The tile has the width of the page, and the bar is at the end of the window.
-  expect(tile.width).toBeGreaterThan(1300)
-  expect(tile.height).toBeGreaterThan(600)
+  // The tile has the width of the page with no margin, and the bar is at the end of the window.
+  expect(tile.x).toBe(0)
+  expect(tile.width).toBeCloseTo(1440, 0)
+  expect(tile.height).toBeGreaterThan(700)
   expect(bar.y + bar.height).toBeCloseTo(900, 0)
   expect(tile.y + tile.height).toBeLessThanOrEqual(bar.y + 1)
-  // A control is an icon with its name below it, as in each mode.
-  // The microphone has its device menu at its side, so it is less wide than Present.
-  const present = await box(control(page, 'Present'))
-  expect(present.width).toBeCloseTo(72, 0)
-  expect(present.height).toBeCloseTo(64, 0)
-  const mute = await box(control(page, 'Mute microphone'))
-  expect(mute.width).toBeCloseTo(64, 0)
-  expect(mute.height).toBeCloseTo(64, 0)
+  // A control is an icon with its name below it. The arrow of a device menu is on its corner.
+  for (const name of ['Mute microphone', 'Present', 'Panel']) {
+    const { width, height } = await box(control(page, name))
+    expect(width, name).toBeCloseTo(72, 0)
+    expect(height, name).toBeCloseTo(60, 0)
+  }
+  // The bar says how long the meeting has run, not the time of day.
+  await expect(page.locator('[data-test-meet-clock]')).toHaveText('0 min')
   await shot(page, 'grid')
 })
 
@@ -181,11 +209,11 @@ test('two people are in one call and send messages', async ({ page, browser }) =
   await expect(tiles(ben)).toHaveCount(2)
   await expect(page.locator('[data-test-meet-people]')).toHaveText('2 people')
 
-  await control(page, 'Chat').click()
-  await panel(page).getByPlaceholder('Write a message').fill('Hello Ben')
+  await panelControl(page).click()
+  await panel(page).getByPlaceholder('Message').fill('Hello Ben')
   await panel(page).getByRole('button', { name: 'Send' }).click()
 
-  await control(ben, 'Chat').click()
+  await panelControl(ben).click()
   const message = panel(ben).locator('[data-test-inlay-meeting-chat-message]')
   await expect(message).toHaveCount(1)
   await expect(message.locator('[data-test-inlay-meeting-chat-name]')).toHaveText('Ada')
@@ -256,11 +284,14 @@ test('the stage follows the artboard: the panel is at the side, above a bar with
   // Each control of the stage shows a short name.
   await expect(control(page, 'Mute microphone')).toHaveText('Mute')
   await expect(control(page, 'Raise hand')).toHaveText('Hand')
-  // The icons are the same in each mode: Leave shows its icon here as in the rail of the workspace,
-  // and the two copy controls of the page use one icon.
+  // The icons are the same in each mode: Leave shows its icon here as in the rail of the workspace.
+  // Invite and Present do not share an icon.
   await expect(control(page, 'Leave').locator('svg')).toBeVisible()
-  const copyIcon = (await page.locator('.meet-copy svg').innerHTML()).replace(/\s+/g, ' ')
-  expect(copyIcon).toContain('<rect')
+  const drawing = async (locator: Locator) =>
+    (await locator.locator('svg').innerHTML()).replace(/\s+/g, ' ').trim()
+  expect(await drawing(page.getByRole('button', { name: 'Invite' }))).not.toBe(
+    await drawing(control(page, 'Present')),
+  )
 
   // The tabs of the panel are in one row, and the message field is at the end of the panel.
   const tabs = panel(page).getByRole('tab')
@@ -268,7 +299,7 @@ test('the stage follows the artboard: the panel is at the side, above a bar with
   const first = await box(tabs.first())
   const last = await box(tabs.last())
   expect(last.y).toBeCloseTo(first.y, 0)
-  const field = await box(panel(page).getByPlaceholder('Write a message'))
+  const field = await box(panel(page).getByPlaceholder('Message'))
   expect(field.y + field.height).toBeGreaterThan(bar.y - 40)
   await shot(page, 'stage')
 })
@@ -412,9 +443,6 @@ test('the camera has a sharp picture, and the content of a doc fills its pane', 
   expect(Math.abs(sheet.x - pane.x)).toBeLessThan(2)
   expect(comments.x - (sheet.x + sheet.width)).toBeLessThanOrEqual(16)
   expect(Math.abs(comments.x + comments.width - (pane.x + pane.width))).toBeLessThan(2)
-  // The Raise hand control of the panel has the hand icon of the bar.
-  await panel(page).getByRole('tab', { name: 'Hands' }).click()
-  await expect(panel(page).getByRole('button', { name: 'Raise hand' }).locator('svg')).toBeVisible()
 })
 
 test.describe('one interface in each mode', () => {
@@ -466,7 +494,7 @@ test.describe('one interface in each mode', () => {
       'Present',
       'Hand',
       'React',
-      'Chat',
+      'Panel',
       'More',
       'Leave',
     ])
@@ -483,9 +511,13 @@ test.describe('one interface in each mode', () => {
       await expect(control(page, 'Mute microphone')).toHaveCSS('background-color', red)
       await expect(control(page, 'Turn off camera')).toHaveCSS('background-color', red)
     }
-    for (const other of seen.slice(1)) expect(other).toEqual(seen[0])
-    // Each control has one size.
-    expect(new Set(seen[0]!.sizes).size).toBe(1)
+    // The bar of the grid and of the stage has 72 px for a control, and the rail has 64 px. In one
+    // mode, each control has one size.
+    expect(seen.map(({ sizes }) => [...new Set(sizes)])).toEqual([['72x60'], ['72x60'], ['64x60']])
+    for (const other of seen.slice(1)) {
+      expect(other.names).toEqual(seen[0]!.names)
+      expect(other.looks).toEqual(seen[0]!.looks)
+    }
   })
 
   test('the Chat control opens and closes the panel in each mode', async ({ page }) => {
@@ -494,7 +526,7 @@ test.describe('one interface in each mode', () => {
     for (const name of MODES) {
       await mode(page, name).click()
       await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
-      const chat = control(page, 'Chat')
+      const chat = panelControl(page)
       // The stage and the workspace start with the panel. The grid starts with the panel closed.
       if ((await chat.getAttribute('aria-pressed')) === 'true') {
         await chat.click()
@@ -626,12 +658,13 @@ test.describe('one interface in each mode', () => {
         const line = getComputedStyle(element, '::after')
         const style = getComputedStyle(element)
         const probe = document.createElement('i')
-        probe.style.color = 'var(--primary)'
+        probe.style.color = 'var(--foreground)'
         element.append(probe)
-        const primary = getComputedStyle(probe).color
+        const text = getComputedStyle(probe).color
         probe.remove()
         return {
-          line: line.backgroundColor === primary ? 'primary' : line.backgroundColor,
+          // Not green: green is for the person who speaks.
+          line: line.backgroundColor === text ? 'text' : line.backgroundColor,
           height: line.height,
           bottom: line.bottom,
           weight: style.fontWeight,
@@ -643,13 +676,13 @@ test.describe('one interface in each mode', () => {
     const open = await mark(documents.getByRole('tab', { selected: true }))
     const shut = await mark(documents.getByRole('tab', { selected: false }).first())
     expect(open).toEqual({
-      line: 'primary',
+      line: 'text',
       height: '2px',
       bottom: '0px',
-      weight: '700',
+      weight: '500',
       ring: true,
     })
-    expect(shut.line).not.toBe('primary')
+    expect(shut.line).not.toBe('text')
     expect(await mark(panel(page).getByRole('tab', { selected: true }))).toEqual(open)
     expect(await mark(panel(page).getByRole('tab', { selected: false }).first())).toEqual(shut)
 
@@ -667,11 +700,10 @@ test.describe('one interface in each mode', () => {
     })
     expect(caret).toBe(true)
 
-    // A label of the panel has room above its field.
+    // The agenda has the field at its end, with its name for a screen reader.
     await panel(page).getByRole('tab', { name: 'Agenda' }).click()
-    const label = await box(panel(page).getByText('New agenda item'))
     const field = await box(panel(page).getByLabel('New agenda item'))
-    expect(field.y - (label.y + label.height)).toBeGreaterThanOrEqual(8)
+    expect(field.height).toBeGreaterThanOrEqual(40)
     await shot(page, 'tabs')
   })
 })
@@ -730,7 +762,7 @@ test.describe('in a wide and low window', () => {
     const side = await box(page.locator('.meet-panel'))
     expect(side.height).toBeGreaterThan((540 - 56) / 2)
     expect(side.y + side.height).toBeLessThanOrEqual(541)
-    const message = panel(page).getByPlaceholder('Write a message')
+    const message = panel(page).getByPlaceholder('Message')
     for (let index = 1; index <= 12; index++) {
       await message.fill(`Message ${index}`)
       await message.press('Enter')
@@ -920,6 +952,17 @@ test.describe('on a phone', () => {
     await expect(present).toHaveCount(0)
     await expect(control(page, 'More')).toBeFocused()
 
+    // The reactions are in the screen, with room at the edge.
+    await control(page, 'More').tap()
+    await row('React').tap()
+    const reactions = page.locator('.meet-reactions-menu')
+    await stays(reactions)
+    const symbols = await box(reactions)
+    expect(symbols.x).toBeGreaterThanOrEqual(8)
+    expect(symbols.x + symbols.width).toBeLessThanOrEqual(382)
+    await page.keyboard.press('Escape')
+    await expect(reactions).toHaveCount(0)
+
     // The devices are native selects, and a choice changes the camera of the call.
     await control(page, 'More').tap()
     await row(/^Devices and background/).tap()
@@ -966,7 +1009,7 @@ test.describe('on a phone', () => {
     for (const name of ['Grid', 'Stage', 'Workspace']) {
       await mode(page, name).click()
       await expect(panel(page)).toHaveCount(0)
-      await control(page, 'Chat').click()
+      await panelControl(page).click()
       await expect(panel(page)).toBeVisible()
       const side = await box(page.locator('.meet-panel'))
       const tile = await box(tiles(page).first())
@@ -975,13 +1018,13 @@ test.describe('on a phone', () => {
       expect(side.y).toBeGreaterThanOrEqual(tile.y + tile.height - 1)
       expect(Math.abs(side.y + side.height - group.y)).toBeLessThan(4)
       expect(side.height).toBeGreaterThan(300)
-      await expect(panel(page).getByPlaceholder('Write a message')).toBeVisible()
+      await expect(panel(page).getByPlaceholder('Message')).toBeVisible()
       // The Chat control has a raised surface while the panel is open.
-      await expect(control(page, 'Chat')).toHaveAttribute('aria-pressed', 'true')
-      await expect(control(page, 'Chat')).toHaveCSS('background-color', 'rgb(27, 39, 45)')
+      await expect(panelControl(page)).toHaveAttribute('aria-pressed', 'true')
+      await expect(panelControl(page)).toHaveCSS('background-color', 'rgb(27, 39, 45)')
       await shot(page, `phone-${name.toLowerCase()}-panel`)
       // The same control closes the panel.
-      await control(page, 'Chat').click()
+      await panelControl(page).click()
       await expect(panel(page)).toHaveCount(0)
     }
   })
@@ -996,6 +1039,66 @@ test.describe('on a phone', () => {
     expect(tile.height).toBeGreaterThan(450)
     expect(tile.y + tile.height).toBeLessThanOrEqual(group.y + 1)
     await shot(page, 'phone-stage')
+  })
+
+  test('the workspace has the people in a strip, the start menu in two columns, and a document', async ({
+    page,
+    browser,
+  }) => {
+    const link = await startRoom(page)
+    await join(page, 'Ada')
+    const ben = await person(browser, link, 'Ben')
+    const cy = await person(browser, link, 'Cy')
+    await expect(tiles(page)).toHaveCount(3)
+    await control(ben, 'Raise hand').click()
+    await mode(page, 'Workspace').click()
+    await noSideScroll(page)
+    // The strip is 88 px high, and the people share the width of the screen. A tile is a new element
+    // when the mode changes, so the check starts again until the strip is there.
+    await expect(async () => {
+      expect(await tiles(page).count()).toBe(3)
+      for (const one of await tiles(page).all()) {
+        const { width, height } = await box(one)
+        expect(Math.abs(height - 88)).toBeLessThanOrEqual(1)
+        expect(Math.abs(width - 130)).toBeLessThanOrEqual(1)
+        expect(await one.locator('[data-inlay-meeting-tile-actions]').isVisible()).toBe(false)
+      }
+    }).toPass({ timeout: 10_000 })
+    // The face of a person is above the name.
+    await control(ben, 'Turn off camera').click()
+    const tileOfBen = page.getByRole('figure', { name: 'Ben' })
+    const face = await box(tileOfBen.locator('[data-test-inlay-meeting-tile-initials]'))
+    const words = await box(tileOfBen.locator('figcaption'))
+    expect(face.y + face.height).toBeLessThanOrEqual(words.y + 6)
+    // A raised hand is one icon in the corner: it does not cover the face.
+    const hand = page.getByRole('figure', { name: 'Ben' }).getByRole('img', { name: 'Hand raised' })
+    await expect(hand).toBeVisible()
+    expect((await box(hand)).width).toBeLessThanOrEqual(32)
+    const tile = await box(tiles(page).first())
+
+    const kinds = page.getByRole('button', { name: /^New / })
+    await expect(kinds).toHaveCount(10)
+    const first = await box(kinds.nth(0))
+    const second = await box(kinds.nth(1))
+    const third = await box(kinds.nth(2))
+    expect(second.y).toBeCloseTo(first.y, 0)
+    // The cells touch, with a hairline between them.
+    expect(third.y).toBeGreaterThanOrEqual(first.y + first.height - 1)
+    const last = await box(kinds.nth(8))
+    const group = await box(bar(page))
+    expect(last.y + last.height).toBeLessThanOrEqual(group.y)
+    await shot(page, 'phone-workspace-start')
+
+    await kinds.nth(0).click()
+    const document = page.locator('[data-test-meet-document]')
+    await expect(document).toBeVisible()
+    const shown = await box(document)
+    expect(shown.y).toBeGreaterThan(tile.y + tile.height)
+    expect(shown.y + shown.height).toBeLessThanOrEqual(group.y + 1)
+    await noSideScroll(page)
+    await shot(page, 'phone-workspace-board')
+    await ben.context().close()
+    await cy.context().close()
   })
 
   test('two people in the grid are one above the other', async ({ page, browser }) => {
@@ -1016,7 +1119,9 @@ test.describe('on a phone', () => {
 // `meet-stage` 2, `doc-poll` 1).
 test.describe('the state of the call', () => {
   const initialsOf = (page: Page, name: string) =>
-    page.getByRole('figure', { name }).locator('[data-test-inlay-meeting-tile-initials]')
+    page
+      .getByRole('figure', { name, exact: true })
+      .locator('[data-test-inlay-meeting-tile-initials]')
   const colourOf = (locator: Locator) =>
     locator.evaluate(element => getComputedStyle(element).backgroundColor)
 
@@ -1097,16 +1202,19 @@ test.describe('the state of the call', () => {
     await join(page, 'Ada Byron')
     const ben = await person(browser, link, 'Ben Okri')
     const cy = await person(browser, link, 'Cy Twombly')
-    for (const one of [page, ben, cy]) await control(one, 'Turn off camera').click()
+    const people = [page, ben, cy]
+    for (const one of people) await control(one, 'Turn off camera').click()
 
     const names = ['Ada Byron', 'Ben Okri', 'Cy Twombly']
     const seen: string[][] = []
-    for (const one of [page, ben, cy]) {
+    for (const one of people) {
       await expect(tiles(one)).toHaveCount(3)
       const colours: string[] = []
-      for (const name of names) {
-        await expect(initialsOf(one, name)).toBeVisible()
-        colours.push(await colourOf(initialsOf(one, name)))
+      for (const [index, name] of names.entries()) {
+        // The own tile of a person has the name "You".
+        const shown = initialsOf(one, people[index] === one ? 'You' : name)
+        await expect(shown).toBeVisible()
+        colours.push(await colourOf(shown))
       }
       seen.push(colours)
     }
@@ -1156,7 +1264,7 @@ test.describe('the state of the call', () => {
     ]) {
       await page.setViewportSize(size)
       for (const name of ['Grid', 'Stage', 'Workspace']) {
-        await mode(page, name).click()
+        await toMode(page, name)
         await expect(state).toBeInViewport({ ratio: 1 })
         await expect(state).toHaveText('Transcript off')
         const { x, width } = await box(state)
@@ -1165,6 +1273,267 @@ test.describe('the state of the call', () => {
       await shot(page, `header-${size.width}`)
     }
   })
+})
+
+// The workspace and the stage with three people (the design audit: `workspace` 1, 3, 4, 7, 8, 9 and
+// 10, `meet-stage` 3, 4, 6 and 7).
+test.describe('three people', () => {
+  const inside = (inner: Box, outer: Box) =>
+    inner.x >= outer.x - 1 &&
+    inner.y >= outer.y - 1 &&
+    inner.x + inner.width <= outer.x + outer.width + 1 &&
+    inner.y + inner.height <= outer.y + outer.height + 1
+
+  async function three(page: Page, browser: Browser): Promise<{ close: () => Promise<void> }> {
+    const link = await startRoom(page)
+    await join(page, 'Ada Byron')
+    const ben = await person(browser, link, 'Ben Okri')
+    const cy = await person(browser, link, 'Cy Twombly')
+    for (const one of [page, ben, cy]) await control(one, 'Turn off camera').click()
+    await expect(tiles(page)).toHaveCount(3)
+    await expect(page.locator('[data-test-inlay-meeting-tile-initials]')).toHaveCount(3)
+    return {
+      close: async () => {
+        await ben.context().close()
+        await cy.context().close()
+      },
+    }
+  }
+
+  test('in the workspace, each person has a tile in the side column', async ({ page, browser }) => {
+    const others = await three(page, browser)
+    await mode(page, 'Workspace').click()
+    await expect(layout(page)).toHaveAttribute('data-state', 'workspace')
+    const side = { x: 1080, y: 56, width: 360, height: 844 }
+    const boxes = await Promise.all((await tiles(page).all()).map(box))
+    expect(boxes).toHaveLength(3)
+    for (const tile of boxes) {
+      expect(inside(tile, side), JSON.stringify(tile)).toBe(true)
+      expect(tile.width).toBeGreaterThanOrEqual(170)
+      expect(tile.height).toBeGreaterThanOrEqual(120)
+    }
+    // One large tile, and the others below it.
+    expect(boxes[0]!.height).toBeCloseTo(200, 0)
+    expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height)
+    expect(boxes[2]!.y).toBeCloseTo(boxes[1]!.y, 0)
+
+    // The five tabs of the panel are in one row, and each name is in its tab.
+    const tabs = panel(page).getByRole('tab')
+    await expect(tabs).toHaveCount(5)
+    const rows = await Promise.all((await tabs.all()).map(box))
+    for (const tab of rows) {
+      expect(tab.y).toBeCloseTo(rows[0]!.y, 0)
+      expect(inside(tab, side)).toBe(true)
+    }
+    await shot(page, 'three-workspace')
+    // In a window of 1280 px the column is 328 px wide. The tabs, with a count, still fit.
+    await page.getByRole('button', { name: 'New board', exact: true }).click()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(async () => {
+      const column = await box(page.locator('.meet-panel'))
+      expect(column.width).toBeLessThan(340)
+      for (const tab of await tabs.all()) expect(inside(await box(tab), column)).toBe(true)
+    }).toPass({ timeout: 10_000 })
+    await others.close()
+  })
+
+  test('the initials keep their circle in each layout and on a phone', async ({
+    page,
+    browser,
+  }) => {
+    const others = await three(page, browser)
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(size)
+      for (const name of ['Grid', 'Stage', 'Workspace']) {
+        await toMode(page, name)
+        // A tile is a new element when the layout changes, so the check starts again until the
+        // three tiles are there.
+        await expect(async () => {
+          const faces = await page.locator('[data-test-inlay-meeting-tile-initials]').all()
+          expect(faces).toHaveLength(3)
+          for (const face of faces) {
+            const { width, height } = await box(face)
+            expect(Math.abs(width - height), `${name} ${size.width}`).toBeLessThan(1)
+            const letters = await face.evaluate(element =>
+              parseFloat(getComputedStyle(element).fontSize),
+            )
+            expect(letters / width).toBeCloseTo(0.36, 2)
+          }
+          // Each tile is in the window.
+          for (const tile of await tiles(page).all())
+            await expect(tile).toBeInViewport({ ratio: 0.99, timeout: 1000 })
+        }).toPass({ timeout: 15_000 })
+        await shot(page, `three-${name.toLowerCase()}-${size.width}`)
+      }
+    }
+    await others.close()
+  })
+
+  test('a person who hides the own picture can show it again, in each mode', async ({
+    page,
+    browser,
+  }) => {
+    const others = await three(page, browser)
+    const show = page.getByRole('button', { name: 'Show', exact: true })
+    for (const size of [
+      { width: 1280, height: 720 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(size)
+      for (const name of ['Grid', 'Stage', 'Workspace']) {
+        await toMode(page, name)
+        const close = page.getByRole('button', { name: 'Close the panel' })
+        if (await close.isVisible()) await close.click()
+        await control(page, 'More').click()
+        await page.getByRole('menuitemcheckbox', { name: 'Hide my picture' }).click()
+        await expect(tiles(page)).toHaveCount(2)
+        // Nothing covers the control: a click goes to it.
+        await shot(page, `hidden-${name.toLowerCase()}-${size.width}`)
+        await show.click({ timeout: 5000 })
+        await expect(tiles(page), `${name} ${size.width}`).toHaveCount(3)
+      }
+    }
+    await others.close()
+  })
+
+  test('in the grid, the last row is in the middle of the page', async ({ page, browser }) => {
+    const others = await three(page, browser)
+    const boxes = await Promise.all((await tiles(page).all()).map(box))
+    expect(boxes[1]!.y).toBeCloseTo(boxes[0]!.y, 0)
+    expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y)
+    expect(boxes[2]!.x + boxes[2]!.width / 2).toBeCloseTo(720, 0)
+    expect(Math.abs(boxes[2]!.width - boxes[0]!.width)).toBeLessThanOrEqual(1)
+    await others.close()
+  })
+
+  test('the person who speaks has a green ring and a mark that shows on the name', async ({
+    page,
+  }) => {
+    // The microphone of the test browser is silent at times, so this one has a tone.
+    await page.addInitScript(() => {
+      const media = navigator.mediaDevices
+      const ask = media.getUserMedia.bind(media)
+      media.getUserMedia = async wanted => {
+        const stream = await ask(wanted)
+        const [silent] = stream.getAudioTracks()
+        if (!silent) return stream
+        const audio = new AudioContext()
+        const tone = audio.createOscillator()
+        const out = audio.createMediaStreamDestination()
+        tone.connect(out)
+        tone.start()
+        stream.removeTrack(silent)
+        stream.addTrack(out.stream.getAudioTracks()[0]!)
+        return stream
+      }
+    })
+    await startRoom(page)
+    await join(page, 'Ada')
+    const speaks = page.locator('.meet-call figure[data-speaking]')
+    await expect(speaks).toHaveCount(1, { timeout: 15_000 })
+    const seen = await speaks.evaluate(figure => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--meet-speaking)'
+      figure.append(probe)
+      const green = getComputedStyle(probe).color
+      probe.remove()
+      const mark = figure.querySelector('figcaption svg')?.parentElement
+      return {
+        ring: getComputedStyle(figure).outlineColor === green,
+        mark: mark ? getComputedStyle(mark).color : '',
+      }
+    })
+    // The name has a dark surface on a picture, so its mark is the light green in each theme.
+    expect(seen).toEqual({ ring: true, mark: 'rgb(52, 211, 153)' })
+  })
+
+  test('green is for the person who speaks: each control of the call is neutral', async ({
+    page,
+    browser,
+  }) => {
+    const others = await three(page, browser)
+    await mode(page, 'Workspace').click()
+    await panel(page).getByPlaceholder('Message').fill('Hello')
+    await panel(page).getByRole('button', { name: 'Send' }).click()
+    /** The green of the page: far more green than red. */
+    const greens = await page.locator('.meet-page').evaluate(root => {
+      const isGreen = (colour: string) => {
+        const [r = 0, g = 0, b = 0, a = 1] = (colour.match(/[\d.]+/g) ?? []).map(Number)
+        return a > 0 && g - r > 60 && g > b
+      }
+      return (
+        [...root.querySelectorAll('button, [role=tab], svg, [data-test-inlay-meeting-chat-name]')]
+          // The mark of the person who speaks is green: it is in the tile of that person.
+          .filter(element => !element.closest('[data-test-inlay-meeting-tile-caption]'))
+          .filter(element => {
+            const style = getComputedStyle(element)
+            return [style.backgroundColor, style.color, style.borderTopColor].some(isGreen)
+          })
+          .map(element => element.textContent?.trim() || element.outerHTML.slice(0, 80))
+      )
+    })
+    expect(greens).toEqual([])
+    await others.close()
+  })
+
+  test('the panel opens on the tab that the person used last', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    await mode(page, 'Stage').click()
+    const tab = (name: string) => panel(page).getByRole('tab', { name })
+    await tab('Agenda').click()
+    // Each row has the title and the time on one line. Move and Remove show under the pointer.
+    const title = 'What failed in the last drill'
+    await panel(page).getByLabel('New agenda item').fill(title)
+    await panel(page).getByLabel('New agenda item').press('Enter')
+    const row = panel(page).getByRole('listitem').filter({ hasText: title })
+    const line = await box(row.getByText(title))
+    expect(line.height).toBeLessThan(30)
+    const remove = row.getByRole('button', { name: `Remove ${title}` })
+    const seen = () => remove.evaluate(element => getComputedStyle(element.parentElement!).opacity)
+    await page.mouse.move(10, 10)
+    expect(await seen()).toBe('0')
+    await row.hover()
+    expect(await seen()).toBe('1')
+    await shot(page, 'agenda')
+
+    // Hands is the list only: the Hand control is in the bar.
+    await control(page, 'Raise hand').click()
+    await tab('Hands 1').click()
+    await expect(panel(page).getByRole('button', { name: 'Raise hand' })).toHaveCount(0)
+    await expect(panel(page).locator('[data-test-inlay-meeting-hand]')).toHaveText('Ada')
+
+    await panelControl(page).click()
+    await expect(panel(page)).toHaveCount(0)
+    await panelControl(page).click()
+    await expect(tab('Hands 1')).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+test('the text on the green start card has 4.5:1 or more in each theme', async ({ page }) => {
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.goto(`/meet?relay=${RELAY}`)
+    const card = page.locator('.meet-home-choice-main')
+    await expect(card).toBeVisible()
+    const ratio = await card.evaluate(element => {
+      const light = (colour: string) => {
+        const [r = 0, g = 0, b = 0] = (colour.match(/[\d.]+/g) ?? [])
+          .map(Number)
+          .map(value => value / 255)
+          .map(value => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const note = element.querySelector('.meet-home-choice-note')!
+      const a = light(getComputedStyle(element).backgroundColor)
+      const b = light(getComputedStyle(note).color)
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    })
+    expect(ratio, scheme).toBeGreaterThanOrEqual(4.5)
+  }
 })
 
 // The transcript follows the artboards of the row "Transcript" of the design board.
@@ -1216,7 +1585,7 @@ test.describe('the transcript', () => {
     return page
   }
   const openTranscript = async (page: Page) => {
-    if ((await panel(page).count()) === 0) await control(page, 'Chat').click()
+    if ((await panel(page).count()) === 0) await panelControl(page).click()
     await panel(page).getByRole('tab', { name: 'Transcript' }).click()
   }
   const note = (page: Page) => page.locator('[data-test-inlay-meeting-transcribing]')
@@ -1277,10 +1646,10 @@ test.describe('the transcript', () => {
     await expect(lines(page)).toHaveCount(3)
     await expect(lines(ben)).toHaveCount(3)
 
-    // The name is above the text. The own lines have the name "You" in the accent colour.
+    // The name is above the text. The own lines have the name "You", in the same quiet colour.
     await expect(names(page)).toHaveText(['You', 'Ben', 'You'])
     await expect(names(ben)).toHaveText(['Ada', 'You', 'Ada'])
-    expect(await colour(names(page).first())).not.toBe(await colour(names(page).nth(1)))
+    expect(await colour(names(page).first())).toBe(await colour(names(page).nth(1)))
     const name = await box(names(page).first())
     const text = await box(page.locator('[data-test-inlay-meeting-transcript-text]').first())
     expect(text.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
@@ -1313,7 +1682,9 @@ test.describe('the transcript', () => {
     await ben.context().close()
   })
 
-  test('in each mode the note of the call is one line above the people', async ({ page }) => {
+  test('in each mode the note of the call is above the people, and it is not cut', async ({
+    page,
+  }) => {
     await host(page)
     await mode(page, 'Stage').click()
     await openTranscript(page)
@@ -1327,7 +1698,10 @@ test.describe('the transcript', () => {
       const line = await box(note(page))
       const tile = await box(tiles(page).first())
       expect(line.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
-      expect(line.height).toBeLessThan(30)
+      // One line of 20 px, its padding and its hairline. The side column of the workspace is narrow:
+      // there the note has two lines, because it says where the audio goes and must not be cut.
+      expect(line.height).toBeLessThan(name === 'Workspace' ? 60 : 40)
+      expect(await note(page).evaluate(one => one.scrollWidth - one.clientWidth)).toBe(0)
       // The name of each tab is in its tab, also in the narrow side of the workspace.
       const cut = await panel(page)
         .getByRole('tab')
@@ -1339,6 +1713,49 @@ test.describe('the transcript', () => {
       expect(line.y + line.height).toBeLessThanOrEqual(tile.y + 1)
       await shot(page, `transcript-${name.toLowerCase()}`)
     }
+  })
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+    test('the five tabs are in one row, and the note of the call is above the people', async ({
+      page,
+    }) => {
+      await host(page)
+      await mode(page, 'Stage').click()
+      await openTranscript(page)
+      await onSwitch(page).click()
+      await say(page, 'Welcome. Today we plan January.')
+      await expect(lines(page)).toHaveCount(1)
+
+      const tabs = panel(page).getByRole('tab')
+      await expect(tabs).toHaveCount(5)
+      const first = await box(tabs.first())
+      const last = await box(tabs.last())
+      expect(last.y).toBeCloseTo(first.y, 0)
+      expect(last.x + last.width).toBeLessThanOrEqual(390)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      )
+      expect((await box(onSwitch(page))).height).toBeGreaterThanOrEqual(44)
+      const copyBox = await box(copy(page))
+      expect(copyBox.x + copyBox.width).toBeLessThanOrEqual(390)
+      // The note is a row above the people. Before, it was a label on the picture of a person.
+      const label = await box(note(page))
+      const tile = await box(tiles(page).first())
+      expect(label.y + label.height).toBeLessThanOrEqual(tile.y + 1)
+      expect(label.x + label.width).toBeLessThanOrEqual(390)
+      // Artboard TP: the control that closes the panel is an icon at the end of the row of tabs.
+      const close = await box(page.getByRole('button', { name: 'Close the panel' }))
+      expect(close.width).toBeGreaterThanOrEqual(44)
+      expect(close.width).toBeLessThanOrEqual(48)
+      expect(close.x).toBeGreaterThanOrEqual(last.x + last.width)
+      expect(close.x + close.width).toBeLessThanOrEqual(390)
+      expect(close.y + close.height / 2).toBeGreaterThan(first.y)
+      expect(close.y + close.height / 2).toBeLessThan(first.y + first.height)
+      await expect(onSwitch(page)).toHaveText('Stop')
+      await shot(page, 'transcript-phone')
+    })
   })
 })
 

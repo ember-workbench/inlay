@@ -56,7 +56,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
   const ben = await person(browser, link, 'Ben')
   const cy = await person(browser, link, 'Cy')
   await expect(tiles(page)).toHaveCount(3)
-  await expect(tiles(page).first()).toHaveAttribute('aria-label', 'Ada (you)')
+  await expect(tiles(page).first()).toHaveAttribute('aria-label', 'You')
 
   // The name is white text on a dark pill. The page does not change these colours.
   const names = async () => {
@@ -80,7 +80,12 @@ it('the call of three people has a clear name on each tile, and a person hides t
       const big = await large.boundingBox()
       const strip = await page.locator('[data-test-inlay-meeting-tiles]').boundingBox()
       if (!big || !strip) return false
-      return strip.y + strip.height <= big.y + 1 || big.y + big.height <= strip.y + 1
+      // The strip is below the large tile, or at its side.
+      return (
+        strip.y + strip.height <= big.y + 1 ||
+        big.y + big.height <= strip.y + 1 ||
+        big.x + big.width <= strip.x + 1
+      )
     })
     .toBe(true)
   await page.screenshot({ path: it.info().outputPath('call-pinned.png') })
@@ -124,7 +129,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await expect(tiles(ben)).toHaveCount(3)
 
   // The blur: MediaPipe loads from this site, and the call gets the blurred picture.
-  const ownVideo = page.locator('[data-test-inlay-meeting-tile][aria-label="Ada (you)"] video')
+  const ownVideo = page.locator('[data-test-inlay-meeting-tile][aria-label="You"] video')
   const cameraLabel = () =>
     ownVideo.evaluate(video =>
       (video as HTMLVideoElement).srcObject instanceof MediaStream

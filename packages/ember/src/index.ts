@@ -46,6 +46,7 @@ export { default as MeetingCall } from './components/inlay/meeting-call.gts'
 export { MeetingDeviceMenu, MeetingMoreMenu } from './components/inlay/meeting-call.gts'
 export type {
   BackgroundModel,
+  DeviceMenuChoice,
   DeviceMenuModel,
   MoreItem,
 } from './components/inlay/meeting-call.gts'

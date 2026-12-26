@@ -266,10 +266,9 @@ it.describe('the tile actions and the menus of the call', () => {
         await ana.keyboard.press('Escape')
         await expect(menu).toHaveCount(0)
       }
-      await tile(ana, OWN).hover()
-      await tile(ana, OWN)
-        .getByRole('button', { name: `Options for ${OWN}` })
-        .click()
+      // The meet page names the own tile "You".
+      await tile(ana, 'You').hover()
+      await tile(ana, 'You').getByRole('button', { name: 'Options for You' }).click()
       await ana.getByRole('menuitem', { name: 'Hide my picture' }).hover()
       await picture('menu')
 

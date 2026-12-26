@@ -129,6 +129,10 @@ export interface MeetingTexts {
   noAgenda: string
   newItem: string
   addItem: string
+  /** The text in the empty field of a new agenda item. */
+  newItemHint: string
+  /** The menu of an agenda item, on a device with no pointer. `{title}`: the title of the item. */
+  itemMenu: string
   /** `{title}`: the title of the item. */
   removeItem: string
   /** The setup page. `{title}`: the title of the agenda item. */
@@ -306,6 +310,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   noAgenda: 'The agenda is empty.',
   newItem: 'New agenda item',
   addItem: 'Add',
+  newItemHint: 'Add an item',
+  itemMenu: 'Actions for {title}',
   removeItem: 'Remove {title}',
   removeAgendaItem: 'Remove the agenda item {title}',
   removeDocument: 'Remove the document {title}',

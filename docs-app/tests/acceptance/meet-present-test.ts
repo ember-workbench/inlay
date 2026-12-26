@@ -278,7 +278,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
       'Present',
       'Hand',
       'React',
-      'Chat',
+      'Panel',
       'More',
       'Leave',
     ])
@@ -317,7 +317,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await tab('Slides LIVE').self.waitFor('visible', { timeout: TIMEOUT })
     await eventually(() => presentControl().self.attribute('aria-pressed'), 'true', 'aria-pressed')
     // criterion 17: the tile of the presenter has the mark.
-    await call().presenting.should.deep.equal(['Ben Okafor (you)'])
+    await call().presenting.should.deep.equal(['You'])
     await call().presentingMark.should.equal('Presenting')
     await part('meet-announce').text.should.equal('You present Slides.')
     await a11yAudit()
@@ -429,7 +429,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await makeSlidesAndBoard()
     await tab('Grid').self.click()
     await layout().state.should.equal('grid')
-    await button('Chat').self.click()
+    await button('Panel').self.click()
     await panel().should.be.absent()
     await anaPresents('Board')
     await stage().self.waitFor('visible', { timeout: TIMEOUT })
