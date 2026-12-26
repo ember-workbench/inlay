@@ -434,7 +434,7 @@ test('the camera has a sharp picture, and the content of a doc fills its pane', 
   // The page has no margin: it goes from the left edge of the pane to the right edge.
   const edges = async () => {
     const sheet = await box(page.locator('.demo-docs-page'))
-    return [sheet.x - pane.x, pane.x + pane.width - (sheet.x + sheet.width)].map(Math.round)
+    return [sheet.x - pane.x, pane.x + pane.width - (sheet.x + sheet.width)].map(edge => Math.abs(Math.round(edge)))
   }
   expect(await edges()).toEqual([0, 0])
   // The comments open at the right edge, beside the page.
