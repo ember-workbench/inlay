@@ -1,0 +1,156 @@
+/*
+ * The parts that the documents share: the empty state and the message after a delete. The colours
+ * are the Joinery tokens.
+ */
+
+/* An empty document: the icon, the two lines and the button in one row. */
+.doc-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 24px 16px;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.doc-empty-icon {
+  flex: none;
+  color: var(--muted-foreground);
+  line-height: 0;
+}
+
+.demo-room .doc-empty-text,
+.doc-empty-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.doc-empty-text strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.doc-empty-text span {
+  color: var(--muted-foreground);
+}
+
+.doc-empty-start {
+  height: 36px;
+  margin-inline-start: 24px;
+  padding-inline: 16px;
+  border-radius: 8px;
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.doc-empty-start:hover {
+  background: color-mix(in srgb, var(--foreground) 88%, var(--background));
+}
+
+/* The message after a delete, over the bottom of the document. */
+.doc-undo {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  inset-block-end: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 24px rgb(23 32 38 / 0.12);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.doc-undo [role='status'] {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 40rem) {
+  .doc-empty {
+    flex-wrap: wrap;
+  }
+
+  .doc-empty-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .doc-empty-start {
+    flex: 1 0 100%;
+    height: 44px;
+    margin-inline-start: 0;
+  }
+
+  .doc-undo button {
+    height: 44px;
+  }
+}
+
+/* The tool row of a document that has no title bar: 48px, with a hairline below it. */
+.doc-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 0 12px;
+  border-block-end: 1px solid var(--border);
+  background: var(--background);
+}
+
+.doc-tools button {
+  flex: none;
+}
+
+.doc-tools-add {
+  font-weight: 400;
+}
+
+.doc-tools-line {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: 6px;
+  background: var(--border);
+}
+
+.doc-tools [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--foreground) 9%, var(--background));
+}
+
+@media (max-width: 860px) {
+  .doc-tools {
+    gap: 0;
+    min-height: 52px;
+    padding-inline: 8px;
+    overflow-x: auto;
+  }
+
+  .doc-tools button {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .doc-tools-line {
+    display: none;
+  }
+}

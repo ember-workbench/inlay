@@ -12,6 +12,8 @@ export {
   writeField,
   writtenFields,
 } from './fields'
+export { RecordHistory } from './history'
+export type { RecordHistoryChange, RecordHistoryOptions } from './history'
 export { firstLink, linkParts, parseLinkPreview } from './links'
 export type { LinkPreview, TextPart } from './links'
 export type { JsonObject, JsonValue, RecordMap } from './map'

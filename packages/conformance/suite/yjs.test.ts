@@ -1,6 +1,7 @@
 import { describe } from 'vitest'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { formSuite } from './form.ts'
+import { historySuite } from './history.ts'
 import { whiteboardSuite } from './whiteboard.ts'
 import { kindsSuite } from './kinds.ts'
 import { meetingSuite } from './meeting.ts'
@@ -11,6 +12,7 @@ import { storageSuite } from './storage.ts'
 
 describe('Yjs', () => {
   recordsSuite(() => yjsEngine())
+  historySuite(() => yjsEngine())
   kindsSuite(() => yjsEngine())
   pollSuite(() => yjsEngine())
   formSuite(() => yjsEngine())
