@@ -2422,7 +2422,10 @@ body:has(.meet-page) {
 }
 
 /* The mark of the presented document, in its tab. */
+/* The mark of the presented document is neutral: green is for the person who speaks. */
 .meet-page .meet-live {
+  background: var(--foreground);
+  color: var(--background);
   margin-inline-start: 0.25rem;
   padding: 0.0625rem 0.4375rem;
   height: auto;

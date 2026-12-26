@@ -1504,7 +1504,13 @@ test.describe('a presentation', () => {
     await page.getByRole('button', { name: 'New board', exact: true }).click()
     await expect(page.locator('[data-test-meet-document]')).toBeVisible()
     await control(page, 'Present').click()
-    await page.locator('[data-test-meet-present-row]').click()
+    // Each row has the width of its menu, and its text is on two lines, beside the icon.
+    const row = page.locator('[data-test-meet-present-row]')
+    await still(row)
+    const found = await box(row)
+    expect(found.width).toBeGreaterThan(300)
+    expect(found.height).toBeLessThan(72)
+    await row.click()
     await expect(ben.locator('[data-test-meet-stage-document]')).toBeVisible()
     return { ben, close: () => context.close() }
   }
