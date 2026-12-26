@@ -58,7 +58,7 @@ module('Guide | poll', function (hooks) {
     // #endregion
     // #region write
     const view = new PollHarness(ember())
-    await view.press('Write the poll')
+    await view.press('Write a question')
     await view.writeQuestion('Which room?')
     await view.writeOption(1, 'Room 1')
     await view.writeOption(2, 'Room 2')

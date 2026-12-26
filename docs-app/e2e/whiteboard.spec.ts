@@ -123,6 +123,51 @@ test.describe('the whiteboard demo', () => {
     await expect(notes(ben)).toHaveCount(3)
   })
 
+  test('the bar of a selected note is one frame of 44px with square colours', async ({ page }) => {
+    const [ana] = await demo(page)
+    await notes(ana).filter({ hasText: 'Read the bank feed' }).click()
+    const bar = ana.getByRole('toolbar', { name: 'Selected item' })
+    await expect(bar).toHaveCount(1)
+    // A phone has buttons of 44px in the same frame, so the frame adds its two lines.
+    const height = (await box(bar)).height
+    expect(height).toBeGreaterThanOrEqual(43.5)
+    expect(height).toBeLessThan(47)
+    const look = await bar.evaluate(element => {
+      const style = getComputedStyle(element)
+      const inner = [...element.querySelectorAll('*')].filter(
+        child => child.tagName !== 'SPAN' && getComputedStyle(child).borderTopWidth !== '0px',
+      )
+      const swatch = element.querySelector('.wbd-swatch span')
+      return {
+        frame: style.borderTopWidth,
+        inner: inner.length,
+        swatch: swatch ? getComputedStyle(swatch).borderTopLeftRadius : '',
+      }
+    })
+    expect(look).toEqual({ frame: '1px', inner: 0, swatch: '0px' })
+  })
+
+  test('the bar is above a note near the bottom, and it does not touch the tools', async ({
+    page,
+  }) => {
+    const [ana] = await demo(page)
+    const pane = await box(ana)
+    const tools = await box(ana.getByRole('toolbar', { name: 'Whiteboard tools' }))
+    await tool(ana, 'Sticky note').click()
+    await page.mouse.click(pane.x + pane.width / 2, tools.y - 70)
+    await page.keyboard.type('Low')
+    await page.keyboard.press('Escape')
+    const note = notes(ana).filter({ hasText: 'Low' })
+    await note.click()
+    const bar = ana.getByRole('toolbar', { name: 'Selected item' })
+    await expect
+      .poll(async () => (await box(bar)).y + (await box(bar)).height)
+      .toBeLessThanOrEqual((await box(note)).y)
+    const at = await box(bar)
+    expect(at.x).toBeGreaterThanOrEqual(pane.x)
+    expect(at.x + at.width).toBeLessThanOrEqual(pane.x + pane.width)
+  })
+
   test('the pen draws a stroke that the other person sees', async ({ page }) => {
     const [ana, ben] = await demo(page)
     await tool(ana, 'Pen').click()

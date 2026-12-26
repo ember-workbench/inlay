@@ -154,3 +154,7 @@ export const ARROW_DOWN: IconNode = [
   ['path', { d: 'M12 5v14' }],
   ['path', { d: 'm19 12-7 7-7-7' }],
 ]
+export const WHITEBOARD_NODES: IconNode = [['path', { d: 'M3 4h8v7H3zM13 13h8v7h-8zM7 11v5h6' }]]
+export const COMMENT: IconNode = [
+  ['path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }],
+]

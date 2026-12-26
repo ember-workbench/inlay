@@ -6,23 +6,18 @@ import { registerDestructor } from '@ember/destroyable'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { Button, Checkbox, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
-import { MeridianMap } from '@meridian-ts/ember'
-import { Draw } from '@meridian-ts/draw'
-import type { DrawFeature } from '@meridian-ts/draw'
-import type { StyleSpecification } from 'maplibre-gl'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
 import type { PeerUser, RecordMap } from '@inlay-ts/core'
-import { MapFollow, MapTools, cardTags, tagField } from '@inlay-ts/ember'
+import { cardTags, tagField } from '@inlay-ts/ember'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
-import { drawSync } from '@inlay-ts/meridian'
-import type { DrawSync, StoredFeature } from '@inlay-ts/meridian'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard, tagsOn } from './board-data.ts'
 import BoardLanes from './board-lanes.gts'
 import { PLUS } from './icons.ts'
+import MapPane, { seedMap } from './map-app.gts'
 import DemoRoom from './room.gts'
 
 interface PaneSignature {
@@ -404,145 +399,10 @@ export const HeroBoardDemo = <template>
   </DemoRoom>
 </template>
 
-/**
- * A style with only a clear background, so the demo loads no map tiles. The colour of the land is
- * the background of the canvas element (demo.css), in the tokens of Joinery.
- */
-const STYLE: StyleSpecification = {
-  version: 8,
-  sources: {},
-  layers: [{ id: 'land', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }],
-}
-const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
-
-/** The features of the sample, near the centre of the camera. */
-const SAMPLE_FEATURES = [
-  {
-    name: 'Venue area',
-    mode: 'polygon',
-    geometry: {
-      type: 'Polygon' as const,
-      coordinates: [
-        [
-          [-123.155, 49.305],
-          [-123.135, 49.306],
-          [-123.133, 49.296],
-          [-123.15, 49.294],
-          [-123.155, 49.305],
-        ],
-      ],
-    },
-  },
-  {
-    name: 'Walk from the station',
-    mode: 'linestring',
-    geometry: {
-      type: 'LineString' as const,
-      coordinates: [
-        [-123.175, 49.285],
-        [-123.165, 49.292],
-        [-123.152, 49.295],
-      ],
-    },
-  },
-  {
-    name: 'Lunch',
-    mode: 'point',
-    geometry: { type: 'Point' as const, coordinates: [-123.12, 49.29] },
-  },
-]
-
-export function seedMap(handle: DocHandle): void {
-  createDoc(handle, 'map')
-  handle.map(DEMO_MAP).set('title', 'Offsite plan')
-  const sync = drawSync(openDoc(handle, 'map'))
-  for (const { name, mode, geometry } of SAMPLE_FEATURES) {
-    sync.add({
-      id: crypto.randomUUID(),
-      type: 'Feature',
-      geometry,
-      properties: { mode, label: name },
-    })
-  }
-}
-
-export class MapPane extends Component<PaneSignature> {
-  /** For Draw: the array that Draw gave last, or the features after a remote change. */
-  @tracked features: DrawFeature[]
-  /** For the card: the features of the document. */
-  @tracked listed: StoredFeature[]
-  @tracked mode = 'select'
-  readonly sync: DrawSync
-
-  constructor(owner: Owner, args: PaneSignature['Args']) {
-    super(owner, args)
-    this.sync = drawSync(openDoc(args.handle, 'map'))
-    this.features = this.listed = this.sync.features()
-    registerDestructor(
-      this,
-      this.sync.subscribe(() => (this.features = this.listed = this.sync.features())),
-    )
-  }
-
-  /** A different accessible name for each map canvas. */
-  get options() {
-    return { locale: { 'Map.Title': `The canvas of the ${this.args.label}` } }
-  }
-
-  get status(): string {
-    const count = this.listed.length
-    return count === 1 ? '1 feature' : `${count} features`
-  }
-
-  choose = (mode: string) => (this.mode = mode)
-
-  change = (features: DrawFeature[]) => {
-    this.sync.onChange(features)
-    // With an older array, Draw brings back what the user deleted.
-    this.features = features
-    this.listed = this.sync.features()
-  }
-
-  <template>
-    <AppWindow @app='Map' @handle={{@handle}} @status={{this.status}}>
-      {{! A group, not a section: the window of the app is the landmark with this name. }}
-      <div role='group' aria-label={{@label}} class='demo-pane-map'>
-        <MapFollow @awareness={{@handle.awareness}} @camera={{CAMERA}} as |follow|>
-          <MeridianMap
-            class='demo-pane-canvas'
-            @mapStyle={{STYLE}}
-            @options={{this.options}}
-            @viewState={{follow.camera}}
-            @onMove={{follow.onMove}}
-            @onLoad={{follow.onLoad}}
-            as |map|
-          >
-            {{! Read-only: the static mode draws nothing, and no change goes to the document. }}
-            <Draw
-              @map={{map}}
-              @mode={{if @readOnly 'static' this.mode}}
-              @features={{this.features}}
-              @onChange={{unless @readOnly this.change}}
-              @onSelect={{follow.onSelect}}
-              @onDeselect={{follow.onDeselect}}
-            />
-            <map.NavigationControl @position='bottom-right' @showCompass={{false}} />
-          </MeridianMap>
-          <MapTools
-            @awareness={{@handle.awareness}}
-            @features={{this.listed}}
-            @mode={{this.mode}}
-            @onMode={{this.choose}}
-            @readOnly={{@readOnly}}
-          />
-        </MapFollow>
-      </div>
-    </AppWindow>
-  </template>
-}
-
 export const MapDemo = <template>
   <DemoRoom @kind='map' @seed={{seedMap}} as |handle name|>
     <MapPane @handle={{handle}} @label='Map of {{name}}' />
   </DemoRoom>
 </template>
+
+export { MapPane, seedMap }

@@ -162,8 +162,8 @@ module('Acceptance | the meet page | a poll', function (hooks) {
     await button('New poll').self.click()
     await writePoll()
     await poll().press('Start the poll')
-    await poll().owner.should.equal('You asked this · you can close it')
-    await poll().turnout.should.equal('0 of 1 person voted · waiting for Joe')
+    await poll().owner.should.equal('You asked this, so you can close it')
+    await poll().turnout.should.equal('0 of 1 voted, waiting for Joe')
     await panel().messages.should.deep.equal(['You: Which day for lunch?'])
     await poll().choose('Tuesday')
     await poll().faces.should.deep.equal(['JG'])
@@ -241,7 +241,7 @@ module('Acceptance | the meet page | a poll', function (hooks) {
     await tab('Poll 1/1').self.click()
     await poll().self.waitFor('visible', { timeout: TIMEOUT })
     await poll().vote.should.equal('Tuesday')
-    await poll().owner.should.equal('You asked this · you can close it')
+    await poll().owner.should.equal('You asked this, so you can close it')
   })
 
   test('a reload ends the presentation of the person', async function () {

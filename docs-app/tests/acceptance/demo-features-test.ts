@@ -14,6 +14,7 @@ import {
   MeetingCallHarness,
   MeetingPanelHarness,
   MeetingPrejoinHarness,
+  RichTextHarness,
 } from '@inlay-ts/test-support'
 
 /** Kolay loads the prose of a page after the route, and the room loads its engine after that. */
@@ -98,10 +99,15 @@ module('Acceptance | features of the demo apps', function (hooks) {
     await partOf(BEN, 'inlay-meeting-prejoin').text.should.contain('Check the camera')
   })
 
-  test('docs: a comment of Ana shows for Ben, and Ben resolves it', async function () {
+  test('docs: a comment of Ana on a text shows for Ben, and Ben resolves it', async function () {
     await open('docs')
-    await windowOf(ANA).fill('New comment', 'Do we say cards or items?')
-    await windowOf(ANA).press('Add comment')
+    const text = RichTextHarness.at(ember(), testId('demo-rich-text'), ANA)
+    await text.content.should.contain('Plan for the quarter')
+    await text.click()
+    await text.press('Control+a')
+    await windowOf(ANA).press('Comment')
+    await windowOf(ANA).enter('New comment', 'Do we say cards or items?')
+    await windowOf(BEN).press('1 comment')
     await partOf(BEN, 'demo-comments').text.should.contain('Do we say cards or items?')
     await windowOf(BEN).press('Resolve')
     await partOf(ANA, 'demo-comments').text.should.contain('No comments')

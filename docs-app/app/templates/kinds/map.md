@@ -106,10 +106,10 @@ makes to follow has no original event, so it does not stop follow. When the user
 follow stops, and the component writes the camera of the user again.
 
 Each other person has a chip on the map. A click on a chip follows the person, and a click on the
-pressed chip stops follow. During follow, the map has a frame in the colour of the person and the
-note "You follow Ben". In a map narrower than 760 px, only the pressed chip shows the follow.
+chip of the person stops follow. During follow, the map has a frame in the colour of the person and the
+note "You follow Ben". In a map narrower than 760 px, only the chip shows the follow.
 
-## The pointers, the tools and the features card
+## The pointers, the tools and the list
 
 `<MapFollow>` also yields what the other controls of the map need:
 
@@ -119,9 +119,20 @@ note "You follow Ben". In a map narrower than 760 px, only the pressed chip show
 - `onSelect` and `onDeselect` go to `<Draw>`. They write the feature that the user edits to the
   awareness field `selection`, with the kind `feature`.
 
+- `show` moves the map to a feature. The zoom stays, but a feature that is too large for it gets a
+  smaller zoom.
+- `onError` goes to `@onError` of the map. When the style or the pictures of the map do not load,
+  the component shows "The map did not load" with the button **Try again**. `failed` is true during
+  that time: give the map a style with no pictures then, so the features stay on the map.
+
 `<MapTools>` goes in the block of `<MapFollow>`, after the map. It shows the tools Select, Point,
-Line and Area, and a card with the name and the type of each feature and who edits it. In a map
-narrower than 480 px, the tools are a row at the bottom, and a button opens the card.
+Line and Area in a row above the map. At the side of the map, the list "On the map" has the name and
+the type of each feature, and the initial of the person who edits it. In a map narrower than 640 px,
+the list is below the map, and a button opens it.
+
+With `@onSelect`, each row of the list is a button that gives you its feature: select the feature in
+Draw, and call `show`. With `@onDelete`, the list has the button **Delete** for the feature that the
+user edits.
 
 `MapHarness` reads the camera and the people to follow, and `MapToolsHarness` reads the tools and
 the card:

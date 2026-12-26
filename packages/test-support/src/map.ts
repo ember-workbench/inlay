@@ -1,15 +1,15 @@
 import { Harness, testId } from '@harnessed-ts/core'
 import { InlayHarness } from './inlay-harness'
 
-/** A harness that reads which of its toggle buttons are pressed. */
+/** A harness that reads which of its toggle buttons are on. */
 class PressedHarness extends InlayHarness {
-  /** The texts of the elements `id` that have `aria-pressed="true"`. */
-  protected async pressedTexts(id: string): Promise<string[]> {
+  /** The texts of the elements `id` that have the value `true` in `attribute`. */
+  protected async pressedTexts(id: string, attribute = 'aria-pressed'): Promise<string[]> {
     const all = this.elementBy(testId(id))
     const texts = await all.texts()
     const pressed: string[] = []
     for (const [index, text] of texts.entries())
-      if ((await all.nth(index).attribute('aria-pressed')) === 'true')
+      if ((await all.nth(index).attribute(attribute)) === 'true')
         pressed.push(text.replace(/\s+/g, ' ').trim())
     return pressed
   }
@@ -38,9 +38,9 @@ export class MapHarness extends PressedHarness {
     return this.elementBy(testId('inlay-map-person')).texts()
   }
 
-  /** The names of the people whose chip is pressed: the person that the user follows. */
+  /** The text of the chip of the person that the user follows, for example `Following Ben`. */
   async pressed(): Promise<string[]> {
-    return this.pressedTexts('inlay-map-follow')
+    return this.pressedTexts('inlay-map-follow', 'data-followed')
   }
 
   /** The colour of the frame of the map during follow, or null when there is no frame. */
@@ -58,7 +58,7 @@ export class MapHarness extends PressedHarness {
     }[]
   }
 
-  /** Clicks the chip of the person `name`: it follows the person, or stops follow when pressed. */
+  /** Clicks the chip of the person `name`: it follows the person, or stops follow of that person. */
   async follow(name: string): Promise<void> {
     const index = (await this.people()).indexOf(name)
     if (index === -1) throw new Error(`The map has nobody named "${name}" to follow.`)
@@ -70,20 +70,30 @@ export class MapHarness extends PressedHarness {
     await this.elementBy(testId('inlay-map-unfollow')).click()
   }
 
+  /** The message about a map that did not load. Empty when the map has no fault. */
+  async fault(): Promise<string> {
+    return (await this.elementBy(testId('inlay-map-failed')).text()).trim()
+  }
+
+  /** Clicks "Try again" in the message about a map that did not load. */
+  async retry(): Promise<void> {
+    await this.elementBy(testId('inlay-map-retry')).click()
+  }
+
   /** The status of follow, for example `You follow Ben`. Empty when idle. */
   async status(): Promise<string> {
     return (await this.elementBy(testId('inlay-map-status')).text()).trim()
   }
 }
 
-/** One row of the features card of `<Inlay::MapTools>`. */
+/** One row of the list of the features of `<Inlay::MapTools>`. */
 export interface MapFeatureRow {
   name: string
   /** `Point`, `Line` or `Area`, then who edits the feature, for example `Area · you edit it`. */
   detail: string
 }
 
-/** `<Inlay::MapTools>`: the draw tools and the features card. `state()` is the draw mode. */
+/** `<Inlay::MapTools>`: the draw tools and the list of the features. `state()` is the draw mode. */
 @Harness({ host: testId('inlay-map-tools') })
 export class MapToolsHarness extends PressedHarness {
   /** The names of the tools. */
@@ -103,12 +113,12 @@ export class MapToolsHarness extends PressedHarness {
     await this.elementBy(testId('inlay-map-tool')).nth(index).click()
   }
 
-  /** The count of features that the card shows. */
+  /** The count of features that the list shows. */
   async total(): Promise<string> {
     return (await this.elementBy(testId('inlay-map-count')).nth(0).text()).trim()
   }
 
-  /** The rows of the features card. */
+  /** The rows of the list. */
   async features(): Promise<MapFeatureRow[]> {
     const names = await this.elementBy(testId('inlay-map-feature-name')).texts()
     const details = await this.elementBy(testId('inlay-map-feature-detail')).texts()
@@ -127,5 +137,33 @@ export class MapToolsHarness extends PressedHarness {
   /** Clicks the button that opens and closes the list of the card. */
   async toggle(): Promise<void> {
     await this.elementBy(testId('inlay-map-features-toggle')).click()
+  }
+
+  /** Clicks the row of the feature `name`. */
+  async select(name: string): Promise<void> {
+    const index = (await this.features()).findIndex(feature => feature.name === name)
+    if (index === -1) throw new Error(`The list has no feature named "${name}".`)
+    await this.elementBy(testId('inlay-map-row')).nth(index).click()
+  }
+
+  /** The name of the feature whose row is pressed: the feature that the user edits. */
+  async selected(): Promise<string[]> {
+    const features = await this.features()
+    const rows = this.elementBy(testId('inlay-map-row'))
+    const selected: string[] = []
+    for (const [index, { name }] of features.entries())
+      if ((await rows.nth(index).attribute('aria-pressed')) === 'true') selected.push(name)
+    return selected
+  }
+
+  /** The text of the button that deletes the selected feature. Null with no button. */
+  async deletes(): Promise<string | null> {
+    const button = this.elementBy(testId('inlay-map-delete'))
+    return (await button.count()) ? (await button.text()).trim() : null
+  }
+
+  /** Clicks the button that deletes the selected feature. */
+  async remove(): Promise<void> {
+    await this.elementBy(testId('inlay-map-delete')).click()
   }
 }
