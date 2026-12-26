@@ -27,6 +27,8 @@ if (gate && !existsSync('dist/index.html'))
 
 export default defineConfig({
   testDir: 'e2e',
+  // tmp/ is in .gitignore and .prettierignore.
+  outputDir: 'tmp/test-results',
   timeout: 60_000,
   fullyParallel: true,
   forbidOnly: Boolean(process.env['CI']),

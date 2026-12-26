@@ -56,6 +56,9 @@ pnpm --filter docs-app exec vite build --mode development
 pnpm test:meet
 ```
 
+The tests save pictures of the screens in `docs-app/tmp/test-results`. CI keeps them for 7 days as the
+artifact `meet-pictures` of the run.
+
 `transcript-engines.spec.ts` is not in the gate. It downloads a real speech model from the network
 on its first run. Run it, with all the other tests, on the dev server:
 
