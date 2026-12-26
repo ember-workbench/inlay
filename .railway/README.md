@@ -13,3 +13,7 @@ railway config apply
 
 Secret values stay in Railway. The file keeps them with `preserve()`. Do not write a secret
 value into this file.
+
+A line of the relay log about a room has a mark in place of the name of the room: the first 12
+digits of the SHA-256 of the name. To find the lines of a room, make its mark, then search the log
+for it: `printf %s inlay-demo:<id> | sha256sum | cut -c1-12`.
