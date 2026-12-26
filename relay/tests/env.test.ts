@@ -146,6 +146,7 @@ describe('readEnv: the bucket of the archives', () => {
       name: 'archives',
       region: 'us-east-1',
       endpoint: undefined,
+      pathStyle: false,
       credentials: undefined,
     })
   })
@@ -163,9 +164,23 @@ describe('readEnv: the bucket of the archives', () => {
         name: 'archives',
         region: 'ca-central-1',
         endpoint: 'https://s3.example.org',
+        pathStyle: true,
         credentials: { accessKeyId: 'id', secretAccessKey: 'key' },
       },
     )
+  })
+
+  it('reads the place of the bucket in the address: the host name or the path', () => {
+    const at = (style: string) =>
+      bucketOf({
+        INLAY_ARCHIVE_BUCKET: 'archives',
+        INLAY_ARCHIVE_ENDPOINT: 'https://s3.example.org',
+        INLAY_ARCHIVE_URL_STYLE: style,
+      })?.pathStyle
+    assert.equal(at('virtual'), false)
+    assert.equal(at('path'), true)
+    assert.equal(at(' '), true)
+    assert.throws(() => at('host'), /INLAY_ARCHIVE_URL_STYLE/)
   })
 
   it('accepts an http endpoint on this computer only', () => {
@@ -192,6 +207,7 @@ describe('readEnv: the bucket of the archives', () => {
     for (const name of [
       'INLAY_ARCHIVE_REGION',
       'INLAY_ARCHIVE_ENDPOINT',
+      'INLAY_ARCHIVE_URL_STYLE',
       'INLAY_ARCHIVE_ACCESS_KEY_ID',
       'INLAY_ARCHIVE_SECRET_ACCESS_KEY',
     ]) {
