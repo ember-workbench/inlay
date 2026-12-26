@@ -1048,13 +1048,17 @@ test.describe('on a phone', () => {
     await control(ben, 'Raise hand').click()
     await mode(page, 'Workspace').click()
     await noSideScroll(page)
-    // The strip is 88 px high, and the people share the width of the screen.
-    for (const one of await tiles(page).all()) {
-      const { width, height } = await box(one)
-      expect(Math.abs(height - 88)).toBeLessThanOrEqual(1)
-      expect(Math.abs(width - 130)).toBeLessThanOrEqual(1)
-      await expect(one.locator('[data-inlay-meeting-tile-actions]')).toBeHidden()
-    }
+    // The strip is 88 px high, and the people share the width of the screen. A tile is a new element
+    // when the mode changes, so the check starts again until the strip is there.
+    await expect(async () => {
+      expect(await tiles(page).count()).toBe(3)
+      for (const one of await tiles(page).all()) {
+        const { width, height } = await box(one)
+        expect(Math.abs(height - 88)).toBeLessThanOrEqual(1)
+        expect(Math.abs(width - 130)).toBeLessThanOrEqual(1)
+        expect(await one.locator('[data-inlay-meeting-tile-actions]').isVisible()).toBe(false)
+      }
+    }).toPass({ timeout: 10_000 })
     // The face of a person is above the name.
     await control(ben, 'Turn off camera').click()
     const tileOfBen = page.getByRole('figure', { name: 'Ben' })
