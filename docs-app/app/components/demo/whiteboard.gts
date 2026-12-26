@@ -140,11 +140,12 @@ export class WhiteboardPane extends Component<PaneSignature> {
 
   /** The cursor of each other person, in pane pixels. */
   get pointers(): { id: string; label: string; style: ReturnType<typeof htmlSafe> }[] {
-    const { flow, view } = this
+    // The first render has no flow. The read of `peers` here starts this again at the next cursor.
+    const { flow, view, peers } = this
     const pane = this.#pane
     if (!flow || !pane || !view) return []
     const box = pane.getBoundingClientRect()
-    return this.peers.map(({ clientId, user, value }) => {
+    return peers.map(({ clientId, user, value }) => {
       const at = flow.flowToScreenPosition(value)
       const moves = Object.keys(value.drag ?? {}).length > 0
       return {
