@@ -409,7 +409,12 @@ export interface CallTile {
 /** The tile of the user, then one tile for each other peer, in the order of the call. */
 export function callTiles(
   call: CallLike,
-  options: { name: string; nameOf?: ((peer: string) => string) | undefined },
+  options: {
+    name: string
+    nameOf?: ((peer: string) => string) | undefined
+    /** What an other person says about their camera: `false` gives a tile with no picture. */
+    mediaOf?: ((peer: string) => { camera?: boolean | undefined } | undefined) | undefined
+  },
 ): CallTile[] {
   const camera = call.local('video')
   const tiles: CallTile[] = [
@@ -432,7 +437,10 @@ export function callTiles(
     return tile
   }
   for (const { peer } of call.peers) tileOf(peer)
-  for (const { peer, kind, track } of call.remoteTracks) tileOf(peer)[kind] = track
+  for (const { peer, kind, track } of call.remoteTracks) {
+    if (kind === 'video' && options.mediaOf?.(peer)?.camera === false) continue
+    tileOf(peer)[kind] = track
+  }
   return tiles
 }
 

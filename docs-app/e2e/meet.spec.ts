@@ -2,7 +2,7 @@
 // browsers. Each test has its own room.
 import { expect, test } from '@playwright/test'
 import type { Browser, Locator, Page } from '@playwright/test'
-import { failOnPageErrors } from './page-errors'
+import { failOnPageErrors, pageErrors } from './page-errors'
 
 failOnPageErrors()
 
@@ -1012,6 +1012,161 @@ test.describe('on a phone', () => {
   })
 })
 
+// What each person must see of the others, in each mode (the design audit: `workspace` 2, 5 and 6,
+// `meet-stage` 2, `doc-poll` 1).
+test.describe('the state of the call', () => {
+  const initialsOf = (page: Page, name: string) =>
+    page.getByRole('figure', { name }).locator('[data-test-inlay-meeting-tile-initials]')
+  const colourOf = (locator: Locator) =>
+    locator.evaluate(element => getComputedStyle(element).backgroundColor)
+
+  test('a camera that is off gives the initials to each person, not a black picture', async ({
+    page,
+    browser,
+  }) => {
+    const link = await startRoom(page)
+    await join(page, 'Ada Byron')
+    const ben = await person(browser, link, 'Ben Okri')
+    const ada = ben.getByRole('figure', { name: 'Ada Byron' })
+    await expect(ada.locator('video')).toBeVisible()
+
+    await control(page, 'Turn off camera').click()
+    await expect(ada.locator('video')).toHaveCount(0)
+    await expect(initialsOf(ben, 'Ada Byron')).toHaveText('AB')
+    await expect(initialsOf(ben, 'Ada Byron')).toBeVisible()
+    // The microphone says it too: a received track never says that it is muted.
+    await control(page, 'Mute microphone').click()
+    await expect(ada.getByRole('img', { name: 'Muted' })).toBeVisible()
+    await shot(ben, 'camera-off')
+
+    await control(page, 'Turn off camera').click()
+    await expect(ada.locator('video')).toBeVisible()
+    await expect(initialsOf(ben, 'Ada Byron')).toHaveCount(0)
+
+    // A person who comes later sees the state too.
+    await control(page, 'Turn off camera').click()
+    const cy = await person(browser, link, 'Cy Twombly')
+    await expect(initialsOf(cy, 'Ada Byron')).toHaveText('AB')
+    await ben.context().close()
+    await cy.context().close()
+  })
+
+  test('the page starts, and a call of three people runs in each mode, with no error of the page', async ({
+    page,
+    browser,
+  }) => {
+    await page.goto(`/meet?relay=${RELAY}`)
+    // An error in the first render leaves the page with no control.
+    await expect(page.getByRole('heading', { name: 'Start a meeting' })).toBeVisible()
+    expect(pageErrors()).toEqual([])
+
+    const link = await startRoom(page)
+    await join(page, 'Ada Byron')
+    const others = [
+      await person(browser, link, 'Ben Okri'),
+      await person(browser, link, 'Cy Twombly'),
+    ]
+    const people = [page, ...others]
+    for (const one of people) await expect(tiles(one)).toHaveCount(3)
+    for (const name of ['Grid', 'Stage', 'Workspace'])
+      for (const one of people) {
+        await mode(one, name).click()
+        await expect(layout(one)).toHaveAttribute('data-state', name.toLowerCase())
+        await expect(tiles(one)).toHaveCount(3)
+      }
+    // Each control of the camera and of the microphone tells its state to the others.
+    for (const one of people) {
+      await control(one, 'Turn off camera').click()
+      await control(one, 'Mute microphone').click()
+    }
+    for (const one of people) await expect(tiles(one).locator('video')).toHaveCount(0)
+    await others[0]!.context().close()
+    // The relay finds a closed browser after a time.
+    await expect(tiles(page)).toHaveCount(2, { timeout: 20_000 })
+    await control(page, 'Leave').click()
+    await expect(page.getByText('You left the meeting')).toBeVisible()
+    expect(pageErrors()).toEqual([])
+    await others[1]!.context().close()
+  })
+
+  test('a person has one colour, on each screen, in the tile and in a document', async ({
+    page,
+    browser,
+  }) => {
+    const link = await startRoom(page)
+    await join(page, 'Ada Byron')
+    const ben = await person(browser, link, 'Ben Okri')
+    const cy = await person(browser, link, 'Cy Twombly')
+    for (const one of [page, ben, cy]) await control(one, 'Turn off camera').click()
+
+    const names = ['Ada Byron', 'Ben Okri', 'Cy Twombly']
+    const seen: string[][] = []
+    for (const one of [page, ben, cy]) {
+      await expect(tiles(one)).toHaveCount(3)
+      const colours: string[] = []
+      for (const name of names) {
+        await expect(initialsOf(one, name)).toBeVisible()
+        colours.push(await colourOf(initialsOf(one, name)))
+      }
+      seen.push(colours)
+    }
+    // The three people have three colours, and each screen has the same ones.
+    expect(new Set(seen[0]).size).toBe(3)
+    expect(seen[1]).toEqual(seen[0])
+    expect(seen[2]).toEqual(seen[0])
+    // The first person has the blue of the palette. No person has the green of a control.
+    expect(seen[0]![0]).toBe('rgb(42, 101, 131)')
+
+    // The faces of a poll have the same colours.
+    await mode(page, 'Workspace').click()
+    await page.getByRole('button', { name: 'New poll', exact: true }).click()
+    await expect(page.locator('[data-test-meet-document][data-kind="poll"]')).toBeVisible()
+    await page.getByLabel('Question').fill('Which day?')
+    const options = page.locator('[data-test-inlay-poll-draft-option]')
+    await options.nth(0).fill('Monday')
+    await options.nth(1).fill('Friday')
+    await page.getByRole('button', { name: 'Start the poll' }).click()
+    await mode(ben, 'Workspace').click()
+    await ben.getByRole('radio', { name: /Monday/ }).click()
+    // The votes show to a person who voted.
+    await page.getByRole('radio', { name: /Friday/ }).click()
+    const face = page.locator('[data-test-inlay-poll-face]')
+    await expect(face.first()).toBeVisible()
+    await expect(face.first()).toHaveText('BO')
+    expect(await colourOf(face.first())).toBe(seen[0]![1])
+    await expect(face.first()).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await shot(page, 'colours')
+    await ben.context().close()
+    await cy.context().close()
+  })
+
+  test('the header names the meeting and says if a transcript is on, in each mode', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    const header = page.getByRole('banner')
+    const state = page.locator('[data-test-meet-transcript-state]')
+    await expect(page.locator('[data-test-meet-title]')).toHaveText('Meeting')
+    // The code of the room is in Invite only.
+    await expect(header).not.toContainText(/room [0-9a-f]{4}/)
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(size)
+      for (const name of ['Grid', 'Stage', 'Workspace']) {
+        await mode(page, name).click()
+        await expect(state).toBeInViewport({ ratio: 1 })
+        await expect(state).toHaveText('Transcript off')
+        const { x, width } = await box(state)
+        expect(x + width).toBeLessThanOrEqual(size.width)
+      }
+      await shot(page, `header-${size.width}`)
+    }
+  })
+})
+
 // The transcript follows the artboards of the row "Transcript" of the design board.
 test.describe('the transcript', () => {
   /** A speech recognition that hears what the test gives to `__say`. */
@@ -1104,6 +1259,8 @@ test.describe('the transcript', () => {
     await expect(onSwitch(page)).toHaveText('Stop')
     await expect(notice(page)).toHaveText('This meeting writes a transcript.')
     await expect(note(page)).toContainText('The meeting writes a transcript of your words.')
+    const state = page.locator('[data-test-meet-transcript-state]')
+    await expect(state).toHaveText('Transcript on')
 
     const ben = await guest(browser, link)
     await mode(ben, 'Stage').click()
@@ -1154,6 +1311,34 @@ test.describe('the transcript', () => {
     await expect(notice(ben)).toHaveCount(0)
     await expect(lines(ben)).toHaveCount(3)
     await ben.context().close()
+  })
+
+  test('in each mode the note of the call is one line above the people', async ({ page }) => {
+    await host(page)
+    await mode(page, 'Stage').click()
+    await openTranscript(page)
+    await onSwitch(page).click()
+    const header = await box(page.locator('.meet-header'))
+    for (const name of ['Grid', 'Stage', 'Workspace']) {
+      await mode(page, name).click()
+      await openTranscript(page)
+      await expect(notice(page)).toBeVisible()
+      await expect(onSwitch(page)).toHaveAttribute('aria-pressed', 'true')
+      const line = await box(note(page))
+      const tile = await box(tiles(page).first())
+      expect(line.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
+      expect(line.height).toBeLessThan(30)
+      // The name of each tab is in its tab, also in the narrow side of the workspace.
+      const cut = await panel(page)
+        .getByRole('tab')
+        .evaluateAll(all =>
+          all.filter(tab => tab.scrollWidth > tab.clientWidth).map(tab => tab.textContent),
+        )
+      expect(cut, name).toEqual([])
+      // The note does not cover a tile.
+      expect(line.y + line.height).toBeLessThanOrEqual(tile.y + 1)
+      await shot(page, `transcript-${name.toLowerCase()}`)
+    }
   })
 })
 

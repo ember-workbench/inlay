@@ -31,7 +31,23 @@ export const MEETING_MAPS = Object.freeze({
   roles: 'meeting:roles',
   requests: 'meeting:requests',
   present: 'meeting:present',
+  people: 'meeting:people',
 })
+
+/**
+ * The colours of the people of a meeting, in the order in which they joined. White text on each
+ * one passes 4.5:1, also at the size of a small label.
+ */
+export const PERSON_COLOURS: readonly string[] = Object.freeze([
+  '#2a6583',
+  '#8f5f14',
+  '#35704d',
+  '#7a4b8f',
+  '#a04a3c',
+  '#4c5fa3',
+  '#6b6414',
+  '#8a4568',
+])
 
 /** The most characters in one chat message. */
 export const CHAT_LIMIT = 2000
@@ -229,6 +245,10 @@ const isRequestType = (value: unknown): value is MeetingRequestType =>
 const isDocumentKind = (value: unknown): value is Kind =>
   value !== 'meeting' && (KINDS as readonly unknown[]).includes(value)
 
+/** The turn of a person in `meeting:people`: a whole number from 0. */
+const isTurn = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0
+
 /** A meeting: the records of one meeting document. */
 export class Meeting {
   readonly infoMap: RecordMap
@@ -241,6 +261,7 @@ export class Meeting {
   readonly rolesMap: RecordMap
   readonly requestsMap: RecordMap
   readonly presentMap: RecordMap
+  readonly peopleMap: RecordMap
 
   constructor(handle: MeetingHandle) {
     this.infoMap = handle.map(MEETING_MAPS.info)
@@ -253,6 +274,7 @@ export class Meeting {
     this.rolesMap = handle.map(MEETING_MAPS.roles)
     this.requestsMap = handle.map(MEETING_MAPS.requests)
     this.presentMap = handle.map(MEETING_MAPS.present)
+    this.peopleMap = handle.map(MEETING_MAPS.people)
   }
 
   /**
@@ -544,6 +566,37 @@ export class Meeting {
     else this.rolesMap.set(user, role, origin)
   }
 
+  // The colours of the people: the key is the user id, and the value is the turn of the person.
+
+  /**
+   * Gives `user` a turn, so the person has one colour in the call and in each document. A person
+   * who joins again keeps the turn. The map has no name and no time.
+   */
+  join(user: string, origin?: unknown): void {
+    if (this.#turn(user) !== undefined) return
+    const turns = this.peopleMap.entries().flatMap(([, turn]) => (isTurn(turn) ? [turn] : []))
+    this.peopleMap.set(user, turns.length === 0 ? 0 : Math.max(...turns) + 1, origin)
+  }
+
+  #turn(user: string): number | undefined {
+    const turn = this.peopleMap.get(user)
+    return isTurn(turn) ? turn : undefined
+  }
+
+  /**
+   * The colour of `user`, or undefined for a person who has no turn. Two people who join at the
+   * same time can write the same turn: their ids then give the order, so each one has a colour
+   * of their own on each client.
+   */
+  colourOf(user: string): string | undefined {
+    const own = this.#turn(user)
+    if (own === undefined) return undefined
+    const before = this.peopleMap
+      .entries()
+      .filter(([id, turn]) => isTurn(turn) && (turn < own || (turn === own && id < user))).length
+    return PERSON_COLOURS[before % PERSON_COLOURS.length]
+  }
+
   // Requests of the hosts: one key for each request.
 
   requests(): MeetingRequest[] {
@@ -599,6 +652,7 @@ export class Meeting {
       this.rolesMap,
       this.requestsMap,
       this.presentMap,
+      this.peopleMap,
     ]
     const stops = maps.map(map => map.onChange(() => listener()))
     return () => stops.forEach(stop => stop())

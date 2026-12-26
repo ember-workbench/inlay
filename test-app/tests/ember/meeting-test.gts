@@ -477,6 +477,30 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('a person who says that the camera is off has the initials, with the colour of the host app', async function () {
+    const call = threePeople()
+    // The track of Ben is in the call: a received track does not say that it is off.
+    const off = new Map([['ben', { camera: false, microphone: false }]])
+    const mediaOf = (peer: string) => off.get(peer)
+    const colours: Record<string, string> = { local: '#2a6583', ben: '#8f5f14', chi: '#35704d' }
+    const colourOf = (id: string) => colours[id]
+    call.mute('video', true)
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @mediaOf={{mediaOf}} @colourOf={{colourOf}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.tileMedia.should.deep.equal([
+      'Ana Lima (you): initials',
+      'ben: initials',
+      'chi: initials',
+    ])
+    await view.avatarColours.should.deep.equal(['#2a6583', '#8f5f14', '#35704d'])
+    await view.muted.should.deep.equal(['ben'])
+    await a11yAuditChecked()
+  })
+
   test('the grid has more columns when the call has more people', async function () {
     const call = new FakeCall()
     call.join()

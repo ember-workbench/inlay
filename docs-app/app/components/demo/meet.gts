@@ -43,7 +43,9 @@ import type { DocHandle } from '@dovetail-ts/crdt'
 import {
   CHAT_LIMIT,
   DEFAULT_LIVERY,
+  FALLBACK_COLOR,
   Meeting,
+  PERSON_COLOURS,
   Poll,
   REACTIONS,
   REACTION_MS,
@@ -360,9 +362,6 @@ interface Float {
   style: SafeString
 }
 const between = (from: number, to: number) => from + Math.random() * (to - from)
-
-/** The colors of the cursors of the people in a document. */
-const CURSOR_COLORS = ['#34d399', '#fbbf24', '#fb7185', '#38bdf8']
 
 /** The document that the workspace shows. */
 interface Shown {
@@ -774,8 +773,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       : undefined
   }
 
+  /**
+   * The header reads this before the machine runs. A read starts a machine that does not run, and
+   * a machine that starts in a render changes a value that the render already used.
+   */
   get inCall(): boolean {
-    return this.m.inCall
+    return this.ready && this.m.inCall
   }
 
   get hasLeft(): boolean {
@@ -931,13 +934,32 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.presents && this.m.presentedDocument === id
   }
 
-  /** A short form of the room id, for the header. */
-  get roomLabel(): string {
-    return this.room ? `room ${this.room.slice(0, 4)}-${this.room.slice(4, 8)}` : ''
+  /** The name of the meeting, for the header. The code of the room is in Invite only. */
+  get meetingTitle(): string {
+    void this.meetingChanges
+    return this.meeting?.info().title.trim() || PLAIN_TITLE
   }
 
-  get roomId(): string {
-    return this.room ?? ''
+  /** The words of the people go into the transcript now. The header says it in each mode. */
+  get transcribing(): boolean {
+    void this.meetingChanges
+    return this.meeting?.transcribing() ?? false
+  }
+
+  /** Changes when a person says that a camera or a microphone is on or off. */
+  @tracked mediaChanges = 0
+
+  /** What a person says about the camera and the microphone. The call view reads it in its render. */
+  mediaOf = (peer: string) => {
+    void this.mediaChanges
+    return this.current?.mediaOf(peer)
+  }
+
+  /** The colour of a person: one in the tiles and in each document. `local` is this person. */
+  colourOf = (tile: string): string | undefined => {
+    void this.meetingChanges
+    const user = tile === 'local' ? this.user : this.current?.userOf(tile)
+    return user === undefined ? undefined : this.meeting?.colourOf(user)
   }
 
   /** The link of the room: the short link when the page has it, else the long link. */
@@ -1409,9 +1431,21 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
           if (type === 'mute') this.meeting?.resolveRequest(id)
         this.#request = undefined
       }),
-      m.subscribe(() => this.changes++),
+      m.subscribe(() => {
+        this.changes++
+        this.#tellMedia()
+      }),
     ]
     registerDestructor(this, () => stops.forEach(stop => stop()))
+  }
+
+  /** Tells the other people if the camera and the microphone are on: a track does not say it. */
+  #tellMedia(): void {
+    if (!this.inCall) return
+    this.current?.tell({
+      camera: this.m.matches(Camera.On),
+      microphone: this.m.matches(Microphone.On),
+    })
   }
 
   /** Opens the room of the short link `code`, from the relay. */
@@ -1475,7 +1509,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const choice = this.#choice
     if (!this.#room || !choice) return
     for (const doc of this.#docs.values()) this.#introduce(doc)
-    const user = { id: this.user, name: choice.name, color: '#047857' }
+    this.meeting?.join(this.user)
+    const user = { id: this.user, name: choice.name, color: this.#colour }
     const current = paneCall(
       { relay: relayUrl(this.location.search), room: roomName(this.#room) },
       user,
@@ -1485,9 +1520,15 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (choice.video) call.publish('video', choice.video)
     call.mute('audio', !choice.microphone)
     call.mute('video', !choice.camera)
-    this.#stopCall = call.subscribe(() => this.#callChanged(current))
+    // The state of a camera is in the presence, and a change of it is no change of the call.
+    const stops = [
+      call.subscribe(() => this.#callChanged(current)),
+      current.onPresence(() => this.mediaChanges++),
+    ]
+    this.#stopCall = () => stops.forEach(stop => stop())
     call.join()
     this.current = current
+    this.#tellMedia()
     if (choice.audio || choice.video) this.#shell?.captureStarted()
   }
 
@@ -1720,6 +1761,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** Tells the machine a request of a host to this person, and a presentation of an other person. */
   #meetingChanged(meeting: Meeting): void {
     this.meetingChanges++
+    this.#followColour(meeting)
     this.#floatOthers(meeting)
     this.#readMuteRequest(meeting)
     this.#readPresentation(meeting)
@@ -1785,15 +1827,36 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return doc
   }
 
+  /** The colour of this person, or the first one while the relay did not give the meeting. */
+  get #colour(): string {
+    return this.meeting?.colourOf(this.user) ?? PERSON_COLOURS[0] ?? FALLBACK_COLOR
+  }
+
+  /** The colour that the open documents have. */
+  #introduced = ''
+
+  /**
+   * A person in the call has a turn in the meeting, also when the relay gave the meeting after
+   * the join. When the turn changes (two people joined at the same time), the documents get the
+   * new colour.
+   */
+  #followColour(meeting: Meeting): void {
+    if (!this.#choice) return
+    meeting.join(this.user)
+    if (this.#colour === this.#introduced) return
+    for (const doc of this.#docs.values()) this.#introduce(doc)
+  }
+
   /**
    * Tells a document who the person is, for a cursor, a selection and the people of a poll. A
    * person on the join screen has no name yet, and is not one of the people. The relay refuses
    * `null`.
    */
   #introduce({ handle }: RoomDoc): void {
-    // The color is from the id of the person.
-    const color = CURSOR_COLORS[this.user.charCodeAt(0) % CURSOR_COLORS.length] ?? '#34d399'
-    const user: JsonObject = this.#choice ? { id: this.user, name: this.name, color } : {}
+    const user: JsonObject = this.#choice
+      ? { id: this.user, name: this.name, color: this.#colour }
+      : {}
+    this.#introduced = this.#colour
     handle.awareness.setLocalStateField('user', user)
   }
 
@@ -1932,18 +1995,28 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
             {{else}}
               <span class='meet-mark'>Inlay</span>
             {{/if}}
-            <span class='meet-title'>Meet</span>
+            {{#if this.inCall}}
+              <span class='meet-title' data-test-meet-title>{{this.meetingTitle}}</span>
+            {{else}}
+              <span class='meet-title'>Meet</span>
+            {{/if}}
           </h1>
           {{#if this.ready}}
-            {{#if this.room}}
-              <span class='meet-room-id'>{{this.roomLabel}}</span>
+            {{#if this.inCall}}
+              <p class='meet-state'>
+                <span class='meet-people' data-test-meet-people>{{this.peopleLabel}}</span>
+                {{#if this.meeting}}
+                  {{! In each mode, also with the panel closed: a person must know it before they
+                      say something that is private. }}
+                  <span
+                    class='meet-transcript-state'
+                    data-state={{if this.transcribing 'on' 'off'}}
+                    data-test-meet-transcript-state
+                  >Transcript {{if this.transcribing 'on' 'off'}}</span>
+                {{/if}}
+              </p>
             {{/if}}
             <span class='meet-grow'></span>
-            {{#if this.inCall}}
-              <span class='meet-people' data-test-meet-people>
-                {{this.peopleLabel}}
-              </span>
-            {{/if}}
             {{! A person sees the modes and the link control only in the call. }}
             {{#if this.inCall}}
               {{! In the header on a desktop. On a phone the styles put them in a row below it. }}
@@ -2278,6 +2351,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @name={{this.name}}
                       @nameOf={{current.nameOf}}
                       @userOf={{current.userOf}}
+                      @mediaOf={{this.mediaOf}}
+                      @colourOf={{this.colourOf}}
                       @muteRequests={{false}}
                       @layout={{this.callLayout}}
                       @marksOf={{this.marksOf}}
