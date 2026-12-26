@@ -1,44 +1,16 @@
-// The light and dark toggle puts `.dark` on <html> and keeps the choice under the key of the
-// Joinery colour scheme, so the guide shows the same choice. It also gives the scheme to the live
-// demo in its frame (the guide, on the same origin): `data-scheme` on the root of the frame sets
-// the scheme of the guide (docs-app/app/color-scheme.ts).
-const SCHEME_KEY = 'joinery-color-scheme'
-const root = document.documentElement
-const demos = [...document.querySelectorAll('[data-site-demo], [data-site-demos]')]
-
-function showDemoScheme(dark) {
-  for (const demo of demos) {
+// The page is dark, so each live demo in its frame (the guide, on the same origin) is dark too:
+// `data-scheme` on the root of the frame sets the scheme of the guide
+// (docs-app/app/color-scheme.ts), before the choice that a person saved in the meet page.
+for (const demo of document.querySelectorAll('[data-site-demo], [data-site-demos]')) {
+  const dark = () => {
     try {
-      demo.contentDocument?.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light')
+      demo.contentDocument?.documentElement.setAttribute('data-scheme', 'dark')
     } catch {
-      // The frame is of another origin: it keeps the scheme of the system.
+      // The frame is of another origin: it keeps its own scheme.
     }
   }
-}
-
-function showScheme(dark) {
-  root.classList.toggle('dark', dark)
-  for (const toggle of document.querySelectorAll('[data-site-scheme-toggle]')) {
-    toggle.setAttribute('aria-pressed', String(dark))
-  }
-  showDemoScheme(dark)
-}
-
-showScheme(root.classList.contains('dark'))
-for (const demo of demos) {
-  demo.addEventListener('load', () => showDemoScheme(root.classList.contains('dark')))
-}
-
-for (const toggle of document.querySelectorAll('[data-site-scheme-toggle]')) {
-  toggle.addEventListener('click', () => {
-    const dark = !root.classList.contains('dark')
-    try {
-      localStorage.setItem(SCHEME_KEY, dark ? 'dark' : 'light')
-    } catch {
-      // Storage is off: the choice lasts until the page closes.
-    }
-    showScheme(dark)
-  })
+  dark()
+  demo.addEventListener('load', dark)
 }
 
 // The demos: a link of the picker loads its demo in the frame, with no script. The script marks
