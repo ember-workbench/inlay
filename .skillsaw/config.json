@@ -3,5 +3,15 @@
     "name": "Inlay",
     "accent": "#047857",
     "accentDark": "#34d399"
+  },
+  "quality": {
+    "gate": {
+      "min": 95,
+      "margin": 1,
+      "packages": {
+        "packages/ember": 65,
+        "docs-app": 83
+      }
+    }
   }
 }
