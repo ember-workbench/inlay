@@ -188,15 +188,17 @@ test.describe('from Edmonton', () => {
   }) => {
     await plan(page)
     const zone = zoneField(page)
+    // Not each option of the page: the other fields are native selects with options too.
+    const options = page.locator('[data-test-inlay-setup-zone-option]')
     await expect(zone).toHaveValue('Mountain, Edmonton')
     await expect(setup(page).getByText('Time zone comes from this computer.')).toBeVisible()
 
     // The list has each IANA zone of the browser, and a search finds one of them.
     const count = await page.evaluate(() => Intl.supportedValuesOf('timeZone').length)
     await zone.click()
-    await expect.poll(() => page.getByRole('option').count()).toBeGreaterThanOrEqual(count)
+    await expect.poll(() => options.count()).toBeGreaterThanOrEqual(count)
     await zone.fill('kathmandu')
-    await expect(page.getByRole('option')).toHaveCount(1)
+    await expect(options).toHaveCount(1)
     await zone.press('Enter')
     await expect(zone).toHaveValue(/Kathmandu$/)
     await expect(setup(page).getByText('Time zone comes from this computer.')).toHaveCount(0)
