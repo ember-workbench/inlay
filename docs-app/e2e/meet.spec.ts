@@ -2,7 +2,7 @@
 // browsers. Each test has its own room.
 import { expect, test } from '@playwright/test'
 import type { Browser, Locator, Page } from '@playwright/test'
-import { failOnPageErrors } from './page-errors'
+import { failOnPageErrors, pageErrors } from './page-errors'
 
 failOnPageErrors()
 
@@ -1049,6 +1049,43 @@ test.describe('the state of the call', () => {
     await expect(initialsOf(cy, 'Ada Byron')).toHaveText('AB')
     await ben.context().close()
     await cy.context().close()
+  })
+
+  test('the page starts, and a call of three people runs in each mode, with no error of the page', async ({
+    page,
+    browser,
+  }) => {
+    await page.goto(`/meet?relay=${RELAY}`)
+    // An error in the first render leaves the page with no control.
+    await expect(page.getByRole('heading', { name: 'Start a meeting' })).toBeVisible()
+    expect(pageErrors()).toEqual([])
+
+    const link = await startRoom(page)
+    await join(page, 'Ada Byron')
+    const others = [
+      await person(browser, link, 'Ben Okri'),
+      await person(browser, link, 'Cy Twombly'),
+    ]
+    const people = [page, ...others]
+    for (const one of people) await expect(tiles(one)).toHaveCount(3)
+    for (const name of ['Grid', 'Stage', 'Workspace'])
+      for (const one of people) {
+        await mode(one, name).click()
+        await expect(layout(one)).toHaveAttribute('data-state', name.toLowerCase())
+        await expect(tiles(one)).toHaveCount(3)
+      }
+    // Each control of the camera and of the microphone tells its state to the others.
+    for (const one of people) {
+      await control(one, 'Turn off camera').click()
+      await control(one, 'Mute microphone').click()
+    }
+    for (const one of people) await expect(tiles(one).locator('video')).toHaveCount(0)
+    await others[0]!.context().close()
+    await expect(tiles(page)).toHaveCount(2)
+    await control(page, 'Leave').click()
+    await expect(page.getByText('You left the meeting')).toBeVisible()
+    expect(pageErrors()).toEqual([])
+    await others[1]!.context().close()
   })
 
   test('a person has one colour, on each screen, in the tile and in a document', async ({
