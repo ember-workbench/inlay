@@ -667,9 +667,8 @@ test.describe('one interface in each mode', () => {
           ring: parseFloat(style.outlineOffset) < 0,
         }
       })
-    const documents = page.getByRole('tablist', { name: 'Documents of the meeting' })
-    const open = await mark(documents.getByRole('tab', { selected: true }))
-    const shut = await mark(documents.getByRole('tab', { selected: false }).first())
+    const open = await mark(panel(page).getByRole('tab', { selected: true }))
+    const shut = await mark(panel(page).getByRole('tab', { selected: false }).first())
     expect(open).toEqual({
       line: 'text',
       height: '2px',
@@ -678,14 +677,26 @@ test.describe('one interface in each mode', () => {
       ring: true,
     })
     expect(shut.line).not.toBe('text')
-    expect(await mark(panel(page).getByRole('tab', { selected: true }))).toEqual(open)
-    expect(await mark(panel(page).getByRole('tab', { selected: false }).first())).toEqual(shut)
 
-    // The New document control has room above the line of the bar.
+    // An open document has the surface of its page, and a hairline is between two tabs. The control
+    // that starts a document is at the end of the bar, above its line.
+    const documents = page.getByRole('tablist', { name: 'Documents of the meeting' })
+    const surface = (tab: Locator) =>
+      tab.evaluate(element => {
+        const { backgroundColor, borderInlineEndWidth, fontWeight } = getComputedStyle(element)
+        const room = getComputedStyle(document.body).backgroundColor
+        return { page: backgroundColor === room, line: borderInlineEndWidth, weight: fontWeight }
+      })
+    const chosen = documents.getByRole('tab', { selected: true })
+    const other = documents.getByRole('tab', { selected: false }).first()
+    expect(await surface(chosen)).toEqual({ page: true, line: '1px', weight: '500' })
+    expect(await surface(other)).toEqual({ page: false, line: '1px', weight: '400' })
     const add = await box(page.getByRole('button', { name: 'New document' }))
     const bar = await box(page.locator('.meet-doc-bar'))
-    expect(bar.y + bar.height - (add.y + add.height)).toBeGreaterThanOrEqual(6)
-    expect(add.y - bar.y).toBeGreaterThanOrEqual(0)
+    expect(bar.height).toBeCloseTo(44, 0)
+    expect(add.width).toBeGreaterThanOrEqual(44)
+    expect(add.x + add.width).toBeCloseTo(bar.x + bar.width, 0)
+    expect(add.y + add.height).toBeLessThanOrEqual(bar.y + bar.height)
 
     // The code editor shows the caret in the colour of the text.
     await code.locator('.cm-content').click()

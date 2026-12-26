@@ -152,6 +152,7 @@ import type { PresentRow, Staged } from './meet-present.gts'
 import { MeetDocument, MeetStart, kindIcon, kindTitle, meetKind } from './meet-document.gts'
 import { meetAgentUrl, MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
+import { showInMeeting } from './app-window.gts'
 import { Left, roomEnd, roomNote } from './meet-left.gts'
 import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
@@ -504,6 +505,12 @@ const showOpenTab = modifier((bar: HTMLElement, [_open]: [string]) => {
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
   )
   return () => cancelAnimationFrame(frame)
+})
+
+/** Puts the focus in a field, with its text selected. */
+const selectAll = modifier((field: HTMLInputElement) => {
+  field.focus()
+  field.select()
 })
 
 /** The link of the room with its copy control, for the person who made the room. */
@@ -1650,7 +1657,35 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (document && id !== this.shownId) this.openDocument(document)
   }
 
+  /** The document that has a field for its name in the place of the text of its tab. */
+  @tracked renaming: MeetingDocument | undefined
+
+  /** A second click on an open tab, or F2, changes the name of its document. */
+  rename = (document: MeetingDocument, event: Event) => {
+    if (event instanceof KeyboardEvent && event.key !== 'F2') return
+    event.preventDefault()
+    this.renaming = document
+  }
+
+  endRename = (keep: boolean, event: Event) => {
+    const { renaming } = this
+    // The field goes after Enter, and then it loses the focus too.
+    if (!renaming) return
+    this.renaming = undefined
+    const title = (event.currentTarget as HTMLInputElement).value.trim()
+    if (!keep || title === '' || title === renaming.title) return
+    this.meeting?.renameDocument(renaming.id, title)
+  }
+
+  renameKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return
+    // Esc is for this field only: the page has a use for it too.
+    event.stopPropagation()
+    if (!endsWord(event)) this.endRename(event.key === 'Enter', event)
+  }
+
   keydown = (event: KeyboardEvent) => {
+    if (this.renaming) return
     if (event.key === 'Escape') this.m.pressEscape()
   }
 
@@ -2005,10 +2040,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   }
 
   /**
-   * Makes a new document of `kindId` in the room, with its first content, and gives its name
+   * Makes a new document of `kindId` in the room, with nothing in it, and gives its name
    * (`d-<id>`) and its handle. Null when the relay does not give it.
    */
-  async #newDocument(kindId: string): Promise<{ id: string; handle: DocHandle } | null> {
+  async #newDocument(
+    kindId: string,
+    title: string,
+  ): Promise<{ id: string; handle: DocHandle } | null> {
     const found = meetKind(kindId)
     if (!found) return null
     // shortcut: the relay keeps 16 documents in a room, and refuses the next one. The page then
@@ -2016,7 +2054,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const id = `d-${crypto.randomUUID().slice(0, 8)}`
     const doc = await this.#open(id)
     if (!doc || isDestroying(this)) return null
-    found.seed(doc.handle)
+    found.seed(doc.handle, title)
     return { id, handle: doc.handle }
   }
 
@@ -2029,7 +2067,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     // A second document of a kind gets a number: "Board 2".
     const same = meeting.documents().filter(document => document.kind === kind).length
     const title = same ? `${found.title} ${same + 1}` : found.title
-    const made = await this.#newDocument(kind)
+    const made = await this.#newDocument(kind, title)
     if (isDestroying(this)) return
     if (!made) return this.m.documentFailed()
     const { id, handle } = made
@@ -2071,9 +2109,17 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (document && document.id !== this.shownId) this.openDocument(document)
   }
 
+  /** A person changed the name of the open document. */
+  #followName(meeting: Meeting): void {
+    const { shown } = this
+    const now = shown && meeting.documents().find(({ id }) => id === shown.document.id)
+    if (now && now.title !== shown.document.title) this.shown = { ...shown, document: now }
+  }
+
   /** Tells the machine a request of a host to this person, and a presentation of an other person. */
   #meetingChanged(meeting: Meeting): void {
     this.meetingChanges++
+    this.#followName(meeting)
     this.#followColour(meeting)
     this.#floatOthers(meeting)
     this.#readMuteRequest(meeting)
@@ -2130,6 +2176,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       return null
     }
     if (doc) {
+      // The windows of the apps leave the name, the people and Share to the page.
+      showInMeeting(doc.handle)
       this.#docs.set(name, doc)
       this.#introduce(doc)
       // The relay puts the id of the connection in the place of the id of the user. So the id
@@ -2184,7 +2232,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       await openRoom(new Meeting(handle), preset, {
         host: this.user,
         createDocument: async kind => {
-          const made = await this.#newDocument(kind)
+          const made = await this.#newDocument(kind, kindTitle(kind))
           if (!made) throw new Error('The relay did not give a new document.')
           return made.id
         },
@@ -2979,8 +3027,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           >
                             <t.List @variant='line' aria-label='Documents of the meeting'>
                               {{#each this.documents key='id' as |document|}}
-                                <t.Trigger @value={{document.id}}>
-                                  <Icon @icon={{kindIcon document.kind}} @size={{16}} />
+                                <t.Trigger
+                                  @value={{document.id}}
+                                  title='Double-click, or press F2, to change the name'
+                                  {{on 'dblclick' (fn this.rename document)}}
+                                  {{on 'keydown' (fn this.rename document)}}
+                                >
+                                  <Icon @icon={{kindIcon document.kind}} @size={{15}} />
                                   {{document.title}}
                                   {{#let (this.pollBadge document) as |badge|}}
                                     {{#if badge}}
@@ -2998,6 +3051,17 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               {{/each}}
                             </t.List>
                           </Tabs>
+                          {{#if this.renaming}}
+                            <input
+                              class='meet-doc-rename'
+                              aria-label='File name'
+                              maxlength='80'
+                              value={{this.renaming.title}}
+                              {{selectAll}}
+                              {{on 'keydown' this.renameKey}}
+                              {{on 'blur' (fn this.endRename true)}}
+                            />
+                          {{/if}}
                           <Popover
                             @open={{this.startOpen}}
                             @onOpenChange={{fn this.setMenu 'start'}}
@@ -3047,6 +3111,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                             @presenting={{this.isPresented shown.document.id}}
                             @pollDraft={{this.pollDraft shown.document.id}}
                             @onPollStart={{fn this.tellPoll shown.document.id}}
+                            @onShare={{this.openShareSheet}}
                           />
                         {{/if}}
                       {{else}}
