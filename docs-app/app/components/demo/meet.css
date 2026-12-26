@@ -1869,6 +1869,20 @@ body:has(.meet-page) {
     margin: 0;
   }
 
+  /* The note of the hidden own picture and the caption are on the large tile. The panel is below
+     the people here, so at the end of the column nobody could press Show. */
+  .meet-page .meet-layout[data-state='workspace'] .meet-call > [data-columns] {
+    position: relative !important;
+  }
+
+  .meet-page .meet-layout[data-state='workspace'] .meet-call [data-test-inlay-meeting-self-hidden] {
+    bottom: calc(100% + 0.75rem) !important;
+  }
+
+  .meet-page .meet-layout[data-state='workspace'] .meet-call [data-test-inlay-meeting-caption] {
+    bottom: calc(100% + 3rem) !important;
+  }
+
   /* One other person, or the third one: the tile has the full width. */
   .meet-layout[data-state='workspace']
     .meet-call
@@ -2255,6 +2269,13 @@ body:has(.meet-page) {
 
   .meet-layout[data-state='workspace'] .meet-call figure {
     --meet-face: 2.5rem;
+  }
+
+  /* The document fills the page below the strip, so the note and the caption are over it. */
+  .meet-layout[data-state='workspace']:not([data-panel='open'])
+    .meet-call
+    :is([data-test-inlay-meeting-self-hidden], [data-test-inlay-meeting-caption]) {
+    z-index: 3 !important;
   }
 
   /* The face is above the name, not on it. */
