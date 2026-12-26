@@ -9,7 +9,10 @@ Two people draw on one map. Each pane is one person: Ana has the first pane, and
 3. Click a feature in the list **On the map**. The map moves to the feature and selects it. A feature has the colour of a person only while that person edits it.
 4. Click **Delete** below the list. The message at the bottom has **Undo**, which gives the feature back to the two people.
 
-The demo asks no map service for pictures, so the map shows only the features.
+The streets come from [OpenFreeMap](https://openfreemap.org), which is free and needs no key. So the
+service sees the area that you look at, and your IP address. When it does not answer, the map says so,
+and the features stay on a plain background. In your app, you choose the map: see
+[the map kind](../kinds/map.md).
 
 ## Try it with a second person
 

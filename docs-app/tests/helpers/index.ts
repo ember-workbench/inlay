@@ -6,6 +6,10 @@ import {
 } from 'ember-qunit'
 import { SCHEME_ATTRIBUTE } from 'docs-app/color-scheme'
 import type { Scheme } from 'docs-app/color-scheme'
+import { setMapService } from '../../app/components/demo/map-service.ts'
+
+// No test asks a map service: a map shows the plain land.
+setMapService(() => undefined)
 
 /**
  * Sets the scheme of the guide for each test of `hooks`: `data-scheme` on `<html>` (see

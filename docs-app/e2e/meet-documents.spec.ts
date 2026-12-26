@@ -2,9 +2,13 @@
 // people and Share, and a new document with nothing in it.
 import { expect, test } from '@playwright/test'
 import type { Browser, Locator, Page } from '@playwright/test'
+import { answerForMapService } from './map-service'
 import { failOnPageErrors } from './page-errors'
 
 failOnPageErrors()
+test.beforeEach(async ({ context }) => {
+  await answerForMapService(context)
+})
 
 const RELAY = `ws://localhost:${process.env['MEET_RELAY_PORT'] ?? 5196}`
 const KINDS = [

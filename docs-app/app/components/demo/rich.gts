@@ -14,6 +14,7 @@ import { BoardAppPane } from './board-app.gts'
 import { LANES, addCard, tagsOn } from './board-data.ts'
 import BoardLanes from './board-lanes.gts'
 import MapPane, { seedMap } from './map-app.gts'
+import { streets } from './map-service.ts'
 import DemoRoom from './room.gts'
 
 interface PaneSignature {
@@ -119,7 +120,7 @@ export const HeroBoardDemo = <template>
 
 export const MapDemo = <template>
   <DemoRoom @kind='map' @seed={{seedMap}} as |handle name|>
-    <MapPane @handle={{handle}} @label='Map of {{name}}' />
+    <MapPane @handle={{handle}} @label='Map of {{name}}' @service={{streets}} />
   </DemoRoom>
 </template>
 
