@@ -59,7 +59,7 @@ const waitForStyle = (sheet: SheetHarness, cell: string, property: string, value
 module('Integration | the Sheets app', function (hooks) {
   setupRenderingTest(hooks)
 
-  test('money has its currency, and Bold and Align of two people both stay', async function () {
+  test('money has its currency, and Bold and Align of two people both stay', async function (assert) {
     const merge = await renderOffline()
     const [ana, ben] = [sheetOf(ANA, 'Ana'), sheetOf(BEN, 'Ben')]
     await ana.waitForCell('$1,450.00')
@@ -67,7 +67,7 @@ module('Integration | the Sheets app', function (hooks) {
     await ana.select('Laptops')
     await button(ANA, 'Bold').click()
     await waitForStyle(ana, 'Laptops', 'font-weight', '700')
-    await button(ANA, 'Bold').attribute('aria-pressed').should.equal('true')
+    assert.strictEqual(await button(ANA, 'Bold').attribute('aria-pressed'), 'true')
     await ben.select('Monitors')
     await choose(BEN, 'Align', 'Right')
     await merge()
@@ -88,14 +88,14 @@ module('Integration | the Sheets app', function (hooks) {
     const merge = await renderOffline()
     const [ana, ben] = [sheetOf(ANA, 'Ana'), sheetOf(BEN, 'Ben')]
     await ana.waitForCell('$1,450.00')
-    await ana.select('4')
+    await ana.select('6')
     await button(ANA, 'Number format: General').click()
     const items = InlayHarness.at(ember(), role('menu')).text
     await items.should.match(/^\s*Currency/)
     await InlayHarness.at(ember(), role('menuitemradio', { name: 'Currency' })).self.click()
-    await ana.waitForCell('$4.00')
+    await ana.waitForCell('$6.00')
     await merge()
-    await ben.waitForCell('$4.00')
+    await ben.waitForCell('$6.00')
   })
 
   test('an empty sheet says how to start', async function () {

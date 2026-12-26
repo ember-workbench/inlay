@@ -68,7 +68,7 @@ module('Integration | the Outline app', function (hooks) {
     await outlineOf(BEN).lines.should.deep.equal(await outlineOf(ANA).lines())
   })
 
-  test('two people who add an item at the same time each keep their item', async function () {
+  test('two people who add an item at the same time each keep their item', async function (assert) {
     const merge = await renderOffline()
     for (const [pane, title] of [
       [ANA, 'From Ana'],
@@ -80,16 +80,15 @@ module('Integration | the Outline app', function (hooks) {
     }
     await merge()
     const [ana, ben] = [await outlineOf(ANA).titles(), await outlineOf(BEN).titles()]
-    for (const title of ['From Ana', 'From Ben'])
-      if (!ana.includes(title)) throw new Error(`The item "${title}" is lost.`)
-    if (ana.join() !== ben.join()) throw new Error('The two outlines are different.')
+    for (const title of ['From Ana', 'From Ben']) assert.true(ana.includes(title), title)
+    assert.deepEqual(ana, ben)
   })
 
-  test('the tools move the selected item, and a tool that cannot work is off', async function () {
+  test('the tools move the selected item, and a tool that cannot work is off', async function (assert) {
     const merge = await renderOffline()
     await outlineOf(ANA).focus('Ship')
     const down = InlayHarness.at(ember(), role('button', { name: 'Move down' }), ANA)
-    await down.self.attribute('disabled').should.not.equal(null)
+    assert.notStrictEqual(await down.self.attribute('disabled'), null)
     await press(ANA, 'Move in')
     await merge()
     for (const pane of BOTH)

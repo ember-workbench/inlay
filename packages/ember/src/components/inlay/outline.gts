@@ -554,16 +554,24 @@ export default class Outline extends Component<OutlineSignature> {
           {{on 'keydown' (fn this.keydown row.record.id)}}
         >
           {{#if row.count}}
-            <button
-              type='button'
-              class='inlay-outline-mark'
-              tabindex='-1'
-              aria-label='{{if row.expanded "Close" "Open"}} {{row.title}}'
-              data-test-inlay-outline-toggle
-              {{on 'click' (fn this.toggle row)}}
-            >
-              <Icon @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}} @size={{14}} />
-            </button>
+            {{#if @readOnly}}
+              {{! A tree that a person only reads has no buttons. The arrow keys open an item. }}
+              <span class='inlay-outline-mark' aria-hidden='true'><Icon
+                  @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}}
+                  @size={{14}}
+                /></span>
+            {{else}}
+              <button
+                type='button'
+                class='inlay-outline-mark'
+                tabindex='-1'
+                aria-label='{{if row.expanded "Close" "Open"}} {{row.title}}'
+                data-test-inlay-outline-toggle
+                {{on 'click' (fn this.toggle row)}}
+              >
+                <Icon @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}} @size={{14}} />
+              </button>
+            {{/if}}
           {{else}}
             <span class='inlay-outline-mark' aria-hidden='true'>
               <svg width='5' height='5' viewBox='0 0 5 5' fill='currentColor'><circle

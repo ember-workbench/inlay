@@ -61,6 +61,26 @@ test.describe('the sheet', () => {
     expect(start).toBeGreaterThanOrEqual(two.x + two.width)
   })
 
+  test('the cell of the cursor has a ring of 2px, and a tool changes it for the two people', async ({
+    page,
+  }) => {
+    const [ana, ben] = await sheet(page)
+    const cell = (one: Locator) => one.getByRole('gridcell', { name: 'Laptops' })
+    await cell(ana).click()
+    await ana.getByRole('button', { name: 'Bold' }).click()
+    await expect(cell(ana)).toHaveCSS('outline-width', '2px')
+    await expect(cell(ana)).toHaveCSS('outline-style', 'solid')
+    const weight = (one: Locator) =>
+      cell(one).evaluate(element =>
+        Math.max(
+          ...[element, ...element.querySelectorAll('*')].map(part =>
+            Number(getComputedStyle(part).fontWeight),
+          ),
+        ),
+      )
+    for (const one of [ana, ben]) await expect.poll(() => weight(one)).toBeGreaterThanOrEqual(600)
+  })
+
   test.describe('at the width of a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } })
     test('the page is not wider than the phone, and each tool is 44px', async ({ page }) => {
@@ -99,7 +119,7 @@ test.describe('the outline', () => {
     await page.keyboard.press('Tab')
     await expect(item(ben, 'A new step')).toHaveAttribute('aria-level', String(level + 1))
     await page.keyboard.press('Escape')
-    await expect(ana.getByRole('textbox')).toHaveCount(0)
+    await expect(ana.locator('[data-test-inlay-outline-field]')).toHaveCount(0)
     await page.keyboard.press('Delete')
     await expect(ben.getByRole('treeitem')).toHaveCount(count)
     await page.keyboard.press('Control+z')

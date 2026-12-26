@@ -125,6 +125,13 @@ function readOnlyCollab(collab: InlaySheetCollab): InlaySheetCollab {
   }
 }
 
+/** True for a sheet whose cells have no value. A cell can have only a style. */
+function isBlank(sheet: Workbook['sheets'][number]): boolean {
+  for (const [, , cell] of sheet.entries())
+    if (cell.formula || (cell.value ?? '') !== '') return false
+  return true
+}
+
 /**
  * Lattice writes the name of a person on the cell of the cursor, over its value. This gives the
  * initials of the name to the styles, which show them at the start of the cell (sheet-app.css). The
@@ -182,7 +189,7 @@ export class SheetPane extends Component<SheetPaneSignature> {
 
   /** True for a sheet with no value, so the pane says how to start. */
   get blank(): boolean {
-    return this.tools !== null && this.book.sheets.every(sheet => sheet.cellCount === 0)
+    return this.tools !== null && this.book.sheets.every(isBlank)
   }
 
   /** Control or Command with B or I, in the cells. The formula bar is a text field. */

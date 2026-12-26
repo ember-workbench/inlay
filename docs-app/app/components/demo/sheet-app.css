@@ -93,6 +93,7 @@
   --lt-range-border: var(--foreground);
   --lt-range-bg: color-mix(in srgb, var(--foreground) 6%, transparent);
   --lt-header-fg: var(--muted-foreground);
+  --lt-row-hover-bg: color-mix(in srgb, var(--foreground) 2%, var(--background));
 }
 
 .sheet-app .lt-header-cell,
@@ -105,6 +106,13 @@
 .sheet-app .lt-cell[data-column-id=':row'] {
   background: var(--muted);
   color: var(--muted-foreground);
+}
+
+/* The cell with the cursor of this person keeps its ring when a tool has the focus. */
+.sheet-app .lt-cell[aria-selected='true'][tabindex='0'] {
+  background: var(--background);
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
 }
 
 .sheet-app .lt-header-cell[data-active] {
@@ -204,6 +212,7 @@
 .sheet-app .lt-sheet-add {
   flex: none;
   display: grid;
+  place-content: center;
   place-items: center;
   width: 44px;
   min-height: 40px;
