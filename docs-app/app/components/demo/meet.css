@@ -1717,20 +1717,19 @@ body:has(.meet-page) {
     }
   }
 
-  /* The note of the hidden own picture and the caption are on the large tile. The panel is below
-     the people here, so at the end of the column nobody could press Show. */
-  .meet-page .meet-layout[data-state='workspace'] .meet-call > [data-columns] {
-    position: relative !important;
-  }
+  /* In the workspace, the note of the hidden own picture and the caption are on the large tile. The
+     panel is below the people here, so at the end of the column nobody could press Show. */
+  .meet-page .meet-layout[data-state='workspace'] .meet-call {
+    [data-test-inlay-meeting-self-hidden],
+    [data-test-inlay-meeting-caption] {
+      inset: calc(var(--meet-large, 12.5rem) - 3.25rem) 0.75rem auto auto !important;
+      z-index: 3 !important;
+      max-width: 19rem !important;
+    }
 
-  .meet-page .meet-layout[data-state='workspace'] .meet-call [data-test-inlay-meeting-self-hidden] {
-    z-index: 3 !important;
-    bottom: calc(100% + 0.75rem) !important;
-  }
-
-  .meet-page .meet-layout[data-state='workspace'] .meet-call [data-test-inlay-meeting-caption] {
-    z-index: 3 !important;
-    bottom: calc(100% + 3rem) !important;
+    [data-test-inlay-meeting-caption] {
+      inset-block-start: calc(var(--meet-large, 12.5rem) - 6.5rem) !important;
+    }
   }
 
   /* One other person, or the third one: the tile has the full width. */
