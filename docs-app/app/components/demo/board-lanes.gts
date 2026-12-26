@@ -6,6 +6,7 @@ import Component from '@glimmer/component'
 import { fn } from '@ember/helper'
 import { LatticeBoard } from '@ember-lattice/ember'
 import { BoardCard, BoardLaneHeader, boardCardOf } from '@inlay-ts/ember'
+import type { BoardPalette } from '@inlay-ts/ember'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { BOARD_PALETTE } from './board-data.ts'
 import type { BoardLane } from './board-data.ts'
@@ -19,6 +20,10 @@ interface BoardLanesSignature {
     /** The accessible name of the board. */
     label: string
     lanes: ReadonlyArray<BoardLane>
+    /** The colours of the tags and of the people. The default is the palette of the demos. */
+    palette?: BoardPalette
+    /** The id of the card that this person selects. */
+    selected?: string | null
     /** True: the cards show, and a person cannot move them. */
     readOnly?: boolean
     /** Called with the key of a lane when the person clicks its add button. */
@@ -35,14 +40,15 @@ interface BoardLanesSignature {
 
 const statusOf = (card: Card) => String(card['status'])
 const titleOf = (card: Card) => String(card['title'])
-const viewOf = (card: Card) => boardCardOf(card, BOARD_PALETTE)
 
-/** A card with its tags is 110px high, and each card has 8px below it. */
-const CARD_SIZE = 118
+/** A card with its foot row is 78px high, and each card has 10px below it. */
+const CARD_SIZE = 88
 
 export default class BoardLanes extends Component<BoardLanesSignature> {
   ring = (id: string) => this.args.ringOf?.(id)
   ringLabel = (id: string) => this.args.ringLabelOf?.(id)
+  view = (card: Card) => boardCardOf(card, this.args.palette ?? BOARD_PALETTE)
+  isSelected = (id: string) => this.args.selected === id
   dim = (card: Card) => this.args.dimOf?.(card) ?? false
 
   <template>
@@ -63,14 +69,13 @@ export default class BoardLanes extends Component<BoardLanesSignature> {
               <BoardLaneHeader
                 @label={{title.label}}
                 @count={{title.count}}
-                @color={{lane.color}}
                 @onAdd={{if @onAdd (fn @onAdd lane.key)}}
               />
             </:header>
           </b.Lane>
         {{/each}}
         <b.Card as |card|>
-          {{#let (viewOf card) as |view|}}
+          {{#let (this.view card) as |view|}}
             <BoardCard
               @title={{view.title}}
               @tags={{view.tags}}
@@ -79,6 +84,7 @@ export default class BoardLanes extends Component<BoardLanesSignature> {
               @ring={{this.ring card.id}}
               @ringLabel={{this.ringLabel card.id}}
               @dim={{this.dim card}}
+              @selected={{this.isSelected card.id}}
             />
           {{/let}}
         </b.Card>

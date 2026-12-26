@@ -3,20 +3,16 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
-import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
-import { Button, Checkbox, Icon, Input, Label, NativeSelect } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { createDoc, openDoc, selections, setSelection } from '@inlay-ts/core'
-import type { PeerUser, RecordMap } from '@inlay-ts/core'
-import { cardTags, tagField } from '@inlay-ts/ember'
+import { createDoc, openDoc } from '@inlay-ts/core'
+import type { RecordMap } from '@inlay-ts/core'
 import { board } from '@inlay-ts/lattice'
 import type { Board, Card } from '@inlay-ts/lattice'
 import { DEMO_MAP } from '../../demos/room.ts'
-import AppWindow from './app-window.gts'
-import { BOARD_PEOPLE, BOARD_TAGS, LANES, addCard, tagsOn } from './board-data.ts'
+import { BoardAppPane } from './board-app.gts'
+import { LANES, addCard, tagsOn } from './board-data.ts'
 import BoardLanes from './board-lanes.gts'
-import { PLUS } from './icons.ts'
 import MapPane, { seedMap } from './map-app.gts'
 import DemoRoom from './room.gts'
 
@@ -29,11 +25,8 @@ interface PaneSignature {
   }
 }
 
-const statusOf = (card: Card) => String(card['status'])
-const titleOf = (card: Card) => String(card['title'])
-const assigneeOf = (card: Card) => (typeof card['assignee'] === 'string' ? card['assignee'] : '')
-const dueOf = (card: Card) => (typeof card['due'] === 'string' ? card['due'] : '')
-const hasTag = (card: Card, tag: string) => cardTags(card).includes(tag)
+// The meet page and the tests take the Board app from here.
+export { BoardAppPane }
 
 export function seedBoard(handle: DocHandle): void {
   createDoc(handle, 'board')
@@ -108,281 +101,6 @@ class BoardPane extends Component<PaneSignature> {
       @lanes={{LANES}}
       @onAdd={{this.add}}
     />
-  </template>
-}
-
-/**
- * The Board app of the office suite: the board in a window, a button that adds a card, and a
- * panel that edits the card that has the focus. Each person sees the cards that the other people
- * select, with the colour and the initial of the person.
- */
-interface BoardAppPaneSignature {
-  Args: {
-    handle: DocHandle
-    name: string
-    /** True: the lanes and the cards show, and a person cannot move, add or edit a card. */
-    readOnly?: boolean
-  }
-}
-
-export class BoardAppPane extends Component<BoardAppPaneSignature> {
-  readonly map: RecordMap
-  readonly cards: Board
-  @tracked items: Card[]
-  @tracked selected: string | null = null
-  /** The text of the find field of this person. The other people do not see it. */
-  @tracked query = ''
-  /** Changes at each change of the awareness, so the rings read it again. */
-  @tracked private presence = 0
-
-  constructor(owner: Owner, args: BoardAppPaneSignature['Args']) {
-    super(owner, args)
-    this.map = openDoc(args.handle, 'board')
-    this.cards = board(this.map, { lane: 'status' })
-    this.items = this.cards.items()
-    const stops = [
-      this.cards.onChange(() => (this.items = this.cards.items())),
-      args.handle.awareness.onChange(() => this.presence++),
-    ]
-    registerDestructor(this, () => stops.forEach(stop => stop()))
-  }
-
-  get card(): Card | undefined {
-    return this.items.find(card => card.id === this.selected)
-  }
-
-  get status(): string {
-    const count = this.items.length
-    return count === 1 ? '1 card' : `${count} cards`
-  }
-
-  setQuery = (query: string) => (this.query = query)
-
-  matches = (card: Card) => titleOf(card).toLowerCase().includes(this.query.trim().toLowerCase())
-
-  /** A card that does not match stays in its lane, so the order of the lane is the same. */
-  dimOf = (card: Card) => !this.matches(card)
-
-  get found(): string {
-    if (!this.query.trim()) return this.status
-    return `${this.items.filter(this.matches).length} of ${this.status}`
-  }
-
-  /** The other people who select the card `id`, one time each. */
-  peopleOn = (id: string): PeerUser[] => {
-    void this.presence
-    const seen = new Set<string>()
-    return selections(this.args.handle.awareness).flatMap(peer => {
-      const on = 'ids' in peer.value && peer.value.kind === 'board' && peer.value.ids.includes(id)
-      if (!on || seen.has(peer.user.id)) return []
-      seen.add(peer.user.id)
-      return [peer.user]
-    })
-  }
-
-  /** The colour of the ring of a card: the colour of the first person who selects it. */
-  ringOf = (id: string) => this.peopleOn(id)[0]?.color
-
-  /** The text of the name tag of the ring: the name of each person who selects the card. */
-  namesOf = (id: string) =>
-    this.peopleOn(id)
-      .map(person => person.name)
-      .join(', ')
-
-  /** The card that gets the focus is the selected card, here and in the presence. */
-  focus = (event: FocusEvent) => {
-    const id = (event.target as HTMLElement).closest('[data-item-id]')?.getAttribute('data-item-id')
-    if (!id || id === this.selected) return
-    this.selected = id
-    setSelection(this.args.handle.awareness, { kind: 'board', ids: [id] })
-  }
-
-  /** Adds a card to a lane. The new card is the selected card, so the inspector shows it. */
-  addTo = (lane: string) => {
-    this.selected = addCard(this.cards, lane)
-  }
-
-  addCard = () => this.addTo('todo')
-
-  /**
-   * Writes one field of the selected card, and only that field, so a parallel move of the card or
-   * a parallel change of a different field stays. An empty value removes the field.
-   */
-  private setField(field: string, value: string) {
-    const card = this.card
-    if (!card) return
-    this.cards.setField(card.id, field, value.length === 0 ? undefined : value)
-  }
-
-  setAssignee = (name: string) => this.setField('assignee', name)
-
-  /**
-   * The text of the date field while the person changes it, or null. The other people do not see
-   * it. Chrome sends `input` and `change` at each key of a date field, so a typed year gives the
-   * dates of the years 0002, 0020 and 0202 before the year 2027. The document gets only the
-   * complete date.
-   */
-  @tracked private dueDraft: string | null = null
-  /** True while the person types a date. A date from the calendar of the browser has no keys. */
-  #typesDue = false
-
-  /** The value of the date field: the draft, or the due date of the selected card. */
-  get due(): string {
-    return this.dueDraft ?? (this.card ? dueOf(this.card) : '')
-  }
-
-  draftDue = (due: string) => (this.dueDraft = due)
-
-  /** Writes the draft to the card, if it is different from the due date of the card. */
-  private writeDue() {
-    const due = this.dueDraft
-    this.dueDraft = null
-    this.#typesDue = false
-    if (due !== null && this.card && due !== dueOf(this.card)) this.setField('due', due)
-  }
-
-  /** A change with no keys is from the calendar of the browser: the date is complete. */
-  setDue = () => {
-    if (!this.#typesDue) this.writeDue()
-  }
-
-  /** A typed date is complete when the person presses Enter or leaves the field. */
-  dueKey = (event: KeyboardEvent) => {
-    if (event.key === 'Enter') this.writeDue()
-    else if (event.key !== 'Tab') this.#typesDue = true
-  }
-
-  leaveDue = () => this.writeDue()
-
-  /**
-   * Adds or removes a tag of the selected card. Each tag is its own field (`tag:<name>`), so a
-   * parallel change of a different tag stays. A card from an old document has a `tags` list: it
-   * stays, and the tag field of a tag changes that tag only.
-   */
-  toggleTag = (tag: string, checked: boolean | 'indeterminate') => {
-    const card = this.card
-    if (card) this.cards.setField(card.id, tagField(tag), checked === true)
-  }
-
-  rename = (event: Event) => {
-    const card = this.card
-    if (card) this.cards.setField(card.id, 'title', (event.target as HTMLInputElement).value)
-  }
-
-  setLane = (lane: string) => {
-    const card = this.card
-    if (!card || card['status'] === lane) return
-    const end = this.items.filter(item => item['status'] === lane).length
-    void this.cards.move(card, lane, end, card['status'] ?? null)
-  }
-
-  <template>
-    <AppWindow @app='Board' @handle={{@handle}} @status={{this.status}}>
-      <:toolbar>
-        {{#unless @readOnly}}
-          <Button @variant='ghost' @size='sm' {{on 'click' this.addCard}}>
-            <Icon @icon={{PLUS}} @size={{16}} />
-            New card
-          </Button>
-          <Input
-            class='demo-board-find'
-            aria-label='Find a card'
-            placeholder='Find a card'
-            autocomplete='off'
-            @value={{this.query}}
-            @onValueChange={{this.setQuery}}
-          />
-          <span class='demo-board-found' data-test-demo-board-found>{{this.found}}</span>
-        {{/unless}}
-      </:toolbar>
-      <:default>
-        <div class='demo-board'>
-          <div class='demo-pane-board' {{on 'focusin' this.focus}}>
-            <BoardLanes
-              @cards={{this.cards}}
-              @items={{this.items}}
-              @label='Lanes of {{@name}}'
-              @lanes={{LANES}}
-              @readOnly={{@readOnly}}
-              @onAdd={{unless @readOnly this.addTo}}
-              @ringOf={{this.ringOf}}
-              @ringLabelOf={{this.namesOf}}
-              @dimOf={{this.dimOf}}
-            />
-          </div>
-          {{#unless @readOnly}}
-            <div class='demo-board-inspector' role='group' aria-label='Selected card of {{@name}}'>
-              {{#if this.card}}
-                <div class='demo-board-field'>
-                  <Label for='demo-card-title-{{@name}}'>Card title</Label>
-                  <Input
-                    id='demo-card-title-{{@name}}'
-                    @value={{titleOf this.card}}
-                    {{on 'input' this.rename}}
-                  />
-                </div>
-                <div class='demo-board-field'>
-                  <Label for='demo-card-lane-{{@name}}'>Lane</Label>
-                  <NativeSelect
-                    id='demo-card-lane-{{@name}}'
-                    @size='sm'
-                    @value={{statusOf this.card}}
-                    @onValueChange={{this.setLane}}
-                    as |s|
-                  >
-                    {{#each LANES as |lane|}}
-                      <s.Option @value={{lane.key}}>{{lane.label}}</s.Option>
-                    {{/each}}
-                  </NativeSelect>
-                </div>
-                <div class='demo-board-field'>
-                  <Label for='demo-card-assignee-{{@name}}'>Assignee</Label>
-                  <NativeSelect
-                    id='demo-card-assignee-{{@name}}'
-                    @size='sm'
-                    @value={{assigneeOf this.card}}
-                    @onValueChange={{this.setAssignee}}
-                    as |s|
-                  >
-                    <s.Option @value=''>Nobody</s.Option>
-                    {{#each BOARD_PEOPLE as |person|}}
-                      <s.Option @value={{person}}>{{person}}</s.Option>
-                    {{/each}}
-                  </NativeSelect>
-                </div>
-                <div class='demo-board-field'>
-                  <Label for='demo-card-due-{{@name}}'>Due date</Label>
-                  <Input
-                    id='demo-card-due-{{@name}}'
-                    type='date'
-                    @value={{this.due}}
-                    @onValueChange={{this.draftDue}}
-                    {{on 'change' this.setDue}}
-                    {{on 'keydown' this.dueKey}}
-                    {{on 'blur' this.leaveDue}}
-                  />
-                </div>
-                <div class='demo-board-tags' role='group' aria-label='Tags of the card'>
-                  {{#each BOARD_TAGS as |tag|}}
-                    <span class='demo-board-tag'>
-                      <Checkbox
-                        id='demo-card-tag-{{tag}}-{{@name}}'
-                        @checked={{hasTag this.card tag}}
-                        @onCheckedChange={{fn this.toggleTag tag}}
-                      />
-                      <Label for='demo-card-tag-{{tag}}-{{@name}}'>{{tag}}</Label>
-                    </span>
-                  {{/each}}
-                </div>
-              {{else}}
-                <p class='demo-board-hint'>Click a card to edit its title, its lane, its assignee,
-                  its due date and its tags.</p>
-              {{/if}}
-            </div>
-          {{/unless}}
-        </div>
-      </:default>
-    </AppWindow>
   </template>
 }
 

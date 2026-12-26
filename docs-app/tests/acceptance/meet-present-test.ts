@@ -166,8 +166,9 @@ const STAGE_KINDS: readonly StageKind[] = [
   {
     name: 'code',
     title: 'Code',
-    part: text('function add(a, b) {'),
-    reads: 'function add(a, b) {',
+    // The colours of the syntax split a line in parts: this is the part of a string.
+    part: text("'./math.js'"),
+    reads: "'./math.js'",
   },
   { name: 'map', title: 'Map', part: text('Lunch'), reads: 'Lunch' },
   {
@@ -182,7 +183,13 @@ const STAGE_KINDS: readonly StageKind[] = [
         { id: 'thu', label: 'Thursday' },
       ]),
   },
-  { name: 'form', title: 'Form', part: role('textbox', { name: 'Title' }), reads: 'Team lunch' },
+  {
+    name: 'form',
+    title: 'Form',
+    // The sample of a form has questions now, and not the two fields "Title" and "Place".
+    part: role('textbox', { name: 'Where do we eat?' }),
+    reads: 'Noodle House',
+  },
 ]
 
 /** The bytes of `bytes`, as text that a test can compare. */

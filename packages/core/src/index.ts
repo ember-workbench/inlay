@@ -12,6 +12,10 @@ export {
   writeField,
   writtenFields,
 } from './fields'
+export { CodeFiles, fileName } from './code-files'
+export type { CodeFile, CodeFilesHandle } from './code-files'
+export { FORM_QUESTIONS, FormQuestions, QUESTION_TYPES } from './form'
+export type { Answer, Question, QuestionOption, QuestionType } from './form'
 export { RecordHistory } from './history'
 export type { RecordHistoryChange, RecordHistoryOptions } from './history'
 export { firstLink, linkParts, parseLinkPreview } from './links'
