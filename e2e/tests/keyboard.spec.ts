@@ -180,6 +180,12 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.press('Space')
   await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min planned')
 
+  // The look is closed until the host changes it. The corners are in "More choices".
+  const look = setup.root.getByRole('button', { name: 'Change the look' })
+  await look.focus()
+  await page.keyboard.press('Enter')
+  await setup.root.locator('summary', { hasText: 'More choices' }).focus()
+  await page.keyboard.press('Enter')
   await setup.field('Corners').focus()
   await page.keyboard.type('Slight')
   await expect(setup.field('Corners')).toHaveValue('3px')
