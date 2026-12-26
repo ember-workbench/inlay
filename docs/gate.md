@@ -52,9 +52,14 @@ that the `guide` step built in `docs-app/dist`. When you change the app and run 
 build first:
 
 ```bash
-pnpm --filter docs-app exec vite build --mode development
+NODE_ENV=development pnpm --filter docs-app exec vite build --mode development
 pnpm test:meet
 ```
+
+It is a development build (`NODE_ENV=development`): Ember checks the page more there. For example, an
+update of a value that the same render already read is an error, and the page shows nothing. A
+production build does not check it. Each test fails when a page of it throws an error that nothing
+catches (`docs-app/e2e/page-errors.ts`).
 
 The tests save pictures of the screens in `docs-app/tmp/test-results`. CI keeps them for 7 days as the
 artifact `meet-pictures` of the run.

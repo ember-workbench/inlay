@@ -43,7 +43,8 @@ test('the meet step runs on the app that the guide step builds, and leaves out t
   const scripts = JSON.parse(
     readFileSync(new URL('../docs-app/package.json', import.meta.url)),
   ).scripts
-  assert.match(scripts.test, /^vite build --mode development/)
+  // A development build: Ember checks the page more, and the `meet` step runs on it.
+  assert.match(scripts.test, /^NODE_ENV=development vite build --mode development/)
   assert.match(scripts['test:meet'], /MEET_GATE=1/)
   const config = readFileSync(new URL('../docs-app/playwright.config.ts', import.meta.url), 'utf8')
   assert.ok(config.includes('transcript-engines.spec.ts'))

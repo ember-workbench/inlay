@@ -1,8 +1,8 @@
 // The setup page of the meet page in a real browser: a host sets up a meeting by hand and opens
 // its room on the relay in memory. A guest opens the link in a browser of their own, and sees the
 // name, the time, the agenda, the documents and the livery of the setup.
-import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './page-errors'
 
 const RELAY = `ws://localhost:${process.env['MEET_RELAY_PORT'] ?? 5196}`
 
