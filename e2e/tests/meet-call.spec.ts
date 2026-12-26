@@ -98,7 +98,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
 
   // The person hides the own tile. The other people continue to see the person.
   await page.locator('[data-test-inlay-meeting-more]').click()
-  await page.getByRole('menuitemcheckbox', { name: 'Hide self view' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Hide my picture' }).click()
   await expect(tiles(page)).toHaveCount(2)
   await expect(tiles(ben)).toHaveCount(3)
   await page.screenshot({ path: it.info().outputPath('call-self-hidden.png') })
