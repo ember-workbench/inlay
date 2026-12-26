@@ -47,7 +47,7 @@ const PARTS: Record<string, Selector[]> = {
   whiteboard: [role('application', { name: 'Whiteboard of Ana' }), text('Who owns each step?')],
   slides: [role('button', { name: 'Plan' }), role('button', { name: 'Follow Ben' })],
   poll: [text('Which day for lunch?'), role('button', { name: 'Close the poll' })],
-  form: [label('Title')],
+  form: [label('Where do we eat?')],
   map: [role('button', { name: 'Point' }), label('The canvas of the Map of Ana')],
   sheet: [text('Laptops'), role('tab', { name: 'Budget' })],
   meeting: [

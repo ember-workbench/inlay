@@ -1,0 +1,375 @@
+/*
+ * The Form app: a column of 620px with 28px between the questions, and the questions of "Edit
+ * questions" as cards. The colours are the Joinery tokens. `--form-person` is the colour of a
+ * different person in a question.
+ */
+.form-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  outline: none;
+  container-type: inline-size;
+}
+
+/* The meet page gives a space around a kind with no window. The tool row needs the whole width. */
+.meet-document[data-kind='form']:has(> .form-app) {
+  padding: 0;
+}
+
+.form-app-mode {
+  font-weight: 400;
+}
+
+.form-app-mode[aria-pressed='true'] {
+  font-weight: 500;
+}
+
+.form-app-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.form-app-column {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  box-sizing: border-box;
+  max-width: 652px;
+  margin: 0 auto;
+  padding: 44px 16px 80px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.demo-room .form-app-title,
+.form-app-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 38px;
+}
+
+.demo-room .form-app-status,
+.form-app-status {
+  margin: 6px 0 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.form-app-question {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-app-label {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-weight: 500;
+}
+
+.form-app-required {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.form-app-box {
+  position: relative;
+}
+
+/* The line of a field has 3 to 1 on the page. */
+.form-app {
+  --form-line: color-mix(in srgb, var(--muted-foreground) 45%, var(--border));
+}
+
+.form-app-box :is(input, textarea),
+.form-app-option {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--form-line);
+  border-radius: 8px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+}
+
+.form-app-box textarea {
+  display: block;
+  min-height: 96px;
+  padding-block: 9px;
+  resize: vertical;
+}
+
+.form-app-box :is(input, textarea)::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.form-app-question[data-person] :is(input, textarea) {
+  border-color: var(--form-person);
+  box-shadow: inset 0 0 0 1px var(--form-person);
+}
+
+.form-app-box :is(input, textarea):focus-visible,
+.form-app-option:has(:focus-visible) {
+  border-color: var(--foreground);
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+
+/* The options of a choice: tiles in a row, or one below the other in a narrow pane. */
+.form-app-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.form-app-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.form-app-option input {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 50%;
+  background: var(--background);
+  outline: none;
+  cursor: inherit;
+}
+
+.form-app-option input:checked {
+  border: 5px solid var(--foreground);
+}
+
+.form-app-option:has(:checked) {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+
+.form-app-option:has(:disabled) {
+  cursor: default;
+}
+
+.form-app-question[data-person] .form-app-options {
+  border-radius: 8px;
+  outline: 2px solid var(--form-person);
+  outline-offset: 3px;
+}
+
+/* The name of a different person in the question. */
+.form-app-person {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--form-person);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.form-app-box > .form-app-person {
+  position: absolute;
+  inset-block-start: 13px;
+  inset-inline-end: 14px;
+  pointer-events: none;
+}
+
+.form-app-question > .form-app-person {
+  position: absolute;
+  inset-block-end: -21px;
+  inset-inline-end: 0;
+}
+
+/* ---- Edit questions ---- */
+
+.form-app-title-field {
+  width: 100%;
+  background: none;
+  outline: none;
+}
+
+.form-app-title-field::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.form-app-title-field:focus-visible {
+  box-shadow: 0 2px 0 var(--foreground);
+}
+
+.form-app-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.form-app-editor[data-person] {
+  border-color: var(--form-person);
+  box-shadow: inset 0 0 0 1px var(--form-person);
+}
+
+.form-app-editor:focus-within {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+
+.form-app-column:has(.form-app-editor) {
+  gap: 14px;
+}
+
+.form-app-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.form-app-editor :is(.form-app-editor-label, .form-app-editor-options input) {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--form-line);
+  border-radius: 8px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+}
+
+.form-app-editor .form-app-editor-label {
+  font-weight: 500;
+}
+
+.form-app-editor :is(.form-app-editor-label, .form-app-editor-options input):focus-visible {
+  border-color: var(--foreground);
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+
+.form-app-editor-label::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.form-app-editor .jn-native-select {
+  height: 40px;
+  min-width: 130px;
+}
+
+.demo-room .form-app-editor-options,
+.form-app-editor-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.form-app-editor-options li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.form-app-editor-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 50%;
+}
+
+.form-app-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.form-app-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--foreground);
+}
+
+.form-app-editor-tools {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+.form-app-add {
+  align-self: flex-start;
+}
+
+@container (max-width: 40rem) {
+  .form-app-column {
+    padding-block-start: 20px;
+  }
+
+  .form-app-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-app-editor .form-app-editor-row:first-child {
+    flex-wrap: wrap;
+  }
+
+  .form-app-editor .form-app-editor-label {
+    flex: 1 0 100%;
+  }
+}
+
+@media (max-width: 860px) {
+  .form-app-editor :is(input:not([type='checkbox']), .jn-native-select),
+  .form-app-editor button,
+  .form-app-add {
+    height: 44px;
+  }
+
+  .form-app-editor button {
+    min-width: 44px;
+  }
+
+  .form-app-check {
+    min-height: 44px;
+  }
+
+  .form-app-editor-foot {
+    flex-wrap: wrap;
+  }
+}

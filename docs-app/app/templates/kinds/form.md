@@ -16,6 +16,17 @@ createDoc(handle, 'form')
 const form = formAnswers(openDoc(handle, 'form'), { read: get, write: set })
 ```
 
+## The questions
+
+People can write the questions of a form in the document. `new FormQuestions(handle)` of
+`@inlay-ts/core` lists them, and adds, changes, moves and removes them. A question has a text, a type
+(`short`, `long`, `number`, `choice` or `date`), and a mark that says if it needs an answer. The
+options of a choice are records, so two people can add an option at the same time. The answer of a
+question is still one key of the map `answers`. The form demo of the guide uses it.
+
+A form from an older version has no questions in the document. `FormQuestions` then gives a question
+for each of its two answers, `title` and `place`.
+
 ## Show the form
 
 ```ts

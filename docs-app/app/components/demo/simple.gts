@@ -5,27 +5,22 @@ import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
-import { get, set } from '@ember/object'
 import { Button } from '@ember-joinery/ember'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { Form } from '@ember-formwright/ember'
-import '@ember-formwright/ember/theme.css'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { mountCode } from '@inlay-ts/codemirror'
-import { createDoc, openDoc } from '@inlay-ts/core'
+import { FormQuestions, createDoc, openDoc } from '@inlay-ts/core'
 import type { PresenceAwareness } from '@inlay-ts/core'
 import { Code, Outline, Poll } from '@inlay-ts/ember'
 import type { PollSignature } from '@inlay-ts/ember'
-import { formAnswers } from '@inlay-ts/formwright'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
+import { FormPane } from './form-app.gts'
 import DemoRoom from './room.gts'
 
 const outlineOf = (handle: DocHandle) => openDoc(handle, 'outline')
 const pollOf = (handle: DocHandle) => openDoc(handle, 'poll')
-const formOf = (handle: DocHandle) =>
-  formAnswers(openDoc(handle, 'form'), { read: get, write: set })
 const awarenessOf = (handle: DocHandle): PresenceAwareness => handle.awareness
 
 /** The id of the person of this handle: the page writes it in the awareness. */
@@ -62,7 +57,22 @@ export function seedPoll(handle: DocHandle): void {
 export function seedForm(handle: DocHandle): void {
   createDoc(handle, 'form')
   handle.map(DEMO_MAP).set('title', 'Team lunch')
-  openDoc(handle, 'form').set('title', 'Team lunch')
+  const form = new FormQuestions(handle)
+  form.title = 'Team lunch'
+  const place = form.add('Where do we eat?')
+  form.setRequired(place, true)
+  form.setAnswer(place, 'Noodle House')
+  const day = form.add('Which day?')
+  form.setType(day, 'choice')
+  form.setRequired(day, true)
+  const [first, second] = form.list()[1]?.options ?? []
+  if (first && second) {
+    form.setOption(first.id, 'Tuesday')
+    form.setOption(second.id, 'Thursday')
+  }
+  form.addOption(day, 'Friday')
+  form.add('How many people?', 'number')
+  form.add('Is there food that you cannot eat?', 'long')
 }
 
 const MAIN_JS = `import { subtract } from './math.js'
@@ -134,20 +144,8 @@ export const PollPane = <template>
   Element: Pane['Element']
 }>
 
-export const FormPane = <template>
-  {{#let (formOf @handle) as |form|}}
-    <Form
-      @model={{form.answers}}
-      @adapter={{form.adapter}}
-      @readonly={{@readOnly}}
-      aria-label='Form of {{@name}}'
-      as |f|
-    >
-      <f.Field @for='title' @label='Title' />
-      <f.Field @for='place' @label='Place' />
-    </Form>
-  {{/let}}
-</template> satisfies TOC<Pane>
+// The meet page takes the Form app from here.
+export { FormPane }
 
 /** The extensions of a read-only editor: a person can read the code, and cannot change it. */
 const READ_ONLY = [EditorState.readOnly.of(true), EditorView.editable.of(false)]
@@ -187,11 +185,7 @@ export const PollDemo = <template>
 export const FormDemo = <template>
   <DemoRoom @kind='form' @seed={{seedForm}} as |handle name|>
     <AppWindow @app='Form' @handle={{handle}}>
-      <div class='demo-docs-desk'>
-        <div class='demo-form-card'>
-          <FormPane @handle={{handle}} @name={{name}} />
-        </div>
-      </div>
+      <FormPane @handle={{handle}} @name={{name}} />
     </AppWindow>
   </DemoRoom>
 </template>
