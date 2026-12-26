@@ -15,7 +15,7 @@ import { DocsPane } from './docs.gts'
 import { BOARD, SHEETS, SLIDES } from './icons.ts'
 import { BoardAppPane, MapPane } from './rich.gts'
 import MeetRow from './meet-row.gts'
-import { SheetPane } from './sheet-pane.gts'
+import { SheetPane, emptySheet } from './sheet-pane.gts'
 import { CodePane, FormPane, OutlinePane, PollPane } from './simple.gts'
 import { SlidesPane } from './slides.gts'
 import { WhiteboardPane } from './whiteboard.gts'
@@ -78,15 +78,10 @@ const empty = (kind: Kind) => (handle: DocHandle, title: string) => {
   handle.map(DEMO_MAP).set('title', title)
 }
 
-const ids = (prefix: string, count: number) =>
-  Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`)
-
 /** A sheet needs its rows and columns before a person can type in a cell. */
-const emptySheet = (handle: DocHandle, title: string) => {
+const newSheet = (handle: DocHandle, title: string) => {
   empty('sheet')(handle, title)
-  writeSheetOps(handle, [
-    { type: 'addSheet', id: 's1', name: 'Sheet 1', rows: ids('r', 100), cols: ids('c', 26) },
-  ])
+  writeSheetOps(handle, [emptySheet('Sheet 1')])
 }
 
 const KINDS: readonly Omit<MeetKind, 'seed'>[] = [
@@ -104,7 +99,7 @@ const KINDS: readonly Omit<MeetKind, 'seed'>[] = [
 
 export const MEET_KINDS: readonly MeetKind[] = KINDS.map(kind => ({
   ...kind,
-  seed: kind.id === 'sheet' ? emptySheet : empty(kind.id),
+  seed: kind.id === 'sheet' ? newSheet : empty(kind.id),
 }))
 
 export const meetKind = (id: string): MeetKind | undefined =>

@@ -22,11 +22,12 @@ import {
 } from '@inlay-ts/test-support'
 import { openDoc } from '@inlay-ts/core'
 import { board } from '@inlay-ts/lattice'
+import { writeSheetOps } from '@inlay-ts/lattice/sheet'
 import type { Meeting } from '@inlay-ts/core'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
 import { seedDocs } from 'docs-app/components/demo/docs'
 import { seedMap } from 'docs-app/components/demo/rich'
-import { seedSheet } from 'docs-app/components/demo/sheet'
+import { budgetOps } from 'docs-app/components/demo/sheet-pane'
 import { seedCode, seedForm, seedOutline } from 'docs-app/components/demo/simple'
 import { seedSlides } from 'docs-app/components/demo/slides'
 import { seedWhiteboard } from 'docs-app/components/demo/whiteboard'
@@ -161,7 +162,12 @@ const STAGE_KINDS: readonly StageKind[] = [
   {
     name: 'sheet',
     title: 'Sheet',
-    fill: seedSheet,
+    // The new sheet has its rows and columns, so only the cells of the sample go in.
+    fill: handle =>
+      writeSheetOps(
+        handle,
+        budgetOps().filter(({ type }) => type !== 'addSheet'),
+      ),
     part: role('gridcell', { name: 'Laptops' }),
     reads: 'Laptops',
   },
