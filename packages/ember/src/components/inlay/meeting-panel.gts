@@ -589,22 +589,11 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
 
   /** Says each new message and each new hand of an other person in the live region. */
   #announce() {
-    const { meeting, user } = this.args
+    const { meeting } = this.args
     const texts = this.texts
-    let said: string | undefined
-    for (const message of meeting.messages()) {
-      if (this.#seenMessages.has(message.id)) continue
-      this.#seenMessages.add(message.id)
-      if (message.user !== user) {
-        said = fillText(texts.newMessage, { name: message.name, text: message.text })
-      }
-    }
-    const hands = meeting.hands()
-    for (const hand of hands) {
-      if (this.#seenHands.has(hand.user)) continue
-      if (hand.user !== user) said = fillText(texts.handRaised, { name: hand.name })
-    }
-    this.#seenHands = new Set(hands.map(hand => hand.user))
+    const message = this.#newMessage()
+    const hand = this.#newHand()
+    let said = hand ?? message
     // Each person must know that the meeting writes the words down, so this has priority.
     const transcribing = meeting.transcribing()
     if (transcribing !== this.#seenTranscribing) {
@@ -612,6 +601,33 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       said = transcribing ? texts.transcriptOn : texts.transcriptOff
     }
     if (said !== undefined) this.announcement = said
+  }
+
+  /** The text of the last new message of an other person, or undefined. */
+  #newMessage(): string | undefined {
+    const { meeting, user } = this.args
+    let said: string | undefined
+    for (const message of meeting.messages()) {
+      if (this.#seenMessages.has(message.id)) continue
+      this.#seenMessages.add(message.id)
+      if (message.user !== user) {
+        said = fillText(this.texts.newMessage, { name: message.name, text: message.text })
+      }
+    }
+    return said
+  }
+
+  /** The text of the last new hand of an other person, or undefined. */
+  #newHand(): string | undefined {
+    const { meeting, user } = this.args
+    let said: string | undefined
+    const hands = meeting.hands()
+    for (const hand of hands) {
+      if (this.#seenHands.has(hand.user)) continue
+      if (hand.user !== user) said = fillText(this.texts.handRaised, { name: hand.name })
+    }
+    this.#seenHands = new Set(hands.map(hand => hand.user))
+    return said
   }
 
   /**

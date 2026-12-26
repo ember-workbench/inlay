@@ -2,6 +2,7 @@ import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
+import { isDestroying } from '@ember/destroyable'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type { TOC } from '@ember/component/template-only'
@@ -502,16 +503,17 @@ interface Attachment {
 /** The longest side of the copy of an image that the page counts colours on. */
 const COUNT_SIDE = 160
 
-/** Reads a dropped or pasted image: its bytes in base64, and its main colours. */
-async function readImage(file: File): Promise<AgentImage | string> {
-  if (!AGENT_IMAGE_TYPES.includes(file.type as AgentImageType))
-    return `${file.name || 'The file'} is not a PNG, JPEG, WebP or GIF image.`
-  if (file.size > AGENT_LIMITS.imageBytes) return `${file.name || 'The image'} is larger than 5 MB.`
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''
-  for (let at = 0; at < bytes.length; at += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-  let colours: string[] = []
+/** The key code of a key that an input method takes. */
+const INPUT_METHOD_KEY = 229
+
+/**
+ * True for a key that an input method uses to end a word. Safari ends the word before it sends the
+ * key, so `isComposing` is false there, and only the key code tells it.
+ */
+const endsWord = (event: KeyboardEvent) => event.isComposing || event.keyCode === INPUT_METHOD_KEY
+
+/** The main colours of an image, on a small copy. None when the browser cannot read it. */
+async function coloursOf(file: File): Promise<string[]> {
   try {
     const bitmap = await createImageBitmap(file)
     const scale = Math.min(1, COUNT_SIDE / Math.max(bitmap.width, bitmap.height))
@@ -521,10 +523,22 @@ async function readImage(file: File): Promise<AgentImage | string> {
     const context = canvas.getContext('2d')
     context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     bitmap.close()
-    if (context) colours = mainColours(context.getImageData(0, 0, canvas.width, canvas.height).data)
+    return context ? mainColours(context.getImageData(0, 0, canvas.width, canvas.height).data) : []
   } catch {
-    colours = []
+    return []
   }
+}
+
+/** Reads a dropped or pasted image: its bytes in base64, and its main colours. */
+async function readImage(file: File): Promise<AgentImage | string> {
+  if (!AGENT_IMAGE_TYPES.includes(file.type as AgentImageType))
+    return `${file.name || 'The file'} is not a PNG, JPEG, WebP or GIF image.`
+  if (file.size > AGENT_LIMITS.imageBytes) return `${file.name || 'The image'} is larger than 5 MB.`
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  const colours = await coloursOf(file)
   return {
     mediaType: file.type as AgentImageType,
     data: btoa(binary),
@@ -1113,22 +1127,30 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   override willDestroy(): void {
     super.willDestroy()
     this.voice?.stop()
+    for (const attachment of this.attachments) URL.revokeObjectURL(attachment.url)
   }
 
   addImages = async (files: readonly File[]) => {
     this.attachError = ''
     for (const file of files) {
-      if (this.attachments.length >= AGENT_LIMITS.images) {
-        this.attachError = `A message has ${AGENT_LIMITS.images} images or fewer.`
-        return
-      }
+      if (this.#hasEachImage()) return
       const read = await readImage(file)
+      if (isDestroying(this)) return
       if (typeof read === 'string') {
         this.attachError = read
         continue
       }
+      // A different drop can add images while the page reads this one.
+      if (this.#hasEachImage()) return
       this.attachments = [...this.attachments, { image: read, url: URL.createObjectURL(file) }]
     }
+  }
+
+  /** True when the message has the most images. The page then says so. */
+  #hasEachImage(): boolean {
+    if (this.attachments.length < AGENT_LIMITS.images) return false
+    this.attachError = `A message has ${AGENT_LIMITS.images} images or fewer.`
+    return true
   }
 
   removeAttachment = (attachment: Attachment) => {
@@ -1201,7 +1223,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   /** Enter sends the answer; Shift and Enter makes a new line, for a list. */
   sendOnEnter = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.shiftKey) return
+    // An Enter of an input method ends a word, for example in Japanese: it does not send.
+    if (event.key !== 'Enter' || event.shiftKey || endsWord(event)) return
     void this.send(event)
   }
 

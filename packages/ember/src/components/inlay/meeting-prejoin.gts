@@ -314,13 +314,22 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       this.microphones = deviceOptions(list, 'audioinput', this.texts.microphoneNumber)
       this.cameraId = this.#idOf(this.video, this.cameras)
       this.microphoneId = this.#idOf(this.audio, this.microphones)
+      this.#inUse = { video: this.cameraId, audio: this.microphoneId }
       this.m.devicesReady()
       const kept = readView(this.args.store).effect
       if (kept && this.args.videoEffect && this.video) this.m.blur(kept)
     } catch {
-      if (!isDestroying(this)) this.m.devicesBlocked()
+      if (isDestroying(this)) return
+      // The browser can give the media and then no list: the person has no preview of them.
+      for (const track of [this.video, this.audio]) track?.stop()
+      this.video = undefined
+      this.audio = undefined
+      this.m.devicesBlocked()
     }
   }
+
+  /** The ids of the devices of the preview. The picker can have a device that did not answer yet. */
+  #inUse: { video?: string | undefined; audio?: string | undefined } = {}
 
   /** The id of the device of `track`, or the first device. */
   #idOf(track: MediaStreamTrack | undefined, options: DeviceOption[]): string | undefined {
@@ -330,25 +339,30 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
 
   /**
    * Asks for the device `id` of `kind`. When the browser refuses it (another app uses it, or it
-   * went away), the picker and the preview keep the device before it.
+   * went away), the picker and the preview keep the device before it. A later choice of the same
+   * kind makes this one old.
    */
   async #choose(kind: 'audio' | 'video', id: string): Promise<MediaStreamTrack | undefined> {
-    const before = kind === 'video' ? this.cameraId : this.microphoneId
     this.#setId(kind, id)
+    const old = () => isDestroying(this) || this.#chosen(kind) !== id
     try {
       const stream = await this.args.devices.getUserMedia({
         [kind]: { deviceId: { exact: id }, ...(kind === 'video' ? cameraSize(this.quality) : {}) },
       })
       const next = kind === 'video' ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0]
-      if (isDestroying(this)) {
-        next?.stop()
-        return undefined
+      if (!old()) {
+        this.#inUse[kind] = id
+        return next
       }
-      return next
+      next?.stop()
     } catch {
-      if (!isDestroying(this)) this.#setId(kind, before)
-      return undefined
+      if (!old()) this.#setId(kind, this.#inUse[kind])
     }
+    return undefined
+  }
+
+  #chosen(kind: 'audio' | 'video'): string | undefined {
+    return kind === 'video' ? this.cameraId : this.microphoneId
   }
 
   #setId(kind: 'audio' | 'video', id: string | undefined) {
