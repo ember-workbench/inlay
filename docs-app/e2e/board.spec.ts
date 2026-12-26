@@ -305,10 +305,10 @@ test.describe('the board demo in the dark scheme', () => {
 })
 
 test.describe('the board demo in the light scheme', () => {
-  test.use({ colorScheme: 'light' })
-
   test('the lanes, the cards and the accent have the light colours', async ({ page }) => {
     const [ana] = await demo(page)
+    // The guide is dark for each reader. The board has its light colours in a light page.
+    await page.locator('html').evaluate(root => root.setAttribute('data-scheme', 'light'))
     await expect(page.locator('html')).not.toHaveClass(/dark/)
     const item = card(ana, 'Ship the demos').locator('[data-test-inlay-board-card]')
     // The design: the lane is #f1f1f3, the card is #fff, the border is #e4e4e7 and the text
