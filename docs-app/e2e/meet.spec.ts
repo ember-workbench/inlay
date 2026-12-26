@@ -1363,23 +1363,45 @@ test.describe('three people', () => {
     await others.close()
   })
 
-  // The microphone of the test browser makes a sound each second.
   test('the person who speaks has a green ring and a mark that shows on the name', async ({
     page,
   }) => {
+    // The microphone of the test browser is silent at times, so this one has a tone.
+    await page.addInitScript(() => {
+      const media = navigator.mediaDevices
+      const ask = media.getUserMedia.bind(media)
+      media.getUserMedia = async wanted => {
+        const stream = await ask(wanted)
+        const [silent] = stream.getAudioTracks()
+        if (!silent) return stream
+        const audio = new AudioContext()
+        const tone = audio.createOscillator()
+        const out = audio.createMediaStreamDestination()
+        tone.connect(out)
+        tone.start()
+        stream.removeTrack(silent)
+        stream.addTrack(out.stream.getAudioTracks()[0]!)
+        return stream
+      }
+    })
     await startRoom(page)
     await join(page, 'Ada')
     const speaks = page.locator('.meet-call figure[data-speaking]')
+    await expect(speaks).toHaveCount(1, { timeout: 15_000 })
     const seen = await speaks.evaluate(figure => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--meet-speaking)'
+      figure.append(probe)
+      const green = getComputedStyle(probe).color
+      probe.remove()
       const mark = figure.querySelector('figcaption svg')?.parentElement
       return {
-        ring: getComputedStyle(figure).outlineColor,
+        ring: getComputedStyle(figure).outlineColor === green,
         mark: mark ? getComputedStyle(mark).color : '',
       }
     })
-    expect(seen.ring).toBe(true)
     // The name has a dark surface on a picture, so its mark is the light green in each theme.
-    expect(seen.mark).toBe('rgb(52, 211, 153)')
+    expect(seen).toEqual({ ring: true, mark: 'rgb(52, 211, 153)' })
   })
 
   test('green is for the person who speaks: each control of the call is neutral', async ({
