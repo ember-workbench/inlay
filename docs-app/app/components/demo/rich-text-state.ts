@@ -5,7 +5,8 @@ import { tracked } from '@glimmer/tracking'
 import { Editor, getSchema } from '@tiptap/core'
 import type { JSONContent } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
-import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
+import { DOMSerializer } from '@tiptap/pm/model'
+import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { YjsDocHandle, yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { createDovetail } from '@dovetail-ts/tiptap'
@@ -56,6 +57,41 @@ export function writeRichText(handle: DocHandle, field: string, content: JSONCon
   prosemirrorJSONToYXmlFragment(getSchema(extensions()), content, fragment)
 }
 
+/** Copies the text of the field `from` to the empty field `to` of the same document. */
+export function copyRichText(handle: DocHandle, from: string, to: string): void {
+  const fragment = yjsHandle(handle).doc.getXmlFragment(from)
+  const content: JSONContent = yXmlFragmentToProseMirrorRootNode(
+    fragment,
+    getSchema(extensions()),
+  ).toJSON()
+  if (content.content?.length) writeRichText(handle, to, content)
+}
+
+/**
+ * Draws the text of the field in `element`, with no editor, and draws it again after each change:
+ * the small picture of a slide. Returns the stop.
+ */
+export function drawRichText(element: HTMLElement, handle: DocHandle, field: string): () => void {
+  const fragment = yjsHandle(handle).doc.getXmlFragment(field)
+  const schema = getSchema(extensions())
+  const serializer = DOMSerializer.fromSchema(schema)
+  let frame = 0
+  const draw = () => {
+    const root = yXmlFragmentToProseMirrorRootNode(fragment, schema)
+    element.replaceChildren(serializer.serializeFragment(root.content))
+  }
+  const later = () => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(draw)
+  }
+  draw()
+  fragment.observeDeep(later)
+  return () => {
+    cancelAnimationFrame(frame)
+    fragment.unobserveDeep(later)
+  }
+}
+
 /** A paragraph of plain text, for the samples. */
 export const paragraph = (text: string): JSONContent => ({
   type: 'paragraph',
@@ -77,7 +113,7 @@ export const bullets = (...items: string[]): JSONContent => ({
 
 /** The block styles of the toolbar. */
 export const STYLES = [
-  { value: 'paragraph', label: 'Normal text' },
+  { value: 'paragraph', label: 'Body' },
   { value: 'h2', label: 'Title' },
   { value: 'h3', label: 'Heading' },
   { value: 'h4', label: 'Subheading' },
@@ -97,9 +133,12 @@ export class RichTextState {
   #dovetail: Dovetail | null = null
   /** True: a person cannot change the text. The stage of the meet page sets it. */
   readonly readOnly: boolean
+  /** Called at each change of the text by this person, also by an undo. */
+  readonly #onEdit: (() => void) | undefined
 
-  constructor(options: { readOnly?: boolean } = {}) {
+  constructor(options: { readOnly?: boolean; onEdit?: () => void } = {}) {
     this.readOnly = options.readOnly === true
+    this.#onEdit = options.onEdit
   }
 
   /**
@@ -150,7 +189,10 @@ export class RichTextState {
           class: 'demo-rich-text-editor',
         },
       },
-      onTransaction: () => this.changes++,
+      onTransaction: ({ transaction }) => {
+        this.changes++
+        if (transaction.docChanged && !yjsBinding.isRemote(transaction)) this.#onEdit?.()
+      },
     })
     this.#dovetail = dovetail
     this.editor = editor
@@ -207,14 +249,19 @@ export class RichTextState {
     else chain.setParagraph().run()
   }
 
-  /** Undoes the last change of this person only: the changes of the other people stay. */
-  undo = (): void => {
-    this.#dovetail?.undo()
+  /**
+   * Undoes the last change of this person only: the changes of the other people stay. False when
+   * there is no change of this person in the text.
+   */
+  undo = (): boolean => {
+    const done = this.#dovetail?.undo() ?? false
     this.changes++
+    return done
   }
 
-  redo = (): void => {
-    this.#dovetail?.redo()
+  redo = (): boolean => {
+    const done = this.#dovetail?.redo() ?? false
     this.changes++
+    return done
   }
 }

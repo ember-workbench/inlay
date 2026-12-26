@@ -233,7 +233,7 @@ test.describe('the board demo', () => {
   test('a typed due date goes to the other pane only when it is complete', async ({ page }) => {
     const [ana, ben] = await demo(page)
     await card(ana, 'Record the demo video').click()
-    const field = page.getByRole('group', { name: 'Selected card of Ana' }).getByLabel('Due date')
+    const field = page.getByRole('group', { name: 'Selected card of Ana' }).getByLabel('Due')
     const due = (pane: Locator) =>
       card(pane, 'Record the demo video').locator('[data-test-inlay-board-card-due]')
     await field.focus()

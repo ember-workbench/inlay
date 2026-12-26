@@ -11,7 +11,7 @@ export interface BoardLaneHeaderSignature {
     label: string
     /** The number of cards in the lane. */
     count: number
-    /** The colour of the status dot (a hex colour). The default is gray. */
+    /** The colour of the status dot (a hex colour). With no `@color`, the title has no dot. */
     color?: string
     /** Called when the person clicks the add button. With no `@onAdd`, the header has no button. */
     onAdd?: () => unknown
@@ -19,17 +19,20 @@ export interface BoardLaneHeaderSignature {
 }
 
 /** The colour is a hex colour (`safeColor` checks it), so it is safe in a style. */
-const dot = (color: string | undefined) => htmlSafe(`background: ${safeColor(color ?? '#8b8b96')}`)
+const dot = (color: string) => htmlSafe(`background: ${safeColor(color)}`)
 
 /**
- * The content of the title of a lane: a status dot, the name, the count and the add button. Put
+ * The content of the title of a lane: the name, the count, the add button and,
+ * with `@color`, a status dot. Put
  * it in the `<:header>` block of a `<b.Lane>` of a `<LatticeBoard>`. The styles are in
  * `@inlay-ts/ember/board.css`. The element around the parts has no box (`display: contents`), so
  * the parts are in the row of the lane title. `BoardLaneHeaderHarness` finds that element.
  */
 const BoardLaneHeader: TOC<BoardLaneHeaderSignature> = <template>
   <span class='inlay-board-lane-header' data-test-inlay-board-lane-header>
-    <span class='inlay-board-lane-dot' aria-hidden='true' style={{dot @color}}></span>
+    {{#if @color}}
+      <span class='inlay-board-lane-dot' aria-hidden='true' style={{dot @color}}></span>
+    {{/if}}
     <span class='inlay-board-lane-name' data-test-inlay-board-lane-name>{{@label}}</span>
     <span class='inlay-board-lane-count' data-test-inlay-board-lane-count>{{@count}}</span>
     {{#if @onAdd}}
