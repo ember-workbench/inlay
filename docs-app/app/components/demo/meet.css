@@ -1229,6 +1229,8 @@ body:has(.meet-page) {
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1rem;
+  /* Only the colours change slowly. A control has its size at once, also in an other mode. */
+  transition-property: color, background-color;
 }
 
 .meet-page .meet-controls button:hover {

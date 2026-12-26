@@ -21,6 +21,14 @@ const panelControl = (page: Page) =>
     .getByRole('button', { name: /^(Panel|Chat)$/ })
 const mode = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
 
+/** Goes to a mode. On a phone the modes come back when the open panel closes. */
+async function toMode(page: Page, name: string): Promise<void> {
+  const close = page.getByRole('button', { name: 'Close the panel' })
+  if (await close.isVisible()) await close.click()
+  await mode(page, name).click()
+  await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+}
+
 /** Starts a new room and gives its link. */
 async function startRoom(page: Page, query = ''): Promise<string> {
   await page.goto(`/meet?relay=${RELAY}${query}`)
@@ -1042,7 +1050,8 @@ test.describe('on a phone', () => {
     const second = await box(kinds.nth(1))
     const third = await box(kinds.nth(2))
     expect(second.y).toBeCloseTo(first.y, 0)
-    expect(third.y).toBeGreaterThan(first.y + first.height - 1)
+    // The cells touch, with a hairline between them.
+    expect(third.y).toBeGreaterThanOrEqual(first.y + first.height - 1)
     const last = await box(kinds.nth(8))
     const group = await box(bar(page))
     expect(last.y + last.height).toBeLessThanOrEqual(group.y)
@@ -1223,7 +1232,7 @@ test.describe('the state of the call', () => {
     ]) {
       await page.setViewportSize(size)
       for (const name of ['Grid', 'Stage', 'Workspace']) {
-        await mode(page, name).click()
+        await toMode(page, name)
         await expect(state).toBeInViewport({ ratio: 1 })
         await expect(state).toHaveText('Transcript off')
         const { x, width } = await box(state)
@@ -1299,8 +1308,7 @@ test.describe('three people', () => {
     ]) {
       await page.setViewportSize(size)
       for (const name of ['Grid', 'Stage', 'Workspace']) {
-        await mode(page, name).click()
-        await expect(layout(page)).toHaveAttribute('data-state', name.toLowerCase())
+        await toMode(page, name)
         for (const face of await page.locator('[data-test-inlay-meeting-tile-initials]').all()) {
           const { width, height } = await box(face)
           expect(Math.abs(width - height), `${name} ${size.width}`).toBeLessThan(1)
@@ -1342,14 +1350,16 @@ test.describe('three people', () => {
         const [r = 0, g = 0, b = 0, a = 1] = (colour.match(/[\d.]+/g) ?? []).map(Number)
         return a > 0 && g - r > 60 && g > b
       }
-      return [
-        ...root.querySelectorAll('button, [role=tab], svg, [data-test-inlay-meeting-chat-name]'),
-      ]
-        .filter(element => {
-          const style = getComputedStyle(element)
-          return [style.backgroundColor, style.color, style.borderTopColor].some(isGreen)
-        })
-        .map(element => element.textContent?.trim() || element.outerHTML.slice(0, 80))
+      return (
+        [...root.querySelectorAll('button, [role=tab], svg, [data-test-inlay-meeting-chat-name]')]
+          // The mark of the person who speaks is green: it is in the tile of that person.
+          .filter(element => !element.closest('[data-test-inlay-meeting-tile-caption]'))
+          .filter(element => {
+            const style = getComputedStyle(element)
+            return [style.backgroundColor, style.color, style.borderTopColor].some(isGreen)
+          })
+          .map(element => element.textContent?.trim() || element.outerHTML.slice(0, 80))
+      )
     })
     expect(greens).toEqual([])
     await others.close()
@@ -1572,7 +1582,8 @@ test.describe('the transcript', () => {
       const line = await box(note(page))
       const tile = await box(tiles(page).first())
       expect(line.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
-      expect(line.height).toBeLessThan(30)
+      // One line of 20 px, its padding and its hairline.
+      expect(line.height).toBeLessThan(40)
       // The name of each tab is in its tab, also in the narrow side of the workspace.
       const cut = await panel(page)
         .getByRole('tab')
