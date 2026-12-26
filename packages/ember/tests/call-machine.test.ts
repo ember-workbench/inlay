@@ -56,6 +56,24 @@ describe('CallMachine', () => {
     expect(took()).toEqual(['stopScreen'])
   })
 
+  it('has an image as the background, and a blur after it', () => {
+    const m = new CallMachine()
+    const asked: unknown[] = []
+    m.on(m.askEffect, ({ level }) => asked.push(level))
+    m.blur('image:office')
+    m.effectImage()
+    expect(m.matches(Effect.Image)).toBe(true)
+    m.blur('light')
+    m.effectLight()
+    expect(m.matches(Effect.Light)).toBe(true)
+    m.blur('image:office')
+    m.effectImage()
+    m.clearEffect()
+    expect(m.matches(Effect.Off)).toBe(true)
+    expect(m.wanted).toBeUndefined()
+    expect(asked).toEqual(['image:office', 'light', 'image:office'])
+  })
+
   it('has the transcript of the user on, failed, or off', () => {
     const { m } = recorded()
     expect(m.matches(Transcript.Off)).toBe(true)

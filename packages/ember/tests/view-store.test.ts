@@ -23,6 +23,12 @@ describe('the choices of the view', () => {
     expect(readView(store)).toEqual({ selfHidden: true, effect: 'light' })
   })
 
+  it('keeps an image as the background', () => {
+    const store = memoryStore()
+    keepView(store, { effect: 'image:office' })
+    expect(readView(store).effect).toBe('image:office')
+  })
+
   it('gives the defaults for no store and for a text that is not valid', () => {
     expect(readView(undefined)).toEqual(DEFAULTS)
     for (const text of ['{', 'null', '3', '{"selfHidden":"yes","effect":"huge"}'])

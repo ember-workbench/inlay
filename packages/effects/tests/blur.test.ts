@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blurRadius, personAlpha } from '../src/blur.ts'
+import { blurRadius, coverPart, personAlpha } from '../src/blur.ts'
 
 describe('blurRadius', () => {
   it('is larger for the strong blur, and grows with the height of the picture', () => {
@@ -23,5 +23,14 @@ describe('personAlpha', () => {
 
   it('throws when the pixels are not four bytes for each value of the mask', () => {
     expect(() => personAlpha(new Float32Array(2), new Uint8ClampedArray(4))).toThrow(/size/)
+  })
+})
+
+describe('coverPart', () => {
+  it('is the middle of the image that fills the picture, with no change of its shape', () => {
+    // A wide image loses its sides, a high image its top and bottom.
+    expect(coverPart(400, 100, 200, 100)).toEqual([100, 0, 200, 100])
+    expect(coverPart(200, 400, 200, 100)).toEqual([0, 150, 200, 100])
+    expect(coverPart(1920, 1080, 1280, 720)).toEqual([0, 0, 1920, 1080])
   })
 })

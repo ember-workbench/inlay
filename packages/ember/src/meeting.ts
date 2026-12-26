@@ -208,6 +208,9 @@ export interface MeetingTexts {
   /** On the own tile while the engine of the blur loads. */
   effectStarting: string
   effectFailed: string
+  /** As `effectStarting` and `effectFailed`, for an image as the background. */
+  imageStarting: string
+  imageFailed: string
   tryAgain: string
   fullScreen: string
   pictureInPicture: string
@@ -348,6 +351,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   backgroundStrong: 'Strong',
   effectStarting: 'The blur starts…',
   effectFailed: 'The blur did not start. Your camera continues without it.',
+  imageStarting: 'The background starts…',
+  imageFailed: 'The background did not start. Your camera continues without it.',
   tryAgain: 'Try again',
   fullScreen: 'Full screen',
   pictureInPicture: 'Picture-in-picture',

@@ -2,7 +2,7 @@
 // each call. The render tests of the call use the real engine of the app.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blurEngine } from '../src/index.ts'
-import type { BlurLevel } from '../src/index.ts'
+import type { Background } from '../src/index.ts'
 
 type Mask = { width: number; height: number; getAsFloat32Array(): Float32Array }
 
@@ -61,6 +61,9 @@ let filter: boolean
 let context2d: boolean
 let tracks: FakeTrack[]
 let rates: number[]
+/** The images that the engine asked for, and the ones that do not load. */
+let images: { src: string; crossOrigin: string | undefined }[]
+let missing: boolean
 
 function fakeCanvas() {
   const element = {
@@ -100,6 +103,24 @@ beforeEach(() => {
   context2d = true
   tracks = [new FakeTrack()]
   rates = []
+  images = []
+  missing = false
+  vi.stubGlobal(
+    'Image',
+    class {
+      kind = 'image'
+      src = ''
+      crossOrigin: string | undefined
+      naturalWidth = 400
+      naturalHeight = 100
+      constructor() {
+        images.push(this)
+      }
+      decode = async () => {
+        if (missing) throw new Error('no image')
+      }
+    },
+  )
   video = {
     videoWidth: 200,
     videoHeight: 100,
@@ -125,8 +146,11 @@ afterEach(() => {
 })
 
 const FILES = { wasmLoaderPath: '/a.js', wasmBinaryPath: '/a.wasm', model: '/m.tflite' }
-const start = (level: BlurLevel = 'strong', camera = new FakeTrack(), engine = blurEngine(FILES)) =>
-  engine.start(camera as unknown as MediaStreamTrack, level)
+const start = (
+  level: Background = 'strong',
+  camera = new FakeTrack(),
+  engine = blurEngine(FILES),
+) => engine.start(camera as unknown as MediaStreamTrack, level)
 
 describe('the model', () => {
   it('loads one time for two runs, with the files of the host', async () => {
@@ -196,6 +220,27 @@ describe('a frame', () => {
     await start('light')
     expect(canvases).toHaveLength(2)
     expect(canvases[0]!.calls).toEqual(['source-over video 0,0,200,100 blur(1px)'])
+  })
+
+  it('is the image, cut to the shape of the picture, then the person', async () => {
+    await start({ image: 'https://host.example/office.jpg' })
+    const [out, , behind] = canvases
+    expect(images).toMatchObject([
+      { src: 'https://host.example/office.jpg', crossOrigin: 'anonymous' },
+    ])
+    // The image is drawn one time at the size of the picture, and then copied in each frame.
+    expect(behind!.size()).toBe('200x100')
+    expect(behind!.calls).toEqual(['source-over image 100,0,200,100,0,0,200,100'])
+    expect(out!.calls).toEqual(['source-over canvas 2 0,0', 'source-over canvas 1 0,0'])
+    vi.advanceTimersByTime(1000 / 24)
+    expect(behind!.calls).toHaveLength(1)
+  })
+
+  it('never shows the room when the image does not load: the run does not start', async () => {
+    missing = true
+    await expect(start({ image: '/gone.jpg' })).rejects.toThrow('no image')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(video.srcObject).toBeFalsy()
   })
 
   it('is blurred by a small copy in a browser with no canvas filter', async () => {

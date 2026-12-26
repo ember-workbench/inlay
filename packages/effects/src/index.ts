@@ -1,12 +1,15 @@
-// The background blur of a meeting call (ADR 0014). The MediaPipe Image Segmenter finds the
-// person in each frame of the camera, in the browser of the person. A canvas draws the frame
-// blurred, then the person sharp on top, and gives the canvas as a new video track.
+// The background of a meeting call (ADR 0014). The MediaPipe Image Segmenter finds the person in
+// each frame of the camera, in the browser of the person. A canvas draws the frame blurred or an
+// image, then the person sharp on top, and gives the canvas as a new video track.
 import type { ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision'
-import { blurRadius, personAlpha } from './blur'
+import { blurRadius, coverPart, personAlpha } from './blur'
 import type { BlurLevel } from './blur'
 
-export { blurRadius, personAlpha } from './blur'
+export { blurRadius, coverPart, personAlpha } from './blur'
 export type { BlurLevel } from './blur'
+
+/** The background of a run: a level of the blur, or an image at an address. */
+export type Background = BlurLevel | { image: string }
 
 /**
  * The files of the engine, as URLs of the host app. The app serves them itself, so the browser
@@ -31,8 +34,11 @@ export interface BlurRun {
 
 /** The engine. Give it to `<MeetingCall @videoEffect>`. */
 export interface BlurEngine {
-  /** Makes a track of `camera` with the background blurred. Rejects when the model does not load. */
-  start(camera: MediaStreamTrack, level: BlurLevel): Promise<BlurRun>
+  /**
+   * Makes a track of `camera` with the background blurred, or with an image in its place. Rejects
+   * when the model or the image does not load.
+   */
+  start(camera: MediaStreamTrack, background: Background): Promise<BlurRun>
 }
 
 export interface BlurOptions {
@@ -56,9 +62,9 @@ export function blurEngine(files: BlurFiles, options: BlurOptions = {}): BlurEng
   }
   const stamp = () => (last = Math.max(performance.now(), last + 1))
   return {
-    async start(camera, level) {
-      const segmenter = await load()
-      return run(segmenter, camera, level, { fps, stamp })
+    async start(camera, background) {
+      const [segmenter, behind] = await Promise.all([load(), painter(background)])
+      return run(segmenter, camera, behind, { fps, stamp })
     },
   }
 }
@@ -124,8 +130,32 @@ function personMask() {
   }
 }
 
-/** Makes the function that draws the blurred picture of `video` on `out`. */
-function background(video: HTMLVideoElement, out: Canvas, level: BlurLevel) {
+/** Makes the function that draws the background on `out`, for each frame of `video`. */
+type Painter = (video: HTMLVideoElement, out: Canvas) => () => void
+
+/** The painter of `background`. It loads the image first, so a run never starts without it. */
+async function painter(background: Background): Promise<Painter> {
+  if (typeof background === 'string') return (video, out) => blurred(video, out, background)
+  const image = new Image()
+  // The canvas gives no track after it draws an image that the other origin does not allow.
+  image.crossOrigin = 'anonymous'
+  image.src = background.image
+  await image.decode()
+  return (_video, out) => pictured(image, out)
+}
+
+/** Draws `image` on `out`, cut to its shape. */
+function pictured(image: HTMLImageElement, out: Canvas) {
+  const { width, height } = out.element
+  // One time at the size of the picture, so a large image costs nothing in each frame.
+  const behind = canvas(width, height)
+  const part = coverPart(image.naturalWidth, image.naturalHeight, width, height)
+  behind.context.drawImage(image, ...part, 0, 0, width, height)
+  return () => out.context.drawImage(behind.element, 0, 0)
+}
+
+/** Draws the blurred picture of `video` on `out`. */
+function blurred(video: HTMLVideoElement, out: Canvas, level: BlurLevel) {
   const { context } = out
   const { width, height } = out.element
   const radius = blurRadius(level, height)
@@ -147,7 +177,7 @@ function background(video: HTMLVideoElement, out: Canvas, level: BlurLevel) {
 async function run(
   segmenter: ImageSegmenter,
   camera: MediaStreamTrack,
-  level: BlurLevel,
+  behind: Painter,
   { fps, stamp }: { fps: number; stamp: () => number },
 ): Promise<BlurRun> {
   const video = await play(camera)
@@ -155,7 +185,7 @@ async function run(
   const height = video.videoHeight || 360
   const out = canvas(width, height)
   const person = canvas(width, height)
-  const drawBackground = background(video, out, level)
+  const drawBackground = behind(video, out)
   const mask = personMask()
 
   /** The person: the sharp frame, cut by the mask, which the scale makes soft at the edge. */

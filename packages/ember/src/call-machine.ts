@@ -4,6 +4,7 @@
 // line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
 import type { AudioPlace } from '@inlay-ts/core'
+import type { BackgroundChoice } from './background.ts'
 
 /** The screen share of the user. */
 export class Share extends State {
@@ -58,17 +59,19 @@ export class Device extends State {
   static Failed = Device.of('failed')
 }
 
-/** The video effect of the camera of the user: a blur of the background. */
+/** The video effect of the camera of the user: a blur of the background, or an image. */
 export class Effect extends State {
   declare private readonly brand: never
   /** The call has the plain camera. */
   static Off = Effect.of('off')
-  /** The view asked the engine for the blur. The camera before it continues. */
+  /** The view asked the engine for the background. The camera before it continues. */
   static Loading = Effect.of('loading')
   /** The call has the camera with a light blur. */
   static Light = Effect.of('light')
   /** The call has the camera with a strong blur. */
   static Strong = Effect.of('strong')
+  /** The call has the camera with an image as the background. */
+  static Image = Effect.of('image')
   /** The engine refused. The call has the plain camera, and says so. */
   static Failed = Effect.of('failed')
 }
@@ -116,8 +119,8 @@ export class CallMachine extends Machine<{
   @region(Stage) declare stage: Stage
   @region(Effect) declare effect: Effect
 
-  /** The level of the blur that the user asked for last, or undefined for none. */
-  wanted: 'light' | 'strong' | undefined = undefined
+  /** The background that the user asked for last, or undefined for none. */
+  wanted: BackgroundChoice | undefined = undefined
 
   /** The id of the tile that has the pin: `local` for the user, else the peer id. */
   pinned: string | undefined = undefined
@@ -177,13 +180,13 @@ export class CallMachine extends Machine<{
   @transition({ from: SelfView.Hidden, to: SelfView.Shown })
   showSelf() {}
 
-  /** The user asks for the blur `level`: a first time, an other level, or again after a refusal. A
-   * request while one loads replaces it. */
+  /** The user asks for the background `level` (a blur or an image): a first time, an other one, or
+   * again after a refusal. A request while one loads replaces it. */
   @transition({
-    from: [Effect.Off, Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
+    from: [Effect.Off, Effect.Loading, Effect.Light, Effect.Strong, Effect.Image, Effect.Failed],
     to: Effect.Loading,
   })
-  blur(level: 'light' | 'strong') {
+  blur(level: BackgroundChoice) {
     this.wanted = level
     this.emit(this.askEffect, { level })
   }
@@ -196,13 +199,17 @@ export class CallMachine extends Machine<{
   @transition({ from: Effect.Loading, to: Effect.Strong })
   effectStrong() {}
 
-  /** The engine refused the blur. */
+  /** The call has the camera with an image as the background. */
+  @transition({ from: Effect.Loading, to: Effect.Image })
+  effectImage() {}
+
+  /** The engine refused the background. */
   @transition({ from: Effect.Loading, to: Effect.Failed })
   effectRefused() {}
 
   /** The user goes back to the plain camera, also while a blur loads. */
   @transition({
-    from: [Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
+    from: [Effect.Loading, Effect.Light, Effect.Strong, Effect.Image, Effect.Failed],
     to: Effect.Off,
   })
   clearEffect() {
@@ -278,7 +285,7 @@ export class CallMachine extends Machine<{
   askFloating() {}
   /** The view asks the browser to end the full screen or the floating window. */
   askWindow() {}
-  /** The view asks the engine for the blur. The event has its `level`. */
+  /** The view asks the engine for the background. The event has it as `level`. */
   askEffect() {}
   /** The view stops the engine, and gives the plain camera to the call. */
   stopEffect() {}

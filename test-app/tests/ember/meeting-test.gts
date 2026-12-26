@@ -11,6 +11,8 @@ import type {
   MeetingTexts,
   PrejoinChoice,
   TranscriberState,
+  BackgroundImage,
+  EffectBackground,
   VideoEffect,
 } from '@inlay-ts/ember'
 import type { Meeting, MeetingDocument, TranscriptionConfig } from '@inlay-ts/core'
@@ -118,6 +120,20 @@ class Tracks {
   read() {
     this.states = this.tracks.map(track => track.readyState).join(' ')
   }
+}
+
+/** The images of a host app, and an engine that writes each background in a log. */
+const IMAGES: readonly BackgroundImage[] = [
+  { id: 'office', label: 'Office', url: '/office.jpg' },
+  { id: 'beach', label: 'Beach', url: '/beach.jpg' },
+]
+const nameOfBackground = (background: EffectBackground) =>
+  typeof background === 'string' ? background : background.image
+
+/** A store in memory that has `effect` as the background of the last visit. */
+function storeWith(effect?: string) {
+  let kept = JSON.stringify({ effect })
+  return { getItem: () => kept, setItem: (_key: string, value: string) => void (kept = value) }
 }
 
 let n = 0
@@ -242,6 +258,53 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await next.join()
     await log().text.should.contain('blur stop')
     await log().text.should.contain('join Ana Lima, camera on')
+  })
+
+  test('the person chooses an image before the call: the preview and the next visit have it', async function () {
+    const devices = new FakeDevices()
+    const store = storeWith()
+    const say = (line: string) => (devices.log = [...devices.log, line])
+    const state = { refuse: false }
+    const effect: VideoEffect = {
+      async start(_track, background) {
+        await Promise.resolve()
+        say(`background ${nameOfBackground(background)}`)
+        if (state.refuse) throw new Error('no image')
+        return { track: fakeVideo('background'), stop: () => undefined }
+      },
+    }
+    const join = () => undefined
+    const shown = async () => {
+      await render(
+        <template>
+          <MeetingPrejoin
+            @devices={{devices}}
+            @onJoin={{join}}
+            @videoEffect={{effect}}
+            @backgrounds={{IMAGES}}
+            @store={{store}}
+          />
+        </template>,
+      )
+      return new MeetingPrejoinHarness(ember())
+    }
+    const check = await shown()
+    await check.state.should.equal('ready')
+    await check.backgrounds.should.deep.equal(['Off', 'Light', 'Strong', 'Office', 'Beach'])
+    const plain = await check.previewTrack()
+    await check.chooseBackground('Office')
+    await until(() => devices.log.includes('background /office.jpg'))
+    await check.background.should.equal('Office')
+    await check.previewTrack.should.not.equal(plain)
+    await a11yAuditChecked()
+    state.refuse = true
+    const next = await shown()
+    await next.state.should.equal('ready')
+    await until(() => devices.log.filter(line => line.endsWith('/office.jpg')).length === 2)
+    await next.background.should.equal('Office')
+    await next.backgroundNote.should.equal(
+      'The background did not start. Your camera continues without it.',
+    )
   })
 
   test('asks the camera for the chosen picture quality, and joins with it', async function () {
@@ -396,6 +459,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       /** The call shows before the app has the meeting. */
       lateMeeting?: boolean
       effect?: VideoEffect
+      backgrounds?: readonly BackgroundImage[]
       store?: Pick<Storage, 'getItem' | 'setItem'>
       userOf?: (peer: string) => string | undefined
     } = {},
@@ -403,7 +467,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const { meeting, engine, effect, store, userOf } = options
+    const { meeting, engine, effect, backgrounds, store, userOf } = options
     const host = new HostApp(options.transcription)
     if (!options.lateMeeting) host.meeting = meeting
     const said = new Log()
@@ -429,6 +493,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @now={{now}}
           @newId={{newId}}
           @videoEffect={{effect}}
+          @backgrounds={{backgrounds}}
           @store={{store}}
           @userOf={{userOf}}
         />
@@ -1005,11 +1070,14 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     }
     const effect: VideoEffect = {
       async start(track, level) {
-        say(`blur ${level}`)
+        say(`blur ${nameOfBackground(level)}`)
         state.inputs.push(track)
         if (state.hold) await new Promise<void>(resolve => held.push(resolve))
         if (state.refuse) throw new Error('no model')
-        return { track: fakeVideo(`Ana ${level}`), stop: () => void say('blur stop') }
+        return {
+          track: fakeVideo(`Ana ${nameOfBackground(level)}`),
+          stop: () => void say('blur stop'),
+        }
       },
     }
     return { effect, state }
@@ -1047,6 +1115,81 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     )
     await view.openMore()
     await view.background.should.equal('Off')
+  })
+
+  test('the user chooses an image of the host app as the background, and the next call has it', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    const store = storeWith()
+    const { view } = await show(call, { effect, store, backgrounds: IMAGES })
+    await view.openMore()
+    await view.backgrounds.should.deep.equal([
+      'Off',
+      'Light blur',
+      'Strong blur',
+      'Office',
+      'Beach',
+    ])
+    await view.background.should.equal('Off')
+    state.hold = true
+    await view.chooseBackground('Beach')
+    await view.captions.should.contain('Ana Lima (you) · The background starts…')
+    state.release()
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('blur /beach.jpg | replace video')
+    await a11yAuditChecked()
+    await view.openMore()
+    await view.background.should.equal('Beach')
+    state.hold = false
+    await view.chooseBackground('Office')
+    await until(() => call.log.length === 5)
+    await log().text.should.contain('blur /office.jpg | replace video | blur stop')
+
+    const next = threePeople()
+    const again = await show(next, { effect: fakeEffect(next).effect, store, backgrounds: IMAGES })
+    await until(() => next.log.includes('blur /office.jpg'))
+    await again.view.openMore()
+    await again.view.background.should.equal('Office')
+  })
+
+  test('a new camera gets the image that is on before the call gets its picture', async function () {
+    const call = threePeople()
+    const { effect } = fakeEffect(call)
+    const { view } = await show(call, { effect, backgrounds: IMAGES })
+    await view.openMore()
+    await view.chooseBackground('Office')
+    await until(() => call.log.length === 2)
+    call.log = []
+    await view.openDevices('camera')
+    await view.chooseDevice('Camera 2')
+    await until(() => call.log.length === 3)
+    await log().text.should.equal('blur /office.jpg | replace video | blur stop')
+  })
+
+  test('an image that the host app does not have now is the strong blur, never the room', async function () {
+    const call = threePeople()
+    const { effect } = fakeEffect(call)
+    const { view } = await show(call, {
+      effect,
+      store: storeWith('image:garden'),
+      backgrounds: IMAGES,
+    })
+    await until(() => call.log.includes('blur strong'))
+    await view.openMore()
+    await view.background.should.equal('Strong blur')
+  })
+
+  test('says so when the image did not start: the camera continues', async function () {
+    const call = threePeople()
+    const { effect, state } = fakeEffect(call)
+    state.refuse = true
+    const { view } = await show(call, { effect, backgrounds: IMAGES })
+    await view.openMore()
+    await view.chooseBackground('Office')
+    await until(async () => (await view.message()) !== null)
+    await view.message.should.equal(
+      'The background did not start. Your camera continues without it.',
+    )
   })
 
   test('the user turns the blur off while it loads: the late picture never goes to the call', async function () {

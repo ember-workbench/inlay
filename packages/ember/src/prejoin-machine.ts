@@ -2,6 +2,8 @@
 // the name and the join. `<MeetingPrejoin>` does the work of each emit, and sends each result
 // of the browser as an event. Each state value and each event method has a JSDoc line.
 import { Machine, State, region, transition } from '@switchyard-ts/core'
+import { isImageChoice } from './background.ts'
+import type { BackgroundChoice } from './background.ts'
 import { Effect } from './call-machine.ts'
 
 /** The camera and the microphone from the browser. */
@@ -74,8 +76,8 @@ export class PrejoinMachine extends Machine<{
   @region(Join) declare entry: Join
   @region(Effect) declare effect: Effect
 
-  /** The level of the blur that the person asked for last, or undefined for none. */
-  wanted: 'light' | 'strong' | undefined = undefined
+  /** The background that the person asked for last, or undefined for none. */
+  wanted: BackgroundChoice | undefined = undefined
 
   /** The browser gave the devices. */
   @transition({ from: [Devices.Asking, Devices.Retrying, Devices.Slow], to: Devices.Ready })
@@ -146,17 +148,17 @@ export class PrejoinMachine extends Machine<{
     this.emit(this.joinCall)
   }
 
-  /** The person asks for the blur `level` on the preview. */
+  /** The person asks for the background `level` (a blur or an image) on the preview. */
   @transition({
-    from: [Effect.Off, Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
+    from: [Effect.Off, Effect.Loading, Effect.Light, Effect.Strong, Effect.Image, Effect.Failed],
     to: Effect.Loading,
   })
-  blur(level: 'light' | 'strong') {
+  blur(level: BackgroundChoice) {
     this.wanted = level
     this.emit(this.askEffect, { level })
   }
 
-  /** The preview has the blur that the person asked for last. */
+  /** The preview has the background that the person asked for last. */
   @transition({
     from: Effect.Loading,
     to: Effect.Light,
@@ -167,6 +169,11 @@ export class PrejoinMachine extends Machine<{
     to: Effect.Strong,
     guard: (m: PrejoinMachine) => m.wanted === 'strong',
   })
+  @transition({
+    from: Effect.Loading,
+    to: Effect.Image,
+    guard: (m: PrejoinMachine) => isImageChoice(m.wanted),
+  })
   effectOn() {}
 
   /** The engine refused the blur. The preview has the plain camera. */
@@ -175,7 +182,7 @@ export class PrejoinMachine extends Machine<{
 
   /** The person goes back to the plain camera, also while a blur loads. */
   @transition({
-    from: [Effect.Loading, Effect.Light, Effect.Strong, Effect.Failed],
+    from: [Effect.Loading, Effect.Light, Effect.Strong, Effect.Image, Effect.Failed],
     to: Effect.Off,
   })
   clearEffect() {

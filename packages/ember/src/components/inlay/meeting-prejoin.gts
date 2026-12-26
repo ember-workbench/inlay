@@ -27,6 +27,8 @@ import {
 import type { CameraQuality, DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
 import type { CallMediaTrack } from '../../call.ts'
 import { Effect } from '../../call-machine.ts'
+import { backgroundOf, imageChoice, knownChoice, startTexts } from '../../background.ts'
+import type { BackgroundImage } from '../../background.ts'
 import { keepView, readView } from '../../view-store.ts'
 import type { ViewStore } from '../../view-store.ts'
 import type { VideoEffect, VideoEffectRun } from '../../video-effect.ts'
@@ -70,6 +72,8 @@ export interface MeetingPrejoinSignature {
      * starts the blur from `@store`.
      */
     videoEffect?: VideoEffect | undefined
+    /** The images of the background choice, as `<MeetingCall @backgrounds>`. */
+    backgrounds?: readonly BackgroundImage[] | undefined
     /** Where the check keeps the background choice for the call and the next visit. */
     store?: ViewStore | undefined
   }
@@ -214,10 +218,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     })
     m.on(m.focusName, () => document.getElementById(this.fieldId('name'))?.focus())
     m.on(m.joinCall, () => this.#joinCall())
-    m.on(
-      m.askEffect,
-      ({ level }) => void this.#blurPreview(level === 'strong' ? 'strong' : 'light'),
-    )
+    m.on(m.askEffect, () => void this.#startEffect())
     m.on(m.stopEffect, () => this.#stopPreviewEffect())
     registerDestructor(this, () => this.#stopPreviewEffect())
     const stop = args.meeting?.onChange(() => this.changes++)
@@ -316,7 +317,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       this.microphoneId = this.#idOf(this.audio, this.microphones)
       this.#inUse = { video: this.cameraId, audio: this.microphoneId }
       this.m.devicesReady()
-      const kept = readView(this.args.store).effect
+      const kept = knownChoice(readView(this.args.store).effect, this.args.backgrounds)
       if (kept && this.args.videoEffect && this.video) this.m.blur(kept)
     } catch {
       if (isDestroying(this)) return
@@ -428,6 +429,10 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       { id: 'off', label: texts.backgroundOff },
       { id: 'light', label: texts.backgroundLight },
       { id: 'strong', label: texts.backgroundStrong },
+      ...(this.args.backgrounds ?? []).map(image => ({
+        id: imageChoice(image),
+        label: image.label,
+      })),
     ]
   }
 
@@ -437,11 +442,12 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     return this.m.wanted ?? 'off'
   }
 
-  /** The note under the choice: the blur starts, or it did not start. */
+  /** The note under the choice: the background starts, or it did not start. */
   get backgroundNote(): string | undefined {
     void this.machineChanges
-    if (this.m.matches(Effect.Loading)) return this.texts.effectStarting
-    return this.m.matches(Effect.Failed) ? this.texts.effectFailed : undefined
+    const { starting, failed } = startTexts(this.texts, this.m.wanted)
+    if (this.m.matches(Effect.Loading)) return starting
+    return this.m.matches(Effect.Failed) ? failed : undefined
   }
 
   chooseBackground = (id: string | string[]) => {
@@ -452,19 +458,21 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       if (this.m.matches(Effect.Failed) && this.m.wanted) this.m.blur(this.m.wanted)
       return
     }
-    const level = id === 'light' || id === 'strong' ? id : undefined
+    const level = knownChoice(id, this.args.backgrounds)
     if (level) this.m.blur(level)
     else if (this.m.can.clearEffect) this.m.clearEffect()
     keepView(this.args.store, { effect: level })
   }
 
-  async #blurPreview(level: 'light' | 'strong') {
+  async #startEffect() {
     const camera = this.video
+    const level = this.m.wanted
     // A later choice, a new camera or the end of the view replaced this request.
     const old = () => isDestroying(this) || this.m.wanted !== level || this.video !== camera
     try {
-      if (!camera || !this.args.videoEffect) throw new Error('No camera or no engine.')
-      const run = await this.args.videoEffect.start(camera, level)
+      const { videoEffect, backgrounds } = this.args
+      if (!camera || !level || !videoEffect) throw new Error('No camera or no engine.')
+      const run = await videoEffect.start(camera, backgroundOf(level, backgrounds))
       if (old()) return run.stop()
       this.#stopPreviewEffect()
       this.effectRun = run
@@ -673,7 +681,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
                 @value={{this.background}}
                 @onValueChange={{this.chooseBackground}}
                 aria-labelledby={{this.fieldId 'background'}}
-                style='align-self: flex-start'
+                style='align-self: flex-start; flex-wrap: wrap'
                 as |g|
               >
                 {{#each this.backgroundChoices key='id' as |choice|}}
