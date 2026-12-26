@@ -75,7 +75,7 @@ export default defineDesign<MeetMachine>({
   create: () => new MeetMachine(),
   events: {
     'The room': {
-      startRoom: { say: 'A click on Start now, or on Start a new room' },
+      startRoom: { say: 'A click on Start now, or on Start a new meeting' },
       setUp: { say: 'A click on Plan one' },
       closeSetup: { say: 'A click on Back, on the setup page' },
       openSetupRoom: {
@@ -109,7 +109,7 @@ export default defineDesign<MeetMachine>({
     },
     'The join screen': {
       join: { say: 'A click on Join', args: ['Dara Park'] },
-      joinAgain: { say: 'A click on Join again' },
+      joinAgain: { say: 'A click on Join again, or on Open beside a document of the meeting' },
       tryAgain: { say: 'A click on Try again, on the screen of a full meeting' },
     },
     'The call controls': {

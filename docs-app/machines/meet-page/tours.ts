@@ -239,7 +239,7 @@ export const TOURS: Tour[] = [
         emits: ['askScreen'],
       },
       {
-        say: 'The person closes the question of the browser. The page says that the share did not start.',
+        say: 'The person closes the question of the browser. The page says that the screen was not shared.',
         send: 'screenRefused',
         expect: { screen: 'refused' },
       },
