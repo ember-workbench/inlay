@@ -836,6 +836,14 @@ test.describe('the join screen', () => {
       expect(found.height).toBeGreaterThanOrEqual(44)
     }
     await expect(prejoin(page).getByRole('heading')).toHaveCount(1)
+    // With the camera off, the line of the picture does not go below the switches.
+    const camera = page.getByRole('button', { name: 'Turn off camera' })
+    await camera.click()
+    const line = await box(page.getByText('This is how others see you'))
+    const first = await box(page.getByRole('button', { name: 'Mute microphone' }))
+    expect(line.x + line.width).toBeLessThan(first.x)
+    await shot(page, 'join-camera-off')
+    await camera.click()
     await expect(page.getByText('Ready to join?')).toHaveCount(0)
     await shot(page, 'join-desktop')
   })
@@ -947,7 +955,8 @@ test.describe('the join screen', () => {
     expect(action.height).toBeGreaterThanOrEqual(44)
     await shot(fifth, 'room-full')
     await others[2]!.context().close()
-    await expect(tiles(page)).toHaveCount(3)
+    // The relay finds a closed browser after a time.
+    await expect(tiles(page)).toHaveCount(3, { timeout: 20_000 })
     await full.getByRole('button', { name: 'Try again' }).click()
     await expect(fifth.getByLabel('Your name')).toHaveValue('Eve')
     await joinButton(fifth).click()

@@ -322,7 +322,8 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.toggleCamera()
     await check.cameraOff.should.be.true()
     await check.previewTrack.should.be.null()
-    await check.text.should.contain('Your camera is off. This is how others see you.')
+    await check.text.should.contain('Your camera is off.')
+    await check.text.should.contain('This is how others see you')
     // The others see the initials of the name.
     await check.fillName('Ana Lima')
     await check.face.should.equal('AL')

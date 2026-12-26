@@ -44,7 +44,10 @@ export interface MeetingTexts {
   microphoneNumber: string
   noDevice: string
   preview: string
+  /** For a screen reader, with the camera off. */
   cameraIsOff: string
+  /** Below the initials, with the camera off. */
+  seenByOthers: string
   asking: string
   /** The browser or the person said no to the camera. */
   blocked: string
@@ -254,7 +257,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   microphoneNumber: 'Microphone {number}',
   noDevice: 'None',
   preview: 'Your camera',
-  cameraIsOff: 'Your camera is off. This is how others see you.',
+  cameraIsOff: 'Your camera is off.',
+  seenByOthers: 'This is how others see you',
   asking: 'Asking for the camera and the microphone.',
   blocked: 'Your browser is blocking the camera',
   blockedHelp:

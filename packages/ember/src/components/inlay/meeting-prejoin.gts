@@ -143,8 +143,8 @@ const CSS =
   `[data-inlay-prejoin-line]{margin:0;font-size:1rem;line-height:1.5rem;color:${QUIET}}` +
   '[data-inlay-prejoin-head]{display:grid;gap:0.375rem;margin-block-end:0.75rem}' +
   '[data-inlay-prejoin] form input{width:100%;height:3rem;font-size:1.0625rem;border-radius:0.5rem}' +
-  '[data-inlay-prejoin] form input:focus-visible{outline:2px solid currentColor;' +
-  'outline-offset:-2px;border-color:transparent;box-shadow:none}' +
+  '[data-inlay-prejoin] form input:focus-visible{outline:none;border-color:currentColor;' +
+  'box-shadow:inset 0 0 0 1px currentColor}' +
   '[data-inlay-prejoin-action]{width:100%;height:3.25rem;border-radius:0.5rem;font-size:1rem;' +
   'font-weight:500}' +
   // The phone: the picture goes from edge to edge, and Join is on the first screen.
@@ -181,6 +181,10 @@ const ROUND_STYLE = htmlSafe(
   `${ROUND}background: var(--background); color: var(--foreground); border: 1px solid var(--border)`,
 )
 
+/** For a screen reader only. */
+const HIDDEN_STYLE = htmlSafe(
+  'position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)',
+)
 const FIELD_STYLE = htmlSafe('display: grid; gap: 0.375rem')
 const JOIN_STYLE = htmlSafe(
   'background: var(--inlay-meeting-accent, var(--primary)); ' +
@@ -755,7 +759,10 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
                 <Icon @icon={{CAMERA_OFF}} @size={{44}} />
               {{/if}}
             </span>
-            <figcaption data-inlay-prejoin-caption>{{this.texts.cameraIsOff}}</figcaption>
+            <figcaption data-inlay-prejoin-caption>
+              <span style={{HIDDEN_STYLE}}>{{this.texts.cameraIsOff}}</span>
+              {{this.texts.seenByOthers}}
+            </figcaption>
           {{/if}}
           {{#unless (or this.asking this.blocked)}}
             <div data-inlay-prejoin-switches>
