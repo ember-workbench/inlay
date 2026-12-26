@@ -18,6 +18,15 @@ const EXAMPLES = import.meta.glob<string>('../examples/*.{ts,gts}', {
   eager: true,
 })
 
+/** The source of the parts of the meeting, with the names that it shows. */
+const MEETING = Object.values(
+  import.meta.glob<string>(['../../../packages/ember/src/**/*.{ts,gts}', '../../app/**/*.{ts,gts}'], {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+).join('\n')
+
 /** The demos, each with the library that draws it. */
 const DEMOS: [demo: string, library: string][] = [
   ['meeting', 'Dovetail'],
@@ -99,6 +108,17 @@ module('Unit | landing page', function () {
       assert.true(words.includes(label), `the button ${label}`)
     assert.deepEqual(attributes(hero, 'href'), ['#kinds', 'guide/'], 'the links of the buttons')
     assert.true(PAGE.includes('class="stage"'), 'the drawn app')
+  })
+
+  test('the drawn app has the parts of the meeting, with their names', function (assert) {
+    const drawing = PAGE.slice(PAGE.indexOf('class="stage"'), PAGE.indexOf('<main'))
+    const words = text(drawing.replace(/</g, ' <')).replace(/\s+/g, ' ')
+    const names = ['Grid', 'Stage', 'Workspace', 'Invite', 'Share', 'Chat', 'Hands', 'Agenda', 'Docs']
+    for (const name of [...names, 'Mute', 'Camera', 'Present', 'Hand', 'Panel', 'Leave']) {
+      assert.true(words.includes(` ${name} `), `the drawing has ${name}`)
+      assert.true(MEETING.includes(name), `the meeting has ${name}`)
+    }
+    assert.false(words.includes('New document'), 'a document is a tab, with + for a new one')
   })
 
   test('the live meeting is on the page, with its caption', function (assert) {

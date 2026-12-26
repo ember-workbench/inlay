@@ -110,6 +110,13 @@ test('add outline copies the outline and the files that it imports into app/inla
   assert.match(out, /joinery\.css/)
 })
 
+test('the landing page shows the files that add outline creates', async () => {
+  const { out } = await add('outline')
+  const page = readFileSync(join(root, 'docs/site/index.html'), 'utf8')
+  const created = text => text.match(/^Created \S+?(?=<|$)/gm)
+  assert.deepEqual(created(page), created(out))
+})
+
 test('add slides copies the follow statechart that the slides import', async () => {
   const { cwd, installs } = await add('slides')
   assertCopied(cwd, ['components/inlay/slides.gts', 'follow.ts'])
