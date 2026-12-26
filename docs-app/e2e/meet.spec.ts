@@ -1686,6 +1686,7 @@ test.describe('three people', () => {
         await page.getByRole('menuitemcheckbox', { name: 'Hide my picture' }).click()
         await expect(tiles(page)).toHaveCount(2)
         // Nothing covers the control: a click goes to it.
+        await shot(page, `hidden-${name.toLowerCase()}-${size.width}`)
         await show.click({ timeout: 5000 })
         await expect(tiles(page), `${name} ${size.width}`).toHaveCount(3)
       }
