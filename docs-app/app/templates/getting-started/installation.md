@@ -1,6 +1,6 @@
 # Installation
 
-Version 0.1.0 of each Inlay package is on npm. Add the core and the Ember package to an Ember app
+The Inlay packages are on npm. Add the core and the Ember package to an Ember app
 that uses Dovetail:
 
 ```sh

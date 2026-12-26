@@ -11,7 +11,7 @@ Dovetail `SharedMap` is such a map.
 
 An inlay is a piece of wood set into a surface, flush with it. Each piece keeps its own grain.
 
-Version 0.1.0 of each package is on npm. The plan is in [docs/plan.md](docs/plan.md). The site
+The packages are on npm. The plan is in [docs/plan.md](docs/plan.md). The site
 is https://ember-workbench.dev/inlay/.
 
 ## Packages

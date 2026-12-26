@@ -297,6 +297,9 @@ module('Unit | landing page', function () {
   test('the copy is current, and each Workbench link goes to ember-workbench.dev', function (assert) {
     assert.false(PAGE.includes('No package is on npm'), 'no stale npm text')
     assert.false(PAGE.includes('in development'), 'no stale status')
+    // A release does not change this page, so a version number in its text gets old.
+    assert.false(/\bversion \d+\.\d+/i.test(text(PAGE)), 'no version number in the text')
+    assert.false(PAGE.includes('next release'), 'no promise about a release')
     assert.false(PAGE.includes('—'), 'no em dash (BRAND.md)')
     const stale = attributes(PAGE, 'href').filter(href => /^https:\/\/joegaudet\.com\/./.test(href))
     assert.deepEqual(stale, [], 'no link to a site on joegaudet.com')
