@@ -173,7 +173,9 @@ test('a host sets up a meeting by hand, and a guest of the link sees it in its r
       .getByRole('tablist', { name: 'Documents of the meeting' })
       .getByRole('tab', { name: 'Budget deck' }),
   ).toHaveAttribute('aria-selected', 'true')
-  await expect(guest.locator('.meet-doc [data-test-inlay-slides]')).toBeVisible()
+  // The deck of the setup is new, so it has no slide.
+  const deck = guest.locator('[data-test-meet-document][data-kind="slides"]')
+  await expect(deck).toContainText('No slides yet')
   await context.close()
 })
 

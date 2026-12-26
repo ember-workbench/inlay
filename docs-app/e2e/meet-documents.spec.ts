@@ -177,6 +177,20 @@ test('Share opens the invite, and a new name of a document shows to each person'
   await ben.context().close()
 })
 
+test('the comments of a doc open at the side, with room at their edges', async ({ page }) => {
+  await workspace(page)
+  await start(page, 'Doc')
+  const comments = pane(page).getByRole('complementary', { name: /^Comments of/ })
+  await expect(comments).toHaveCount(0)
+  await pane(page).getByRole('button', { name: 'Comment', exact: true }).click()
+  const side = await box(comments)
+  const hint = await box(comments.getByText('No comments'))
+  expect(side.width).toBeCloseTo(300, 0)
+  expect(hint.x - side.x).toBeGreaterThanOrEqual(16)
+  expect(hint.y - side.y).toBeGreaterThanOrEqual(16)
+  await shot(page, 'doc-comments')
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
@@ -205,5 +219,32 @@ test.describe('on a phone', () => {
         if (index > 0) expect(place.left, kind).toBeGreaterThanOrEqual(places[index - 1]!.right - 1)
       await shot(page, `phone-${kind.toLowerCase()}`)
     }
+  })
+
+  test('the comments of a doc are closed, and open from a control as a sheet', async ({ page }) => {
+    await workspace(page)
+    await start(page, 'Doc')
+    const comments = pane(page).getByRole('complementary', { name: /^Comments of/ })
+    await expect(comments).toHaveCount(0)
+    // The page of the text has the whole pane below the row.
+    const text = await box(pane(page).locator('.demo-docs-page'))
+    const all = await box(pane(page))
+    expect(text.y + text.height).toBeCloseTo(all.y + all.height, 0)
+    expect(text.height).toBeCloseTo(all.height - 48, 0)
+
+    const open = pane(page).getByRole('button', { name: 'Comment', exact: true })
+    const control = await box(open)
+    expect(control.x).toBeGreaterThanOrEqual(0)
+    expect(control.x + control.width).toBeLessThanOrEqual(
+      (await box(row(page).getByRole('button', { name: 'Share' }))).x,
+    )
+    expect(control.height).toBeGreaterThanOrEqual(44)
+    await open.tap()
+    // The words have room at both sides of the sheet.
+    const hint = await box(comments.getByText('No comments'))
+    expect(hint.x).toBeGreaterThanOrEqual(16)
+    await shot(page, 'phone-doc-comments')
+    await comments.getByRole('button', { name: 'Close the comments' }).tap()
+    await expect(comments).toHaveCount(0)
   })
 })
