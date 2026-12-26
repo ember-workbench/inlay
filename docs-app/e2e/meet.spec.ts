@@ -79,6 +79,13 @@ const still = (locator: Locator) =>
     }
   })
 
+/** A panel that a row of a menu opened stays open, also after the menu gave its focus back. */
+async function stays(panel: Locator): Promise<void> {
+  await expect(panel).toBeVisible()
+  await panel.page().waitForTimeout(700)
+  await expect(panel).toBeVisible()
+}
+
 test('a person starts a room, checks the camera and joins the call', async ({ page }) => {
   await startRoom(page)
   await join(page, 'Ada')
@@ -903,7 +910,7 @@ test.describe('on a phone', () => {
     await row('Present').tap()
     await expect(more).toHaveCount(0)
     const present = page.locator('[data-test-meet-present-menu]')
-    await expect(present).toBeVisible()
+    await stays(present)
     const menu = await box(page.locator('.meet-present-menu'))
     expect(menu.x).toBeGreaterThanOrEqual(0)
     expect(menu.x + menu.width).toBeLessThanOrEqual(390)
@@ -911,12 +918,13 @@ test.describe('on a phone', () => {
     await shot(page, 'phone-present-menu')
     await page.keyboard.press('Escape')
     await expect(present).toHaveCount(0)
+    await expect(control(page, 'More')).toBeFocused()
 
     // The devices are native selects, and a choice changes the camera of the call.
     await control(page, 'More').tap()
     await row(/^Devices and background/).tap()
     const devices = page.locator('[data-test-meet-devices]')
-    await expect(devices).toBeVisible()
+    await stays(devices)
     for (const name of ['Microphone', 'Camera', 'Picture quality', 'Background']) {
       const field = devices.getByLabel(name, { exact: true })
       await still(field)
@@ -941,6 +949,7 @@ test.describe('on a phone', () => {
     await join(page, 'Ada')
     await control(page, 'More').click()
     await page.getByRole('menuitem', { name: 'React' }).click()
+    await stays(page.getByRole('toolbar', { name: 'Reactions' }))
     const reactions = await box(page.getByRole('toolbar', { name: 'Reactions' }))
     const group = await box(bar(page))
     expect(reactions.y + reactions.height).toBeLessThanOrEqual(group.y + 1)

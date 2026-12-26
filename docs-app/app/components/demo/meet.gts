@@ -293,6 +293,9 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
 registerWhisperTranscriber()
 const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 
+/** The id of the More control in a small bar. */
+const MORE_ID = 'meet-more-control'
+
 /** The texts of the call on this page. */
 const CALL_TEXTS = { hideSelf: 'Hide my picture' }
 
@@ -1224,6 +1227,22 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * A menu of the page tells the machine that its control, a press out of it or Esc changed it.
    * Each menu uses this, so each one opens and closes the same way.
    */
+  /**
+   * A row of the More menu opened a panel. The menu then must not give the focus back to its
+   * control: the panel takes a focus out of it as a click outside, and closes.
+   */
+  moreClosed = (event: Event) => {
+    if (this.presentOpen || this.reactionsOpen || this.devicesOpen) event.preventDefault()
+  }
+
+  /** A panel with no control of its own closed: the focus goes to More, which opened it. */
+  focusMore = (event: Event) => {
+    if (!this.smallBar) return
+    event.preventDefault()
+    // The person can have gone to an other control: then the focus stays there.
+    if (document.activeElement === document.body) document.getElementById(MORE_ID)?.focus()
+  }
+
   setMenu = (menu: 'reactions' | 'start' | 'more' | 'present' | 'devices', open: boolean) => {
     const shown = {
       reactions: this.reactionsOpen,
@@ -2278,6 +2297,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                             {{/if}}
                             <p.Content
                               class='meet-menu meet-present-menu'
+                              @onCloseAutoFocus={{this.focusMore}}
                               aria-labelledby='meet-present-title'
                               @side={{this.reactionsSide}}
                               @align={{if this.narrow 'end' 'start'}}
@@ -2320,6 +2340,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               {{/if}}
                               <p.Content
                                 class='meet-menu meet-reactions-menu'
+                                @onCloseAutoFocus={{this.focusMore}}
                                 aria-label='Reactions'
                                 @side={{this.reactionsSide}}
                                 @sideOffset={{12}}
@@ -2358,6 +2379,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               <span class='meet-anchor' {{p.anchor}}></span>
                               <p.Content
                                 class='meet-menu meet-devices-menu'
+                                @onCloseAutoFocus={{this.focusMore}}
                                 aria-labelledby='meet-devices-title'
                                 @side={{this.reactionsSide}}
                                 @align='end'
@@ -2384,9 +2406,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               @onPresent={{fn this.setMenu 'present' true}}
                               @onReact={{fn this.setMenu 'reactions' true}}
                               @onDevices={{fn this.setMenu 'devices' true}}
+                              @onCloseAutoFocus={{this.moreClosed}}
                               as |trigger|
                             >
                               <RailButton
+                                id={{MORE_ID}}
                                 @icon={{ICONS.more}}
                                 @label='More'
                                 data-test-inlay-meeting-more

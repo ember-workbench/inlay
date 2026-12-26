@@ -34,6 +34,8 @@ interface MoreSignature {
     onPresent: () => void
     onReact: () => void
     onDevices: () => void
+    /** The menu closed, and is going to give the focus back to its control. */
+    onCloseAutoFocus: (event: Event) => void
   }
   Blocks: { default: [trigger: DropdownMenuBlockParams['trigger']] }
 }
@@ -47,7 +49,12 @@ const others = (controls: MeetingCallControls) =>
 export const MeetMore: TOC<MoreSignature> = <template>
   <DropdownMenu @placement={{@placement}} @open={{@open}} @onOpenChange={{@onOpenChange}} as |m|>
     {{yield m.trigger}}
-    <m.Content data-inlay-meeting-menu class='meet-more' data-test-meet-more>
+    <m.Content
+      data-inlay-meeting-menu
+      class='meet-more'
+      data-test-meet-more
+      @onCloseAutoFocus={{@onCloseAutoFocus}}
+    >
       {{#if @phone}}
         <m.Item @onSelect={{@onPresent}} data-test-meet-more-present>
           <Icon @icon={{@icons.present}} />
