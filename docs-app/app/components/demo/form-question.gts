@@ -9,6 +9,7 @@ import { modifier } from 'ember-modifier'
 import { QUESTION_TYPES } from '@inlay-ts/core'
 import type { PeerUser, Question, QuestionType } from '@inlay-ts/core'
 import { PersonTag, personStyle } from './form-answer.gts'
+import { focusOnce } from './focus-once.ts'
 import { COPY } from './form-icons.ts'
 import { ARROW_DOWN, ARROW_UP, CLOSE, PLUS, TRASH } from './icons.ts'
 
@@ -35,7 +36,7 @@ export interface QuestionActions {
 }
 
 const start = modifier((input: HTMLInputElement, [on]: [boolean]) => {
-  if (on) input.focus()
+  if (on) focusOnce(input, true)
 })
 
 const textOf = (event: Event) => (event.target as HTMLInputElement).value
