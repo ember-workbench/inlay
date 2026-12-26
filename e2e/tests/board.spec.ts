@@ -224,19 +224,27 @@ it.describe('the lifted card', () => {
       const card = cardsOf(lanes).first()
       const from = await box(card)
       const edge = await clipBottom(card)
-      // Below the clip edge, before the drag: the page, or the part of the window under the board.
-      const strip = (x: number) => ({ x, y: edge + 4, width: from.width / 2, height: 12 })
-      const before = await brightness(page, strip(from.x + from.width / 4))
       // The card goes down until its bottom edge is 8px above the clip edge. The pointer stays
       // more than 32px from the edge, so the board does not scroll.
       await liftStraight(page, lanes, edge - 8 - (from.y + from.height))
       await page.waitForTimeout(400)
-      const lifted = await box(preview(lanes).locator('.inlay-board-card'))
-      const after = await brightness(page, strip(lifted.x + lifted.width / 4))
+      const lifted = preview(lanes).locator('.inlay-board-card')
+      const at = await box(lifted)
+      // Below the clip edge: the page, or the part of the window under the board.
+      const strip = { x: at.x + at.width / 4, y: edge + 4, width: at.width / 2, height: 12 }
+      const shaded = await brightness(page, strip)
       await page.screenshot({ path: it.info().outputPath('lifted.png') })
       // The shadow of the design is 0 22px 44px -10px: it makes the strip below the edge darker.
-      // A cut shadow leaves the strip as it was. The meeting is dark, so the test compares shares.
-      expect(after).toBeLessThan(before * 0.9)
+      // The same strip with no shadow is the reference, because the lift can open the form of the
+      // card there. A cut shadow gives the same strip. Some pages are dark, so the test compares
+      // shares.
+      // It is a rule of the page, because the meeting renders the lifted card again.
+      await page.addStyleTag({
+        content:
+          '.lt-board-drag-preview .inlay-board-card { transition: none !important; box-shadow: none !important }',
+      })
+      const plain = await brightness(page, strip)
+      expect(shaded).toBeLessThan(plain * 0.9)
       await page.mouse.up()
     })
   }

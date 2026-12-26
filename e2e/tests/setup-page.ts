@@ -81,19 +81,32 @@ export class SetupPage {
   }
 
   get livery(): Locator {
-    return this.region('Livery')
+    return this.region('Look')
+  }
+
+  /** Clicks Change, and opens the other choices of the look and the field for hex codes. */
+  async openLook(): Promise<void> {
+    await this.livery.getByRole('button', { name: 'Change the look' }).click()
+    await this.livery.getByRole('button', { name: 'Paste hex codes' }).click()
+    await this.livery.getByText('More choices').click()
+    await expect(this.field('Corners')).toBeVisible()
   }
 
   get preview(): Locator {
     return test(this.root, 'inlay-setup-room')
   }
 
-  get theme(): Locator {
-    return this.region('The theme file')
-  }
-
   get interview(): Locator {
     return this.region('Interview')
+  }
+
+  /** Searches for a time zone by its city, and chooses the first one. */
+  async chooseZone(city: string): Promise<void> {
+    // The list has the same label while it is open, so the role finds the field.
+    const zone = this.root.getByRole('combobox', { name: 'Time zone', exact: true })
+    await zone.fill(city)
+    await zone.press('Enter')
+    await expect(zone).toHaveValue(new RegExp(city))
   }
 
   /** The summary of the meeting: in the interview, the last one; at the check step, the only one. */
@@ -127,7 +140,7 @@ export class SetupPage {
     return items
   }
 
-  /** Each document of the form, as `Kind title, Linked` or `Kind title, New`. */
+  /** Each document of the form, as `Kind title, linked` or `Kind title, new`. */
   async documents(): Promise<string[]> {
     const rows = test(this.form, 'inlay-setup-document')
     const documents: string[] = []
@@ -151,14 +164,18 @@ export class SetupPage {
     await box.press('Enter')
   }
 
-  /** The five colours of the livery card, in order. */
+  /** The five colours of the look, in order. */
   tokens(): Promise<string[]> {
-    return lines(test(this.livery, 'inlay-setup-token-value'))
+    return Promise.all(
+      ['accent', 'accentForeground', 'background', 'foreground', 'tile'].map(key =>
+        test(this.livery, 'inlay-setup-colour', key).inputValue(),
+      ),
+    )
   }
 
-  /** The lines of the theme file. */
+  /** The lines of the theme file. The demo of the guide shows it below the setup page. */
   async themeFile(): Promise<string[]> {
-    const texts = await test(this.theme, 'inlay-setup-theme-line').allInnerTexts()
-    return texts.map(text => text.trimEnd())
+    const text = await test(this.page, 'meeting-setup-theme-file').textContent()
+    return (text ?? '').split('\n')
   }
 }
