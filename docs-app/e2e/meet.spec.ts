@@ -841,8 +841,11 @@ test.describe('on a phone', () => {
     await control(page, 'More').tap()
     await expect(row('Present')).toBeVisible()
     for (const name of ['Present', 'React', 'Hide my picture', /^Devices and background/]) {
+      // The menu opens with a small zoom, so a box is final only after it.
+      await expect
+        .poll(async () => Math.round((await box(row(name))).height * 10) / 10)
+        .toBeGreaterThanOrEqual(44)
       const found = await box(row(name))
-      expect(found.height).toBeGreaterThanOrEqual(44)
       expect(found.x + found.width).toBeLessThanOrEqual(390)
     }
     await expect(row(/^Devices and background/)).toContainText('720p')
