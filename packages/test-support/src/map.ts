@@ -33,6 +33,12 @@ export class MapHarness extends PressedHarness {
     return text ? (JSON.parse(text) as MapCamera) : null
   }
 
+  /** The centre of the camera, with two decimals: about one kilometre. */
+  async centre(): Promise<string> {
+    const camera = await this.camera()
+    return camera ? `${camera.lng.toFixed(2)}, ${camera.lat.toFixed(2)}` : ''
+  }
+
   /** The names of the people that the user can follow. */
   async people(): Promise<string[]> {
     return this.elementBy(testId('inlay-map-person')).texts()
@@ -137,6 +143,11 @@ export class MapToolsHarness extends PressedHarness {
   /** Clicks the button that opens and closes the list of the card. */
   async toggle(): Promise<void> {
     await this.elementBy(testId('inlay-map-features-toggle')).click()
+  }
+
+  /** The names of the features, in the order of the list. */
+  async names(): Promise<string[]> {
+    return (await this.features()).map(feature => feature.name)
   }
 
   /** Clicks the row of the feature `name`. */

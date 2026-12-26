@@ -18,7 +18,6 @@ const BOTH = [ANA, BEN]
 const windowOf = (pane: typeof ANA) => AppWindowHarness.at(ember(), testId('demo-app-window'), pane)
 const mapOf = (pane: typeof ANA) => MapHarness.at(ember(), testId('inlay-map'), pane)
 const listOf = (pane: typeof ANA) => MapToolsHarness.at(ember(), testId('inlay-map-tools'), pane)
-const namesOf = async (pane: typeof ANA) => (await listOf(pane).features()).map(({ name }) => name)
 
 /** Two panes of one map with no link. Gives the function that merges the two documents. */
 async function renderOffline(seed: (handle: DocHandle) => void = seedMap) {
@@ -41,48 +40,45 @@ async function renderOffline(seed: (handle: DocHandle) => void = seedMap) {
 module('Integration | the Map app', function (hooks) {
   setupRenderingTest(hooks)
 
-  test('a row of the list selects its feature and moves the map to it', async function (assert) {
+  test('a row of the list selects its feature and moves the map to it', async function () {
     await renderOffline()
     await listOf(ANA).selected.should.deep.equal([])
     await listOf(ANA).deletes.should.equal(null)
     await listOf(ANA).select('Lunch')
     await listOf(ANA).selected.should.deep.equal(['Lunch'])
     await listOf(ANA).deletes.should.equal('Delete Lunch')
-    const camera = await mapOf(ANA).camera()
-    assert.strictEqual(camera?.lng.toFixed(2), '-123.12')
-    assert.strictEqual(camera?.lat.toFixed(2), '49.29')
+    await mapOf(ANA).centre.should.equal('-123.12, 49.29')
     // The map of Ben does not move, and Ben has no selection.
     await listOf(BEN).selected.should.deep.equal([])
   })
 
-  test('Ana deletes a feature with its button, and the undo gives it back to the two people', async function (assert) {
+  test('Ana deletes a feature with its button, and the undo gives it back to the two people', async function () {
     const merge = await renderOffline()
     await listOf(ANA).select('Venue area')
     await listOf(ANA).remove()
     await merge()
     for (const pane of BOTH)
-      assert.deepEqual(await namesOf(pane), ['Walk from the station', 'Lunch'])
+      await listOf(pane).names.should.deep.equal(['Walk from the station', 'Lunch'])
     const message = role('group', { name: 'Deleted' })
     await InlayHarness.at(ember(), message, ANA).text.should.contain('“Venue area” is deleted')
     await InlayHarness.at(ember(), role('button', { name: 'Undo' }), [...ANA, message]).self.click()
     await merge()
-    for (const pane of BOTH) assert.true((await namesOf(pane)).includes('Venue area'))
+    for (const pane of BOTH) await listOf(pane).names.should.contain('Venue area')
   })
 
-  test('the undo of Ana keeps the delete of Ben', async function (assert) {
+  test('the undo of Ana keeps the delete of Ben', async function () {
     const merge = await renderOffline()
     await listOf(ANA).select('Venue area')
     await listOf(ANA).remove()
     await listOf(BEN).select('Lunch')
     await listOf(BEN).remove()
     await merge()
-    for (const pane of BOTH) assert.deepEqual(await namesOf(pane), ['Walk from the station'])
+    for (const pane of BOTH) await listOf(pane).names.should.deep.equal(['Walk from the station'])
     await windowOf(ANA).press('Undo')
     await merge()
     for (const pane of BOTH) {
-      const names = await namesOf(pane)
-      assert.true(names.includes('Venue area'))
-      assert.false(names.includes('Lunch'))
+      await listOf(pane).names.should.contain('Venue area')
+      await listOf(pane).names.should.not.contain('Lunch')
     }
   })
 

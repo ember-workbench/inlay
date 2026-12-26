@@ -459,12 +459,15 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await map.camera.should.deep.equal({ ...rome, lng: 10, lat: 0 })
   })
 
-  test('says that the map did not load, and tries again', async function (assert) {
+  test('says that the map did not load, and tries again', async function () {
     const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
     const yielded = new Yielded()
     await render(
       <template>
-        <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>{{yielded.keep map}}</MapFollow>
+        <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>
+          {{yielded.keep map}}
+          <output data-test-inlay data-state={{if map.failed "failed" "well"}} />
+        </MapFollow>
       </template>,
     )
     const map = new MapHarness(ember())
@@ -476,10 +479,10 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     yielded.api!.onError({ type: 'error', error: new Error('the style') })
     await settled()
     await map.fault.should.equal('The map did not load')
-    assert.true(yielded.api!.failed)
+    await new InlayHarness(ember()).state.should.equal('failed')
     await map.retry()
     await map.fault.should.equal('')
-    assert.false(yielded.api!.failed)
+    await new InlayHarness(ember()).state.should.equal('well')
   })
 })
 
