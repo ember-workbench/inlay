@@ -1227,6 +1227,13 @@ body:has(.meet-page) {
   line-height: 1;
 }
 
+.meet-doc-people li > [aria-hidden] {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
 .meet-page .meet-doc-share {
   height: 2rem;
   padding: 0 0.75rem;

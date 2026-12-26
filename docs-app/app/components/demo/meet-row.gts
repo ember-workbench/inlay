@@ -44,8 +44,9 @@ export default class MeetRow extends Component<MeetRowSignature> {
     <div class='meet-doc-row' data-test-meet-doc-row>
       <ul class='meet-doc-people' aria-label='People in the file'>
         {{#each this.people key='id' as |person|}}
-          <li style={{this.colorOf person}} title={{person.name}} data-test-demo-app-person>
-            <span aria-hidden='true'>{{initialsOf person.name}}</span>
+          <li style={{this.colorOf person}} data-test-demo-app-person>
+            {{! The letters and the tooltip are for the eye. A screen reader says the name one time. }}
+            <span aria-hidden='true' title={{person.name}}>{{initialsOf person.name}}</span>
             <span class='meet-sr'>{{person.name}}</span>
           </li>
         {{/each}}

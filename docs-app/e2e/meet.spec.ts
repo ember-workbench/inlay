@@ -1522,7 +1522,7 @@ test.describe('the state of the call', () => {
       const title = kind[0]!.toUpperCase() + kind.slice(1)
       const documents = ben.getByRole('tablist', { name: 'Documents of the meeting' })
       await documents.getByRole('tab', { name: title, exact: true }).click()
-      const row = page.locator('[data-test-demo-app-person][title="Ben Okri"]')
+      const row = page.locator('[data-test-demo-app-person]').filter({ hasText: 'Ben Okri' })
       await expect(row).toHaveCSS('background-color', seen[0]![1]!)
       return ben.locator('[data-test-meet-document]')
     }
