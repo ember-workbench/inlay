@@ -538,6 +538,19 @@ export class Meeting {
     if (fields?.user === user) this.presentMap.delete(PRESENTATION_KEY, origin)
   }
 
+  // The clock of the call.
+
+  /** The time at which the call started, or undefined while nobody was in a call. */
+  startedAt(): number | undefined {
+    const at = this.infoMap.get('began')
+    return typeof at === 'number' && Number.isFinite(at) ? at : undefined
+  }
+
+  /** The first person in an empty call starts the clock at `at`. */
+  startClock(at: number, origin?: unknown): void {
+    this.infoMap.set('began', at, origin)
+  }
+
   // Roles: the key is the user id.
 
   roles(): { user: string; role: MeetingRole }[] {

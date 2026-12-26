@@ -278,7 +278,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
       'Present',
       'Hand',
       'React',
-      'Chat',
+      'Panel',
       'More',
       'Leave',
     ])
@@ -429,7 +429,7 @@ module('Acceptance | the meet page | present a document on the stage', function 
     await makeSlidesAndBoard()
     await tab('Grid').self.click()
     await layout().state.should.equal('grid')
-    await button('Chat').self.click()
+    await button('Panel').self.click()
     await panel().should.be.absent()
     await anaPresents('Board')
     await stage().self.waitFor('visible', { timeout: TIMEOUT })

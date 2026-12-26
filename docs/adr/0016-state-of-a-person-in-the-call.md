@@ -31,6 +31,9 @@ ADR adds to [ADR 0006](0006-meeting-kind.md).
   and the people of a board have the colour of the tile.
 - The colours are dark. White text on each one has 4.5:1 or more, in the light and the dark mode.
 
+- The meeting keeps the time at which the call started (`began` in `meeting:info`), so each person
+  sees how long the meeting has run. The first person in an empty call writes it.
+
 ## Consequences
 
 - A meeting of before this change opens as before. A person gets a turn at the next join.

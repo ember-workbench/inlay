@@ -240,6 +240,18 @@ export interface PeerMedia {
 export interface MeetingCallMark {
   symbol: string
   label: string
+  /** A drawing in place of the symbol. */
+  icon?: IconNode | undefined
+  /** A short text beside the symbol, for example `Hand up`. */
+  text?: string | undefined
+}
+
+/** One choice of a host app in a device menu, for example the picture quality. */
+export interface DeviceMenuChoice {
+  heading: string
+  options: readonly { id: string; label: string }[]
+  value: string
+  choose: (id: string) => void
 }
 
 /** The background choices of a menu: no effect, or a level of the blur. */
@@ -530,6 +542,13 @@ const MARK_STYLE = htmlSafe(
     `background: ${ON_TILE}; box-shadow: ${ON_TILE_EDGE}`,
 )
 
+/** A mark with a text beside its symbol. */
+const MARK_TEXT_STYLE = htmlSafe(
+  'display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.5rem; ' +
+    'font-size: 0.8125rem; line-height: 1.125rem; border-radius: 0.375rem; color: #ffffff; ' +
+    `background: ${ON_TILE}; box-shadow: ${ON_TILE_EDGE}`,
+)
+
 /** The initials of a person with no video: a circle in the colour of the person. */
 const AVATAR_BASE =
   'position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; display: grid; ' +
@@ -629,7 +648,7 @@ const PRESENTING_MARK_STYLE = htmlSafe(
 
 /** The marks at the top of a tile. */
 const TileMarks = <template>
-  <span style={{MARKS_STYLE}}>
+  <span data-inlay-meeting-tile-marks style={{MARKS_STYLE}}>
     {{#if @tile.presenting}}
       <Badge
         data-test-inlay-meeting-tile-presenting
@@ -664,8 +683,11 @@ const TileMarks = <template>
         data-test-inlay-meeting-tile-mark
         role='img'
         aria-label={{mark.label}}
-        style={{MARK_STYLE}}
-      >{{mark.symbol}}</span>
+        data-text={{if mark.text 'true'}}
+        style={{if mark.text MARK_TEXT_STYLE MARK_STYLE}}
+      >{{#if mark.icon}}<Icon @icon={{mark.icon}} @size={{14}} />{{else}}{{mark.symbol}}{{/if}}{{#if
+          mark.text
+        }}<span>{{mark.text}}</span>{{/if}}</span>
     {{/each}}
   </span>
 </template> satisfies TOC<{ Args: { tile: TileView; texts: MeetingTexts } }>
@@ -774,6 +796,8 @@ export const MeetingDeviceMenu: TOC<{
     menu: DeviceMenuModel
     /** The side of the control where the menu opens. Default `top`. */
     placement?: 'top' | 'right' | 'bottom' | 'left'
+    /** A choice of the host app, after the devices. */
+    choice?: DeviceMenuChoice | undefined
   }
   Element: HTMLElement
 }> = <template>
@@ -810,6 +834,17 @@ export const MeetingDeviceMenu: TOC<{
           {{#each @menu.speakers key='id' as |device|}}
             <group.Item @value={{device.id}} data-test-inlay-meeting-device>
               {{device.label}}
+            </group.Item>
+          {{/each}}
+        </m.RadioGroup>
+      {{/if}}
+      {{#if @choice}}
+        <m.Separator />
+        <m.Label>{{@choice.heading}}</m.Label>
+        <m.RadioGroup @value={{@choice.value}} @onValueChange={{@choice.choose}} as |group|>
+          {{#each @choice.options key='id' as |option|}}
+            <group.Item @value={{option.id}} data-test-inlay-meeting-choice>
+              {{option.label}}
             </group.Item>
           {{/each}}
         </m.RadioGroup>

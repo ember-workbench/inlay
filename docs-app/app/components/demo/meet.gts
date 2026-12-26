@@ -88,6 +88,7 @@ import {
   openRoom,
 } from '@inlay-ts/ember'
 import type {
+  DeviceMenuChoice,
   Invite,
   MeetingCallControls,
   MeetingCallMark,
@@ -210,6 +211,12 @@ const ICONS = {
     ['circle', { cx: 15, cy: 7, r: 2.5 }],
     ['circle', { cx: 9, cy: 17, r: 2.5 }],
   ],
+  invite: [
+    path('M15 20c0-3-2.7-5-6-5s-6 2-6 5'),
+    ['circle', { cx: 9, cy: 8, r: 4 }],
+    path('M19 8v6'),
+    path('M16 11h6'),
+  ],
   link: [
     path('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'),
     path('M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'),
@@ -302,7 +309,7 @@ const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 const MORE_ID = 'meet-more-control'
 
 /** The texts of the call on this page. */
-const CALL_TEXTS = { hideSelf: 'Hide my picture' }
+const CALL_TEXTS = { hideSelf: 'Hide my picture', you: 'You', hostMark: 'host' }
 
 /** The icons of the More menu of a phone. */
 const MORE_ICONS = { present: ICONS.share, react: ICONS.react, devices: ICONS.devices }
@@ -334,6 +341,8 @@ const PANEL_TEXTS = {
   ownMessageName: 'You',
   documents: 'Docs',
   noTranscript: 'No transcript yet.',
+  writeMessage: 'Message',
+  current: 'Now',
   // The page says who presents in its own live region, also while the panel is closed.
   presenting: '',
 }
@@ -352,7 +361,12 @@ const REACTION_ITEMS = REACTIONS.map(id => ({
   symbol: REACTION_SYMBOLS[id],
 }))
 const QUALITY_OPTIONS = Object.entries(CAMERA_QUALITIES).map(([id, { label }]) => ({ id, label }))
-const HAND_MARK: MeetingCallMark = { symbol: '✋', label: 'Hand raised' }
+const HAND_MARK: MeetingCallMark = {
+  symbol: '✋',
+  label: 'Hand raised',
+  icon: ICONS.hand,
+  text: 'Hand up',
+}
 
 /** A reaction that goes up the screen. */
 interface Float {
@@ -477,8 +491,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   @tracked private changes = 0
   /** Changes at each change of the meeting: a hand, a reaction or a document. */
   @tracked private meetingChanges = 0
-  /** The time on the clock of the bar, as `10:42`. */
-  @tracked clock = ''
+  /** The time now, for how long the meeting has run. */
+  @tracked now = Date.now()
+  /** The tab of the panel that the person used last. */
+  @tracked panelTab = 'chat'
   /** A narrow window (a phone): one column, and the panel is a sheet above the controls. */
   @tracked narrow = NARROW.matches
   /** A wide and low window: the rail has the small controls of a phone. */
@@ -508,6 +524,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #presented = ''
   /** The timer of the page while the presenter is not among the people of the call. */
   #presenterTimer: ReturnType<typeof setTimeout> | undefined
+  /** The page looked if this person is the first one in the call. */
+  #clocked = false
   /** The call started, and the page opened the first document of the meeting for it. */
   #started = false
   #stopMeeting: (() => void) | undefined
@@ -564,11 +582,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const schemes = new MutationObserver(scheme)
     schemes.observe(root, { attributes: true, attributeFilter: ['class'] })
     registerDestructor(this, () => schemes.disconnect())
-    const tick = () => {
-      this.clock = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    }
-    tick()
-    const clock = setInterval(tick, 10_000)
+    const clock = setInterval(() => (this.now = Date.now()), 10_000)
     registerDestructor(this, () => clearInterval(clock))
   }
 
@@ -953,6 +967,27 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   mediaOf = (peer: string) => {
     void this.mediaChanges
     return this.current?.mediaOf(peer)
+  }
+
+  /** How long the meeting has run: `12 min`, or `1 h 5 min`. Every computer shows the time of day. */
+  get runTime(): string {
+    void this.meetingChanges
+    const began = this.meeting?.startedAt()
+    if (began === undefined) return ''
+    const minutes = Math.max(0, Math.floor((this.now - began) / 60_000))
+    return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+  }
+
+  setPanelTab = (tab: string) => (this.panelTab = tab)
+
+  /** The picture quality, in the menu of the camera. */
+  get qualityChoice(): DeviceMenuChoice {
+    return {
+      heading: 'Picture quality',
+      options: QUALITY_OPTIONS,
+      value: this.quality,
+      choose: this.chooseQuality,
+    }
   }
 
   /** The colour of a person: one in the tiles and in each document. `local` is this person. */
@@ -1570,9 +1605,26 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (starts || m.matches(Mode.Workspace)) this.openDocument(first)
   }
 
+  /**
+   * The first person in an empty call starts the clock of the meeting. The people of the call come
+   * some time after the connection, so the page waits before it says that this person is alone.
+   */
+  #startClock(): void {
+    this.#clocked = true
+    const at = Date.now()
+    if (this.meeting?.startedAt() === undefined) return this.meeting?.startClock(at)
+    const call = this.current
+    setTimeout(() => {
+      if (isDestroying(this) || this.current !== call || this.people > 1) return
+      this.meeting?.startClock(at)
+    }, PRESENTER_GRACE_MS)
+  }
+
   /** Tells the machine each person who came or left. */
   #countPeople(people: number): void {
     const m = this.m
+    // A person who is alone, and who was not in the call with others, is the first one.
+    if (!this.#clocked) this.#startClock()
     for (let count = m.people; count < people; count++) m.personJoined()
     for (let count = m.people; count > people; count--) m.personLeft()
   }
@@ -1620,6 +1672,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #leaveCall(): void {
     this.#callControls = undefined
     this.#started = false
+    this.#clocked = false
     this.#stopScreen()
     this.#stopCall?.()
     this.#stopCall = undefined
@@ -2038,23 +2091,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                   {{/each}}
                 </RailTabs>
               </div>
-              {{#if this.hasCamera}}
-                <NativeSelect
-                  class='meet-quality'
-                  aria-label='Picture quality'
-                  title='Picture quality'
-                  @value={{this.quality}}
-                  @onValueChange={{this.chooseQuality}}
-                  as |s|
-                >
-                  {{#each QUALITY_OPTIONS key='id' as |option|}}
-                    <s.Option @value={{option.id}}>{{option.label}}</s.Option>
-                  {{/each}}
-                </NativeSelect>
-              {{/if}}
-              <Button class='meet-copy' data-test-meet-share {{on 'click' this.openShareSheet}}>
-                <Icon @icon={{ICONS.share}} @size={{18}} />
-                <span class='meet-copy-label'>Invite</span>
+              <Button
+                class='meet-copy'
+                @variant='outline'
+                data-test-meet-share
+                {{on 'click' this.openShareSheet}}
+              >
+                <Icon @icon={{ICONS.invite}} @size={{16}} />
+                Invite
               </Button>
             {{/if}}
             <Button
@@ -2369,7 +2413,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                     >
                       <:controls as |controls|>
                         <div class='meet-controls' data-small={{if this.smallBar 'true'}}>
-                          <time class='meet-clock' data-test-meet-clock>{{this.clock}}</time>
+                          <span class='meet-clock' data-test-meet-clock>{{this.runTime}}</span>
                           {{#if this.hasMicrophone}}
                             <span class='meet-split'>
                               <RailButton
@@ -2378,7 +2422,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                   ICONS.microphoneOff
                                   ICONS.microphone
                                 }}
-                                @label='Mute'
+                                @label={{if this.microphoneMuted 'Muted' 'Mute'}}
                                 class={{if this.microphoneMuted 'meet-off'}}
                                 aria-label='Mute microphone'
                                 aria-pressed={{if this.microphoneMuted 'true' 'false'}}
@@ -2409,6 +2453,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                                   <MeetingDeviceMenu
                                     class='meet-devices'
                                     @menu={{controls.cameraMenu}}
+                                    @choice={{this.qualityChoice}}
                                     @placement={{this.reactionsSide}}
                                   />
                                 {{/if}}{{/unless}}
@@ -2502,7 +2547,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                             <RailButton
                               @icon={{ICONS.chat}}
                               class='meet-chat'
-                              @label='Chat'
+                              @label={{if this.narrow 'Chat' 'Panel'}}
                               aria-pressed={{if this.panelOpen 'true' 'false'}}
                               {{on 'click' (send this.m 'toggleChat')}}
                             />
@@ -2715,6 +2760,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @openDisabled={{this.onStage}}
                           @onPresent={{this.present}}
                           @unfurl={{CHAT_UNFURL}}
+                          @tab={{this.panelTab}}
+                          @onTab={{this.setPanelTab}}
+                          @handControl={{false}}
                         >
                           <:tabsEnd>
                             {{#if this.narrow}}

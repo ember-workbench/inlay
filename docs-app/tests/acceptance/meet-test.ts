@@ -397,7 +397,7 @@ module('Acceptance | the meet page', function (hooks) {
     await room().livery('font').should.equal("Georgia, 'Times New Roman', serif")
     await brand().text.should.equal('Acme Legal')
     await join()
-    await button('Chat').self.click()
+    await button('Panel').self.click()
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await panel().open('Agenda')
     await panel().agenda.should.deep.equal([
@@ -505,7 +505,7 @@ module('Acceptance | the meet page', function (hooks) {
       'Present',
       'Hand',
       'React',
-      'Chat',
+      'Panel',
       'More',
       'Leave',
     ])
@@ -583,7 +583,7 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await join()
     await panel().should.be.absent()
-    await button('Chat').self.click()
+    await button('Panel').self.click()
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await panel().send('Hello')
     await panel().messages.should.deep.equal(['You: Hello'])
@@ -602,9 +602,9 @@ module('Acceptance | the meet page', function (hooks) {
     await layout().state.should.equal('stage')
     await a11yAudit()
     // The Chat control closes and opens the panel here too, as in each mode.
-    await button('Chat').self.click()
+    await button('Panel').self.click()
     await panel().should.be.absent()
-    await button('Chat').self.click()
+    await button('Panel').self.click()
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
   })
 
@@ -643,7 +643,7 @@ module('Acceptance | the meet page', function (hooks) {
     await join()
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
     await layout().state.should.equal('grid')
-    await button('Chat').should.be.absent()
+    await button('Panel').should.be.absent()
     await button('Retry').self.waitFor('visible', { timeout: TIMEOUT })
     await a11yAudit()
   })

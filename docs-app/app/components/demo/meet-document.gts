@@ -144,7 +144,7 @@ export const MeetStart = <template>
           aria-label='New {{lower kind.title}}'
           {{on 'click' (fn @onStart kind.id)}}
         >
-          <span class='meet-start-icon'><Icon @icon={{kind.icon}} @size={{24}} /></span>
+          <span class='meet-start-icon'><Icon @icon={{kind.icon}} @size={{28}} /></span>
           <span class='meet-start-name'>{{kind.title}}</span>
           <span class='meet-start-hint'>{{kind.hint}}</span>
         </button>
