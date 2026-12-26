@@ -163,7 +163,13 @@ export default class MapTools extends Component<MapToolsSignature> {
         </div>
       {{/unless}}
       <div class='inlay-map-card' data-open={{if this.open 'true' 'false'}}>
-        <div class='inlay-map-list'>
+        {{! A list with no buttons takes the focus, so the keys can scroll it. }}
+        <div
+          class='inlay-map-list'
+          role='group'
+          aria-label='List of the features'
+          tabindex={{unless @onSelect '0'}}
+        >
           <h2 class='inlay-map-card-head'>
             On the map
             <span data-test-inlay-map-count>{{@features.length}}</span>

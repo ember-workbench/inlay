@@ -456,7 +456,7 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     yielded.api!.show({ geometry: { type: 'Point', coordinates: [10, 0] } })
     await settled()
     await map.state.should.equal('idle')
-    await map.camera.should.deep.equal({ ...paris, lng: 10, lat: 0 })
+    await map.camera.should.deep.equal({ ...rome, lng: 10, lat: 0 })
   })
 
   test('says that the map did not load, and tries again', async function (assert) {

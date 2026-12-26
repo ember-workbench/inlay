@@ -17,8 +17,13 @@
 .demo-window .map-app .map-app-canvas {
   height: 100%;
   min-height: 0;
-  /* The map style has a clear background (map-app.gts), so this colour is the land. */
-  background: color-mix(in oklch, var(--muted), var(--chart-2) 12%);
+  /* The map style has a clear background (map-app.gts), so this colour is the land: the
+     one of the design. */
+  background: #eef2ee;
+}
+
+.dark .demo-window .map-app .map-app-canvas {
+  background: #17201e;
 }
 
 /* The empty map: the words are over the land, with no list. */
@@ -32,8 +37,8 @@
   display: none;
 }
 
-/* The buttons of the zoom. */
-.map-app .maplibregl-ctrl-group {
+/* The buttons of the zoom. The rule of MapLibre for its shadow has more weight than one class. */
+.map-app .maplibregl-ctrl-group.maplibregl-ctrl-group:not(:empty) {
   border: 1px solid var(--border);
   border-radius: 0;
   box-shadow: none;

@@ -1,7 +1,7 @@
 // The tools of a read-only map, as the audience of a presentation sees them: the card shows the
 // features, and the draw tools do not show.
 import { MemoryAwareness } from '@inlay-ts/core'
-import { MapTools } from '@inlay-ts/ember'
+import { MapFollow, MapTools } from '@inlay-ts/ember'
 import type { StoredFeature } from '@inlay-ts/meridian'
 import Surface from './surface.gts'
 
@@ -31,14 +31,17 @@ const features: StoredFeature[] = [
   },
 ]
 const noMode = () => undefined
-const AREA =
-  'position: relative; height: 320px; container-type: inline-size; background: var(--muted)'
+const camera = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }
+const SIZE = 'height: 320px'
+const LAND = 'background: var(--muted)'
 
 export const story = { name: 'Inlay/Map/Tools, read-only' }
 
 export const template = <template>
   <Surface @title="The tools of a read-only map. The card shows the features, with no draw tools.">
-    <div style={{AREA}}>
+    {{! The follow has the layout. Its first element is the place of the map. }}
+    <MapFollow @awareness={{awareness}} @camera={{camera}} style={{SIZE}}>
+      <div style={{LAND}}></div>
       <MapTools
         @awareness={{awareness}}
         @features={{features}}
@@ -46,6 +49,6 @@ export const template = <template>
         @onMode={{noMode}}
         @readOnly={{true}}
       />
-    </div>
+    </MapFollow>
   </Surface>
 </template>

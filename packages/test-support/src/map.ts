@@ -159,7 +159,7 @@ export class MapToolsHarness extends PressedHarness {
   /** The text of the button that deletes the selected feature. Null with no button. */
   async deletes(): Promise<string | null> {
     const button = this.elementBy(testId('inlay-map-delete'))
-    return (await button.count()) ? (await button.text()).trim() : null
+    return (await button.count()) ? (await button.text()).replace(/\s+/g, ' ').trim() : null
   }
 
   /** Clicks the button that deletes the selected feature. */

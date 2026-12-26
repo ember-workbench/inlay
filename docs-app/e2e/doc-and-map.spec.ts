@@ -69,7 +69,8 @@ test.describe('the doc', () => {
     await ben.getByText('Measure the latency').click()
     await page.keyboard.press('Home')
     await page.keyboard.type('First: ')
-    await expect(ana.getByText('First: Measure the latency')).toBeVisible()
+    // The caret of Ben is in the line, so his name is a part of its text.
+    await expect(ana.getByRole('listitem').filter({ hasText: 'latency' })).toContainText('First: ')
     await expect(ana.locator('[data-test-doc-mark]')).toHaveText('Measure')
     await expect(mark).toHaveText('Measure')
     // A click on the mark opens the comment.

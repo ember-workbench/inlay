@@ -432,12 +432,18 @@
 
   .wbd-tools {
     bottom: 8px;
-    padding: 4px;
+    gap: 0;
+    padding: 1px;
   }
 
   .wbd-tools button {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .wbd-zoom button {
+    min-width: 44px;
+    height: 44px;
   }
 }
 

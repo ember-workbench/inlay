@@ -118,16 +118,18 @@ export class DocsPane extends Component<DocsPaneSignature> {
     <AppWindow @app='Docs' @handle={{@handle}} @status={{this.status}}>
       <:toolbar>
         {{#unless @readOnly}}
-          <FormatToolbar @state={{this.text}} @label='Format of {{@name}}' />
-          <span class='doc-app-line' aria-hidden='true'></span>
-          <Button
-            class='doc-app-comments'
-            @variant='ghost'
-            @size='sm'
-            aria-expanded={{if this.open 'true' 'false'}}
-            title='Select text to comment on it (Ctrl+Alt+M)'
-            {{on 'click' this.press}}
-          ><Icon @icon={{COMMENT}} @size={{16}} />{{this.count}}</Button>
+          <div class='doc-app-tools'>
+            <FormatToolbar @state={{this.text}} @label='Format of {{@name}}' />
+            <span class='doc-app-line' aria-hidden='true'></span>
+            <Button
+              class='doc-app-comments'
+              @variant='ghost'
+              @size='sm'
+              aria-expanded={{if this.open 'true' 'false'}}
+              title='Select text to comment on it (Ctrl+Alt+M)'
+              {{on 'click' this.press}}
+            ><Icon @icon={{COMMENT}} @size={{16}} />{{this.count}}</Button>
+          </div>
         {{/unless}}
       </:toolbar>
       <:default>

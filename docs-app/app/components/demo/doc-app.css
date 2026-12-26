@@ -45,6 +45,8 @@
 }
 
 .demo-window .doc-app .demo-rich-text-editor :is(h2, h3, h4) {
+  padding: 0;
+  border: 0;
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -97,6 +99,17 @@
 
 .doc-app-page:focus-within .doc-app-blank {
   display: none;
+}
+
+/* The tools: one row, which scrolls to the side in a narrow window. */
+.doc-app-tools {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.doc-app-tools > .demo-format-toolbar {
+  flex-wrap: nowrap;
 }
 
 /* The button of the comments, in the tools. */
@@ -325,8 +338,21 @@ button.doc-comment-quote:hover,
   }
 }
 
+@container (max-width: 40rem) {
+  .doc-app-tools {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .doc-app-tools > * {
+    flex: none;
+  }
+}
+
 @media (max-width: 860px) {
-  .doc-app-comments {
+  .doc-app-tools :is(button, select) {
     height: 44px;
+    min-width: 44px;
   }
 }
