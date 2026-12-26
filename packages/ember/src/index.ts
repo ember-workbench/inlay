@@ -83,6 +83,7 @@ export type {
   MeetingTexts,
   TranscriberState,
 } from './meeting.ts'
+export type { BackgroundChoice, BackgroundImage, EffectBackground } from './background.ts'
 export type { VideoEffect, VideoEffectRun } from './video-effect.ts'
 export type { ViewStore } from './view-store.ts'
 export type {

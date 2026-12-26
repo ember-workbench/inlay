@@ -1,7 +1,7 @@
 # @inlay-ts/effects
 
-Video effects for Inlay meetings. The first effect is a background blur with two levels. The
-model runs in the browser of the person: no picture goes to a server. MediaPipe sends usage
+Video effects for Inlay meetings: a background blur with two levels, or an
+[image as the background](#an-image-as-the-background). The model runs in the browser of the person: no picture goes to a server. MediaPipe sends usage
 metrics to Google: see [Metrics that MediaPipe sends](#metrics-that-mediapipe-sends).
 
 ```sh
@@ -31,6 +31,29 @@ Then give the engine to the call:
 The More menu, the menu of the own tile and the menu of the camera then have the choices Off,
 Light blur and Strong blur. The engine loads MediaPipe at the first choice of a blur, not
 before.
+
+## An image as the background
+
+The same engine draws an image in the place of the room. Give the images to the call and to the join
+screen. They are then in the menus, after the levels of the blur:
+
+```ts
+import office from './office.jpg'
+
+export const backgrounds = [{ id: 'office', label: 'Office', url: office }]
+```
+
+```hbs
+<MeetingCall
+  @call={{this.call}}
+  @videoEffect={{this.blur}}
+  @backgrounds={{this.backgrounds}}
+  @store={{this.store}}
+/>
+```
+
+The engine cuts the image to the shape of the camera picture. An image of a different origin needs
+CORS. A file of the person works with `URL.createObjectURL(file)`, and does not leave the browser.
 
 ## Metrics that MediaPipe sends
 

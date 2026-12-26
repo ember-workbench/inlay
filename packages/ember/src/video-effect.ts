@@ -1,3 +1,4 @@
+import type { EffectBackground } from './background.ts'
 import type { CallMediaTrack } from './call.ts'
 
 /**
@@ -5,8 +6,11 @@ import type { CallMediaTrack } from './call.ts'
  * gives it the track of the camera, and gives the track that it makes to the call.
  */
 export interface VideoEffect {
-  /** Makes a track with the background of `track` blurred. Rejects when it cannot. */
-  start(track: CallMediaTrack, level: 'light' | 'strong'): Promise<VideoEffectRun>
+  /**
+   * Makes a track with a different background: the one of `track` blurred, or an image. It gets an
+   * image only when the host app gives images to the view. Rejects when it cannot.
+   */
+  start(track: CallMediaTrack, background: EffectBackground): Promise<VideoEffectRun>
 }
 
 /** One run of a video effect: its track, until `stop`. */

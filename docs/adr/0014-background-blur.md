@@ -41,6 +41,25 @@ the files of the model come from.
   full list of origins could break captions. The README of the package tells other apps about the
   metrics.
 
+## An image as the background (proposed on 2026-12-26)
+
+The owner asked for a draft of this. It is not accepted yet.
+
+- **The same engine.** `start(track, background)` takes a level of the blur or `{ image: url }`. The
+  canvas draws the image, cut to the shape of the picture, and then the person. There is no new
+  dependency and no new file: the 13.8 MB binary (3.8 MB with gzip), the 0.35 MB loader, the 0.17 MB
+  bundle and the 0.25 MB model are the files of the blur. The licence of MediaPipe and of the model
+  is Apache-2.0.
+- **The processor.** The image is drawn one time at the size of the picture, so a frame costs one
+  copy of a canvas in the place of the blur. On a machine with no GPU, the model takes one whole
+  core at 1280 by 720, with the blur and with the image. We did not measure a machine with a GPU.
+- **The host app gives the images.** `@backgrounds` of `<MeetingPrejoin>` and `<MeetingCall>` is a
+  list of an id, a label and an address. Without it, the choices are as before. The address of a
+  file of the person (`URL.createObjectURL`) works, and the file stays on the device.
+- **The room does not show by accident.** The engine loads the image before a run starts. A kept
+  image that the host app does not have now is the strong blur, not the plain camera.
+- **State.** The `Effect` region has the state `Image`. The store keeps `image:` and the id.
+
 ## Consequences
 
 - The site gets about 14 MB of MediaPipe binary and 250 KB of model. A browser loads them only

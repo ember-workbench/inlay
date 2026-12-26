@@ -41,6 +41,8 @@ import type {
   MeetingTexts,
   TranscriberState,
 } from '../../meeting.ts'
+import { backgroundOf, imageChoice, knownChoice, startTexts } from '../../background.ts'
+import type { BackgroundChoice, BackgroundImage } from '../../background.ts'
 import { keepView, readView } from '../../view-store.ts'
 import type { ViewStore } from '../../view-store.ts'
 import type { VideoEffect, VideoEffectRun } from '../../video-effect.ts'
@@ -70,6 +72,7 @@ import {
   EYE_OFF,
   FLOATING,
   FULL_SCREEN,
+  IMAGE,
   LEAVE,
   LEVELS,
   MICROPHONE,
@@ -151,6 +154,8 @@ export interface MeetingCallSignature {
      * camera, the menus have the background choices. `@store` keeps the choice.
      */
     videoEffect?: VideoEffect | undefined
+    /** The images that the person can choose as the background, after the levels of the blur. */
+    backgrounds?: readonly BackgroundImage[] | undefined
     /**
      * The tile of the person who presents a document: `local` for the user, else the peer id.
      * The tile has a frame in the primary colour and the mark "Presenting" (`presentingMark`).
@@ -229,11 +234,11 @@ export interface MeetingCallMark {
   label: string
 }
 
-/** The background choices of a menu: no effect, or a level of the blur. */
+/** The background choices of a menu: no effect, a level of the blur, or an image. */
 export interface BackgroundModel {
   heading: string
   options: readonly { id: string; label: string; icon?: IconNode }[]
-  /** `off`, `light` or `strong`. */
+  /** `off`, `light`, `strong`, or `image:` and the id of an image. */
   value: string
   choose: (id: string) => void
 }
@@ -1107,10 +1112,7 @@ export default class MeetingCall
     m.on(m.askFull, () => this.#askStage('full'))
     m.on(m.askFloating, () => this.#askStage('floating'))
     m.on(m.askWindow, () => this.#askWindow())
-    m.on(
-      m.askEffect,
-      ({ level }) => void this.#startEffect(level === 'strong' ? 'strong' : 'light'),
-    )
+    m.on(m.askEffect, () => void this.#startEffect())
     m.on(m.stopEffect, () => this.#plainCamera())
     m.on(
       m.askDevice,
@@ -1336,7 +1338,7 @@ export default class MeetingCall
         return stopTrack(track)
       }
       if (run === null) return this.m.deviceRefused()
-      const again = kind === 'video' && !run ? this.#blurAgain() : undefined
+      const again = kind === 'video' && !run ? this.#effectAgain() : undefined
       if (again) this.#holdNewCamera(track, again)
       else {
         this.#publishDevice(kind, run?.track ?? track)
@@ -1384,12 +1386,12 @@ export default class MeetingCall
   }
 
   /** The blur that loads, or that is on, for an old camera: a new camera must get it again. */
-  #blurAgain(): 'light' | 'strong' | undefined {
-    return this.m.matches(Effect.Loading) ? this.m.wanted : this.#blurLevel
+  #effectAgain(): BackgroundChoice | undefined {
+    return this.m.matches(Effect.Loading) ? this.m.wanted : this.#effectNow
   }
 
   /** The new camera starts the blur `level` again, and the call sends no picture until then. */
-  #holdNewCamera(camera: MediaStreamTrack, level: 'light' | 'strong') {
+  #holdNewCamera(camera: MediaStreamTrack, level: BackgroundChoice) {
     const before = this.#ownTrack('video')
     this.#effectRun?.stop()
     this.#effectRun = undefined
@@ -1467,7 +1469,7 @@ export default class MeetingCall
       default:
         if (this.shareFailed) return this.texts.shareFailed
         if (this.deviceFailed) return this.texts.deviceFailed
-        if (this.effectFailed) return this.texts.effectFailed
+        if (this.effectFailed) return this.#startTexts.failed
         return this.transcriptFailed ? this.texts.transcriptFailed : null
     }
   }
@@ -1554,7 +1556,7 @@ export default class MeetingCall
     const status = [
       host ? texts.hostMark : '',
       muted ? texts.mutedMark : '',
-      this.#blurStarts(tile) ? texts.effectStarting : '',
+      this.#effectStarts(tile) ? this.#startTexts.starting : '',
     ].filter(Boolean)
     return {
       status: status.length > 0 ? status.join(' · ') : undefined,
@@ -1566,8 +1568,12 @@ export default class MeetingCall
     }
   }
 
-  /** True on the own camera tile while the blur starts. */
-  #blurStarts(tile: CallTile): boolean {
+  get #startTexts() {
+    return startTexts(this.texts, this.m.wanted)
+  }
+
+  /** True on the own camera tile while the background starts. */
+  #effectStarts(tile: CallTile): boolean {
     return tile.local && !tile.screen && this.m.matches(Effect.Loading)
   }
 
@@ -1661,10 +1667,11 @@ export default class MeetingCall
     return this.m.matches(Effect.Failed)
   }
 
-  /** The level of the blur that is on, or undefined. */
-  get #blurLevel(): 'light' | 'strong' | undefined {
+  /** The background that is on, or undefined. */
+  get #effectNow(): BackgroundChoice | undefined {
     if (this.m.matches(Effect.Light)) return 'light'
-    return this.m.matches(Effect.Strong) ? 'strong' : undefined
+    if (this.m.matches(Effect.Strong)) return 'strong'
+    return this.m.matches(Effect.Image) ? this.m.wanted : undefined
   }
 
   get background(): BackgroundModel | undefined {
@@ -1677,20 +1684,26 @@ export default class MeetingCall
         { id: 'off', label: texts.backgroundOff, icon: PERSON },
         { id: 'light', label: texts.blurLight, icon: BLUR_LIGHT },
         { id: 'strong', label: texts.blurStrong, icon: BACKGROUND },
+        ...(this.args.backgrounds ?? []).map(image => ({
+          id: imageChoice(image),
+          label: image.label,
+          icon: IMAGE,
+        })),
       ],
-      // While it loads or after a refusal, the level that the user wants: Off is then a change.
+      // While it loads or after a refusal, the background that the user wants: Off is then a change.
       value:
         (this.m.matches(Effect.Loading) || this.m.matches(Effect.Failed)
           ? this.m.wanted
-          : this.#blurLevel) ?? 'off',
+          : this.#effectNow) ?? 'off',
       choose: this.setBackground,
     }
   }
 
   setBackground = (id: string) => {
     const m = this.m
-    if (id === 'light' || id === 'strong') {
-      if (m.can.blur && id !== this.#blurLevel) m.blur(id)
+    const choice = knownChoice(id, this.args.backgrounds)
+    if (choice) {
+      if (m.can.blur && choice !== this.#effectNow) m.blur(choice)
     } else if (m.can.clearEffect) m.clearEffect()
     this.#keep()
   }
@@ -1699,9 +1712,10 @@ export default class MeetingCall
     if (this.m.wanted && this.m.can.blur) this.m.blur(this.m.wanted)
   }
 
-  /** Asks the engine for the blur, and gives its track to the call in place of the camera. */
-  async #startEffect(level: 'light' | 'strong') {
+  /** Asks the engine for the background, and gives its track to the call in place of the camera. */
+  async #startEffect() {
     const call = this.#call
+    const level = this.m.wanted
     const raw = this.#rawCamera ?? call.local('video')
     // A later choice, a new camera or the end of the view makes this request old.
     const old = () =>
@@ -1710,8 +1724,9 @@ export default class MeetingCall
       this.m.wanted !== level ||
       (this.#rawCamera ?? call.local('video')) !== raw
     try {
-      if (!raw || !this.args.videoEffect) throw new Error('The call has no camera or no engine.')
-      const run = await this.args.videoEffect.start(raw, level)
+      const { videoEffect, backgrounds } = this.args
+      if (!raw || !level || !videoEffect) throw new Error('The call has no camera or no engine.')
+      const run = await videoEffect.start(raw, backgroundOf(level, backgrounds))
       if (old()) return run.stop()
       const off = this.#videoOff()
       run.track.enabled = !off
@@ -1723,7 +1738,8 @@ export default class MeetingCall
       this.#rawCamera = raw
       this.#endHold()
       if (level === 'light') this.m.effectLight()
-      else this.m.effectStrong()
+      else if (level === 'strong') this.m.effectStrong()
+      else this.m.effectImage()
     } catch {
       if (old()) return
       // A refused change of level: the camera continues without the blur.
@@ -1763,11 +1779,12 @@ export default class MeetingCall
    * engine refuses (then the camera stops).
    */
   async #withEffect(track: MediaStreamTrack): Promise<VideoEffectRun | undefined | null> {
-    const level = this.#blurLevel
-    if (!level || !this.args.videoEffect) return undefined
+    const level = this.#effectNow
+    const { videoEffect, backgrounds } = this.args
+    if (!level || !videoEffect) return undefined
     try {
-      const run = await this.args.videoEffect.start(track, level)
-      if (this.#blurLevel === level) return run
+      const run = await videoEffect.start(track, backgroundOf(level, backgrounds))
+      if (this.#effectNow === level) return run
       // The user chose an other level or Off while it started: the camera goes on with no run.
       run.stop()
       return undefined
@@ -1890,7 +1907,7 @@ export default class MeetingCall
   #restore() {
     const kept = readView(this.args.store)
     if (kept.selfHidden) this.m.hideSelf()
-    const level = kept.effect
+    const level = knownChoice(kept.effect, this.args.backgrounds)
     const camera = this.args.call.local('video')
     if (!level || !camera || !this.args.videoEffect) return
     this.#holdCamera(camera)

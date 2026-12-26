@@ -1,4 +1,5 @@
-// The arithmetic of the blur: the size of the blur, and the alpha of the person from the mask.
+// The arithmetic of the background: the size of the blur, the part of an image that shows, and the
+// alpha of the person from the mask.
 
 /** The level of the blur that the user chooses. */
 export type BlurLevel = 'light' | 'strong'
@@ -6,6 +7,21 @@ export type BlurLevel = 'light' | 'strong'
 /** The radius of the blur in pixels, for a picture `height` pixels high. One pixel or more. */
 export function blurRadius(level: BlurLevel, height: number): number {
   return Math.max(1, Math.round(height * (level === 'strong' ? 0.03 : 0.01)))
+}
+
+/**
+ * The part of an image that fills a picture of `width` by `height` with no change of its shape: the
+ * middle of the image, as the left, the top, the width and the height of the part.
+ */
+export function coverPart(
+  imageWidth: number,
+  imageHeight: number,
+  width: number,
+  height: number,
+): [left: number, top: number, width: number, height: number] {
+  const scale = Math.min(imageWidth / width, imageHeight / height)
+  const [w, h] = [width * scale, height * scale]
+  return [(imageWidth - w) / 2, (imageHeight - h) / 2, w, h]
 }
 
 // Confidence below EDGE_LOW is the background, above EDGE_HIGH is the person.
