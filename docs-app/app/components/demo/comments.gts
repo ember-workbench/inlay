@@ -8,25 +8,11 @@ import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { modifier } from 'ember-modifier'
 import { Button, Icon } from '@ember-joinery/ember'
+import { initialsOf } from '@inlay-ts/ember'
 import type { Comment, CommentThread, DocComments } from './doc-comments.ts'
 import { focusOnce } from './focus-once.ts'
 import { CLOSE } from './icons.ts'
-
-/** The first letter of the first name and of the last name. */
-function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/)
-  const ends = words.length > 1 ? [words[0], words.at(-1)] : [words[0]]
-  return ends
-    .map(word => Array.from(word ?? '')[0] ?? '')
-    .join('')
-    .toUpperCase()
-}
-
-/** Dark or white text, the one that a person can read on `color`. */
-function inkOn(color: string): string {
-  const [r = 0, g = 0, b = 0] = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16))
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#0b1215' : '#ffffff'
-}
+import { inkOn } from './ink-on.ts'
 
 const MINUTE = 60_000
 
