@@ -1879,6 +1879,11 @@ body:has(.meet-page) {
 
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--meet-others, 0fr));
     grid-template-rows: auto var(--meet-row-large) var(--meet-row-others) var(--meet-row-page) auto;
+  }
+
+  /* The modes are over the top of the room, so the room keeps their place. A notice above the
+     people is then below the modes, and a finger can hit its control. */
+  .meet-main .demo-room:has(> .meet-layout[data-view]) {
     padding-block-start: 3.75rem;
   }
 
@@ -1886,8 +1891,8 @@ body:has(.meet-page) {
     --meet-row-others: 0;
   }
 
-  .meet-layout[data-panel='open'],
-  .meet-layout[data-view]:has(> .meet-doc[data-stage='true']) {
+  .meet-main .demo-room:has(> .meet-layout[data-panel='open']),
+  .meet-main .demo-room:has(> .meet-layout > .meet-doc[data-stage='true']) {
     padding-block-start: 0;
   }
 

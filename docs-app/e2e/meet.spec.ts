@@ -1601,6 +1601,11 @@ test.describe('a presentation', () => {
     await ben.getByRole('menuitem', { name: 'Look around' }).click()
     await expect(ben.locator('[data-test-meet-stage]')).toHaveCount(0)
     await expect(mode(ben, 'Workspace')).toBeVisible()
+    // The way back is below the modes, and above the people.
+    const back = await box(ben.locator('[data-test-meet-around]'))
+    const modes = await box(ben.getByRole('tablist', { name: 'Mode' }))
+    expect(back.y).toBeGreaterThanOrEqual(modes.y + modes.height)
+    expect(back.y + back.height).toBeLessThanOrEqual((await box(tiles(ben).first())).y + 1)
     await shot(ben, 'phone-look-around')
     await ben.getByRole('button', { name: 'Back to the presentation' }).click()
     await expect(ben.locator('[data-test-meet-stage-document]')).toBeVisible()
