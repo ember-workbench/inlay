@@ -1128,6 +1128,8 @@ test.describe('the state of the call', () => {
     await page.getByRole('button', { name: 'Start the poll' }).click()
     await mode(ben, 'Workspace').click()
     await ben.getByRole('radio', { name: /Monday/ }).click()
+    // The votes show to a person who voted.
+    await page.getByRole('radio', { name: /Friday/ }).click()
     const face = page.locator('[data-test-inlay-poll-face]')
     await expect(face.first()).toBeVisible()
     await expect(face.first()).toHaveText('BO')
