@@ -7,15 +7,15 @@ import '@ember-formwright/ember/theme.css'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { PresenceAwareness } from '@inlay-ts/core'
-import { Outline, Poll } from '@inlay-ts/ember'
+import { Poll } from '@inlay-ts/ember'
 import type { PollSignature } from '@inlay-ts/ember'
 import { formAnswers } from '@inlay-ts/formwright'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import { CodePane } from './code-app.gts'
+import { OutlinePane } from './outline-app.gts'
 import DemoRoom from './room.gts'
 
-const outlineOf = (handle: DocHandle) => openDoc(handle, 'outline')
 const pollOf = (handle: DocHandle) => openDoc(handle, 'poll')
 const formOf = (handle: DocHandle) =>
   formAnswers(openDoc(handle, 'form'), { read: get, write: set })
@@ -94,14 +94,8 @@ interface Pane {
   Element: HTMLElement
 }
 
-export const OutlinePane = <template>
-  <Outline
-    @records={{outlineOf @handle}}
-    @label='Outline of {{@name}}'
-    @awareness={{awarenessOf @handle}}
-    @readOnly={{@readOnly}}
-  />
-</template> satisfies TOC<Pane>
+// The meet page takes the Outline app from here.
+export { OutlinePane }
 
 /** Give it a name: `aria-label`, or `aria-labelledby`. */
 export const PollPane = <template>
@@ -138,11 +132,7 @@ export const FormPane = <template>
 export const OutlineDemo = <template>
   <DemoRoom @kind='outline' @seed={{seedOutline}} as |handle name|>
     <AppWindow @app='Outline' @handle={{handle}}>
-      <div class='demo-docs-desk'>
-        <div class='demo-docs-page demo-outline-page'>
-          <OutlinePane @handle={{handle}} @name={{name}} />
-        </div>
-      </div>
+      <OutlinePane @handle={{handle}} @name={{name}} />
     </AppWindow>
   </DemoRoom>
 </template>

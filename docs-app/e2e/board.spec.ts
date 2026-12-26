@@ -51,6 +51,32 @@ const colour = (locator: Locator, property: string) =>
 const near = (one: number[], two: number[]) =>
   one.every((channel, index) => Math.abs(channel - (two[index] ?? -999)) <= 3)
 
+/** The difference of light between two opaque colours, as WCAG 2 counts it: 1 to 21. */
+const contrast = (one: number[], two: number[]) => {
+  const light = (colour: number[]) => {
+    const [r = 0, g = 0, b = 0] = colour
+      .slice(0, 3)
+      .map(channel => channel / 255)
+      .map(channel => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [low = 0, high = 0] = [light(one), light(two)].sort((a, b) => a - b)
+  return (high + 0.05) / (low + 0.05)
+}
+
+/** The value of a token of Joinery on the board, as red, green, blue and alpha. */
+const token = (locator: Locator, name: string) =>
+  locator.evaluate((element, name) => {
+    const probe = element.appendChild(document.createElement('i'))
+    probe.style.color = `var(${name})`
+    const context = document.createElement('canvas').getContext('2d')
+    if (!context) throw new Error('The page has no canvas.')
+    context.fillStyle = getComputedStyle(probe).color
+    context.fillRect(0, 0, 1, 1)
+    probe.remove()
+    return [...context.getImageData(0, 0, 1, 1).data]
+  }, name)
+
 /** Opens the demo page and gives the boards of Ana and Ben. */
 async function demo(page: Page): Promise<[Locator, Locator]> {
   await page.goto('/demos/board')
@@ -225,15 +251,16 @@ test.describe('the board demo', () => {
     const selected = card(ben, 'Build the relay').locator('[data-test-inlay-board-card]')
     await expect(selected).toHaveAttribute('data-state', 'selected')
     await expect(selected.locator('[data-test-inlay-board-card-ring]')).toHaveText('Ana')
-    await expect(selected).toHaveCSS('outline-style', 'solid')
-    await expect(selected).toHaveCSS('outline-width', '2px')
-    await expect(selected).toHaveCSS('outline-offset', '1px')
+    // The ring is 2px at the edge of the card, as on the artboard, in the colour of Ana.
+    const ring = await selected.getAttribute('data-ring')
+    const [r, g, b] = [1, 3, 5].map(at => parseInt((ring ?? '').slice(at, at + 2), 16))
+    await expect(selected).toHaveCSS('box-shadow', `rgb(${r}, ${g}, ${b}) 0px 0px 0px 2px`)
   })
 
   test('a typed due date goes to the other pane only when it is complete', async ({ page }) => {
     const [ana, ben] = await demo(page)
     await card(ana, 'Record the demo video').click()
-    const field = page.getByRole('group', { name: 'Selected card of Ana' }).getByLabel('Due date')
+    const field = page.getByRole('group', { name: 'Selected card of Ana' }).getByLabel('Due')
     const due = (pane: Locator) =>
       card(pane, 'Record the demo video').locator('[data-test-inlay-board-card-due]')
     await field.focus()
@@ -262,19 +289,19 @@ test.describe('the board demo', () => {
   test('the lanes and the cards have the sizes of the design', async ({ page }) => {
     const [ana] = await demo(page)
     const todo = lane(ana, 'To do')
-    await expect(todo).toHaveCSS('border-radius', '14px')
-    await expect(todo).toHaveCSS('padding', '12px')
+    await expect(todo).toHaveCSS('border-radius', '0px')
+    await expect(todo).toHaveCSS('padding', '14px')
     await expect(todo).toHaveCSS('border-top-width', '0px')
     const item = card(ana, 'Ship the demos').locator('[data-test-inlay-board-card]')
-    await expect(item).toHaveCSS('border-radius', '10px')
+    await expect(item).toHaveCSS('border-radius', '8px')
     await expect(item).toHaveCSS('padding', '12px')
     await expect(item).toHaveCSS('border-top-width', '1px')
     await expect(item.locator('[data-test-inlay-board-card-title]')).toHaveCSS('font-size', '14px')
     await expect(item.locator('[data-test-inlay-board-card-assignee]')).toHaveCSS('width', '22px')
-    // The cards of a lane are 8px apart.
+    // The cards of a lane are 10px apart.
     const one = await box(card(ana, 'Ship the demos').locator('.lt-board-card'))
     const two = await box(card(ana, 'Record the demo video').locator('.lt-board-card'))
-    expect(Math.round(two.y - (one.y + one.height))).toBe(8)
+    expect(Math.round(two.y - (one.y + one.height))).toBe(10)
   })
 })
 
@@ -283,10 +310,14 @@ test.describe('the board demo in the dark scheme', () => {
     const [ana] = await demo(page)
     await expect(page.locator('html')).toHaveClass(/dark/)
     const item = card(ana, 'Ship the demos').locator('[data-test-inlay-board-card]')
-    // The design: the lane is #17171a, the card is #222227 and the text is #f4f4f5.
-    expect(near(await colour(lane(ana, 'To do'), 'background-color'), [23, 23, 26, 255])).toBe(true)
-    expect(near(await colour(item, 'background-color'), [34, 34, 39, 255])).toBe(true)
-    expect(near(await colour(item, 'color'), [244, 244, 245, 255])).toBe(true)
+    // The design: the lane and the text have the tokens of Joinery, as the page around them. A
+    // card is lighter than its lane.
+    const under = await colour(lane(ana, 'To do'), 'background-color')
+    const paper = await colour(item, 'background-color')
+    expect(near(under, await token(ana, '--card'))).toBe(true)
+    expect(near(await colour(item, 'color'), await token(ana, '--foreground'))).toBe(true)
+    expect(paper[0]).toBeGreaterThan(under[0] ?? 255)
+    expect(contrast(await colour(item, 'color'), paper)).toBeGreaterThanOrEqual(4.5)
     await pickUp(page, ana, 'Ship the demos')
     await moveBefore(page, ana, 'Build the relay')
     // The accent of Inlay in the dark scheme is #34d399.
@@ -311,14 +342,14 @@ test.describe('the board demo in the light scheme', () => {
     const [ana] = await demo(page)
     await expect(page.locator('html')).not.toHaveClass(/dark/)
     const item = card(ana, 'Ship the demos').locator('[data-test-inlay-board-card]')
-    // The design: the lane is #f1f1f3, the card is #fff, the border is #e4e4e7 and the text
-    // is #18181b.
-    expect(near(await colour(lane(ana, 'To do'), 'background-color'), [241, 241, 243, 255])).toBe(
-      true,
-    )
-    expect(near(await colour(item, 'background-color'), [255, 255, 255, 255])).toBe(true)
-    expect(near(await colour(item, 'border-top-color'), [228, 228, 231, 255])).toBe(true)
-    expect(near(await colour(item, 'color'), [24, 24, 27, 255])).toBe(true)
+    // The design: each colour is a token of Joinery, as the page around the board.
+    const under = await colour(lane(ana, 'To do'), 'background-color')
+    const paper = await colour(item, 'background-color')
+    expect(near(under, await token(ana, '--muted'))).toBe(true)
+    expect(near(paper, await token(ana, '--background'))).toBe(true)
+    expect(near(await colour(item, 'border-top-color'), await token(ana, '--border'))).toBe(true)
+    expect(near(await colour(item, 'color'), await token(ana, '--foreground'))).toBe(true)
+    expect(contrast(await colour(item, 'color'), paper)).toBeGreaterThanOrEqual(4.5)
     await pickUp(page, ana, 'Ship the demos')
     await moveBefore(page, ana, 'Build the relay')
     // The accent of Inlay in the light scheme is #047857.

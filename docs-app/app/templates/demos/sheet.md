@@ -6,9 +6,10 @@ Two people edit one Lattice sheet, as in an office suite. IronCalc computes the 
 
 1. Type a number in a cell of the sheet of Ana.
 2. The value and the totals change in the sheet of Ben.
-3. Drag the edge of a column header in the sheet of Ana. The column of Ben changes width while you drag.
-4. Drag the bottom edge of a row number. The row of Ben changes height while you drag.
-5. Type a new name in the file name field of Ana. The window of Ben shows the new name.
+3. Select cells, then use the tools for a number format, bold, italic, a fill and the side of the text. The cells change in the sheet of Ben.
+4. Drag the edge of a column header in the sheet of Ana. The column of Ben changes width while you drag.
+5. Drag the bottom edge of a row number. The row of Ben changes height while you drag.
+6. Type a new name in the file name field of Ana. The window of Ben shows the new name.
 
 ## Try it with a second person
 

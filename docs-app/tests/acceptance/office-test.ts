@@ -118,8 +118,9 @@ module('Acceptance | office demos', function (hooks) {
     await open('slides')
     await windowOf(ANA).press('New slide')
     await deckOf(BEN).titles.should.deep.equal(['Intro', 'Plan', 'Ship', 'Slide 4'])
-    await deckOf(ANA).choose('Slide 4')
+    // The new slide opens for Ana only.
     await deckOf(ANA).current.should.equal('Slide 4')
+    await deckOf(BEN).current.should.equal('Intro')
     await windowOf(ANA).field('Slide title').should.equal('Slide 4')
   })
 

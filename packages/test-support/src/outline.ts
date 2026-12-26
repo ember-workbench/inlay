@@ -4,9 +4,31 @@ import { InlayHarness } from './inlay-harness'
 /** One visible item of `<Inlay::Outline>`. */
 @Harness({ host: role('treeitem') })
 export class OutlineItemHarness extends InlayHarness {
-  /** The title of the item. */
+  /** The title of the item, or the text of its field while the person writes it. */
   async title(): Promise<string> {
+    const field = this.elementBy(testId('inlay-outline-field'))
+    if ((await field.count()) > 0) return (await field.inputValue()).trim()
     return (await this.elementBy(testId('inlay-outline-title')).text()).trim()
+  }
+
+  /** The first names of the other people who select the item. */
+  async people(): Promise<string[]> {
+    return (await this.elementBy(testId('inlay-outline-person')).texts()).map(name => name.trim())
+  }
+
+  /** Clicks the chevron: the item opens or closes. */
+  async toggle(): Promise<void> {
+    await this.elementBy(testId('inlay-outline-toggle')).click()
+  }
+
+  /** True when the item has a chevron: it has items inside. */
+  async hasToggle(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-outline-toggle')).count()) > 0
+  }
+
+  /** Clicks the title: the edit starts. */
+  async edit(): Promise<void> {
+    await this.elementBy(testId('inlay-outline-title')).click()
   }
 
   /** The level of the item: 1 under the root. */
@@ -17,7 +39,7 @@ export class OutlineItemHarness extends InlayHarness {
   /** The child count that a closed item shows, or null when it shows no count. */
   async childCount(): Promise<string | null> {
     const count = this.elementBy(testId('inlay-outline-count'))
-    return (await count.count()) === 0 ? null : (await count.text()).trim()
+    return (await count.count()) === 0 ? null : count.attribute('data-count')
   }
 
   /** True for the selected item: it has the tab stop of the tree. */
@@ -78,6 +100,22 @@ export class OutlineHarness extends InlayHarness {
   /** Presses `key` (for example `Tab`, `Shift+Tab` or `Alt+ArrowUp`) on the item `title`. */
   async press(title: string, key: string): Promise<void> {
     await (await this.item(title)).self.press(key)
+  }
+
+  /** The text of the field of the item in edit, or null when no item is in edit. */
+  async editing(): Promise<string | null> {
+    const field = this.elementBy(testId('inlay-outline-field'))
+    return (await field.count()) === 0 ? null : field.inputValue()
+  }
+
+  /** Types `text` in the field of the item in edit, in place of its text. */
+  async write(text: string): Promise<void> {
+    await this.elementBy(testId('inlay-outline-field')).fill(text)
+  }
+
+  /** Presses `key` in the field of the item in edit. */
+  async key(key: string): Promise<void> {
+    await this.elementBy(testId('inlay-outline-field')).press(key)
   }
 
   /** The visible item `title`. */
