@@ -48,20 +48,20 @@ function memoryMeeting(): Meeting {
 describe('the time texts', () => {
   it('say the day, the start, the end and the zone, as the setup page shows them', () => {
     expect(setupWhen('2027-01-14', '10:00', 45, 'America/New_York')).toBe(
-      'Thursday, January 14 · 10:00 AM to 10:45 AM Eastern',
+      'Thu Jan 14, 10:00 to 10:45 AM Eastern',
     )
     expect(setupWhen('2027-01-14', '11:30', 60, 'America/Los_Angeles')).toBe(
-      'Thursday, January 14 · 11:30 AM to 12:30 PM Pacific',
+      'Thu Jan 14, 11:30 AM to 12:30 PM Pacific',
     )
     expect(setupWhen('', '10:00', 45, 'America/New_York')).toBe('Set a date and a start time')
   })
 
   it('say the time as the room shows it', () => {
     expect(roomWhen({ start: '2027-01-14T10:00', minutes: 45, zone: 'America/New_York' })).toBe(
-      'Thursday 14 January · 10:00 to 10:45 AM Eastern',
+      'Thu Jan 14, 10:00 to 10:45 AM Eastern',
     )
     expect(roomWhen({ start: '2027-01-14T11:30', minutes: 60, zone: 'Europe/Paris' })).toBe(
-      'Thursday 14 January · 11:30 AM to 12:30 PM Europe/Paris',
+      'Thu Jan 14, 11:30 AM to 12:30 PM Central European',
     )
     expect(roomWhen({})).toBe('')
   })
@@ -69,7 +69,7 @@ describe('the time texts', () => {
 
 describe('SetupDraft', () => {
   it('adds the minutes of the agenda and compares them with the length', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.setMinutes(45)
     draft.addAgendaItem('Review', 10)
     draft.addAgendaItem('Hiring', 15)
@@ -85,7 +85,7 @@ describe('SetupDraft', () => {
   })
 
   it('links a document of the library, or makes a new one, and removes it', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.linkDocument(LIBRARY[0]!)
     draft.newDocument('board', 'Denver office options')
     expect(draft.documents.map(({ kind, title, source }) => [kind, title, source])).toEqual([
@@ -98,7 +98,7 @@ describe('SetupDraft', () => {
   })
 
   it('takes a livery from a drop, with the role of each colour', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.dropColours(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
     expect(draft.livery).toEqual(ACME_LEGAL_LIVERY)
     expect(dropRoles(draft.roles)).toEqual([
@@ -111,7 +111,7 @@ describe('SetupDraft', () => {
 
 describe('the minutes of an agenda item of the draft', () => {
   it('are the default when they are not a whole number over 0, so the room can open', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
     await agent.answer('Standup tomorrow at 9. Agenda: intros 0 min, demo 10', draft)
     draft.addAgendaItem('End', 2.5)
@@ -124,13 +124,13 @@ describe('the minutes of an agenda item of the draft', () => {
 
 describe('the livery of the draft', () => {
   it('takes the whole first character of the brand as the mark', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.setBrand('🚀 Rocket')
     expect(draft.livery.mark).toBe('🚀')
   })
 
   it('changes the brand, the mark and the tenant together, and forgets the sample', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.dropColours([], ACME_LEGAL_LIVERY)
     draft.sample = 'acme'
     draft.setBrand('Harbour Dental')
@@ -143,7 +143,7 @@ describe('the livery of the draft', () => {
   })
 
   it('keeps a brand name of up to ROOM_BRAND_LIMIT characters, as a room can keep it', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.setBrand('A'.repeat(ROOM_BRAND_LIMIT + 10))
     expect(draft.livery.brand).toHaveLength(ROOM_BRAND_LIMIT)
   })
@@ -154,7 +154,7 @@ describe('the livery of the draft', () => {
   })
 
   it('changes a colour, the corners and the font, and the roles follow the livery', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.dropColours(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
     draft.setColour('accent', '#B7791F')
     draft.setRadius('14px')
@@ -169,7 +169,7 @@ describe('the livery of the draft', () => {
   })
 
   it('takes pasted hex codes once each, and resets to the default', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     expect(draft.pasteColours('no codes')).toBe(false)
     expect(draft.pasteColours('#0e7490, #0B1720 and #0e7490')).toBe(true)
     expect(draft.colours).toEqual(['#0e7490', '#0b1720'])
@@ -182,7 +182,7 @@ describe('the livery of the draft', () => {
 
 describe('liveryNote', () => {
   it('says what the agent did with the colours, as the design says it', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.dropColours(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
     expect(liveryNote(draft.livery, draft.roles)).toBe(
       'I read 3 colours. #1e3a5f is the accent, because white text on it passes the contrast check. I did not use 1 colour: text on it is hard to read. I made the text and tile colours from these. Change each one in the form.',
@@ -203,7 +203,7 @@ describe('textsFromDefault', () => {
 
 describe('ScriptedSetupAgent', () => {
   it('asks the five questions of the design, and fills the draft from the answers', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ library: LIBRARY, today: '2026-12-17' })
     expect(agent.transcript.map(entry => entry.text)).toEqual([SETUP_INTRO])
     expect(agent.question()).toBe('What is the name of the meeting?')
@@ -246,7 +246,7 @@ describe('ScriptedSetupAgent', () => {
   })
 
   it('reads a whole meeting from one message, and asks only for what is missing', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
     await agent.answer(
       "Joe's test meeting, 9 pm today for an hour. Agenda: intros 10 min, the demo 30, questions 20. Open a board for notes.",
@@ -280,7 +280,7 @@ describe('ScriptedSetupAgent', () => {
   })
 
   it('reads a date with a typing error, and asks for the part of the time that is missing', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
     await agent.answer('Weekly sync', draft)
     await agent.answer('Dev 19th 2026', draft)
@@ -292,7 +292,7 @@ describe('ScriptedSetupAgent', () => {
   })
 
   it('gives a hint when it finds no time, and the question stays', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
     await agent.answer('Weekly sync', draft)
     await agent.answer('Soon', draft)
@@ -303,7 +303,7 @@ describe('ScriptedSetupAgent', () => {
   })
 
   it('skips a question that the person says no to', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
     await agent.answer('Weekly sync tomorrow at 10 for 30 minutes', draft)
     expect(agent.question()).toBe('What is on the agenda? Paste a list, or drop a document.')
@@ -318,7 +318,7 @@ describe('ScriptedSetupAgent', () => {
   })
 
   it('changes a field after the interview', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
     await agent.answer(
       'Weekly sync tomorrow at 10 for 30 minutes. Agenda: news. Add a poll.',
@@ -338,7 +338,7 @@ describe('ScriptedSetupAgent', () => {
   })
 
   it('takes hex codes that the person types as a drop', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-17' })
     for (const answer of DESIGN_ANSWERS) await agent.answer(answer, draft)
     await agent.answer('#0e7490 and #0b1720', draft)
@@ -349,7 +349,7 @@ describe('ScriptedSetupAgent', () => {
 
   it('says what it did with each answer', async () => {
     const agent = new ScriptedSetupAgent({ library: LIBRARY, today: '2026-12-19' })
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const said = async (text: string) => {
       const before = agent.transcript.length
       await agent.answer(text, draft)
@@ -403,7 +403,7 @@ describe('ScriptedSetupAgent', () => {
   })
 
   it('does not read a site: it asks for hex codes', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-17' })
     for (const answer of DESIGN_ANSWERS) await agent.answer(answer, draft)
     await agent.answer('acme.example', draft)
@@ -419,7 +419,7 @@ describe('ScriptedSetupAgent', () => {
 
 describe('openRoom', () => {
   it('writes the title, the time, the agenda with minutes and the documents', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ library: LIBRARY, today: '2026-12-17' })
     for (const answer of DESIGN_ANSWERS) await agent.answer(answer, draft)
     draft.dropColours([], ACME_LEGAL_LIVERY)
@@ -459,7 +459,7 @@ describe('openRoom', () => {
   })
 
   it('makes no document and writes nothing when the livery is not one that a room keeps', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.setName('Standup')
     draft.newDocument('board', 'Notes')
     draft.livery = { ...draft.livery, radius: '99px' }
@@ -479,7 +479,7 @@ describe('openRoom', () => {
   })
 
   it('writes no time when the draft has no date', async () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.setName('Standup')
     draft.setDate('')
     const meeting = memoryMeeting()
@@ -487,7 +487,7 @@ describe('openRoom', () => {
       host: 'ana',
       createDocument: () => Promise.resolve('x'),
     })
-    expect(meeting.info()).toEqual({ title: 'Standup', tenant: 'meetings' })
+    expect(meeting.info()).toEqual({ title: 'Standup', tenant: 'inlay' })
   })
 })
 

@@ -246,7 +246,7 @@ test.describe('the whiteboard in a meeting', () => {
   async function join(page: Page, name: string): Promise<void> {
     await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
     await page.getByLabel('Your name').fill(name)
-    await page.getByRole('button', { name: 'Join now' }).click()
+    await page.getByRole('button', { name: 'Join' }).click()
     await expect(page.locator('[data-test-inlay-meeting-call]')).toHaveAttribute(
       'data-state',
       'connected',
@@ -256,7 +256,7 @@ test.describe('the whiteboard in a meeting', () => {
   /** A host with a new whiteboard in the workspace, and a guest who has it open. */
   async function meeting(page: Page, browser: Browser): Promise<[Locator, Locator, Page]> {
     await page.goto(`/meet?relay=${RELAY}`)
-    await page.getByRole('button', { name: 'Start a room' }).click()
+    await page.getByRole('button', { name: 'Start now' }).click()
     await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
     await join(page, 'Ada')
     await page.getByRole('tab', { name: 'Workspace', exact: true }).click()

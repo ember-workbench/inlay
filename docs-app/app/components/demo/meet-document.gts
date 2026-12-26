@@ -129,6 +129,9 @@ export const MEET_KINDS: readonly MeetKind[] = [
 export const meetKind = (id: string): MeetKind | undefined =>
   MEET_KINDS.find(kind => kind.id === id)
 
+/** The name of a kind, for example `Board`. */
+export const kindTitle = (id: string): string => meetKind(id)?.title ?? 'Document'
+
 export const kindIcon = (id: string): IconNode => meetKind(id)?.icon ?? BOARD
 
 const lower = (text: string) => text.toLowerCase()
@@ -144,7 +147,7 @@ export const MeetStart = <template>
           aria-label='New {{lower kind.title}}'
           {{on 'click' (fn @onStart kind.id)}}
         >
-          <span class='meet-start-icon'><Icon @icon={{kind.icon}} @size={{24}} /></span>
+          <span class='meet-start-icon'><Icon @icon={{kind.icon}} @size={{28}} /></span>
           <span class='meet-start-name'>{{kind.title}}</span>
           <span class='meet-start-hint'>{{kind.hint}}</span>
         </button>

@@ -113,6 +113,8 @@ module('Acceptance | the meet page | a poll', function (hooks) {
   })
 
   hooks.afterEach(() => {
+    // The page keeps the name of the person for the next visit.
+    window.localStorage.removeItem('inlay-meet-name')
     window.sessionStorage.clear()
     delete (globalThis as Record<string, unknown>)['JOINERY_DEVICE_POSTURE']
     window.dispatchEvent(new Event('resize'))

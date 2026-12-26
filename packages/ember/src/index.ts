@@ -50,12 +50,16 @@ export { default as MeetingCall } from './components/inlay/meeting-call.gts'
 export { MeetingDeviceMenu, MeetingMoreMenu } from './components/inlay/meeting-call.gts'
 export type {
   BackgroundModel,
+  DeviceMenuChoice,
   DeviceMenuModel,
   MoreItem,
 } from './components/inlay/meeting-call.gts'
 export type {
   MeetingCallControls,
+  MeetingCallNotice,
+  MeetingCallNoticeKind,
   MeetingCallMark,
+  PeerMedia,
   MeetingCallSignature,
 } from './components/inlay/meeting-call.gts'
 export { default as MeetingPanel } from './components/inlay/meeting-panel.gts'
@@ -73,6 +77,7 @@ export {
   DEFAULT_CAMERA_QUALITY,
   cameraSize,
   deviceOptions,
+  initials,
   isCameraQuality,
   meetingTexts,
   REACTION_SYMBOLS,

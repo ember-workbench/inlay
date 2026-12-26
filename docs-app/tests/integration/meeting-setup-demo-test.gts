@@ -28,6 +28,6 @@ module('Integration | the meeting setup demo', function (hooks) {
     await room.text.should.contain('Review of Q4 numbers')
     const header = new MeetingHeaderHarness(ember())
     await header.title.should.equal('Q1 planning')
-    await header.when.should.equal('Thursday 14 January · 10:00 to 10:45 AM Eastern')
+    await header.when.should.equal('Thu Jan 14, 10:00 to 10:45 AM Eastern')
   })
 })

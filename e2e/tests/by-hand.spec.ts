@@ -18,7 +18,6 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await expect(setup.field('Name')).toHaveValue('Q1 planning')
   await expectLine(test(setup.preview, 'inlay-setup-room-title'), 'Q1 planning')
   await expectLine(test(setup.root, 'inlay-setup-crumb'), 'Q1 planning')
-  await expectLine(test(setup.root, 'inlay-setup-tab'), 'Browser tab: Q1 planning · Meetings')
 
   // The time.
   const when = test(setup.preview, 'inlay-setup-when')
@@ -26,45 +25,43 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await setup.field('Date').fill('2027-01-14')
   await setup.field('Start').fill('10:00')
   await expect(setup.field('Length')).toHaveValue('30')
-  await expectLine(when, 'Thursday, January 14 · 10:00 AM to 10:30 AM Eastern')
+  await expectLine(when, 'Thu Jan 14, 10:00 to 10:30 AM Eastern')
   await setup.field('Length').selectOption({ label: '45 minutes' })
-  await setup.field('Time zone').selectOption({ label: 'Pacific (Los Angeles)' })
-  await expectLine(when, 'Thursday, January 14 · 10:00 AM to 10:45 AM Pacific')
+  await setup.chooseZone('Los Angeles')
+  await expectLine(when, 'Thu Jan 14, 10:00 to 10:45 AM Pacific')
 
   // The agenda: Enter in the field adds an item, and so does the button.
   const total = test(setup.form, 'inlay-setup-total')
-  const fit = test(setup.form, 'inlay-setup-fit')
   const previewAgenda = test(setup.preview, 'inlay-setup-room-agenda')
-  await expectLine(total, '0 of 45 min')
-  await expectLine(fit, '45 min free')
-  await expectLine(previewAgenda, '0 items · 0 min')
+  await expectLine(total, '0 of 45 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
+  await expect(previewAgenda).toHaveCount(0)
   const item = setup.field('New agenda item')
   await item.fill('Review of Q4 numbers')
   await item.press('Enter')
   await expect(item).toHaveValue('')
   await item.fill('Hiring plan')
-  await setup.form.getByRole('button', { name: 'Add, 5 min' }).click()
+  await setup.form.getByRole('button', { name: 'Add the agenda item' }).click()
   await item.fill('Next steps')
   await item.press('Enter')
   await expect
     .poll(() => setup.agenda())
     .toEqual(['Review of Q4 numbers, 5 min', 'Hiring plan, 5 min', 'Next steps, 5 min'])
-  await expectLine(total, '15 of 45 min')
-  await expectLine(fit, '30 min free')
-  await expectLine(previewAgenda, '3 items · 15 min')
-  await expectLines(test(setup.preview, 'inlay-setup-room-item'), [
-    'Review of Q4 numbers 5 min',
-    'Hiring plan 5 min',
-    'Next steps 5 min',
-  ])
+  await expectLine(total, '15 of 45 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
+  await expectLine(previewAgenda, '3 items, 15 min')
+  await expectLine(
+    test(setup.preview, 'inlay-setup-room-items'),
+    'Review of Q4 numbers, Hiring plan, Next steps',
+  )
 
   await setup.form.getByRole('button', { name: 'Remove the agenda item Hiring plan' }).click()
   await expect
     .poll(() => setup.agenda())
     .toEqual(['Review of Q4 numbers, 5 min', 'Next steps, 5 min'])
-  await expectLine(total, '10 of 45 min')
-  await expectLine(fit, '35 min free')
-  await expectLine(previewAgenda, '2 items · 10 min')
+  await expectLine(total, '10 of 45 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
+  await expectLine(previewAgenda, '2 items, 10 min')
 
   // An empty item is not added.
   await item.fill('   ')
@@ -73,12 +70,10 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
 
   // A shorter meeting: the total follows the length.
   await setup.field('Length').selectOption({ label: '30 minutes' })
-  await expectLine(total, '10 of 30 min')
-  await expectLine(fit, '20 min free')
+  await expectLine(total, '10 of 30 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
 
   // The documents: new documents of two kinds, and one removed.
-  const previewDocuments = test(setup.preview, 'inlay-setup-room-document')
-  await expect(previewDocuments).toHaveCount(0)
   await setup.field('Kind of the new document').selectOption({ label: 'Sheet' })
   await setup.field('Title of the new document').fill('Q4 numbers')
   await setup.form.getByRole('button', { name: 'Add', exact: true }).click()
@@ -87,13 +82,10 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await setup.field('Title of the new document').press('Enter')
   await expect
     .poll(() => setup.documents())
-    .toEqual(['Sheet Q4 numbers, New', 'Poll Where to meet, New'])
-  await expectLines(previewDocuments, ['Q4 numbers Sheet', 'Where to meet Poll'])
-  await expect(setup.preview).toContainText('2 ready to open')
+    .toEqual(['Sheet Q4 numbers, new', 'Poll Where to meet, new'])
 
   await setup.form.getByRole('button', { name: 'Remove the document Where to meet' }).click()
-  await expect.poll(() => setup.documents()).toEqual(['Sheet Q4 numbers, New'])
-  await expectLines(previewDocuments, ['Q4 numbers Sheet'])
+  await expect.poll(() => setup.documents()).toEqual(['Sheet Q4 numbers, new'])
 
   // By hand and back: the interview shows again, with no form, and the draft stays.
   await setup.mode('With the agent').click()
@@ -118,8 +110,7 @@ it('the host links an existing document by hand, and the room has it', async ({ 
   await expect.poll(options).toEqual(['Sheet: Q4 numbers', 'Slides: Hiring plan'])
   await link.selectOption({ label: 'Slides: Hiring plan' })
   await linkButton.click()
-  await expect.poll(() => setup.documents()).toEqual(['Slides Hiring plan, Linked'])
-  await expectLines(test(setup.preview, 'inlay-setup-room-document'), ['Hiring plan Slides'])
+  await expect.poll(() => setup.documents()).toEqual(['Slides Hiring plan, linked'])
   // A linked document is not in the list again.
   await expect.poll(options).toEqual(['Sheet: Q4 numbers'])
 
@@ -130,7 +121,7 @@ it('the host links an existing document by hand, and the room has it', async ({ 
   await linkButton.click()
   await expect
     .poll(() => setup.documents())
-    .toEqual(['Slides Hiring plan, Linked', 'Board Notes, New', 'Sheet Q4 numbers, Linked'])
+    .toEqual(['Slides Hiring plan, linked', 'Board Notes, new', 'Sheet Q4 numbers, linked'])
   await expect(link).toHaveCount(0)
   await expect(linkButton).toHaveCount(0)
 

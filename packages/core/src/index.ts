@@ -25,6 +25,7 @@ export {
   CHAT_LIMIT,
   Meeting,
   MEETING_MAPS,
+  PERSON_COLOURS,
   REACTION_MS,
   REACTIONS,
   REQUEST_TYPES,
@@ -95,6 +96,7 @@ export {
   CONTRAST_LIMIT,
   contrast,
   DEFAULT_LIVERY,
+  hasDefaultLook,
   hexColour,
   luminance,
   mixColours,
@@ -124,6 +126,8 @@ export {
   SETUP_DOCUMENT_KINDS,
   SETUP_ZONES,
 } from './setup-agent'
+export { browserZone, isTimeZone, timeZone, timeZones, zoneShort } from './zones'
+export type { TimeZone } from './zones'
 export type {
   AgentDocument,
   AgentDraft,

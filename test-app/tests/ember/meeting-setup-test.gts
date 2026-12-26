@@ -70,7 +70,6 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
           @library={{SETUP_LIBRARY}}
           @sample={{sample}}
           @mode={{mode}}
-          @hostName="Ana Lima"
         />
       </template>,
     )
@@ -86,8 +85,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.sample.should.equal('acme')
     await setup.summary.should.deep.equal([
       'Name Q1 planning',
-      'When Thursday, January 14 · 10:00 AM to 10:45 AM Eastern',
-      'Agenda Review of Q4 numbers 10 min Hiring plan 15 min Budget for the Denver office 15 min Next steps 5 min 45 of 45 min · Fits',
+      'When Thu Jan 14, 10:00 to 10:45 AM Eastern',
+      'Agenda Review of Q4 numbers 10 min Hiring plan 15 min Budget for the Denver office 15 min Next steps 5 min 45 of 45 min planned',
       'Documents Sheet: Q4 numbers Linked Slides: Hiring plan Linked Board: Denver office options New',
       'Colours Acme Legal',
     ])
@@ -107,9 +106,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       'Slides: Hiring plan Linked',
       'Board: Denver office options New',
     ])
-    await setup.tab.should.equal('Browser tab: Q1 planning · Acme Legal')
-    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 10:45 AM Eastern')
-    await setup.previewAgenda.should.equal('4 items · 45 min')
+    await setup.when.should.equal('Thu Jan 14, 10:00 to 10:45 AM Eastern')
+    await setup.previewAgenda.should.equal('4 items, 45 min')
     await a11yAuditChecked()
     await setup.backToConversation()
     await setup.step.should.equal('talk')
@@ -123,51 +121,30 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.date.should.equal('2027-01-14')
     await setup.start.should.equal('10:00')
     await setup.length.should.equal('45 minutes')
-    await setup.zone.should.equal('Eastern (New York)')
-    await setup.total.should.equal('45 of 45 min')
-    await setup.fit.should.equal('Fits')
+    await setup.zone.should.equal('Eastern, New York')
+    await setup.total.should.equal('45 of 45 min planned')
+    await setup.fit.should.equal('fits')
     await setup.documents.should.deep.equal([
-      'Sheet Q4 numbers, Linked',
-      'Slides Hiring plan, Linked',
-      'Board Denver office options, New',
+      'Sheet Q4 numbers, linked',
+      'Slides Hiring plan, linked',
+      'Board Denver office options, new',
     ])
     await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
     await setup.corners.should.equal('Slight, 3 px')
     await setup.font.should.equal('Georgia, serif')
-    await setup.checks.should.deep.equal([
-      'Text on accent 11.5:1 passes',
-      'Text on background 14.8:1 passes',
-    ])
+    await setup.checks.should.deep.equal(['White on the main colour is easy to read, 11.5 to 1.'])
     await setup.drops.should.deep.equal([
       '#1e3a5f Accent: buttons and marks',
       '#b7791f Not used. White text on it is 3.6:1, under 4.5:1.',
       '#fbf8f3 Background',
     ])
-    await setup.tab.should.equal('Browser tab: Q1 planning · Acme Legal')
     await setup.brand.should.equal('Acme Legal')
-    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 10:45 AM Eastern')
-    await setup.previewAgenda.should.equal('4 items · 45 min')
-    await setup.previewDocuments.should.deep.equal([
-      'Q4 numbers Sheet',
-      'Hiring plan Slides',
-      'Denver office options Board',
-    ])
-    await setup.themeFile.should.deep.equal([
-      '/* livery/acme-legal.css · tenant acme-legal */',
-      ':root {',
-      '--inlay-meeting-accent: #1e3a5f;',
-      '--inlay-meeting-accent-foreground: #ffffff;',
-      '--inlay-meeting-background: #fbf8f3;',
-      '--inlay-meeting-foreground: #1b2430;',
-      '--inlay-meeting-tile: #ece6da;',
-      '--inlay-meeting-radius: 3px;',
-      '--inlay-meeting-font: Georgia, serif;',
-      '}',
-    ])
+    await setup.when.should.equal('Thu Jan 14, 10:00 to 10:45 AM Eastern')
+    await setup.previewAgenda.should.equal('4 items, 45 min')
     await a11yAuditChecked()
   })
 
-  test('each sample drop changes the tokens, the pills, the preview and the theme file', async function () {
+  test('each sample drop changes the tokens, the contrast and the preview', async function () {
     const { setup } = await showDesign()
     await setup.pickSample('Tidewater Clinic')
     await setup.sample.should.equal('tidewater')
@@ -180,16 +157,11 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.corners.should.equal('Round, 14 px')
     await setup.font.should.equal('The system sans')
     await setup.checks.should.deep.equal([
-      `Text on accent ${ratio('#ffffff', '#0e7490')}:1 passes`,
-      `Text on background ${ratio('#e6f1f4', '#0b1720')}:1 passes`,
+      `White on the main colour is easy to read, ${ratio('#ffffff', '#0e7490')} to 1.`,
     ])
     await setup.drops.should.deep.equal(['#0e7490 Accent: buttons and marks', '#0b1720 Background'])
     await setup.previewToken('--inlay-meeting-accent').should.equal('#0e7490')
     await setup.previewToken('--inlay-meeting-radius').should.equal('14px')
-    await setup.tab.should.equal('Browser tab: Q1 planning · Tidewater Clinic')
-    await setup.themeFile.should.contain(
-      '/* livery/tidewater-clinic.css · tenant tidewater-clinic */',
-    )
 
     await setup.chooseMode('With the agent')
     await setup.pickSample('No colours')
@@ -200,8 +172,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.chooseMode('By hand')
     await setup.tokens.should.deep.equal(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
     await setup.drops.should.deep.equal([])
-    await setup.brand.should.equal('Meetings')
-    await setup.themeFile.should.contain('--inlay-meeting-font: system-ui, sans-serif;')
+    await setup.brand.should.be.null()
+    await setup.look.should.equal('Inlay default')
 
     await setup.chooseMode('With the agent')
     const notes = (await setup.agentTexts()).length
@@ -212,7 +184,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.tokens.should.deep.equal(['#1e3a5f', '#ffffff', '#fbf8f3', '#1b2430', '#ece6da'])
   })
 
-  test('by hand: the livery card changes the brand, the colours, the corners and the font', async function () {
+  test('by hand: the look changes the brand, the colours, the corners and the font', async function () {
     const { setup } = await showDesign()
     await setup.mode.should.equal('agent')
     await setup.chooseMode('By hand')
@@ -222,13 +194,10 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
 
     await setup.fillBrand('Harbour Dental')
     await setup.sample.should.be.null()
-    await setup.tab.should.equal('Browser tab: Q1 planning · Harbour Dental')
-    await setup.themeFile.should.contain('/* livery/harbour-dental.css · tenant harbour-dental */')
 
     await setup.setColour('Accent', '#b7791f')
     await setup.checks.should.deep.equal([
-      `Text on accent ${ratio('#ffffff', '#b7791f')}:1 fails`,
-      'Text on background 14.8:1 passes',
+      `White on the main colour is hard to read, ${ratio('#ffffff', '#b7791f')} to 1.`,
     ])
     await setup.drops.should.contain(`#1e3a5f Not used. The livery has one accent only.`)
     await setup.drops.should.contain('#b7791f Accent: buttons and marks')
@@ -236,8 +205,6 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
 
     await setup.chooseCorners('Square, 0 px')
     await setup.chooseFont('The system sans')
-    await setup.themeFile.should.contain('--inlay-meeting-radius: 0px;')
-    await setup.themeFile.should.contain('--inlay-meeting-font: system-ui, sans-serif;')
     await setup.previewToken('--inlay-meeting-radius').should.equal('0px')
 
     await setup.pasteColours('#0e7490, #0b1720')
@@ -252,7 +219,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
 
     await setup.resetLivery()
     await setup.tokens.should.deep.equal(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
-    await setup.brandName.should.equal('Meetings')
+    await setup.brandName.should.equal('Inlay')
     await setup.drops.should.deep.equal([])
 
     await setup.chooseMode('With the agent')
@@ -260,29 +227,49 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await a11yAuditChecked()
   })
 
+  test('by hand, the look is one line, and Change shows its fields', async function () {
+    const draft = new SetupDraft({ zone: 'America/New_York' })
+    await render(<template><MeetingSetup @draft={{draft}} /></template>)
+    const setup = new MeetingSetupHarness(ember())
+    await setup.look.should.equal('Inlay default')
+    await setup.lookIsOpen.should.be.false()
+    await setup.toggleLook()
+    await setup.lookIsOpen.should.be.true()
+    await a11yAuditChecked()
+    await setup.fillBrand('Acme Legal')
+    await setup.look.should.equal('Acme Legal')
+    await setup.brand.should.equal('Acme Legal')
+    // A text that is hard to read on the background is a line of its own.
+    await setup.setColour('Text', '#e0e0e0')
+    await setup.checks.should.contain(
+      `The text on the background is hard to read, ${ratio('#e0e0e0', '#ffffff')} to 1.`,
+    )
+    await setup.toggleLook()
+    await setup.lookIsOpen.should.be.false()
+  })
+
   test('by hand, the host links an existing document of the library', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await render(<template><MeetingSetup @draft={{draft}} @library={{SETUP_LIBRARY}} /></template>)
     const setup = new MeetingSetupHarness(ember())
     await setup.hasLinkControl.should.be.true()
     await setup.linkOptions.should.deep.equal(['Sheet: Q4 numbers', 'Slides: Hiring plan'])
     await setup.linkDocument('Slides: Hiring plan')
-    await setup.documents.should.deep.equal(['Slides Hiring plan, Linked'])
-    await setup.previewDocuments.should.deep.equal(['Hiring plan Slides'])
+    await setup.documents.should.deep.equal(['Slides Hiring plan, linked'])
     // A document that is in the meeting is not in the list again.
     await setup.linkOptions.should.deep.equal(['Sheet: Q4 numbers'])
     await a11yAuditChecked()
   })
 
   test('without a library, the form has no link control', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
     const setup = new MeetingSetupHarness(ember())
     await setup.hasLinkControl.should.be.false()
   })
 
   test('with @maxDocuments, the form takes no more documents than a room keeps', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await render(<template><MeetingSetup @draft={{draft}} @maxDocuments={{2}} /></template>)
     const setup = new MeetingSetupHarness(ember())
     await setup.documentLimit.should.be.null()
@@ -303,7 +290,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('with @onBack, the header shows Back in place of the brand, for a page that has its own', async function (assert) {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     let left = 0
     const back = () => left++
     await render(<template><MeetingSetup @draft={{draft}} @onBack={{back}} /></template>)
@@ -335,7 +322,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('without @onBack, the header shows the brand and no Back', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
     const setup = new MeetingSetupHarness(ember())
     await setup.hasBrand.should.be.true()
@@ -368,7 +355,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('Save the draft shows only when the host gives @onSaveDraft', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const save = () => {}
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
     const setup = new MeetingSetupHarness(ember())
@@ -378,7 +365,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('with no agent, the page works by hand only', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await render(<template><MeetingSetup @draft={{draft}} /></template>)
     const setup = new MeetingSetupHarness(ember())
     await setup.mode.should.equal('hand')
@@ -392,8 +379,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.tokens.should.contain('#0e7490')
     await setup.sample.should.be.null()
     await setup.previewTitle.should.equal('Standup')
-    await setup.when.should.equal('Thursday, January 14 · 9:30 AM to 10:00 AM Eastern')
-    await setup.total.should.equal('5 of 30 min')
+    await setup.when.should.equal('Thu Jan 14, 9:30 to 10:00 AM Eastern')
+    await setup.total.should.equal('5 of 30 min planned')
     await a11yAuditChecked()
   })
 
@@ -407,32 +394,32 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
       'Next steps, 5 min',
       'Questions, 5 min',
     ])
-    await setup.total.should.equal('50 of 45 min')
-    await setup.fit.should.equal('Over by 5 min')
-    await setup.previewAgenda.should.equal('5 items · 50 min')
+    await setup.total.should.equal('50 of 45 min, 5 over')
+    await setup.fit.should.equal('over')
+    await setup.previewAgenda.should.equal('5 items, 50 min')
     await setup.chooseLength('60 minutes')
-    await setup.total.should.equal('50 of 60 min')
-    await setup.fit.should.equal('10 min free')
-    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 11:00 AM Eastern')
+    await setup.total.should.equal('50 of 60 min planned')
+    await setup.fit.should.equal('free')
+    await setup.when.should.equal('Thu Jan 14, 10:00 to 11:00 AM Eastern')
     await setup.removeAgendaItem('Hiring plan')
-    await setup.total.should.equal('35 of 60 min')
-    await setup.previewItems.should.have.length(4)
+    await setup.total.should.equal('35 of 60 min planned')
+    await setup.previewItems.should.equal(
+      'Review of Q4 numbers, Budget for the Denver office, Next steps, Questions',
+    )
 
     await setup.addDocument('Poll', 'Where to meet')
-    await setup.documents.should.contain('Poll Where to meet, New')
-    await setup.previewDocuments.should.contain('Where to meet Poll')
+    await setup.documents.should.contain('Poll Where to meet, new')
     await setup.removeDocument('Q4 numbers')
     await setup.documents.should.deep.equal([
-      'Slides Hiring plan, Linked',
-      'Board Denver office options, New',
-      'Poll Where to meet, New',
+      'Slides Hiring plan, linked',
+      'Board Denver office options, new',
+      'Poll Where to meet, new',
     ])
 
     await setup.fillName('Q1 planning, second round')
     await setup.previewTitle.should.equal('Q1 planning, second round')
-    await setup.tab.should.equal('Browser tab: Q1 planning, second round · Acme Legal')
-    await setup.chooseZone('Pacific (Los Angeles)')
-    await setup.when.should.equal('Thursday, January 14 · 10:00 AM to 11:00 AM Pacific')
+    await setup.chooseZone('Los Angeles')
+    await setup.when.should.equal('Thu Jan 14, 10:00 to 11:00 AM Pacific')
   })
 
   test('an agenda item and a document with the same title have remove buttons with different names', async function () {
@@ -440,8 +427,8 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     const { setup } = await showDesign('acme', 'hand')
     await setup.removeDocument('Hiring plan')
     await setup.documents.should.deep.equal([
-      'Sheet Q4 numbers, Linked',
-      'Board Denver office options, New',
+      'Sheet Q4 numbers, linked',
+      'Board Denver office options, new',
     ])
     await setup.agenda.should.contain('Hiring plan, 15 min')
     await setup.removeAgendaItem('Hiring plan')
@@ -454,7 +441,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('the interview and the form write the same draft', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ library: SETUP_LIBRARY, today: '2026-12-17' })
     await render(
       <template>
@@ -486,7 +473,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('the agent reads a whole meeting from one message', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-19' })
     await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
     const setup = new MeetingSetupHarness(ember())
@@ -496,10 +483,10 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.progress.should.equal('Ready to check')
     await setup.summary.should.deep.equal([
       "Name Joe's test meeting",
-      'When Saturday, December 19 · 9:00 PM to 10:00 PM Eastern',
-      'Agenda Intros 10 min The demo 30 min Questions 20 min 60 of 60 min · Fits',
+      'When Sat Dec 19, 9:00 to 10:00 PM Eastern',
+      'Agenda Intros 10 min The demo 30 min Questions 20 min 60 of 60 min planned',
       'Documents Board: Notes New',
-      'Colours Meetings',
+      'Colours Inlay',
     ])
     await setup.lastAgentText.should.equal(
       'Do you have brand colours? Drop a logo, paste hex codes, or give the address of your site.',
@@ -654,7 +641,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   }
 
   async function showModelAgent(reply: (turn: AgentTurn) => FakeReply, hold?: Promise<void>) {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const received = new TurnLog()
     const server = fakeAgentServer(turn => {
       received.add(turn)
@@ -838,7 +825,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     } = {},
   ) {
     ensureFakeVoice()
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const speaker = new FakeSpeaker()
     const speakers = extra.speakers
     const onChooseMicrophone = extra.onChooseMicrophone
@@ -1061,7 +1048,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   })
 
   test('the scripted agent takes the colours of an image', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-17' })
     await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
     const setup = new MeetingSetupHarness(ember())

@@ -5,7 +5,7 @@ joins, the call view and the side panel.
 
 | Component          | What it shows                                                     |
 | ------------------ | ----------------------------------------------------------------- |
-| `<MeetingPrejoin>` | The camera preview, the device pickers, two switches and the name |
+| `<MeetingPrejoin>` | The camera preview, two switches, the device menus and the name   |
 | `<MeetingCall>`    | A tile for each person, the audio of the others, and the controls |
 | `<MeetingPanel>`   | Six tabs: chat, hands, reactions, agenda, documents, transcript   |
 
@@ -74,8 +74,10 @@ The view calls `subscribe`, and reads the call again at each change.
 
 ## The check before the call
 
-`<MeetingPrejoin @devices @onJoin @name? @texts?>` asks for the camera and the microphone. It
-shows a preview, a picker and a switch for each device, and the name field. `@devices` is
+`<MeetingPrejoin @devices @onJoin @name? @texts? @note? @colour?>` asks for the camera and the
+microphone. It shows a preview, a switch and a menu for each device, and the name field. In a
+narrow view, the preview is at the top and one control has each device menu. `@note` is a line
+below the heading, for example who is in the meeting. `@devices` is
 `navigator.mediaDevices` in an app, or a fake in a test. `@onJoin` gets a `PrejoinChoice`: the
 name, the tracks and the device ids. The app publishes the tracks and joins the call:
 
@@ -92,8 +94,8 @@ await render(
 )
 ```
 
-When the browser gives no camera or microphone, the check says so. The person can join without
-them.
+When the browser blocks the camera, the check says where to click, and the person can try again
+or join without it.
 
 ## The call view
 
@@ -119,6 +121,10 @@ await render(
 
 The mute and camera controls show when the call has a local track of that kind. The share
 control needs `@devices` with `getDisplayMedia`. Without it, the view has no share control. The view does not start the call: the app calls `join()`.
+
+The `:notice` block gives each notice of the view the look of the app: the block gets the `kind`
+(for example `reconnecting` or `transcribing`), the `text`, `alert` and `retry`. The `:controls`
+block does the same for the controls. Keep the text of `transcribing`: it says where the audio goes.
 
 The view says when the call joins, reconnects or ends. A call is a mesh: each person connects to
 each other person, peer to peer. **A meeting takes up to 4 people.** With more, the view says

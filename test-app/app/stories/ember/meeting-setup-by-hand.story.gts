@@ -9,5 +9,5 @@ const { draft } = designSetup('acme')
 export const story = { name: 'Inlay/Meeting/Setup, by hand' }
 
 export const template = <template>
-  <MeetingSetup @draft={{draft}} @library={{SETUP_LIBRARY}} @sample="acme" @hostName="Ana Lima" />
+  <MeetingSetup @draft={{draft}} @library={{SETUP_LIBRARY}} @sample="acme" />
 </template>

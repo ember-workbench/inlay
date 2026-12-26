@@ -66,7 +66,7 @@ it.describe('the share link of a meeting', () => {
     await openDesignMeeting(page)
     await page.getByRole('button', { name: 'Go to the room' }).click()
     // The browser refuses the camera after a time. Then the button is active.
-    await expect(page.getByRole('button', { name: 'Join now' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: /^Join/ })).toBeEnabled()
     await page.evaluate(() => document.fonts.ready)
     // The camera of the test browser and the id of the new room change from run to run: they
     // are masked.
@@ -147,7 +147,7 @@ for (const viewport of [
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.setViewportSize(viewport)
     await page.goto(MEET)
-    await page.getByRole('button', { name: 'Set up a meeting' }).click()
+    await page.getByRole('button', { name: 'Plan one' }).click()
     await expect(page.locator('[data-inlay-setup-bar]')).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`bar-meet-${viewport.width}.png`)
@@ -266,11 +266,10 @@ it.describe('the tile actions and the menus of the call', () => {
         await ana.keyboard.press('Escape')
         await expect(menu).toHaveCount(0)
       }
-      await tile(ana, OWN).hover()
-      await tile(ana, OWN)
-        .getByRole('button', { name: `Options for ${OWN}` })
-        .click()
-      await ana.getByRole('menuitem', { name: 'Hide self view' }).hover()
+      // The meet page names the own tile "You".
+      await tile(ana, 'You').hover()
+      await tile(ana, 'You').getByRole('button', { name: 'Options for You' }).click()
+      await ana.getByRole('menuitem', { name: 'Hide my picture' }).hover()
       await picture('menu')
 
       await ana.getByRole('button', { name: 'Microphone and speaker devices' }).click()

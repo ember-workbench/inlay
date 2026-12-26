@@ -32,11 +32,11 @@ export interface Livery {
 /** The lowest contrast ratio of text on a colour (WCAG 2, level AA, normal text). */
 export const CONTRAST_LIMIT = 4.5
 
-/** The default livery: plain, with no brand. */
+/** The default livery: plain, with the name Inlay until the host names a brand. */
 export const DEFAULT_LIVERY: Readonly<Livery> = Object.freeze({
-  tenant: 'meetings',
-  brand: 'Meetings',
-  mark: 'M',
+  tenant: 'inlay',
+  brand: 'Inlay',
+  mark: 'I',
   accent: '#047857',
   accentForeground: '#ffffff',
   background: '#ffffff',
@@ -52,6 +52,22 @@ const HEX = /^#[0-9a-f]{6}$/i
 const TENANT = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const RADIUS = /^(0|\d+(\.\d+)?(px|rem|em))$/
 const FONT = /^[\w\s,'"-]+$/
+
+/** What a host can change in the look of a room. The brand and the texts are not the look. */
+const LOOK = [
+  'accent',
+  'accentForeground',
+  'background',
+  'foreground',
+  'tile',
+  'radius',
+  'font',
+] as const satisfies readonly (keyof Livery)[]
+
+/** True when the host changed no part of the look. */
+export function hasDefaultLook(livery: Livery): boolean {
+  return LOOK.every(part => livery[part] === DEFAULT_LIVERY[part])
+}
 
 /** `value` in lower case. Throws for a value that is not a hex colour `#rrggbb`. */
 export function hexColour(value: string): string {
