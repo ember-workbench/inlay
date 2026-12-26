@@ -5,6 +5,8 @@ import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import { htmlSafe } from '@ember/template'
+import { Icon } from '@ember-joinery/ember'
+import type { IconNode } from '@ember-joinery/ember/components/icon'
 import { selections, setSelection } from '@inlay-ts/core'
 import type {
   DocRecord,
@@ -78,6 +80,9 @@ interface Row {
 /** The title of an item. A person can empty a title: only an item with no title shows its id. */
 const titleOf = (record: DocRecord) =>
   typeof record['title'] === 'string' ? record['title'] : record.id
+
+const CHEVRON_DOWN: IconNode = [['path', { d: 'm6 9 6 6 6-6' }]]
+const CHEVRON_RIGHT: IconNode = [['path', { d: 'm9 6 6 6-6 6' }]]
 
 const firstName = (person: PeerUser) => person.name.trim().split(/\s+/)[0] ?? ''
 
@@ -557,17 +562,7 @@ export default class Outline extends Component<OutlineSignature> {
               data-test-inlay-outline-toggle
               {{on 'click' (fn this.toggle row)}}
             >
-              <svg
-                aria-hidden='true'
-                width='14'
-                height='14'
-                viewBox='0 0 24 24'
-                fill='none'
-                stroke='currentColor'
-                stroke-width='1.75'
-                stroke-linecap='round'
-                stroke-linejoin='round'
-              ><path d={{if row.expanded 'm6 9 6 6 6-6' 'm9 6 6 6-6 6'}}></path></svg>
+              <Icon @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}} @size={{14}} />
             </button>
           {{else}}
             <span class='inlay-outline-mark' aria-hidden='true'>
