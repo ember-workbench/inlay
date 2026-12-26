@@ -97,6 +97,13 @@ export class MeetingPrejoinHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-quality')).selectOption(label)
   }
 
+  /** The note that a different tab or app holds the camera, or null. */
+  async cameraHeldNote(): Promise<string | null> {
+    // One read: the note can go between a count and a read of its text.
+    const [text] = await this.elementBy(testId('inlay-meeting-camera-held')).texts()
+    return text === undefined ? null : oneLine(text)
+  }
+
   async #chosen(picker: 'camera' | 'microphone' | 'quality'): Promise<string> {
     const [value] = await this.elementBy(testId(`inlay-meeting-${picker}`)).selectedOptions()
     const options = this.elementBy(testId(`inlay-meeting-${picker}-option`))

@@ -27,6 +27,8 @@ meeting and the roles are records in the document. Media is never in the documen
   the camera and for the microphone, a switch for each, and the name field. `@devices` is
   `navigator.mediaDevices` or a fake. `@onJoin` gets a `PrejoinChoice`: the name, the tracks and
   the device ids. The app then publishes the tracks and joins the call.
+  A note shows while a different tab or app holds the camera, because the picture quality then does
+  not change; `cameraIsHeld(track, quality)` tells it to an app with its own quality choice.
 - `<MeetingCall @call @name @nameOf? @devices? @meeting? @user? @layout? @onLeave? @texts?>`
   shows a tile for each person (a `<video>` for each video or screen track) in a grid or in the
   speaker view, plays the audio of each other person, and has the controls: mute, camera, screen

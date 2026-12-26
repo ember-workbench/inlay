@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   callStatus,
+  cameraIsHeld,
   callTiles,
   DEFAULT_MEETING_TEXTS,
   deviceOptions,
@@ -162,6 +163,42 @@ describe('initials', () => {
     expect(initials('ben')).toBe('B')
     expect(initials('  ')).toBe('?')
     expect(initials('🚀 Rocket')).toBe('🚀R')
+  })
+})
+
+describe('cameraIsHeld', () => {
+  const camera = (now: [number, number], most?: [number, number]) => ({
+    getSettings: () => ({ width: now[0], height: now[1] }),
+    ...(most
+      ? { getCapabilities: () => ({ width: { max: most[0] }, height: { max: most[1] } }) }
+      : {}),
+  })
+
+  it('is true when the camera can give the quality and gives a smaller picture', () => {
+    // Chrome gives 640 by 480 while a different tab has the camera at 360p.
+    expect(cameraIsHeld(camera([640, 480], [1920, 1080]), '720')).toBe(true)
+    expect(cameraIsHeld(camera([1280, 720], [1920, 1080]), '1080')).toBe(true)
+  })
+
+  it('is false when the camera gives the quality or more', () => {
+    expect(cameraIsHeld(camera([1280, 720], [1920, 1080]), '720')).toBe(false)
+    expect(cameraIsHeld(camera([640, 480], [1920, 1080]), '360')).toBe(false)
+  })
+
+  it('is false for a camera that cannot give the quality', () => {
+    expect(cameraIsHeld(camera([1280, 720], [1280, 720]), '1080')).toBe(false)
+  })
+
+  it('compares the long sides and the short sides, for a phone that is upright', () => {
+    expect(cameraIsHeld(camera([720, 1280], [1080, 1920]), '720')).toBe(false)
+    expect(cameraIsHeld(camera([480, 640], [1080, 1920]), '720')).toBe(true)
+  })
+
+  it('is false when the browser does not say what the camera can give, or its size', () => {
+    expect(cameraIsHeld(camera([640, 480]), '720')).toBe(false)
+    const none = { getSettings: () => ({}), getCapabilities: () => ({}) }
+    expect(cameraIsHeld(none, '720')).toBe(false)
+    expect(cameraIsHeld(undefined, '720')).toBe(false)
   })
 })
 

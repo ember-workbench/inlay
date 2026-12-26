@@ -259,6 +259,49 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await log().text.should.contain('quality 1080')
   })
 
+  test('says when a different tab holds the camera, until the camera gives the picture', async function () {
+    const devices = new FakeDevices()
+    devices.held = true
+    const check = await show(devices, 'Ana Lima')
+    await check.cameraHeldNote.should.contain('A different tab or app uses the camera')
+    await a11yAuditChecked()
+    // A size that the camera gives now needs no note.
+    await check.chooseQuality('360p')
+    await check.cameraHeldNote.should.be.null()
+    await check.chooseQuality('1080p')
+    await check.cameraHeldNote.should.not.be.null()
+    // The person closes the other tab and comes back: the camera gets the chosen size.
+    devices.held = false
+    window.dispatchEvent(new Event('focus'))
+    await settled()
+    await check.cameraHeldNote.should.be.null()
+    await check.quality.should.equal('1080p')
+  })
+
+  test('asks the camera again when the browser frees it after the person comes back', async function () {
+    const devices = new FakeDevices()
+    devices.held = true
+    const check = await show(devices, 'Ana Lima')
+    await check.state.should.equal('ready')
+    window.dispatchEvent(new Event('focus'))
+    await settled()
+    await check.cameraHeldNote.should.not.be.null()
+    // Chrome frees the camera of a closed tab some time later, with no event.
+    devices.held = false
+    await until(async () => (await check.cameraHeldNote()) === null)
+    await check.cameraHeldNote.should.be.null()
+  })
+
+  test('a camera that no other tab holds has no note, also a new camera', async function () {
+    const devices = new FakeDevices()
+    const check = await show(devices, 'Ana Lima')
+    await check.state.should.equal('ready')
+    await check.cameraHeldNote.should.be.null()
+    devices.held = true
+    await check.chooseCamera('Camera 2')
+    await check.cameraHeldNote.should.not.be.null()
+  })
+
   test('keeps the camera when the browser refuses the new one', async function () {
     const devices = new FakeDevices()
     const check = await show(devices)
