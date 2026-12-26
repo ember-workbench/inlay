@@ -1227,12 +1227,25 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * A menu of the page tells the machine that its control, a press out of it or Esc changed it.
    * Each menu uses this, so each one opens and closes the same way.
    */
+  /** The panel that a row of the More menu opens, when the menu is gone. */
+  #afterMore: 'reactions' | 'present' | 'devices' | undefined
+
   /**
-   * A row of the More menu opened a panel. The menu then must not give the focus back to its
-   * control: the panel takes a focus out of it as a click outside, and closes.
+   * A row of the More menu opens `menu`. While the menu closes, it still takes the focus, and a
+   * panel closes when the focus goes out of it. So the panel opens after the menu is gone.
    */
+  openAfterMore = (menu: 'reactions' | 'present' | 'devices') => (this.#afterMore = menu)
+
+  /** The More menu is gone, and is going to give the focus back to its control. */
   moreClosed = (event: Event) => {
-    if (this.presentOpen || this.reactionsOpen || this.devicesOpen) event.preventDefault()
+    const menu = this.#afterMore
+    this.#afterMore = undefined
+    if (!menu) return
+    event.preventDefault()
+    // The menu goes in a render, and the panel changes a value of that render.
+    void Promise.resolve().then(() => {
+      if (!isDestroying(this)) this.setMenu(menu, true)
+    })
   }
 
   /** A panel with no control of its own closed: the focus goes to More, which opened it. */
@@ -2403,9 +2416,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               @canReact={{this.hasMeeting}}
                               @quality={{this.qualityLabel}}
                               @icons={{MORE_ICONS}}
-                              @onPresent={{fn this.setMenu 'present' true}}
-                              @onReact={{fn this.setMenu 'reactions' true}}
-                              @onDevices={{fn this.setMenu 'devices' true}}
+                              @onPresent={{fn this.openAfterMore 'present'}}
+                              @onReact={{fn this.openAfterMore 'reactions'}}
+                              @onDevices={{fn this.openAfterMore 'devices'}}
                               @onCloseAutoFocus={{this.moreClosed}}
                               as |trigger|
                             >
