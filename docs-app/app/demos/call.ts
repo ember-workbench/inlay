@@ -32,6 +32,8 @@ export interface PaneCall {
   userOf(peer: string): string | undefined
   /** What a peer says about the camera and the microphone, from the presence of the room. */
   mediaOf(peer: string): PeerMedia | undefined
+  /** Calls `listener` at each change of the presence: `mediaOf` can have a new answer then. */
+  onPresence(listener: () => void): () => void
   /** Tells the other people if the camera and the microphone of this person are on. */
   tell(media: Required<PeerMedia>): void
   /** The id of the user of each other person in the room of the call, from the presence. */
@@ -79,6 +81,7 @@ export function paneCall(place: CallPlace, user: PresenceUser): PaneCall {
       told = key
       presence.set({ media: { camera, microphone } })
     },
+    onPresence: listener => presence.subscribe(listener),
     nameOf: peer => peerOf(peer)?.user.name ?? peer,
     userOf: peer => {
       const person = peerOf(peer)?.extra['person']

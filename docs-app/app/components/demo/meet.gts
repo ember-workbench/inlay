@@ -946,6 +946,15 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.meeting?.transcribing() ?? false
   }
 
+  /** Changes when a person says that a camera or a microphone is on or off. */
+  @tracked mediaChanges = 0
+
+  /** What a person says about the camera and the microphone. The call view reads it in its render. */
+  mediaOf = (peer: string) => {
+    void this.mediaChanges
+    return this.current?.mediaOf(peer)
+  }
+
   /** The colour of a person: one in the tiles and in each document. `local` is this person. */
   colourOf = (tile: string): string | undefined => {
     void this.meetingChanges
@@ -1511,7 +1520,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (choice.video) call.publish('video', choice.video)
     call.mute('audio', !choice.microphone)
     call.mute('video', !choice.camera)
-    this.#stopCall = call.subscribe(() => this.#callChanged(current))
+    // The state of a camera is in the presence, and a change of it is no change of the call.
+    const stops = [
+      call.subscribe(() => this.#callChanged(current)),
+      current.onPresence(() => this.mediaChanges++),
+    ]
+    this.#stopCall = () => stops.forEach(stop => stop())
     call.join()
     this.current = current
     this.#tellMedia()
@@ -2337,7 +2351,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @name={{this.name}}
                       @nameOf={{current.nameOf}}
                       @userOf={{current.userOf}}
-                      @mediaOf={{current.mediaOf}}
+                      @mediaOf={{this.mediaOf}}
                       @colourOf={{this.colourOf}}
                       @muteRequests={{false}}
                       @layout={{this.callLayout}}

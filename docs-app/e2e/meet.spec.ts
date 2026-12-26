@@ -1081,7 +1081,8 @@ test.describe('the state of the call', () => {
     }
     for (const one of people) await expect(tiles(one).locator('video')).toHaveCount(0)
     await others[0]!.context().close()
-    await expect(tiles(page)).toHaveCount(2)
+    // The relay finds a closed browser after a time.
+    await expect(tiles(page)).toHaveCount(2, { timeout: 20_000 })
     await control(page, 'Leave').click()
     await expect(page.getByText('You left the meeting')).toBeVisible()
     expect(pageErrors()).toEqual([])
