@@ -20,6 +20,7 @@ import type { CodeFile, PeerUser } from '@inlay-ts/core'
 import { Code, initialsOf } from '@inlay-ts/ember'
 import EmptyState, { pasteOf } from './empty-state.gts'
 import { focusOnce } from './focus-once.ts'
+import { inkOn } from './ink-on.ts'
 import { CODE, PLUS } from './icons.ts'
 import './code-app.css'
 
@@ -30,7 +31,7 @@ const READ_ONLY = [EditorState.readOnly.of(true), EditorView.editable.of(false)]
 const MAX_DROP = 500_000
 
 /** The colour is a hex colour (`views` checks it), so it is safe in a style. */
-const faceStyle = ({ color }: PeerUser) => htmlSafe(`background: ${color}`)
+const faceStyle = ({ color }: PeerUser) => htmlSafe(`background: ${color}; color: ${inkOn(color)}`)
 
 const startNaming = modifier((input: HTMLInputElement) => {
   if (!focusOnce(input, true)) return

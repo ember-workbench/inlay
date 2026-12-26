@@ -106,6 +106,12 @@ interface Change {
   updated: string[]
 }
 
+/** Dark or white: the ink that a person can read on the colour `rgb(…)` of the name of a person. */
+function inkOn(background: string): string {
+  const [r = 0, g = 0, b = 0] = (background.match(/\d+(?:\.\d+)?/gu) ?? []).map(Number)
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#0b1215' : '#ffffff'
+}
+
 /** The name and the caret of a client, as one text: it changes when the person moves or types. */
 function caretOf(
   state: Record<string, unknown> | undefined,
@@ -131,7 +137,9 @@ const names = (handle: DocHandle): Extension =>
     const paint = () => {
       const now = Date.now()
       for (const caret of view.contentDOM.querySelectorAll('.cm-ySelectionCaret')) {
-        const name = caret.querySelector('.cm-ySelectionInfo')?.textContent ?? ''
+        const label = caret.querySelector<HTMLElement>('.cm-ySelectionInfo')
+        const name = label?.textContent ?? ''
+        if (label) label.style.color = inkOn(getComputedStyle(label).backgroundColor)
         caret.toggleAttribute('data-shown', (until.get(name) ?? 0) > now)
       }
     }

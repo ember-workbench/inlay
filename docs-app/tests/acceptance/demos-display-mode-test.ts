@@ -43,7 +43,7 @@ const PARTS: Record<string, Selector[]> = {
   board: [role('listbox', { name: 'To do' }), text('Ship the demos')],
   outline: [text('Plan the release')],
   // The colours of the syntax split a line in parts, so the check is on the editor.
-  code: [role('textbox', { name: 'Ana: main.js' }), role('tab', { name: 'main.js' })],
+  code: [role('textbox', { name: 'Ana: main.js' }), role('tab', { name: /^main\.js/ })],
   // The board is white paper with dark ink in each scheme (ALWAYS_LIGHT).
   whiteboard: [role('application', { name: 'Whiteboard of Ana' }), text('Who owns each step?')],
   slides: [role('button', { name: 'Plan' }), role('button', { name: 'Follow Ben' })],
@@ -63,8 +63,8 @@ const PAINT: Record<Scheme, Paint> = {
   dark: { background: 'dark', text: 'light' },
 }
 
-/** The Meeting window is dark in each scheme, as a call is. */
-const ALWAYS_DARK = new Set(['meeting'])
+/** The Code and Meeting windows are dark in each scheme, as a code editor and a call are. */
+const ALWAYS_DARK = new Set(['code', 'meeting'])
 
 /** The whiteboard is white paper with dark ink in each scheme, as a real whiteboard is. */
 const ALWAYS_LIGHT = new Set(['whiteboard'])
