@@ -11,6 +11,9 @@ const RELAY = `ws://localhost:${process.env['MEET_RELAY_PORT'] ?? 5196}`
 
 const setup = (page: Page) => page.locator('[data-test-inlay-meeting-setup]')
 const field = (page: Page, label: string) => setup(page).getByLabel(label, { exact: true })
+/** The time zone. Its list has the same label while it is open, so the role finds the field. */
+const zoneField = (page: Page) =>
+  setup(page).getByRole('combobox', { name: 'Time zone', exact: true })
 const room = (page: Page) => page.getByRole('region', { name: 'Meet room' })
 const prejoin = (page: Page) => page.locator('[data-test-inlay-meeting-prejoin]')
 const panel = (page: Page) => page.locator('[data-test-inlay-meeting-panel]')
@@ -74,9 +77,9 @@ async function setUpAndOpen(page: Page): Promise<string> {
   await field(page, 'Date').fill(DATE)
   await field(page, 'Start').fill('14:30')
   await field(page, 'Length').selectOption({ label: '60 minutes' })
-  await field(page, 'Time zone').fill('denver')
-  await field(page, 'Time zone').press('Enter')
-  await expect(field(page, 'Time zone')).toHaveValue('Mountain, Denver')
+  await zoneField(page).fill('denver')
+  await zoneField(page).press('Enter')
+  await expect(zoneField(page)).toHaveValue('Mountain, Denver')
   for (const item of ['Minutes of the last meeting', 'Budget', 'Questions']) {
     await field(page, 'New agenda item').fill(item)
     await field(page, 'New agenda item').press('Enter')
@@ -184,7 +187,7 @@ test.describe('from Edmonton', () => {
     page,
   }) => {
     await plan(page)
-    const zone = field(page, 'Time zone')
+    const zone = zoneField(page)
     await expect(zone).toHaveValue('Mountain, Edmonton')
     await expect(setup(page).getByText('Time zone comes from this computer.')).toBeVisible()
 

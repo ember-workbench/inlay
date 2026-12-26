@@ -98,9 +98,11 @@ export class SetupPage {
 
   /** Searches for a time zone by its city, and chooses the first one. */
   async chooseZone(city: string): Promise<void> {
-    await this.field('Time zone').fill(city)
-    await this.field('Time zone').press('Enter')
-    await expect(this.field('Time zone')).toHaveValue(new RegExp(city))
+    // The list has the same label while it is open, so the role finds the field.
+    const zone = this.root.getByRole('combobox', { name: 'Time zone', exact: true })
+    await zone.fill(city)
+    await zone.press('Enter')
+    await expect(zone).toHaveValue(new RegExp(city))
   }
 
   /** The summary of the meeting: in the interview, the last one; at the check step, the only one. */
