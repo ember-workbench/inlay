@@ -17,3 +17,5 @@ The join screen and the setup page of a meeting are shorter.
   of `@inlay-ts/core` still writes it. The `@hostName` argument is gone: the preview does not show
   the host.
 - New in `@inlay-ts/core`: `Meeting.colourToBe(user)`, and `hasDefaultLook(livery)`.
+- `callStatus` is `full` only for a person who has no place. Before, a fifth person ended the call of
+  the four people who were in it.
