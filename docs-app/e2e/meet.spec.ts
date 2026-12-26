@@ -947,6 +947,17 @@ test.describe('on a phone', () => {
     await expect(present).toHaveCount(0)
     await expect(control(page, 'More')).toBeFocused()
 
+    // The reactions are in the screen, with room at the edge.
+    await control(page, 'More').tap()
+    await row('React').tap()
+    const reactions = page.locator('.meet-reactions-menu')
+    await stays(reactions)
+    const symbols = await box(reactions)
+    expect(symbols.x).toBeGreaterThanOrEqual(8)
+    expect(symbols.x + symbols.width).toBeLessThanOrEqual(382)
+    await page.keyboard.press('Escape')
+    await expect(reactions).toHaveCount(0)
+
     // The devices are native selects, and a choice changes the camera of the call.
     await control(page, 'More').tap()
     await row(/^Devices and background/).tap()
@@ -1346,6 +1357,25 @@ test.describe('three people', () => {
     expect(boxes[2]!.x + boxes[2]!.width / 2).toBeCloseTo(720, 0)
     expect(Math.abs(boxes[2]!.width - boxes[0]!.width)).toBeLessThanOrEqual(1)
     await others.close()
+  })
+
+  // The microphone of the test browser makes a sound each second.
+  test('the person who speaks has a green ring and a mark that shows on the name', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    const speaks = page.locator('.meet-call figure[data-speaking]')
+    const seen = await speaks.evaluate(figure => {
+      const mark = figure.querySelector('figcaption svg')?.parentElement
+      return {
+        ring: getComputedStyle(figure).outlineColor,
+        mark: mark ? getComputedStyle(mark).color : '',
+      }
+    })
+    expect(seen.ring).toBe('rgb(4, 120, 87)')
+    // The name has a dark surface on a picture, so its mark is the light green in each theme.
+    expect(seen.mark).toBe('rgb(52, 211, 153)')
   })
 
   test('green is for the person who speaks: each control of the call is neutral', async ({

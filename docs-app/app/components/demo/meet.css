@@ -648,7 +648,8 @@ body:has(.meet-page) {
   --inlay-meeting-background: transparent;
   --inlay-meeting-tile-ratio: auto;
   --inlay-meeting-tile-rows: minmax(0, 1fr);
-  --inlay-meeting-speaking-mark: var(--meet-speaking);
+  /* The name on a picture has a dark surface in the light and in the dark mode. */
+  --inlay-meeting-speaking-mark: #34d399;
 }
 
 /* The call touches the edges of the page. */
@@ -709,6 +710,10 @@ body:has(.meet-page) {
 
 .meet-page .meet-call figure[data-show='initials'] {
   --inlay-meeting-muted-mark: var(--meet-off-foreground);
+}
+
+.meet-page .meet-call figure[data-show='initials'] {
+  --inlay-meeting-speaking-mark: var(--meet-speaking);
 }
 
 .meet-page .meet-call figure[data-show='initials'] figcaption {
@@ -2083,6 +2088,11 @@ body:has(.meet-page) {
     margin: 0;
     background: #b91c1c;
     color: #ffffff;
+  }
+
+  /* The menu goes to the edge of the screen. The other panels of the bar end 10 px before it. */
+  .meet-page .meet-reactions-menu {
+    margin-inline-end: 0.625rem;
   }
 
   .meet-page .meet-present-menu,
