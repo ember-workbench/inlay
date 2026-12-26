@@ -6,6 +6,7 @@
 .deck-app {
   position: relative;
   height: 100%;
+  overflow: hidden auto;
   background: var(--muted);
   outline: none;
   container-type: inline-size;
@@ -119,8 +120,9 @@
 .deck .inlay-slides-item > .inlay-slides-more,
 .deck .inlay-slides-item > div .inlay-slides-more {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 4px;
+  /* In the corner of the picture (14px + 8px + 128px), inside the line of the open slide. */
+  inset-block-start: 5px;
+  inset-inline: 121px auto;
   background: var(--background);
   /* The ring of Joinery is a shadow, and it covers the line of the open slide. */
   box-shadow: none;
@@ -252,8 +254,11 @@
  * in the line below it, because a small slide has no space for a control of 44px.
  */
 @container (max-width: 40rem) {
+  /* A low window scrolls: the list and the slide keep their height. */
   .deck {
     grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
+    height: auto;
+    min-height: 100%;
   }
 
   .deck > .inlay-slides-list {

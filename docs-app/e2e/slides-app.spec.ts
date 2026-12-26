@@ -42,6 +42,8 @@ test('New slide opens the new slide, and a person types its title and then its t
 
 test('the menu of a slide duplicates, moves and deletes it, with an undo', async ({ page }) => {
   const [ana, ben] = await demo(page)
+  // The narrow window of the page has one menu, below the slide. Full screen has one on each slide.
+  await page.getByRole('button', { name: 'Full screen' }).click()
   const act = async (number: number, action: string) => {
     await slides(ana)
       .nth(number - 1)
