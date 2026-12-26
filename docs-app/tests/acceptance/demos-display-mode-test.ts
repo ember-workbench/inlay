@@ -42,7 +42,8 @@ const PARTS: Record<string, Selector[]> = {
   docs: [role('textbox', { name: 'Document of Ana' }), role('toolbar', { name: 'Format of Ana' })],
   board: [role('listbox', { name: 'To do' }), text('Ship the demos')],
   outline: [text('Plan the release')],
-  code: [text('function add(a, b) {')],
+  // The colours of the syntax split a line in parts, so the check is on the editor.
+  code: [role('textbox', { name: 'Ana: main.js' }), role('tab', { name: /^main\.js/ })],
   // The board is white paper with dark ink in each scheme (ALWAYS_LIGHT).
   whiteboard: [role('application', { name: 'Whiteboard of Ana' }), text('Who owns each step?')],
   slides: [role('button', { name: 'Plan' }), role('button', { name: 'Follow Ben' })],

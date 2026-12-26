@@ -1,12 +1,14 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render, settled } from '@ember/test-helpers'
+import { tracked } from '@glimmer/tracking'
 import { ember } from '@harnessed-ts/ember'
 import { Slides } from '@inlay-ts/ember'
-import { MemoryAwareness, MemoryMap, records, setView } from '@inlay-ts/core'
-import type { JsonValue } from '@inlay-ts/core'
+import type { SlidesControls } from '@inlay-ts/ember'
+import { MemoryAwareness, MemoryMap, RecordHistory, records, setView } from '@inlay-ts/core'
+import type { DocRecord, JsonValue } from '@inlay-ts/core'
 import { testId } from '@harnessed-ts/core'
-import { SlidesHarness } from '@inlay-ts/test-support'
+import { InlayHarness, SlidesHarness } from '@inlay-ts/test-support'
 
 const ben = { id: 'ben', name: 'Ben', color: '#b91c1c' }
 
@@ -27,6 +29,17 @@ class ChangeOnlyAwareness extends MemoryAwareness {
     const local = this.getStates().get(this.clientId)
     if (JSON.stringify(local?.[field]) === JSON.stringify(value)) return
     super.setLocalStateField(field, value)
+  }
+}
+
+/** A field of the app on a slide, as text. */
+const noteOf = (slide: DocRecord) => (typeof slide['note'] === 'string' ? slide['note'] : '')
+
+/** The calls that a deck made to the app, as one text on the page. */
+class Calls {
+  @tracked text = ''
+  add(call: string) {
+    this.text = this.text ? `${this.text}, ${call}` : call
   }
 }
 
@@ -230,5 +243,103 @@ module('Ember | <Inlay::Slides>', function (hooks) {
     await view.titles.should.deep.equal(['Intro', 'Plan'])
     await view.hasList.should.equal(true)
     await view.people.should.deep.equal([])
+  })
+
+  test('the menu of a slide moves it, copies it with its body, and deletes it', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan', 'Ship')
+    const calls = new Calls()
+    const copyBody = (from: string) => calls.add(`copy ${from}`)
+    const onDelete = (title: string) => calls.add(`deleted ${title}`)
+    await render(
+      <template>
+        <Slides
+          @slides={{slides}}
+          @label="Deck"
+          @awareness={{awareness}}
+          @copyBody={{copyBody}}
+          @onDelete={{onDelete}}
+          as |slide field title|
+        >
+          {{title}}:
+          {{noteOf slide}}
+        </Slides>
+        <p data-test-calls>{{calls.text}}</p>
+      </template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.openMenu('Intro')
+    await view.actions.should.deep.equal(['Duplicate', 'Move down', 'Delete'])
+    await view.act('Plan', 'Move up')
+    await view.titles.should.deep.equal(['Plan', 'Intro', 'Ship'])
+
+    // The copy is after the slide, and the deck shows it.
+    slides.setField('intro', 'note', 'A field of the app')
+    await view.act('Intro', 'Duplicate')
+    await view.titles.should.deep.equal(['Plan', 'Intro', 'Intro', 'Ship'])
+    await view.place.should.deep.equal({ slide: 3, of: 4 })
+    await view.body.should.equal('Intro: A field of the app')
+
+    // The next slide shows after a delete. After the last slide, the one before it.
+    await view.act('Plan', 'Delete')
+    await view.choose('Ship')
+    await view.act('Ship', 'Delete')
+    await view.titles.should.deep.equal(['Intro', 'Intro'])
+    await view.place.should.deep.equal({ slide: 2, of: 2 })
+    await InlayHarness.at(ember(), testId('calls')).text.should.equal(
+      'copy slide:intro, deleted Plan, deleted Ship',
+    )
+  })
+
+  test('the Delete key deletes a slide, and one undo of the person gives it back', async function () {
+    const map = new MemoryMap()
+    const history = new RecordHistory(map)
+    const slides = records(history.map)
+    for (const title of ['Intro', 'Plan']) slides.put({ id: title.toLowerCase(), title })
+    slides.setField('plan', 'title', 'The plan')
+    await render(
+      <template><Slides @slides={{slides}} @label="Deck" @history={{history}} /></template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.press('The plan', 'Delete')
+    await view.titles.should.deep.equal(['Intro'])
+    history.undo()
+    await settled()
+    await view.titles.should.deep.equal(['Intro', 'The plan'])
+    // With no function that copies the body, there is no Duplicate.
+    await view.openMenu('Intro')
+    await view.actions.should.deep.equal(['Move down', 'Delete'])
+  })
+
+  test('a read-only deck has no menus, and its keys change nothing', async function () {
+    const { slides } = deck('Intro', 'Plan')
+    await render(
+      <template><Slides @slides={{slides}} @label="Deck" @readOnly={{true}} /></template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.editable.should.equal(false)
+    await view.press('Plan', 'Alt+ArrowUp')
+    await view.press('Plan', 'Delete')
+    await view.titles.should.deep.equal(['Intro', 'Plan'])
+  })
+
+  test('the app shows a slide with the controls of the deck, and draws its own pictures', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan')
+    let controls: SlidesControls | undefined
+    const take = (given: SlidesControls) => (controls = given)
+    await render(
+      <template>
+        <Slides @slides={{slides}} @label="Deck" @awareness={{awareness}} @onReady={{take}}>
+          <:thumbnail as |slide field|>{{field}}</:thumbnail>
+          <:default as |slide field title|>{{title}}</:default>
+        </Slides>
+      </template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.titles.should.deep.equal(['Intro', 'Plan'])
+    await view.text.should.contain('slide:plan')
+    controls?.choose('plan')
+    await settled()
+    await view.current.should.equal('Plan')
+    await view.body.should.equal('Plan')
   })
 })

@@ -1,0 +1,98 @@
+/* The Outline app: the tool row, and a column of 680px in the middle. The tokens are of Joinery. */
+.outline-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  outline: none;
+  container-type: inline-size;
+}
+
+/* The meet page gives a space around a kind with no window. The tool row needs the whole width. */
+.meet-document[data-kind='outline']:has(> .outline-app) {
+  padding: 0;
+}
+
+.outline-app-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.outline-app-column {
+  box-sizing: border-box;
+  max-width: 712px;
+  margin: 0 auto;
+  padding: 36px 16px 80px;
+}
+
+.outline-app-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  margin: 2px 0 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.outline-app-add:hover {
+  color: var(--foreground);
+}
+
+.outline-app-add:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
+.demo-room .outline-app-keys,
+.outline-app-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 18px 0 0;
+  padding: 16px 12px;
+  border-block-start: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.outline-app-keys kbd {
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, var(--muted-foreground));
+  border-radius: 4px;
+  background: none;
+  color: var(--foreground);
+  font:
+    12px/18px 'JetBrains Mono',
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+
+/* A phone has no Tab key and no Escape key. */
+@container (max-width: 40rem) {
+  .outline-app-column {
+    padding-block-start: 12px;
+  }
+}
+
+@media (max-width: 860px) {
+  .outline-app-keys {
+    display: none;
+  }
+
+  .outline-app-add {
+    height: 44px;
+  }
+}

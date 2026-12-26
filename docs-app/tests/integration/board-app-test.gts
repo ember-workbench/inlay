@@ -9,7 +9,7 @@ import { ember } from '@harnessed-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { sync } from '@inlay-ts/conformance'
-import { openDoc } from '@inlay-ts/core'
+import { createDoc, openDoc } from '@inlay-ts/core'
 import { board } from '@inlay-ts/lattice'
 import { AppWindowHarness, BoardHarness, InlayHarness } from '@inlay-ts/test-support'
 import { setupRenderingTest } from 'docs-app/tests/helpers'
@@ -70,11 +70,11 @@ module('Integration | the Board app', function (hooks) {
     await (await ben.card('Move the old cards')).tags.should.deep.equal(['Docs', 'Legacy'])
 
     // A change writes only the field of its tag. The tags list of the old card stays.
-    await windowOfAna().toggle('Site')
+    await windowOfAna().enter('Add a tag', 'Site')
     await (await ana.card('Move the old cards')).tags.should.deep.equal(['Docs', 'Site', 'Legacy'])
     await (await ben.card('Move the old cards')).tags.should.deep.equal(['Docs', 'Site', 'Legacy'])
 
-    await windowOfAna().toggle('Docs')
+    await windowOfAna().press('Remove the tag Docs')
     await (await ana.card('Move the old cards')).tags.should.deep.equal(['Site', 'Legacy'])
     await (await ben.card('Move the old cards')).tags.should.deep.equal(['Site', 'Legacy'])
   })
@@ -125,7 +125,7 @@ module('Integration | the Board app', function (hooks) {
     await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
 
     await windowOfAna().choose('Lane', 'done')
-    await windowOfBen().toggle('Docs')
+    await windowOfBen().enter('Add a tag', 'Docs')
     await merge()
 
     for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
@@ -140,8 +140,8 @@ module('Integration | the Board app', function (hooks) {
     await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
     await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
 
-    await windowOfAna().toggle('Docs')
-    await windowOfBen().toggle('Q/A')
+    await windowOfAna().enter('Add a tag', 'Docs')
+    await windowOfBen().press('Remove the tag Q/A')
     await merge()
 
     for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
@@ -150,8 +150,8 @@ module('Integration | the Board app', function (hooks) {
     }
 
     // A second pair of changes, now on the tag fields of the card.
-    await windowOfAna().toggle('Relay')
-    await windowOfBen().toggle('Site')
+    await windowOfAna().enter('Add a tag', 'Relay')
+    await windowOfBen().press('Remove the tag Site')
     await merge()
 
     for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
@@ -166,8 +166,8 @@ module('Integration | the Board app', function (hooks) {
     await boardOf('Lanes of Ben').lane('Doing').select('Move the old cards')
 
     // Each person writes only the field of one tag, so no change is lost.
-    await windowOfAna().toggle('Site')
-    await windowOfBen().toggle('Docs')
+    await windowOfAna().enter('Add a tag', 'Site')
+    await windowOfBen().press('Remove the tag Docs')
     await merge()
 
     for (const name of ['Lanes of Ana', 'Lanes of Ben']) {
@@ -181,7 +181,7 @@ module('Integration | the Board app', function (hooks) {
     await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
     await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
 
-    await windowOfAna().choose('Assignee', 'Mara Kim')
+    await windowOfAna().choose('Owner', 'Mara Kim')
     await windowOfBen().choose('Lane', 'done')
     await merge()
 
@@ -192,13 +192,66 @@ module('Integration | the Board app', function (hooks) {
     }
   })
 
+  test('a delete and a change of the title at the same time: the undo gives the card back with the new title', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
+    await windowOfAna().press('Delete card')
+    await windowOfBen().fill('Card title', 'Ship all the demos')
+    await merge()
+    for (const name of ['Lanes of Ana', 'Lanes of Ben'])
+      await boardOf(name)
+        .lane('To do')
+        .cards.should.deep.equal(['Record the demo video', 'Write the release notes'])
+
+    await windowOfAna().press('Undo')
+    await merge()
+    for (const name of ['Lanes of Ana', 'Lanes of Ben'])
+      await boardOf(name)
+        .lane('To do')
+        .cards.should.deep.equal([
+          'Ship all the demos',
+          'Record the demo video',
+          'Write the release notes',
+        ])
+  })
+
+  test('the undo of Ana does not take back what Ben does after it', async function () {
+    const merge = await renderOffline()
+    await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
+    await windowOfAna().press('Delete card')
+    await merge()
+    await boardOf('Lanes of Ben').lane('To do').select('Record the demo video')
+    await windowOfBen().press('Delete card')
+    await merge()
+    await windowOfAna().press('Undo')
+    await merge()
+    for (const name of ['Lanes of Ana', 'Lanes of Ben'])
+      await boardOf(name)
+        .lane('To do')
+        .cards.should.deep.equal(['Ship the demos', 'Write the release notes'])
+  })
+
+  test('an empty board says how to start, and New card opens the editor of the card', async function () {
+    await renderOffline(handle => void createDoc(handle, 'board'))
+    const empty = InlayHarness.at(ember(), testId('doc-empty'), ANA)
+    await empty.text.should.contain('No cards yet')
+    await InlayHarness.at(ember(), role('button', { name: 'New card' }), [
+      ...ANA,
+      testId('doc-empty'),
+    ]).self.click()
+    await boardOf('Lanes of Ana').lane('To do').waitForCard('Card 1')
+    await windowOfAna().field('Card title').should.equal('Card 1')
+    await empty.should.be.absent()
+  })
+
   test('a move and a change of the due date at the same time: the two panes keep the two changes', async function () {
     const merge = await renderOffline()
     await boardOf('Lanes of Ana').lane('To do').select('Ship the demos')
     await boardOf('Lanes of Ben').lane('To do').select('Ship the demos')
 
     await windowOfAna().choose('Lane', 'doing')
-    await windowOfBen().fill('Due date', '2027-02-01')
+    await windowOfBen().fill('Due', '2027-02-01')
     await merge()
 
     for (const name of ['Lanes of Ana', 'Lanes of Ben']) {

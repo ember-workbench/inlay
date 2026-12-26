@@ -47,6 +47,24 @@ handle.text('code').insert(13, ' + 1')
 await peerEditor.code.should.equal('let total = 0 + 1')
 ```
 
+## The look
+
+`codeLook(handle, name)` of `@inlay-ts/codemirror/look` gives the line numbers, the active line, the
+colours of JavaScript and TypeScript in the light and the dark scheme, and the undo keys of one
+person. The end of the file name gives the language. The name at the caret of a person goes 2 seconds after the last key of that person. Give it
+in `extensions`:
+
+```ts
+mountCode(handle, { extensions: [codeLook(handle, 'main.js')] })
+```
+
+## The files
+
+A code document can have more than one file. `new CodeFiles(handle)` of `@inlay-ts/core` lists them
+with `list()`, and `add(name)` and `rename(id, name)` change them. The content of a file is the text
+`handle.text(file.text)`, so give `name: file.text` to `mountCode`. A document from an older version
+has one text, which shows as the file `main.js`.
+
 ## Loro and Automerge
 
 Loro and Automerge do not have the `code` capability. `createDoc(handle, 'code')` throws a

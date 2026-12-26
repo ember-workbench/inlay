@@ -166,8 +166,9 @@ const STAGE_KINDS: readonly StageKind[] = [
   {
     name: 'code',
     title: 'Code',
-    part: text('function add(a, b) {'),
-    reads: 'function add(a, b) {',
+    // The colours of the syntax split a line in parts: this is the part of a string.
+    part: text("'./math.js'"),
+    reads: "'./math.js'",
   },
   { name: 'map', title: 'Map', part: text('Lunch'), reads: 'Lunch' },
   {

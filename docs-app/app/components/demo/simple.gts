@@ -1,25 +1,18 @@
 // The demos of the outline, the poll, the form and the code (work item I14). Each one is the room
 // of the page and the two panes of the kind.
 import type { TOC } from '@ember/component/template-only'
-import Component from '@glimmer/component'
-import { tracked } from '@glimmer/tracking'
-import { fn } from '@ember/helper'
-import { on } from '@ember/modifier'
-import { Button } from '@ember-joinery/ember'
-import { EditorState } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
 import type { DocHandle } from '@dovetail-ts/crdt'
-import { mountCode } from '@inlay-ts/codemirror'
 import { FormQuestions, createDoc, openDoc } from '@inlay-ts/core'
 import type { PresenceAwareness } from '@inlay-ts/core'
-import { Code, Outline, Poll } from '@inlay-ts/ember'
+import { Poll } from '@inlay-ts/ember'
 import type { PollSignature } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
+import { CodePane } from './code-app.gts'
 import { FormPane } from './form-app.gts'
+import { OutlinePane } from './outline-app.gts'
 import DemoRoom from './room.gts'
 
-const outlineOf = (handle: DocHandle) => openDoc(handle, 'outline')
 const pollOf = (handle: DocHandle) => openDoc(handle, 'poll')
 const awarenessOf = (handle: DocHandle): PresenceAwareness => handle.awareness
 
@@ -88,21 +81,14 @@ const MATH_JS = `export function subtract(a, b) {
 }
 `
 
-/** A file of the code project: its name, and the text of the document that keeps it. */
-interface CodeFile {
-  name: string
-  /** The name of the text. The first file is the default text of the code kind. */
-  text?: string
-}
-const MAIN: CodeFile = { name: 'main.js' }
-const MATH = { name: 'math.js', text: 'file:math.js' }
-const FILES: readonly CodeFile[] = [MAIN, MATH]
+/** The texts of the two files of the demo, from before the files had records (ADR 0019). */
+const MATH = 'file:math.js'
 
 export function seedCode(handle: DocHandle): void {
   createDoc(handle, 'code')
   handle.map(DEMO_MAP).set('title', 'inlay-demo')
   handle.text('code').insert(0, MAIN_JS)
-  handle.text(MATH.text).insert(0, MATH_JS)
+  handle.text(MATH).insert(0, MATH_JS)
 }
 
 const CODE_ENGINES = ['yjs'] as const
@@ -118,14 +104,8 @@ interface Pane {
   Element: HTMLElement
 }
 
-export const OutlinePane = <template>
-  <Outline
-    @records={{outlineOf @handle}}
-    @label='Outline of {{@name}}'
-    @awareness={{awarenessOf @handle}}
-    @readOnly={{@readOnly}}
-  />
-</template> satisfies TOC<Pane>
+// The meet page takes the Outline app from here.
+export { OutlinePane }
 
 /** Give it a name: `aria-label`, or `aria-labelledby`. */
 export const PollPane = <template>
@@ -147,25 +127,10 @@ export const PollPane = <template>
 // The meet page takes the Form app from here.
 export { FormPane }
 
-/** The extensions of a read-only editor: a person can read the code, and cannot change it. */
-const READ_ONLY = [EditorState.readOnly.of(true), EditorView.editable.of(false)]
-
-/** The editor of the code on `handle`, read-only when `readOnly` is true. */
-const codeOf = (handle: DocHandle, readOnly: boolean | undefined) =>
-  mountCode(handle, readOnly ? { extensions: READ_ONLY } : {})
-
-export const CodePane = <template>
-  <Code @label='{{@name}}: main.js' @mount={{codeOf @handle @readOnly}} />
-</template> satisfies TOC<Pane>
-
 export const OutlineDemo = <template>
   <DemoRoom @kind='outline' @seed={{seedOutline}} as |handle name|>
     <AppWindow @app='Outline' @handle={{handle}}>
-      <div class='demo-docs-desk'>
-        <div class='demo-docs-page demo-outline-page'>
-          <OutlinePane @handle={{handle}} @name={{name}} />
-        </div>
-      </div>
+      <OutlinePane @handle={{handle}} @name={{name}} />
     </AppWindow>
   </DemoRoom>
 </template>
@@ -190,62 +155,13 @@ export const FormDemo = <template>
   </DemoRoom>
 </template>
 
-/**
- * The Code app: the files of a project beside the editor. Each file is one text of the document,
- * so two people can edit different files, or the same file, at the same time.
- */
-class CodeApp extends Component<{ Args: { handle: DocHandle; name: string } }> {
-  @tracked file = MAIN
-  readonly #mounts = new Map<string, ReturnType<typeof mountCode>>()
-
-  /** The open file as a list of one item: a different file makes a new editor. */
-  get open(): CodeFile[] {
-    return [this.file]
-  }
-
-  choose = (file: CodeFile) => (this.file = file)
-  currentOf = (file: CodeFile) => (file === this.file ? 'true' : undefined)
-
-  /** One mount function for each file, so a render does not make the editor again. */
-  mountOf = (file: CodeFile) => {
-    const made = this.#mounts.get(file.name)
-    if (made) return made
-    // A long line wraps, so the editor has no horizontal scroll region.
-    const mount = mountCode(this.args.handle, {
-      extensions: [EditorView.lineWrapping],
-      ...(file.text ? { name: file.text } : {}),
-    })
-    this.#mounts.set(file.name, mount)
-    return mount
-  }
-
-  <template>
-    <AppWindow @app='Code' @handle={{@handle}} @status='JavaScript'>
-      <:sidebar>
-        <nav class='demo-code-files' aria-label='Files of {{@name}}'>
-          {{#each FILES as |file|}}
-            <Button
-              @variant='ghost'
-              @size='sm'
-              aria-current={{this.currentOf file}}
-              {{on 'click' (fn this.choose file)}}
-            >{{file.name}}</Button>
-          {{/each}}
-        </nav>
-      </:sidebar>
-      <:default>
-        <div class='demo-code'>
-          {{#each this.open key='name' as |file|}}
-            <Code @label='{{@name}}: {{file.name}}' @mount={{this.mountOf file}} />
-          {{/each}}
-        </div>
-      </:default>
-    </AppWindow>
-  </template>
-}
+// The meet page takes the Code app from here.
+export { CodePane }
 
 export const CodeDemo = <template>
   <DemoRoom @kind='code' @seed={{seedCode}} @engines={{CODE_ENGINES}} as |handle name|>
-    <CodeApp @handle={{handle}} @name={{name}} />
+    <AppWindow @app='Code' @handle={{handle}} @status='JavaScript'>
+      <CodePane @handle={{handle}} @name={{name}} />
+    </AppWindow>
   </DemoRoom>
 </template>

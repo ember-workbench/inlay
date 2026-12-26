@@ -629,7 +629,10 @@ module('Acceptance | the meet page', function (hooks) {
     await join()
     await panel().self.waitFor('visible', { timeout: TIMEOUT })
     await button('New board').self.click()
-    await button('New card').self.waitFor('visible', { timeout: TIMEOUT })
+    // A new board has "New card" in its tools and in its middle, so look for the empty board.
+    const empty = InlayHarness.at(ember(), testId('doc-empty'))
+    await empty.self.waitFor('visible', { timeout: TIMEOUT })
+    await empty.text.should.contain('No cards yet')
     await panel().open('Docs')
     await panel().documents.should.deep.equal(['Board'])
     await a11yAudit()
