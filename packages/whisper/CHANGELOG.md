@@ -1,5 +1,21 @@
 # @inlay-ts/whisper
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [ff66c78]
+- Updated dependencies [e625eb8]
+- Updated dependencies [0cc9b25]
+- Updated dependencies [530e0b5]
+- Updated dependencies [f6f4704]
+- Updated dependencies [4293391]
+- Updated dependencies [b339973]
+- Updated dependencies [ec71384]
+- Updated dependencies [86a29a5]
+- Updated dependencies [cd6c55f]
+  - @inlay-ts/core@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes

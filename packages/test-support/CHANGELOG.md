@@ -1,5 +1,54 @@
 # @inlay-ts/test-support
 
+## 0.14.0
+
+### Minor Changes
+
+- 9f475f1: The board and the slides:
+
+  - `board()` has `remove(id)`: it removes a card and its field writes.
+  - `<BoardCard>` has `@selected`: a dark ring on the card that this person selects. A card with only a
+    title has no empty row below it.
+  - The lanes of `board.css` run to the bottom of the board, with a hairline between them. Give the
+    element with the class `inlay-board` a height. `<BoardLaneHeader>` shows its dot only with `@color`.
+  - `<Slides>` has a menu on each slide: Duplicate (with `@copyBody`), Move up, Move down and Delete.
+    The Delete key and a drag do the same. `@history` puts each action in one step of the undo,
+    `@onDelete` tells the app, `@onReady` gives the controls of the deck, and `@readOnly` takes the
+    tools away. The block `:thumbnail` draws a small picture of a slide in the list.
+  - The faces of the people show on the slide that they look at.
+
+- ff66c78: A code document has files, and an editor has a look.
+
+  - `CodeFiles` of `@inlay-ts/core` lists, adds and renames the files of a code document. A document
+    from an older version opens with its text as `main.js`.
+  - `codeLook` of the new entry `@inlay-ts/codemirror/look` has line numbers, the active line, four
+    colours for JavaScript and TypeScript in the light and the dark scheme, and the first name of a
+    person at the caret, which goes 2 seconds after the last key. The entry adds the dependencies
+    `@codemirror/language`, `@codemirror/lang-javascript` and `@lezer/highlight`.
+  - The styles of `<Inlay::Code>` are in the file of the component, and `CodeFilesHarness` reads the
+    tabs of the files.
+
+- 22ae5eb: The map has a list that works, and the poll has neutral colours.
+
+  - `<Inlay::MapTools>` shows the tools in a row above the map and the list of the features at its
+    side. With `@onSelect` a row is a button, and with `@onDelete` the selected feature has a button
+    that deletes it.
+  - `<Inlay::MapFollow>` also yields `show`, which moves the map to a feature, and `onError` with
+    `failed`, which tell the user that the map did not load. It writes the pointer of the user one
+    time in each frame, and a chip has no pressed state: its name says what a click does.
+  - `cameraOn` of `@inlay-ts/meridian` gives the camera that shows a feature.
+  - `<Inlay::Poll>` shows the counts of the votes in neutral colours, and says who can close the poll.
+
+- 0cc9b25: `FormQuestions`: people write the questions of a form in the document. A question has a text, a type
+  (short text, long text, number, choice or date) and a mark that says if it needs an answer. The
+  questions and the options of a choice are records, so the changes of two people merge. A form from an
+  older version opens with its two answers, `title` and `place`, as questions.
+- acb9c1d: `<Inlay::Outline>` edits its items in place: a click, Enter or F2 starts the edit, Enter adds an item
+  below, Tab and Shift+Tab move it, and Delete deletes it with the items in it. An item with children
+  has a button that opens and closes it, and a closed item tells how many items are in it. New
+  arguments: `@history` (a `RecordHistory`) for an undo of one person, `@onDelete` for a message, and
+  `@onReady` for a tool row of your own. The styles are in the package.
+
 ## 0.13.0
 
 ### Minor Changes
