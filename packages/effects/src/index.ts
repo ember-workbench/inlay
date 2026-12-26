@@ -6,6 +6,8 @@ import { blurRadius, personAlpha } from './blur'
 import type { BlurLevel } from './blur'
 
 export { blurRadius, personAlpha } from './blur'
+export { keyboardEngine } from './keyboard'
+export type { KeyboardEngine, KeyboardFiles, KeyboardRun } from './keyboard'
 export type { BlurLevel } from './blur'
 
 /**

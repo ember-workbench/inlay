@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { keepView, readView } from '../src/view-store.ts'
 
-const DEFAULTS = { selfHidden: false, effect: undefined }
+const DEFAULTS = { selfHidden: false, effect: undefined, noKeyboard: undefined }
 
 /** A store in memory. */
 function memoryStore(first?: string) {
@@ -20,12 +20,13 @@ describe('the choices of the view', () => {
     expect(readView(store)).toEqual(DEFAULTS)
     keepView(store, { selfHidden: true })
     keepView(store, { effect: 'light' })
-    expect(readView(store)).toEqual({ selfHidden: true, effect: 'light' })
+    keepView(store, { noKeyboard: true })
+    expect(readView(store)).toEqual({ selfHidden: true, effect: 'light', noKeyboard: true })
   })
 
   it('gives the defaults for no store and for a text that is not valid', () => {
     expect(readView(undefined)).toEqual(DEFAULTS)
-    for (const text of ['{', 'null', '3', '{"selfHidden":"yes","effect":"huge"}'])
+    for (const text of ['{', 'null', '3', '{"selfHidden":"yes","effect":"huge","noKeyboard":1}'])
       expect(readView(memoryStore(text)), text).toEqual(DEFAULTS)
   })
 

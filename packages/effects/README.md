@@ -1,7 +1,8 @@
 # @inlay-ts/effects
 
-Video effects for Inlay meetings. The first effect is a background blur with two levels. The
-model runs in the browser of the person: no picture goes to a server. MediaPipe sends usage
+Effects for Inlay meetings: a background blur with two levels, and the
+[removal of the keyboard sound](#the-keyboard-sound). They run in the browser of the person: no
+picture and no sound goes to a server. MediaPipe sends usage
 metrics to Google: see [Metrics that MediaPipe sends](#metrics-that-mediapipe-sends).
 
 ```sh
@@ -60,6 +61,31 @@ works, if your page has a full list of the origins that it connects to.
   scales the picture to the first size.
 - If MediaPipe fails during a run (for example, the GPU context is lost), the picture stops. Choose
   the blur again to start a new run.
+
+## The keyboard sound
+
+`keyboardEngine` makes a microphone track with no keyboard sound. It is a filter in the Web Audio of
+the browser, with no model. It needs one file, which it loads at the first start:
+
+```ts
+import { keyboardEngine } from '@inlay-ts/effects'
+import worklet from '@inlay-ts/effects/keyboard-worklet.js?url'
+
+export const keyboard = keyboardEngine({ worklet })
+```
+
+```hbs
+<MeetingCall @call={{this.call}} @soundEffect={{this.keyboard}} @store={{this.store}} />
+```
+
+The More menu then has "Remove keyboard sound", which is off until the person turns it on.
+
+- The file is 2.8 KB with gzip. The filter uses near 3 percent of one core, and adds 43 ms to the
+  delay of the microphone.
+- It removes the keys in the pauses of the speech. A key that comes under a voice stays.
+- A hard consonant after a pause can be less loud.
+
+[ADR 0016](../../docs/adr/0016-keyboard-sound.md) has the measurements and the alternatives.
 
 ## The model
 

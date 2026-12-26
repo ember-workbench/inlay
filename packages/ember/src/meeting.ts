@@ -208,6 +208,9 @@ export interface MeetingTexts {
   /** On the own tile while the engine of the blur loads. */
   effectStarting: string
   effectFailed: string
+  /** The item of the More menu that removes the keyboard sound from the microphone. */
+  removeKeyboard: string
+  soundFailed: string
   tryAgain: string
   fullScreen: string
   pictureInPicture: string
@@ -348,6 +351,9 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   backgroundStrong: 'Strong',
   effectStarting: 'The blur starts…',
   effectFailed: 'The blur did not start. Your camera continues without it.',
+  removeKeyboard: 'Remove keyboard sound',
+  soundFailed:
+    'The removal of the keyboard sound did not start. Your microphone continues without it.',
   tryAgain: 'Try again',
   fullScreen: 'Full screen',
   pictureInPicture: 'Picture-in-picture',

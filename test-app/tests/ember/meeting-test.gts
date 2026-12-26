@@ -11,6 +11,7 @@ import type {
   MeetingTexts,
   PrejoinChoice,
   TranscriberState,
+  SoundEffect,
   VideoEffect,
 } from '@inlay-ts/ember'
 import type { Meeting, MeetingDocument, TranscriptionConfig } from '@inlay-ts/core'
@@ -396,6 +397,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       /** The call shows before the app has the meeting. */
       lateMeeting?: boolean
       effect?: VideoEffect
+      sound?: SoundEffect
       store?: Pick<Storage, 'getItem' | 'setItem'>
       userOf?: (peer: string) => string | undefined
     } = {},
@@ -403,7 +405,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     const devices = new FakeDevices()
     const out = new Log()
     const left = () => out.add('left')
-    const { meeting, engine, effect, store, userOf } = options
+    const { meeting, engine, effect, sound, store, userOf } = options
     const host = new HostApp(options.transcription)
     if (!options.lateMeeting) host.meeting = meeting
     const said = new Log()
@@ -429,6 +431,7 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
           @now={{now}}
           @newId={{newId}}
           @videoEffect={{effect}}
+          @soundEffect={{sound}}
           @store={{store}}
           @userOf={{userOf}}
         />
@@ -1304,6 +1307,108 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     call.log = [...call.log, store.saved.get('inlay:meeting:view') ?? '']
     await log().text.should.contain('"selfHidden":false}')
     await log().text.should.not.contain('light"')
+  })
+
+  /** An engine for the keyboard sound that writes in the log of `call`. */
+  function fakeSound(call: FakeCall) {
+    const say = (line: string) => (call.log = [...call.log, line])
+    const state = { refuse: false }
+    const sound: SoundEffect = {
+      async start() {
+        await Promise.resolve()
+        say('sound start')
+        if (state.refuse) throw new Error('no audio')
+        return { track: fakeAudio(), stop: () => void say('sound stop') }
+      },
+    }
+    return { sound, state }
+  }
+
+  test('the user removes the keyboard sound from the More menu, and turns it off again', async function () {
+    const call = threePeople()
+    const { sound } = fakeSound(call)
+    const kept = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    }
+    const { view } = await show(call, { sound, store })
+    // Off by default: the engine does not start.
+    await log().text.should.equal('')
+    await view.openMore()
+    await view.menuItems.should.contain('Remove keyboard sound')
+    await view.menuItemsOn.should.deep.equal([])
+    await view.chooseMenuItem('Remove keyboard sound')
+    await until(() => call.log.length === 2)
+    await log().text.should.equal('sound start | replace audio')
+    await view.openMore()
+    await view.menuItemsOn.should.deep.equal(['Remove keyboard sound'])
+    await view.chooseMenuItem('Remove keyboard sound')
+    await log().text.should.equal('sound start | replace audio | replace audio | sound stop')
+    await view.openMore()
+    await view.menuItemsOn.should.deep.equal([])
+    await view.chooseMenuItem('Remove keyboard sound')
+    await until(() => call.log.length === 6)
+
+    // The next call starts with the choice of this one.
+    const next = threePeople()
+    const again = await show(next, { sound: fakeSound(next).sound, store })
+    await until(() => next.log.length === 2)
+    await again.view.openMore()
+    await again.view.menuItemsOn.should.deep.equal(['Remove keyboard sound'])
+  })
+
+  test('a new microphone has no keyboard sound too, and is muted as the one before it', async function () {
+    const call = threePeople()
+    const { sound } = fakeSound(call)
+    const { view } = await show(call, { sound })
+    await view.openMore()
+    await view.chooseMenuItem('Remove keyboard sound')
+    await until(() => call.log.length === 2)
+    await view.toggleMicrophone()
+    call.log = []
+    await view.openDevices('microphone')
+    await view.chooseDevice('Headset')
+    await until(() => call.log.filter(line => line === 'replace audio').length === 2)
+    await log().text.should.equal('replace audio | sound stop | sound start | replace audio')
+    await view.microphoneMuted.should.be.true()
+    await view.openDevices('microphone')
+    await view.selectedDevices.should.deep.equal(['Headset', 'Speakers'])
+  })
+
+  test('says so when the removal of the keyboard sound did not start: the microphone continues', async function () {
+    const call = threePeople()
+    const { sound, state } = fakeSound(call)
+    state.refuse = true
+    const { view } = await show(call, { sound })
+    await view.openMore()
+    await view.chooseMenuItem('Remove keyboard sound')
+    await until(async () => (await view.message()) !== null)
+    await view.message.should.equal(
+      'The removal of the keyboard sound did not start. Your microphone continues without it.',
+    )
+    await log().text.should.equal('sound start')
+    await a11yAuditChecked()
+    // The same item tries again.
+    state.refuse = false
+    await view.openMore()
+    await view.menuItemsOn.should.deep.equal([])
+    await view.chooseMenuItem('Remove keyboard sound')
+    await until(() => call.log.length === 3)
+    await view.message.should.be.null()
+  })
+
+  test('the call has no choice for the keyboard sound without an engine or a microphone', async function () {
+    const { view } = await show(threePeople())
+    await view.openMore()
+    await view.menuItems.should.not.contain('Remove keyboard sound')
+    await view.closeMenu()
+    const call = new FakeCall()
+    call.publish('video', fakeVideo('Ana'))
+    call.join()
+    const silent = await show(call, { sound: fakeSound(call).sound })
+    await silent.view.openMore()
+    await silent.view.menuItems.should.not.contain('Remove keyboard sound')
   })
 
   test('the choice to hide the own tile stays in the store of the host app', async function () {

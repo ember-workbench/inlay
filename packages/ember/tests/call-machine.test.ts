@@ -7,6 +7,7 @@ import {
   Pin,
   SelfView,
   Share,
+  Sound,
   Stage,
   Transcript,
 } from '../src/call-machine.ts'
@@ -54,6 +55,27 @@ describe('CallMachine', () => {
     m.screenEnded()
     expect(m.matches(Share.None)).toBe(true)
     expect(took()).toEqual(['stopScreen'])
+  })
+
+  it('removes the keyboard sound, and gives the plain microphone back', () => {
+    const m = new CallMachine()
+    const emits: string[] = []
+    m.on(m.askSound, () => emits.push('ask'))
+    m.on(m.stopSound, () => emits.push('stop'))
+    expect(m.matches(Sound.Off)).toBe(true)
+    m.removeKeyboard()
+    expect(m.matches(Sound.Loading)).toBe(true)
+    m.soundOn()
+    expect(m.matches(Sound.On)).toBe(true)
+    // A new microphone needs it again.
+    m.removeKeyboard()
+    m.soundRefused()
+    expect(m.matches(Sound.Failed)).toBe(true)
+    m.removeKeyboard()
+    m.plainSound()
+    expect(m.matches(Sound.Off)).toBe(true)
+    expect(m.can.plainSound).toBe(false)
+    expect(emits).toEqual(['ask', 'ask', 'ask', 'stop'])
   })
 
   it('has the transcript of the user on, failed, or off', () => {

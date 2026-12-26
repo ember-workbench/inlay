@@ -34,7 +34,8 @@ meeting and the roles are records in the document. Media is never in the documen
   reconnects, ends, or is full (more than 4 people). It shows a mute request of a host.
   `@userOf` gives the person id of a peer when the two ids are different, and
   `@muteRequests={{false}}` leaves the mute request to the app. Each tile has its actions: the
-  background, the pin, a request to mute, and a menu.
+  background, the pin, a request to mute, and a menu. With `@soundEffect` (`keyboardEngine` of
+  `@inlay-ts/effects`), the More menu can remove the keyboard sound from the microphone.
 - `<MeetingMoreMenu @controls>` is the More menu of the call, for an app with its own controls in
   the `:controls` block of the call. The app gives the button in the block of the menu.
 - `<MeetingPanel @meeting @user @name @now? @newId? @texts? @origin? @onOpenDocument?>` has five

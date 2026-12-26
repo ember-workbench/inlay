@@ -44,6 +44,8 @@ import type {
 import { keepView, readView } from '../../view-store.ts'
 import type { ViewStore } from '../../view-store.ts'
 import type { VideoEffect, VideoEffectRun } from '../../video-effect.ts'
+import type { SoundEffect } from '../../sound-effect.ts'
+import { MicrophoneSound } from '../../microphone-sound.ts'
 import { playTrack } from '../../media.ts'
 import { audioMeter } from '../../audio-meter.ts'
 import type { LevelMeter } from '../../audio-meter.ts'
@@ -56,6 +58,7 @@ import {
   Pin,
   SelfView,
   Share,
+  Sound,
   Stage,
   Transcript,
 } from '../../call-machine.ts'
@@ -70,6 +73,7 @@ import {
   EYE_OFF,
   FLOATING,
   FULL_SCREEN,
+  KEYBOARD,
   LEAVE,
   LEVELS,
   MICROPHONE,
@@ -151,6 +155,12 @@ export interface MeetingCallSignature {
      * camera, the menus have the background choices. `@store` keeps the choice.
      */
     videoEffect?: VideoEffect | undefined
+    /**
+     * The engine that removes the keyboard sound from the microphone, for example of
+     * `@inlay-ts/effects`. With it and a microphone, the More menu has the choice. It is off until
+     * the user turns it on. `@store` keeps the choice.
+     */
+    soundEffect?: SoundEffect | undefined
     /**
      * The tile of the person who presents a document: `local` for the user, else the peer id.
      * The tile has a frame in the primary colour and the mark "Presenting" (`presentingMark`).
@@ -1094,12 +1104,15 @@ export default class MeetingCall
   /** The state that the host app has. */
   #told: TranscriberState = { hearing: undefined, failed: false }
   #call: CallLike
+  /** The microphone, with or without the keyboard sound. */
+  readonly #sound: MicrophoneSound
 
   constructor(owner: Owner, args: MeetingCallSignature['Args']) {
     super(owner, args)
     // The host app can take the view away in a change of the call. Then `this.args.call` is
     // undefined, so the transcriber uses the call of the constructor.
     this.#call = args.call
+    this.#sound = new MicrophoneSound(args.call)
     const m = this.m
     m.start()
     m.subscribe(() => (this.machineChanges = ++this.#transitions))
@@ -1112,6 +1125,8 @@ export default class MeetingCall
       ({ level }) => void this.#startEffect(level === 'strong' ? 'strong' : 'light'),
     )
     m.on(m.stopEffect, () => this.#plainCamera())
+    m.on(m.askSound, () => void this.#startSound())
+    m.on(m.stopSound, () => this.#sound.plain())
     m.on(
       m.askDevice,
       ({ kind, id }) => void this.#changeDevice(kind === 'video' ? 'video' : 'audio', String(id)),
@@ -1120,6 +1135,7 @@ export default class MeetingCall
     this.#restore()
     const bump = () => {
       this.changes++
+      this.#syncSound()
       this.#syncTranscriber()
       this.#syncMeters()
       this.#syncPin()
@@ -1131,8 +1147,9 @@ export default class MeetingCall
     registerDestructor(this, () => this.#stopTranscriber())
     registerDestructor(this, () => this.#stopSpeech())
     registerDestructor(this, () => clearTimeout(this.#captionTimer))
-    // A view that goes away gives the plain camera back to the call.
+    // A view that goes away gives the plain camera and the plain microphone back to the call.
     registerDestructor(this, () => this.#plainCamera())
+    registerDestructor(this, () => this.#sound.plain())
     ensureBrowserTranscriber()
     this.#syncTranscriber()
     this.#syncMeters()
@@ -1284,9 +1301,10 @@ export default class MeetingCall
     }
   }
 
-  /** The track of the device in use: the camera under the blur, not the track of the engine. */
+  /** The track of the device in use: the device under an engine, not the track of the engine. */
   #ownTrack(kind: 'audio' | 'video'): CallMediaTrack | undefined {
-    return (kind === 'video' ? this.#rawCamera : undefined) ?? this.args.call.local(kind)
+    if (kind === 'audio') return this.#sound.microphone
+    return this.#rawCamera ?? this.args.call.local(kind)
   }
 
   /** The speakers of the microphone menu. The camera menu and some browsers have none. */
@@ -1468,13 +1486,18 @@ export default class MeetingCall
         if (this.shareFailed) return this.texts.shareFailed
         if (this.deviceFailed) return this.texts.deviceFailed
         if (this.effectFailed) return this.texts.effectFailed
+        if (this.soundFailed) return this.texts.soundFailed
         return this.transcriptFailed ? this.texts.transcriptFailed : null
     }
   }
 
   get messageIsAlert(): boolean {
     const failed =
-      this.shareFailed || this.deviceFailed || this.effectFailed || this.transcriptFailed
+      this.shareFailed ||
+      this.deviceFailed ||
+      this.effectFailed ||
+      this.soundFailed ||
+      this.transcriptFailed
     return this.status === 'full' || (this.status === 'connected' && failed)
   }
 
@@ -1645,6 +1668,7 @@ export default class MeetingCall
     keepView(this.args.store, {
       selfHidden: this.m.matches(SelfView.Hidden),
       effect: this.m.wanted,
+      noKeyboard: this.keyboardRemoved || undefined,
     })
   }
   toggleSelfView = () => this.setSelfHidden(!this.selfHidden)
@@ -1777,6 +1801,39 @@ export default class MeetingCall
     }
   }
 
+  // ------------------------------------------------------------------ the keyboard sound
+
+  get soundFailed(): boolean {
+    void this.machineChanges
+    return this.m.matches(Sound.Failed)
+  }
+
+  /** True while the call has no keyboard sound of the user, and while the engine starts. */
+  get keyboardRemoved(): boolean {
+    void this.machineChanges
+    return this.m.matches(Sound.On) || this.m.matches(Sound.Loading)
+  }
+
+  toggleKeyboard = () => {
+    if (this.keyboardRemoved) this.m.plainSound()
+    else this.m.removeKeyboard()
+    this.#keep()
+  }
+
+  async #startSound() {
+    const result = await this.#sound.start(this.args.soundEffect)
+    if (result === 'old' || isDestroying(this)) return
+    if (result === 'on') this.m.soundOn()
+    else this.m.soundRefused()
+  }
+
+  /** A new microphone in the call gets the engine too. A call with no microphone needs none. */
+  #syncSound() {
+    if (isDestroying(this) || this.#sound.sync()) return
+    if (this.#sound.microphone) this.m.removeKeyboard()
+    else this.m.plainSound()
+  }
+
   // ------------------------------------------------------------------ captions and the stage
 
   /** The element of the view: the browser fills the screen with it. `setRoot` gives it. */
@@ -1872,6 +1929,9 @@ export default class MeetingCall
         this.#toggleStage('enterFull'),
       ),
     ]
+    if (this.args.soundEffect && this.hasMicrophone) {
+      items.push(item(texts.removeKeyboard, KEYBOARD, this.keyboardRemoved, this.toggleKeyboard))
+    }
     if (document.pictureInPictureEnabled) {
       items.push(
         item(texts.pictureInPicture, FLOATING, this.m.matches(Stage.Floating), () =>
@@ -1890,6 +1950,10 @@ export default class MeetingCall
   #restore() {
     const kept = readView(this.args.store)
     if (kept.selfHidden) this.m.hideSelf()
+    if (kept.noKeyboard && this.args.soundEffect && this.args.call.local('audio')) {
+      // After the render, as the blur below.
+      queueMicrotask(() => !isDestroying(this) && this.m.removeKeyboard())
+    }
     const level = kept.effect
     const camera = this.args.call.local('video')
     if (!level || !camera || !this.args.videoEffect) return
