@@ -30,7 +30,7 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
   await expect
     .poll(() => setup.tokens())
     .toEqual(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
-  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('meetings'))
+  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('inlay'))
   await expectLines(checks, ['Text on accent 5.5:1 passes', 'Text on background 16.5:1 passes'])
   await expect(drops).toHaveCount(0)
   await expectLine(brand, 'Inlay')
@@ -112,7 +112,7 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
   await expect
     .poll(() => setup.tokens())
     .toEqual(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
-  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('meetings'))
+  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('inlay'))
   await expectLines(checks, ['Text on accent 5.5:1 passes', 'Text on background 16.5:1 passes'])
   await expect(drops).toHaveCount(0)
   await expect(setup.field('Brand name')).toHaveValue('Inlay')

@@ -34,7 +34,7 @@ export const CONTRAST_LIMIT = 4.5
 
 /** The default livery: plain, with the name Inlay until the host names a brand. */
 export const DEFAULT_LIVERY: Readonly<Livery> = Object.freeze({
-  tenant: 'meetings',
+  tenant: 'inlay',
   brand: 'Inlay',
   mark: 'I',
   accent: '#047857',

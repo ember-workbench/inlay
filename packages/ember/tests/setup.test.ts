@@ -487,7 +487,7 @@ describe('openRoom', () => {
       host: 'ana',
       createDocument: () => Promise.resolve('x'),
     })
-    expect(meeting.info()).toEqual({ title: 'Standup', tenant: 'meetings' })
+    expect(meeting.info()).toEqual({ title: 'Standup', tenant: 'inlay' })
   })
 })
 
