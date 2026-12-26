@@ -20,11 +20,14 @@ const EXAMPLES = import.meta.glob<string>('../examples/*.{ts,gts}', {
 
 /** The source of the parts of the meeting, with the names that it shows. */
 const MEETING = Object.values(
-  import.meta.glob<string>(['../../../packages/ember/src/**/*.{ts,gts}', '../../app/**/*.{ts,gts}'], {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  }),
+  import.meta.glob<string>(
+    ['../../../packages/ember/src/**/*.{ts,gts}', '../../app/**/*.{ts,gts}'],
+    {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    },
+  ),
 ).join('\n')
 
 /** The demos, each with the library that draws it. */
@@ -110,10 +113,29 @@ module('Unit | landing page', function () {
     assert.true(PAGE.includes('class="stage"'), 'the drawn app')
   })
 
+  test('the share image has the title of the page in its text', function (assert) {
+    const title = text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(PAGE)![1]!)
+      .replace(/\s+/g, ' ')
+      .trim()
+    const alt = /property="og:image:alt"\s+content="([^"]*)"/.exec(PAGE)?.[1] ?? ''
+    assert.true(alt.includes(title), alt)
+    assert.false(/\b(nine|eleven) kinds\b/i.test(PAGE), 'the page counts ten kinds in each place')
+  })
+
   test('the drawn app has the parts of the meeting, with their names', function (assert) {
     const drawing = PAGE.slice(PAGE.indexOf('class="stage"'), PAGE.indexOf('<main'))
     const words = text(drawing.replace(/</g, ' <')).replace(/\s+/g, ' ')
-    const names = ['Grid', 'Stage', 'Workspace', 'Invite', 'Share', 'Chat', 'Hands', 'Agenda', 'Docs']
+    const names = [
+      'Grid',
+      'Stage',
+      'Workspace',
+      'Invite',
+      'Share',
+      'Chat',
+      'Hands',
+      'Agenda',
+      'Docs',
+    ]
     for (const name of [...names, 'Mute', 'Camera', 'Present', 'Hand', 'Panel', 'Leave']) {
       assert.true(words.includes(` ${name} `), `the drawing has ${name}`)
       assert.true(MEETING.includes(name), `the meeting has ${name}`)
