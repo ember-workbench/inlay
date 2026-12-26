@@ -1567,14 +1567,24 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.canShare.should.be.false()
   })
 
-  test('says when the mesh is full (more than 4 people)', async function () {
-    const call = threePeople()
+  test('says when the mesh is full (more than 4 people), to the person who has no place', async function () {
+    const call = new FakeCall()
+    call.setState('joining')
     const { view } = await show(call)
     call.setFull(true)
     await settled()
     await view.state.should.equal('full')
     await view.message.should.equal('This meeting is full. A meeting takes up to 4 people now.')
     await a11yAuditChecked()
+  })
+
+  test('the people of a full call stay in it when one more person comes', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    call.setFull(true)
+    await settled()
+    await view.state.should.equal('connected')
+    await view.message.should.be.null()
   })
 
   test('says when the call joins and when it reconnects', async function () {
