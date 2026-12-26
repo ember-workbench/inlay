@@ -103,6 +103,7 @@ it('each control of the setup page has a name and the Tab key reaches it', async
   await setup.mode('By hand').click()
   await setup.field('Title of the new document').fill('Budget deck')
   await setup.field('Title of the new document').press('Enter')
+  await setup.openLook()
   const byHand = await checkNamesAndFocus(page, setup)
   for (const control of [
     'textbox Name',
@@ -111,13 +112,14 @@ it('each control of the setup page has a name and the Tab key reaches it', async
     'combobox Length',
     'combobox Time zone',
     'textbox New agenda item',
-    'button Add, 5 min',
+    'button Add the agenda item',
     'button Remove the agenda item Budget',
     'combobox Kind of the new document',
     'textbox Title of the new document',
     'button Remove the document Budget deck',
     'textbox Brand name',
-    'textbox Paste hex codes',
+    'button Paste hex codes',
+    'textbox Hex codes',
     'button Use these',
     'textbox Accent',
     'textbox Text on accent',
@@ -171,17 +173,25 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.type('Welcome')
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
-  await expect(setup.form.getByRole('button', { name: 'Add, 5 min' })).toBeFocused()
+  await expect(setup.form.getByRole('button', { name: 'Add the agenda item' })).toBeFocused()
   await expectLine(test(setup.form, 'inlay-setup-total'), '5 of 45 min planned')
   const remove = setup.form.getByRole('button', { name: 'Remove the agenda item Welcome' })
   await remove.focus()
   await page.keyboard.press('Space')
   await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min planned')
 
+  // The look is closed until the host changes it. The corners are in "More choices".
+  const look = setup.root.getByRole('button', { name: 'Change the look' })
+  await look.focus()
+  await page.keyboard.press('Enter')
+  await setup.root.locator('summary', { hasText: 'More choices' }).focus()
+  await page.keyboard.press('Enter')
   await setup.field('Corners').focus()
   await page.keyboard.type('Slight')
   await expect(setup.field('Corners')).toHaveValue('3px')
-  await setup.field('Paste hex codes').focus()
+  await setup.root.getByRole('button', { name: 'Paste hex codes' }).focus()
+  await page.keyboard.press('Enter')
+  await setup.field('Hex codes').focus()
   await page.keyboard.type('#0e7490 #0b1720')
   await page.keyboard.press('Enter')
   await expect.poll(() => setup.tokens()).toContain('#0e7490')

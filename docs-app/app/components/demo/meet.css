@@ -296,70 +296,53 @@ body:has(.meet-page) {
   white-space: nowrap;
 }
 
-/* The start screen: Start a room, Set up a meeting, and a box for a message to the agent. All
-   on one column in the middle of the page. (`.meet-start` is the start menu of the documents.) */
+/* The start screen: Start now, Plan one, and a box for a message to the agent. All on one column
+   in the middle of the page. (`.meet-start` is the start menu of the documents.) */
 .meet-home {
-  width: min(40rem, 100%);
+  width: min(35rem, 100%);
   margin: auto;
   padding: 3rem 1.5rem;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2rem;
-  text-align: center;
+  gap: 1.25rem;
 }
 
 .meet-home-title {
   margin: 0;
   font-size: 2rem;
-  font-weight: 700;
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: 2.5rem;
   letter-spacing: -0.01em;
 }
 
-.meet-home-lead {
-  max-width: 30rem;
-  margin: -1.25rem 0 0;
-  color: var(--muted-foreground);
-  font-size: 1rem;
-  line-height: 1.55;
-}
-
 .meet-home-choices {
-  width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 1rem;
-  text-align: left;
+  gap: 0.75rem;
 }
 
-/* A card: its button names it in a few words, and the click area of the button covers the card
-   (::after), so the note is a description and not a part of the name of the button. */
+/* A card: the icon beside its title and its note. The button names the card in two words, and its
+   click area covers the card (::after), so the note is a description and not a part of the name. */
 .meet-home-choice {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.625rem;
-  min-height: 9.5rem;
-  padding: 1.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.125rem;
   box-sizing: border-box;
-  background: var(--card);
+  background: var(--background);
   color: var(--foreground);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  font: inherit;
-  text-align: left;
+  border: 1px solid var(--input);
+  border-radius: 12px;
   cursor: pointer;
 }
 
 .meet-home-choice svg {
-  color: var(--primary);
+  flex: none;
 }
 
 .meet-home-choice:hover {
-  border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
+  background: var(--accent);
 }
 
 .meet-home-choice:has(.meet-home-choice-title:focus-visible),
@@ -374,23 +357,21 @@ body:has(.meet-page) {
   border-color: var(--primary);
 }
 
-.meet-home-choice-main svg {
-  color: currentcolor;
-}
-
 .meet-home-choice-main:hover {
   background: color-mix(in srgb, var(--primary) 88%, var(--foreground));
 }
 
 .meet-home-choice-title {
+  display: block;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 1.125rem;
-  font-weight: 600;
-  text-align: left;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -398,7 +379,7 @@ body:has(.meet-page) {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .meet-home-choice-title:focus-visible {
@@ -407,8 +388,8 @@ body:has(.meet-page) {
 
 .meet-home-choice-note {
   margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.45;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
   color: var(--muted-foreground);
 }
 
@@ -417,27 +398,28 @@ body:has(.meet-page) {
 }
 
 .meet-home-tell {
-  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
-  text-align: left;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
 }
 
 .meet-home-label {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 500;
-  color: var(--muted-foreground);
+  line-height: 1.375rem;
 }
 
+/* The text has the width of the box, and Talk and Send are below it. */
 .meet-home-box {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0.5rem 0.5rem 0.5rem 1rem;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  padding: 0.75rem 0.875rem 0.625rem;
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 12px;
 }
 
 .meet-home-box:focus-within {
@@ -445,21 +427,22 @@ body:has(.meet-page) {
 }
 
 .meet-home-box textarea {
-  flex: 1;
+  flex: 1 0 100%;
   min-width: 0;
-  padding: 0.375rem 0;
+  padding: 0;
   border: 0;
   outline: none;
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: 0.9375rem;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.5rem;
   resize: none;
 }
 
 .meet-home-box textarea::placeholder {
-  color: color-mix(in srgb, var(--muted-foreground) 85%, var(--card));
+  color: var(--muted-foreground);
+  opacity: 1;
 }
 
 /* Speak into the box: the microphone beside Send, and Stop with a level while the host talks. */
@@ -573,8 +556,8 @@ body:has(.meet-page) {
   place-items: center;
   border: 0;
   border-radius: 10px;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--foreground);
+  color: var(--background);
   cursor: pointer;
 }
 
@@ -616,15 +599,53 @@ body:has(.meet-page) {
 
 /* The join screen: the camera and the form, in the centre of the page. */
 .meet-join {
-  display: grid;
-  gap: 1rem;
   padding: 1.5rem;
+  --inlay-meeting-tile-background: var(--meet-tile);
 }
 
-.meet-note {
-  margin: 0;
-  font-size: 0.875rem;
+/* The agenda below Join: the icon beside two lines. */
+.meet-join-agenda {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  margin-block-start: 1.125rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.meet-join-agenda svg {
+  flex: none;
   color: var(--muted-foreground);
+}
+
+.meet-join-agenda p {
+  min-width: 0;
+  margin: 0;
+}
+
+.meet-join-agenda :is(strong, span) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.meet-join-agenda strong {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+}
+
+.meet-join-agenda span {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+
+/* The time of the meeting, after its name in the header. A phone shows it in the join screen. */
+.meet-when {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  white-space: nowrap;
 }
 
 .meet-link {
@@ -632,10 +653,65 @@ body:has(.meet-page) {
   gap: 0.375rem;
 }
 
-.meet-join label {
+.meet-join .meet-link {
+  margin-block-start: 0.5rem;
+}
+
+.meet-link label {
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+/* Trouble: an icon beside a title and a line, with one action at the right. */
+.meet-trouble {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.meet-trouble > svg {
+  flex: none;
   color: var(--muted-foreground);
+}
+
+.meet-trouble > button {
+  flex: none;
+  height: 2.75rem;
+  padding: 0 1rem;
+  border-radius: 8px;
+}
+
+.meet-trouble-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.meet-trouble-text :is(strong, span) {
+  display: block;
+}
+
+.meet-trouble-text strong {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}
+
+.meet-trouble-text span {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+
+/* A room that is full: the row is alone on the page. */
+.meet-full {
+  width: min(35.25rem, calc(100% - 2rem));
+  box-sizing: border-box;
+  margin: auto;
 }
 
 /* The call. The tiles touch, with a hairline between them. A tile shows the picture of a person,
@@ -1903,8 +1979,31 @@ body:has(.meet-page) {
     display: none;
   }
 
+  /* The picture of the join screen goes from edge to edge, and it is the top of the page. */
   .meet-join {
-    padding: 1rem;
+    padding: 0;
+  }
+
+  .meet-layout[data-state]:has(> .meet-join) {
+    justify-content: flex-start;
+  }
+
+  .meet-page [data-jn-app-shell]:has(.meet-join) {
+    --app-shell-header-height: 0px;
+  }
+
+  .meet-page:has(.meet-join) .meet-header {
+    display: none;
+  }
+
+  .meet-home {
+    margin: 0;
+    padding: 2rem 1rem;
+  }
+
+  .meet-home-title {
+    font-size: 1.75rem;
+    line-height: 2.125rem;
   }
 
   /* The rows: the note, the large tile, the other people, the document or the panel, the bar. The
@@ -2193,12 +2292,6 @@ body:has(.meet-page) {
   }
 }
 
-/* The device menus are as wide as the name field. */
-.meet-join form :has(> select),
-.meet-join form select {
-  width: 100%;
-}
-
 /* The room link of the join screen, with its copy control. */
 .meet-link-row {
   display: flex;
@@ -2210,6 +2303,14 @@ body:has(.meet-page) {
   min-width: 0;
 }
 
+/* The copy control is as high as the link, so a finger hits it. */
+.meet-link-row button {
+  flex: none;
+  width: 2.75rem;
+  height: auto;
+  min-height: 2.75rem;
+}
+
 /* A microphone or a camera that is off is red, as Leave is. The rule is last, so it wins over the
    colours of an open control. */
 .meet-page .meet-controls button.meet-off,
@@ -2218,18 +2319,18 @@ body:has(.meet-page) {
   color: var(--meet-off-foreground);
 }
 
-/* The share sheet (meet-share-sheet.gts): the link and Copy, the calendar, Go to the room. */
+/* Invite (meet-share-sheet.gts): the link and Copy, then the calendars. */
 .meet-share {
-  max-width: 30rem;
+  max-width: 35.25rem;
   display: grid;
-  gap: 1.125rem;
+  gap: 0.875rem;
+  padding: 1.25rem;
 }
 
 .meet-share-ready {
   margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--primary);
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
 }
 
 .meet-share-link {
@@ -2240,33 +2341,34 @@ body:has(.meet-page) {
 .meet-share-link input {
   flex: 1;
   min-width: 0;
+  height: 2.75rem;
   /* The sheet is in the top layer, out of the page: it takes the font of the page here. */
   font-family: var(--g-font);
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
 }
 
 .meet-share-link button {
   flex: none;
   gap: 0.375rem;
+  height: 2.75rem;
+  background: var(--foreground);
+  color: var(--background);
   white-space: nowrap;
 }
 
-.meet-share-invite {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.meet-share-label {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--muted-foreground);
+.meet-share [data-test-meet-share-go] {
+  height: 2.75rem;
 }
 
 .meet-share-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
+}
+
+/* Share of the system is one row below the three calendars. */
+.meet-share-grid > .meet-share-option:nth-child(4) {
+  grid-column: 1 / -1;
 }
 
 .meet-share-option {
@@ -2274,14 +2376,14 @@ body:has(.meet-page) {
   align-items: center;
   justify-content: center;
   min-height: 2.75rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
+  padding: 0 0.5rem;
+  border: 1px solid var(--input);
+  border-radius: 8px;
   background: transparent;
   color: var(--foreground);
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;

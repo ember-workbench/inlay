@@ -84,7 +84,6 @@ export const MeetSetup = <template>
     @draft={{@interview.draft}}
     @appearance='auto'
     @level={{1}}
-    @hostName='You'
     @maxDocuments={{@maxDocuments}}
     @documentsNote='The first one opens when the call starts'
     @onOpenRoom={{@onOpenRoom}}

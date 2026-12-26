@@ -64,6 +64,8 @@ describe('the meeting texts (DEC-9)', () => {
 describe('callStatus', () => {
   it('is full when the mesh is full, and the state of the call otherwise', () => {
     expect(callStatus(call({ full: true }))).toBe('full')
+    // One too many came: the people who talk with each other stay in the call.
+    expect(callStatus(call({ full: true, state: 'connected', peers: ['ben'] }))).toBe('connected')
     expect(callStatus(call({ state: 'reconnecting' }))).toBe('reconnecting')
     expect(callStatus(call({ state: 'left' }))).toBe('left')
     expect(callStatus(call({ state: 'something new' }))).toBe('joining')

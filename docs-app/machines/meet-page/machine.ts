@@ -12,13 +12,13 @@ import type { MeetingPreset } from '@inlay-ts/ember'
 /** Which screen the page shows: from no room, through the join screen and the call, to the end. */
 export class Page extends State {
   declare private readonly brand: never
-  /** The page has no room. It shows Start a room and Set up a meeting. */
+  /** The page has no room. It shows Start now and Plan one. */
   static Home = Page.of('home')
   /** The setup page: the person gives the name, the time, the agenda, the documents and the livery. */
   static Setup = Page.of('setup')
   /** The join screen: the person checks the camera and the microphone, and gives a name. */
   static Check = Page.of('check')
-  /** The person pressed Join now. The call did not connect yet. */
+  /** The person pressed Join. The call did not connect yet. */
   static Joining = Page.of('joining')
   /** The person is in the call. The mode decides the layout. */
   static Connected = Page.of('connected')
@@ -286,8 +286,8 @@ export class MeetMachine extends Machine<{
   /** The code of the short link of the room, when the page has it. */
   code: string | null = null
 
-  /** The name of the person, from the join screen. */
-  name = 'Guest'
+  /** The name of the person, from the join screen. Empty until the person types it. */
+  name = ''
   /** The count of people in the call, with this person. */
   people = 1
   /** The picture quality of the camera: the height of the picture. */
@@ -648,10 +648,13 @@ export class MeetMachine extends Machine<{
 
   // ------------------------------------------------------------------ the join screen and the call
 
-  /** The person joins: the page publishes the tracks of the join screen and joins the call. */
+  /**
+   * The person joins with a name: the page publishes the tracks of the join screen and joins the
+   * call. The join screen asks for the name, so it is not empty here.
+   */
   @transition({ from: Page.Check, to: Page.Joining })
   join(name: string) {
-    this.name = name || 'Guest'
+    this.name = name
     this.emit(this.joinCall)
   }
 

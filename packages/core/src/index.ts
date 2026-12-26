@@ -90,6 +90,7 @@ export {
   CONTRAST_LIMIT,
   contrast,
   DEFAULT_LIVERY,
+  hasDefaultLook,
   hexColour,
   luminance,
   mixColours,

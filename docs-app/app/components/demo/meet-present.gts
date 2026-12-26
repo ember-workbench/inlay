@@ -105,10 +105,10 @@ interface PresenterBarSignature {
   }
 }
 
-const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? ''
+export const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? ''
 
 /** `Ben`, `Ben and Chidi`, `Ben, Chidi and Dara`. */
-function namesOf(people: readonly string[]): string {
+export function namesOf(people: readonly string[]): string {
   const names = people.map(firstName)
   if (names.length <= 1) return names[0] ?? ''
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`

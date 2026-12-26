@@ -34,8 +34,8 @@ it('with no devices, the person asks again, then joins without them', async ({ p
   await page.goto(story('Inlay/Meeting/Pre-join check, no devices'))
   const check = test(page, 'inlay-meeting-prejoin')
   await expect(check).toHaveAttribute('data-state', 'blocked')
-  await expect(test(check, 'inlay-meeting-message')).toHaveText(
-    'The browser gives no camera or microphone. You can join without them.',
+  await expect(test(check, 'inlay-meeting-message')).toContainText(
+    'Your browser is blocking the camera',
   )
   await test(check, 'inlay-meeting-ask-again').click()
   await expect(check).toHaveAttribute('data-state', 'blocked')

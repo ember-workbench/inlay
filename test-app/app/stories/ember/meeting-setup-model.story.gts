@@ -16,5 +16,5 @@ const agent = new RemoteSetupAgent({
 export const story = { name: 'Inlay/Meeting/Setup, with a model agent' }
 
 export const template = <template>
-  <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} @hostName="Ana Lima" />
+  <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} />
 </template>

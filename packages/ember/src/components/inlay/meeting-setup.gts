@@ -8,15 +8,16 @@ import { htmlSafe } from '@ember/template'
 import type { TOC } from '@ember/component/template-only'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Button, Checkbox, Combobox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
+import { Button, Combobox, Input, NativeSelect, Textarea } from '@ember-joinery/ember'
 import {
   AGENT_IMAGE_TYPES,
   AGENT_LIMITS,
   browserZone,
   CONTRAST_LIMIT,
   contrast,
+  DEFAULT_LIVERY,
+  hasDefaultLook,
   ROOM_BRAND_LIMIT,
-  themeFile,
   timeZone,
   timeZones,
 } from '@inlay-ts/core'
@@ -34,7 +35,7 @@ import { SetupVoice } from '../../setup-voice.ts'
 import { Mode, Room, SetupMachine, Step } from '../../setup-machine.ts'
 import { browserSpeaker } from '../../speakers.ts'
 import type { SetupSpeaker } from '../../setup-voice.ts'
-import { deviceOptions, fillText, initials, meetingTexts } from '../../meeting.ts'
+import { deviceOptions, fillText, meetingTexts } from '../../meeting.ts'
 import type { DeviceOption, MeetingDevices } from '../../meeting.ts'
 import {
   dropRoles,
@@ -74,8 +75,6 @@ export interface MeetingSetupSignature {
      * with it the form has a control that links an existing document.
      */
     library?: readonly LibraryDocument[] | undefined
-    /** The name of the host, as the preview shows it. */
-    hostName?: string | undefined
     /** The heading level of "Set up the meeting": 1 (the default) for a page of its own. */
     level?: number | undefined
     /**
@@ -87,7 +86,7 @@ export interface MeetingSetupSignature {
     mode?: 'agent' | 'hand' | undefined
     /** The id of the sample drop that shows as selected at the start. */
     sample?: string | undefined
-    /** The address of the logo of the tenant. The logo slot shows "Logo" without it. */
+    /** The address of the logo of the tenant. It is in the row of the look. */
     logo?: string | undefined
     /**
      * The most documents that the room keeps, for example 15 on a relay that keeps 16 documents
@@ -239,9 +238,12 @@ const CARD = css(
 )
 const H2 = css('margin: 0; font-size: 17px; font-weight: 700')
 const H3 = css('margin: 0; font-size: 13px; font-weight: 600')
+const LIST_NAME = css('margin: 0; font-size: 16px; font-weight: 500')
 const HINT = css('margin: 2px 0 0; font-size: 13.5px; color: var(--muted-foreground)')
 const SMALL = css('font-size: 13px; color: var(--muted-foreground)')
-const LABEL = css('font-size: 13px; font-weight: 600')
+const LABEL = css('font-size: 14px; font-weight: 500')
+/** The form by hand is flush on the page: no card. */
+const FORM = css('display: flex; flex-direction: column; gap: 24px')
 const FIELD = css('display: flex; flex-direction: column; gap: 4px')
 const CONTROL = css(
   'width: 100%; height: auto; min-height: 44px; padding: 0 10px; border: 1px solid var(--input); ' +
@@ -292,8 +294,13 @@ const BAR_ALERT = css(
     'font-size: 14px; font-weight: 600',
 )
 const ROW = css(
-  'display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; ' +
-    'border: 1px solid var(--border); border-radius: 8px',
+  'display: flex; align-items: center; gap: 10px; min-height: 45px; box-sizing: border-box; ' +
+    'border-bottom: 1px solid var(--border)',
+)
+/** The name of a list and its note, above the first hairline. */
+const LIST_HEAD = css(
+  'display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; ' +
+    'border-bottom: 1px solid var(--border)',
 )
 const REMOVE = css(
   'width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; ' +
@@ -455,9 +462,7 @@ const SUMMARY_LIST = css(
 )
 const SUMMARY_ITEM = css('display: flex; justify-content: space-between; gap: 12px')
 const SUMMARY_SOFT = css('color: var(--muted-foreground); white-space: nowrap')
-const LIST = css(
-  'margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px',
-)
+const LIST = css('margin: 0 0 10px; padding: 0; list-style: none')
 const LINK_ROW = css('display: flex; flex-wrap: wrap; gap: 8px')
 const LINK_FIELD = css('flex: 1 1 200px; min-width: 0; display: flex')
 const HIDDEN = css(
@@ -466,29 +471,54 @@ const HIDDEN = css(
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const SMALL_END = css('margin-left: auto; font-size: 13px; color: var(--muted-foreground)')
 const OVER_END = css('margin-left: auto; font-size: 13px; font-weight: 500; color: var(--warn-fg)')
-const NAME_CONTROL = css(`${TEXT_CONTROL.toString()}; font-size: 16px`)
+const NAME_CONTROL = css(`${TEXT_CONTROL.toString()}; min-height: 48px; font-size: 17px`)
 const DOC_CONTROL = css(`${TEXT_CONTROL.toString()}; flex: 1 1 140px`)
 const DROP_CODE = css(`font: 13px ${MONO}`)
-const DROP_CODE_SOFT = css(`font: 13px ${MONO}; color: var(--muted-foreground)`)
 const PASTE = css(
   `${CONTROL.toString()}; flex: 1 1 160px; width: auto; min-width: 0; font-family: ${MONO}; font-size: 13.5px`,
 )
 const SWATCH = css(
-  'width: 52px; height: 44px; padding: 2px; border: 1px solid var(--input); border-radius: 8px; ' +
-    'background: var(--card); cursor: pointer; box-shadow: none',
+  'width: 44px; height: 44px; flex: none; padding: 6px; border: 0; border-radius: 8px; ' +
+    'background: none; cursor: pointer; box-shadow: none',
 )
-const RESET = css(
-  'margin-left: auto; height: auto; min-height: 44px; padding: 0 12px; ' +
-    'border: 1px solid var(--border); border-radius: 8px; background: var(--card); ' +
-    'color: var(--foreground); font-size: 15px; font-weight: 600; box-shadow: none',
+const PREVIEW_TITLE = css(
+  'margin: 0; font-size: 14px; font-weight: 400; line-height: 20px; color: var(--muted-foreground)',
 )
-const PRE = css(
-  'margin: 0; padding: 12px 14px; overflow-x: auto; contain: inline-size; background: var(--muted); ' +
-    `border: 1px solid var(--border); border-radius: 8px; font: 12.5px/1.7 ${MONO}`,
+const PREVIEW_NAME = css(
+  'font-size: 20px; font-weight: 600; line-height: 28px; overflow-wrap: anywhere',
 )
-
-const GOOD = { bg: '#e6f4ec', fg: '#116139' }
-const BAD = { bg: '#fbeae8', fg: '#a11f15' }
+const PREVIEW_FIELD = css(
+  'flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 12px; ' +
+    'border: 1px solid var(--line); border-radius: var(--inlay-meeting-radius); ' +
+    'line-height: 38px; color: var(--soft)',
+)
+const PREVIEW_JOIN = css(
+  'flex: none; height: 40px; padding: 0 16px; border-radius: var(--inlay-meeting-radius); ' +
+    'background: var(--inlay-meeting-accent); color: var(--inlay-meeting-accent-foreground); ' +
+    'line-height: 40px; font-weight: 500',
+)
+const PASTE_OPEN = css(`${PLAIN.toString()}; margin-left: auto`)
+const RESET = css(`${PLAIN.toString()}; justify-self: start`)
+// The look of the meeting: one line with Change, and its fields below it.
+const LOOK = css(
+  'border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 14px',
+)
+const LOOK_ROW = css('display: flex; align-items: center; gap: 14px; min-height: 56px')
+const LOOK_TITLE = css('margin: 0; font-size: 15px; font-weight: 500; line-height: 22px')
+const LOOK_NAME = css(
+  'margin: 0; font-size: 13px; line-height: 18px; color: var(--muted-foreground); ' +
+    'overflow-wrap: anywhere',
+)
+const LOOK_PANEL = css(
+  'display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 6px 0 20px',
+)
+const LOOK_FIELD = css(
+  'display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px',
+)
+const LOOK_LABEL = css('flex: 0 0 104px; color: var(--muted-foreground)')
+const MORE_SUMMARY = css('min-height: 44px; line-height: 44px; font-weight: 500; cursor: pointer')
+const MORE_PANEL = css('display: grid; gap: 10px')
+const MAIN_COLOURS: readonly LiveryColour[] = ['accent', 'background', 'foreground']
 
 /**
  * The meeting setup page: an interview with an agent, a form, and a preview of the room of the
@@ -680,6 +710,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           'margin: 0 auto; padding: 16px 24px 0; box-sizing: border-box; display: flex; ' +
           'flex-direction: column',
       )
+    // By hand, the form and the preview fill the page below the bar.
+    if (this.mode === 'hand') return css('box-sizing: border-box')
     return css('max-width: 1500px; margin: 0 auto; padding: 28px 32px 48px; box-sizing: border-box')
   }
 
@@ -787,14 +819,6 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   }
 
   fieldId = (field: string) => `${this.id}-${field}`
-
-  get hostName(): string {
-    return this.args.hostName ?? 'Ana Lima'
-  }
-
-  get hostInitials(): string {
-    return initials(this.hostName)
-  }
 
   get title(): string {
     return this.draft.name
@@ -1352,6 +1376,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       ...document,
       label: kindLabel(document.kind),
       from: document.source === 'linked' ? 'Linked' : 'New',
+      fromLabel: document.source === 'linked' ? 'linked' : 'new',
       removeLabel: fillText(this.texts.removeDocument, { title: document.title }),
     }))
   }
@@ -1435,6 +1460,46 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     }))
   }
 
+  /** The host named a brand, so the room shows it in place of Inlay. */
+  get hasBrand(): boolean {
+    return this.livery.brand.trim() !== '' && this.livery.brand !== DEFAULT_LIVERY.brand
+  }
+
+  /** The agenda, as the join screen has it: `3 items, 15 min`, and the titles. */
+  get agendaSummary(): string {
+    const count = this.draft.agenda.length
+    return `${count === 1 ? '1 item' : `${count} items`}, ${this.draft.total} min`
+  }
+
+  get agendaTitles(): string {
+    return this.draft.agenda.map(({ title }) => title).join(', ')
+  }
+
+  /** The three colours that a host chooses first. The page makes the others from them. */
+  get mainTokens() {
+    return this.tokens.filter(({ key }) => MAIN_COLOURS.includes(key))
+  }
+
+  get otherTokens() {
+    return this.tokens.filter(({ key }) => !MAIN_COLOURS.includes(key))
+  }
+
+  /** The look is one line. Change shows its fields. */
+  @tracked lookOpen = false
+  toggleLook = () => (this.lookOpen = !this.lookOpen)
+
+  /** The field for hex codes shows. */
+  @tracked pasting = false
+  togglePaste = () => (this.pasting = !this.pasting)
+
+  /** `Inlay default`, or the brand that the host named. */
+  get lookName(): string {
+    const { livery } = this
+    return hasDefaultLook(livery) && livery.brand === DEFAULT_LIVERY.brand
+      ? 'Inlay default'
+      : livery.brand
+  }
+
   setColour = (key: LiveryColour, value: string) => this.draft.setColour(key, value)
   setBrand = (value: string) => this.draft.setBrand(value)
   setRadius = (value: string) => this.draft.setRadius(value)
@@ -1466,22 +1531,24 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
 
   get checks() {
     const { accent, accentForeground, background, foreground } = this.livery
-    const check = (label: string, a: string, b: string) => {
+    const read = (what: string, a: string, b: string) => {
       const ratio = contrast(a, b)
       const passes = ratio >= CONTRAST_LIMIT
-      const look = passes ? GOOD : BAD
       return {
         passes,
-        text: `${label} ${ratio.toFixed(1)}:1 ${passes ? 'passes' : 'fails'}`,
+        text: `${what} is ${passes ? 'easy' : 'hard'} to read, ${ratio.toFixed(1)} to 1.`,
         style: css(
-          'padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; ' +
-            `background: ${look.bg}; color: ${look.fg}`,
+          `margin: 0; font-size: 14px; color: var(--${passes ? 'muted-foreground' : 'warn-fg'}); ` +
+            `font-weight: ${passes ? 400 : 500}`,
         ),
       }
     }
+    const white = accentForeground.toLowerCase() === '#ffffff'
+    const text = read('The text on the background', foreground, background)
+    // The text on the background is a line only when it has a problem.
     return [
-      check('Text on accent', accentForeground, accent),
-      check('Text on background', foreground, background),
+      read(`${white ? 'White' : 'The text'} on the main colour`, accentForeground, accent),
+      ...(text.passes ? [] : [text]),
     ]
   }
 
@@ -1505,8 +1572,8 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
         `--inlay-meeting-font: ${liveryFont(l).css}; ` +
         '--line: color-mix(in srgb, var(--inlay-meeting-foreground) 22%, var(--inlay-meeting-background)); ' +
         '--soft: color-mix(in srgb, var(--inlay-meeting-foreground) 72%, var(--inlay-meeting-background)); ' +
-        'display: flex; flex-direction: column; gap: 14px; padding: 20px; ' +
-        'border: 1px solid var(--line); background: var(--inlay-meeting-background); ' +
+        'overflow: hidden; border: 1px solid var(--line); ' +
+        'background: var(--inlay-meeting-background); ' +
         'color: var(--inlay-meeting-foreground); font-family: var(--inlay-meeting-font); ' +
         'border-radius: var(--inlay-meeting-radius)',
     )
@@ -1516,33 +1583,6 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     const d = this.draft
     return setupWhen(d.date, d.start, d.minutes, d.zone)
   }
-
-  get tab(): string {
-    return `Browser tab: ${this.title} · ${this.livery.brand}`
-  }
-
-  get themeFile(): string {
-    return themeFile(this.livery)
-  }
-
-  get themeLines() {
-    return this.themeFile
-      .split('\n')
-      .filter(line => line !== '')
-      .map(line => {
-        const declaration = /^(\s*)(--[\w-]+)(: .*)$/.exec(line)
-        return declaration
-          ? {
-              kind: 'declaration',
-              indent: declaration[1],
-              name: declaration[2],
-              rest: declaration[3],
-            }
-          : { kind: line.startsWith('/*') ? 'comment' : 'plain', text: line }
-      })
-  }
-
-  isKind = (line: { kind: string }, kind: string) => line.kind === kind
 
   // The header.
 
@@ -1612,6 +1652,50 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       <style>
         [data-inlay-setup-wide] > .jn-native-select-wrapper {
           width: 100%;
+        }
+        /* By hand: the form at the left, and what the guest sees at the right. */
+        [data-inlay-setup-hand] {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(320px, 480px);
+          min-height: calc(100vh - 65px);
+        }
+        [data-inlay-setup-hand-form] {
+          padding: 32px 48px 48px;
+          background: var(--card);
+        }
+        [data-inlay-setup-hand-form] > section {
+          max-width: 680px;
+        }
+        [data-inlay-setup-hand-side] {
+          display: flex;
+          flex-direction: column;
+          gap: 28px;
+          padding: 32px 36px 48px;
+          border-inline-start: 1px solid var(--border);
+          background: var(--muted);
+        }
+        [data-inlay-setup-times] {
+          display: grid;
+          grid-template-columns: 1.2fr 0.9fr 0.9fr 1.5fr;
+          gap: 12px;
+        }
+        @media (max-width: 1023px) {
+          [data-inlay-setup-hand] {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          [data-inlay-setup-hand-side] {
+            border-inline-start: 0;
+            border-block-start: 1px solid var(--border);
+          }
+        }
+        @media (max-width: 767px) {
+          [data-inlay-setup-hand-form],
+          [data-inlay-setup-hand-side] {
+            padding: 20px 16px 32px;
+          }
+          [data-inlay-setup-times] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
         }
         .inlay-setup-zone {
           width: 100%;
@@ -2463,17 +2547,10 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
             </div>
           </div>
         {{else}}
-          <div style='display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start'>
-
-            <div
-              style='flex: 1.15 1 min(380px, 100%); min-width: 0; display: flex; flex-direction: column; gap: 20px'
-            >
-              <section data-test-inlay-setup-form aria-labelledby='{{this.id}}-meet' style={{CARD}}>
-                <div>
-                  <h2 id='{{this.id}}-meet' style={{H2}}>This meeting</h2>
-                  <p style={{HINT}}>These go into the meeting document before the first person
-                    joins.</p>
-                </div>
+          <div data-inlay-setup-hand>
+            <div data-inlay-setup-hand-form>
+              <section data-test-inlay-setup-form aria-labelledby='{{this.id}}-meet' style={{FORM}}>
+                <h2 id='{{this.id}}-meet' style={{HIDDEN}}>This meeting</h2>
                 <div style={{FIELD}}>
                   <label for={{this.fieldId 'name'}} style={{LABEL}}>Name</label>
                   <Input
@@ -2485,9 +2562,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                     @onValueChange={{this.setName}}
                   />
                 </div>
-                <div
-                  style='display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px'
-                >
+                <div data-inlay-setup-times>
                   <div style={{FIELD}}>
                     <label for={{this.fieldId 'date'}} style={{LABEL}}>Date</label>
                     <Input
@@ -2567,9 +2642,9 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                   {{/if}}
                 </div>
 
-                <div style='display: flex; flex-direction: column; gap: 8px'>
-                  <div style='display: flex; align-items: baseline; gap: 10px'>
-                    <h3 style={{H3}}>Agenda</h3>
+                <div>
+                  <div style={{LIST_HEAD}}>
+                    <h3 style={{LIST_NAME}}>Agenda</h3>
                     <span
                       data-test-inlay-setup-total
                       data-fit={{this.fit.state}}
@@ -2620,17 +2695,20 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                       @value={{this.itemDraft}}
                       @onValueChange={{this.setItemDraft}}
                     />
-                    <Button type='submit' data-test-inlay-setup-item-add style={{SECONDARY}}>
-                      Add, 5 min
+                    <Button
+                      type='submit'
+                      aria-label='Add the agenda item'
+                      data-test-inlay-setup-item-add
+                      style={{PLAIN}}
+                    >
+                      Add
                     </Button>
                   </form>
                 </div>
 
-                <div
-                  style='display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border)'
-                >
-                  <div style='display: flex; align-items: baseline; gap: 10px'>
-                    <h3 style={{H3}}>Documents</h3>
+                <div>
+                  <div style={{LIST_HEAD}}>
+                    <h3 style={{LIST_NAME}}>Documents</h3>
                     <span data-test-inlay-setup-documents-note style={{SMALL_END}}>{{or
                         @documentsNote
                         'Open beside the call, for each person'
@@ -2639,17 +2717,29 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                   <ul style={{LIST}}>
                     {{#each this.documents key='id' as |document|}}
                       <li data-test-inlay-setup-document style={{ROW}}>
-                        <span
-                          data-test-inlay-setup-document-kind
-                          style='width: 62px; flex: 0 0 auto; padding: 1px 0; border-radius: 6px; background: var(--muted); color: var(--muted-foreground); font-size: 12.5px; font-weight: 600; text-align: center'
-                        >{{document.label}}</span>
-                        <span data-test-inlay-setup-document-title style='flex: 1; min-width: 0'>
-                          {{document.title}}
+                        <svg
+                          width='22'
+                          height='22'
+                          viewBox='0 0 24 24'
+                          fill='none'
+                          stroke='currentColor'
+                          stroke-width='1.75'
+                          stroke-linejoin='round'
+                          aria-hidden='true'
+                          style='flex: none; color: var(--muted-foreground)'
+                        ><path d='M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6' /></svg>
+                        <span style='flex: 1; min-width: 0; padding: 8px 0'>
+                          <span
+                            data-test-inlay-setup-document-title
+                            style='display: block; font-weight: 500; line-height: 22px; overflow-wrap: anywhere'
+                          >{{document.title}}</span>
+                          <span
+                            style='display: block; font-size: 13px; line-height: 18px; color: var(--muted-foreground)'
+                          ><span data-test-inlay-setup-document-kind>{{document.label}}</span>,
+                            <span
+                              data-test-inlay-setup-document-from
+                            >{{document.fromLabel}}</span></span>
                         </span>
-                        <span
-                          data-test-inlay-setup-document-from
-                          style='color: var(--muted-foreground); font-size: 13.5px; white-space: nowrap'
-                        >{{document.from}}</span>
                         <Button
                           @variant='ghost'
                           aria-label={{document.removeLabel}}
@@ -2701,7 +2791,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                       type='submit'
                       data-test-inlay-setup-document-add
                       disabled={{this.atDocumentLimit}}
-                      style={{SECONDARY}}
+                      style={{PLAIN}}
                     >
                       Add
                     </Button>
@@ -2737,7 +2827,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                         type='submit'
                         data-test-inlay-setup-link-add
                         disabled={{this.atDocumentLimit}}
-                        style={{SECONDARY}}
+                        style={{PLAIN}}
                       >
                         Link
                       </Button>
@@ -2745,207 +2835,204 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
                   {{/if}}
                 </div>
               </section>
+            </div>
+
+            <div data-inlay-setup-hand-side>
+              <SetupPreview @setup={{this}} />
 
               <section
                 data-test-inlay-setup-livery
                 aria-labelledby='{{this.id}}-liv'
-                style={{CARD}}
+                style={{LOOK}}
               >
-                <div style='display: flex; gap: 14px; align-items: flex-start'>
-                  <div style='flex: 1; min-width: 0'>
-                    <h2 id='{{this.id}}-liv' style={{H2}}>Livery</h2>
-                    <p style={{HINT}}>One theme for each deployment. Each meeting of
-                      {{this.livery.brand}}
-                      uses it.</p>
-                  </div>
-                  <div
-                    data-test-inlay-setup-logo
-                    style='width: 72px; height: 72px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 8px; background: var(--muted); color: var(--muted-foreground); font-size: 12.5px; overflow: hidden'
-                  >
-                    {{#if @logo}}
-                      <img
-                        src={{@logo}}
-                        alt='The logo of {{this.livery.brand}}'
-                        style='max-width: 100%; max-height: 100%; object-fit: contain'
-                      />
-                    {{else}}
-                      Logo
-                    {{/if}}
-                  </div>
-                </div>
-                <div style={{FIELD}}>
-                  <label for={{this.fieldId 'brand'}} style={{LABEL}}>Brand name</label>
-                  <Input
-                    id={{this.fieldId 'brand'}}
-                    data-test-inlay-setup-brand-input
-                    type='text'
-                    autocomplete='off'
-                    maxlength={{this.brandLimit}}
-                    style={{CONTROL}}
-                    @value={{this.livery.brand}}
-                    @onValueChange={{this.setBrand}}
-                  />
-                </div>
-                <form style={{FIELD}} {{on 'submit' this.usePaste}}>
-                  <label for={{this.fieldId 'paste'}} style={{LABEL}}>Paste hex codes</label>
-                  <div style='display: flex; flex-wrap: wrap; gap: 8px'>
-                    <Input
-                      id={{this.fieldId 'paste'}}
-                      data-test-inlay-setup-paste
-                      type='text'
-                      autocomplete='off'
-                      placeholder='#1e3a5f, #b7791f, #fbf8f3'
-                      aria-describedby='{{this.id}}-paste-hint'
-                      style={{PASTE}}
-                      @value={{this.paste}}
-                      @onValueChange={{this.setPaste}}
+                <div style={{LOOK_ROW}}>
+                  {{#if @logo}}
+                    <img
+                      src={{@logo}}
+                      alt='The logo of {{this.livery.brand}}'
+                      style='width: 32px; height: 32px; flex: none; object-fit: contain'
                     />
-                    <Button type='submit' data-test-inlay-setup-paste-use style={{SECONDARY}}>
-                      Use these
-                    </Button>
+                  {{else}}
+                    <svg
+                      width='22'
+                      height='22'
+                      viewBox='0 0 24 24'
+                      fill='none'
+                      stroke='currentColor'
+                      stroke-width='1.75'
+                      aria-hidden='true'
+                      style='flex: none; color: var(--muted-foreground)'
+                    ><path d='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z' /><circle
+                        cx='12'
+                        cy='12'
+                        r='3'
+                      /></svg>
+                  {{/if}}
+                  <div style='flex: 1; min-width: 0'>
+                    <h2 id='{{this.id}}-liv' style={{LOOK_TITLE}}>Look</h2>
+                    <p data-test-inlay-setup-look style={{LOOK_NAME}}>{{this.lookName}}</p>
                   </div>
-                  <span id='{{this.id}}-paste-hint' style={{SMALL}}>The page gives each colour a
-                    role. Then change each one below.</span>
-                </form>
-                <div
-                  style='display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px'
-                >
-                  {{#each this.tokens key='key' as |token|}}
-                    <div
-                      data-test-inlay-setup-token
-                      style='display: flex; flex-direction: column; gap: 4px'
-                    >
-                      <label for={{token.id}} style={{LABEL}}>{{token.label}}</label>
-                      <div style='display: flex; align-items: center; gap: 8px'>
+                  <Button
+                    @variant='outline'
+                    data-test-inlay-setup-look-change
+                    aria-expanded={{if this.lookOpen 'true' 'false'}}
+                    aria-label={{if this.lookOpen 'Close the look' 'Change the look'}}
+                    style={{PLAIN}}
+                    {{on 'click' this.toggleLook}}
+                  >{{if this.lookOpen 'Close' 'Change'}}</Button>
+                </div>
+                {{#if this.lookOpen}}
+                  <div data-test-inlay-setup-look-panel style={{LOOK_PANEL}}>
+                    <div style={{LOOK_FIELD}}>
+                      <label for={{this.fieldId 'brand'}} style={{LOOK_LABEL}}>Brand name</label>
+                      <Input
+                        id={{this.fieldId 'brand'}}
+                        data-test-inlay-setup-brand-input
+                        type='text'
+                        autocomplete='off'
+                        maxlength={{this.brandLimit}}
+                        style={{TEXT_CONTROL}}
+                        @value={{this.livery.brand}}
+                        @onValueChange={{this.setBrand}}
+                      />
+                    </div>
+                    <div style={{LOOK_FIELD}}>
+                      <span style={{LOOK_LABEL}}>Colours</span>
+                      {{#each this.mainTokens key='key' as |token|}}
+                        <label for={{token.id}} style={{HIDDEN}}>{{token.label}}</label>
                         <Input
                           id={{token.id}}
                           data-test-inlay-setup-colour={{token.key}}
+                          title={{token.label}}
                           type='color'
                           style={{SWATCH}}
                           @value={{token.value}}
                           @onValueChange={{fn this.setColour token.key}}
                         />
-                        <code
-                          data-test-inlay-setup-token-value
-                          style={{DROP_CODE_SOFT}}
-                        >{{token.value}}</code>
-                      </div>
+                      {{/each}}
+                      <Button
+                        @variant='outline'
+                        data-test-inlay-setup-paste-open
+                        aria-expanded={{if this.pasting 'true' 'false'}}
+                        style={{PASTE_OPEN}}
+                        {{on 'click' this.togglePaste}}
+                      >Paste hex codes</Button>
                     </div>
-                  {{/each}}
-                </div>
-                <div
-                  style='display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px'
-                >
-                  <div data-inlay-setup-wide style={{FIELD}}>
-                    <label for={{this.fieldId 'radius'}} style={{LABEL}}>Corners</label>
-                    <NativeSelect
-                      id={{this.fieldId 'radius'}}
-                      data-test-inlay-setup-corners
-                      style={{SELECT}}
-                      @value={{this.livery.radius}}
-                      @onValueChange={{this.setRadius}}
-                      as |s|
-                    >
-                      {{#each this.radiusOptions key='value' as |radius|}}
-                        <s.Option
-                          @value={{radius.value}}
-                          data-test-inlay-setup-corners-option
-                        >{{radius.label}}</s.Option>
-                      {{/each}}
-                    </NativeSelect>
-                  </div>
-                  <div data-inlay-setup-wide style={{FIELD}}>
-                    <label for={{this.fieldId 'font'}} style={{LABEL}}>Font</label>
-                    <NativeSelect
-                      id={{this.fieldId 'font'}}
-                      data-test-inlay-setup-font
-                      style={{SELECT}}
-                      @value={{this.fontKey}}
-                      @onValueChange={{this.setFont}}
-                      as |s|
-                    >
-                      {{#each this.fonts key='key' as |font|}}
-                        <s.Option
-                          @value={{font.key}}
-                          data-test-inlay-setup-font-option
-                        >{{font.name}}</s.Option>
-                      {{/each}}
-                    </NativeSelect>
-                  </div>
-                </div>
-                <div
-                  style='display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px'
-                >
-                  <span style='color: var(--muted-foreground)'>Texts</span>
-                  <span data-test-inlay-setup-texts>{{this.textsLine}}</span>
-                  <Button
-                    @variant='outline'
-                    data-test-inlay-setup-reset
-                    style={{RESET}}
-                    {{on 'click' this.resetLivery}}
-                  >Reset to the default</Button>
-                </div>
-                <div style='display: flex; flex-wrap: wrap; gap: 8px'>
-                  {{#each this.checks as |check|}}
-                    <span
-                      data-test-inlay-setup-check
-                      data-passes={{if check.passes 'true' 'false'}}
-                      style={{check.style}}
-                    >{{check.text}}</span>
-                  {{/each}}
-                </div>
-                {{#if this.drops.length}}
-                  <div
-                    style='display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border)'
-                  >
-                    <h3 style={{H3}}>The colours you gave, and where each went</h3>
-                    {{#each this.drops as |drop|}}
-                      <div
-                        data-test-inlay-setup-drop
-                        style='display: flex; align-items: center; gap: 10px; font-size: 14px'
-                      >
-                        <span style={{drop.style}}></span>
-                        <code style={{DROP_CODE}}>{{drop.hex}}</code>
-                        <span style='color: var(--muted-foreground)'>{{drop.role}}</span>
-                      </div>
+                    {{#if this.pasting}}
+                      <form style={{FIELD}} {{on 'submit' this.usePaste}}>
+                        <label for={{this.fieldId 'paste'}} style={{LABEL}}>Hex codes</label>
+                        <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+                          <Input
+                            id={{this.fieldId 'paste'}}
+                            data-test-inlay-setup-paste
+                            type='text'
+                            autocomplete='off'
+                            placeholder='#1e3a5f, #b7791f, #fbf8f3'
+                            aria-describedby='{{this.id}}-paste-hint'
+                            style={{PASTE}}
+                            @value={{this.paste}}
+                            @onValueChange={{this.setPaste}}
+                          />
+                          <Button type='submit' data-test-inlay-setup-paste-use style={{PLAIN}}>
+                            Use these
+                          </Button>
+                        </div>
+                        <span id='{{this.id}}-paste-hint' style={{SMALL}}>The page gives each colour
+                          a role.</span>
+                      </form>
+                    {{/if}}
+                    {{#each this.checks as |check|}}
+                      <p
+                        data-test-inlay-setup-check
+                        data-passes={{if check.passes 'true' 'false'}}
+                        style={{check.style}}
+                      >{{check.text}}</p>
                     {{/each}}
+                    {{#if this.drops.length}}
+                      <div style='display: flex; flex-direction: column; gap: 6px'>
+                        <h3 style={{H3}}>The colours you gave, and where each went</h3>
+                        {{#each this.drops as |drop|}}
+                          <div
+                            data-test-inlay-setup-drop
+                            style='display: flex; align-items: center; gap: 10px; font-size: 14px'
+                          >
+                            <span style={{drop.style}}></span>
+                            <code style={{DROP_CODE}}>{{drop.hex}}</code>
+                            <span style='color: var(--muted-foreground)'>{{drop.role}}</span>
+                          </div>
+                        {{/each}}
+                      </div>
+                    {{/if}}
+                    <details data-test-inlay-setup-look-more>
+                      <summary data-test-inlay-setup-look-more-title style={{MORE_SUMMARY}}>More
+                        choices</summary>
+                      <div style={{MORE_PANEL}}>
+                        {{#each this.otherTokens key='key' as |token|}}
+                          <div style={{LOOK_FIELD}}>
+                            <label for={{token.id}} style={{LOOK_LABEL}}>{{token.label}}</label>
+                            <Input
+                              id={{token.id}}
+                              data-test-inlay-setup-colour={{token.key}}
+                              type='color'
+                              style={{SWATCH}}
+                              @value={{token.value}}
+                              @onValueChange={{fn this.setColour token.key}}
+                            />
+                          </div>
+                        {{/each}}
+                        <div data-inlay-setup-wide style={{LOOK_FIELD}}>
+                          <label for={{this.fieldId 'radius'}} style={{LOOK_LABEL}}>Corners</label>
+                          <NativeSelect
+                            id={{this.fieldId 'radius'}}
+                            data-test-inlay-setup-corners
+                            style={{SELECT}}
+                            @value={{this.livery.radius}}
+                            @onValueChange={{this.setRadius}}
+                            as |s|
+                          >
+                            {{#each this.radiusOptions key='value' as |radius|}}
+                              <s.Option
+                                @value={{radius.value}}
+                                data-test-inlay-setup-corners-option
+                              >{{radius.label}}</s.Option>
+                            {{/each}}
+                          </NativeSelect>
+                        </div>
+                        <div data-inlay-setup-wide style={{LOOK_FIELD}}>
+                          <label for={{this.fieldId 'font'}} style={{LOOK_LABEL}}>Font</label>
+                          <NativeSelect
+                            id={{this.fieldId 'font'}}
+                            data-test-inlay-setup-font
+                            style={{SELECT}}
+                            @value={{this.fontKey}}
+                            @onValueChange={{this.setFont}}
+                            as |s|
+                          >
+                            {{#each this.fonts key='key' as |font|}}
+                              <s.Option
+                                @value={{font.key}}
+                                data-test-inlay-setup-font-option
+                              >{{font.name}}</s.Option>
+                            {{/each}}
+                          </NativeSelect>
+                        </div>
+                        <div style={{LOOK_FIELD}}>
+                          <span style={{LOOK_LABEL}}>Texts</span>
+                          <span
+                            data-test-inlay-setup-texts
+                            style='font-size: 14px'
+                          >{{this.textsLine}}</span>
+                        </div>
+                        <Button
+                          @variant='outline'
+                          data-test-inlay-setup-reset
+                          style={{RESET}}
+                          {{on 'click' this.resetLivery}}
+                        >Reset to the default</Button>
+                      </div>
+                    </details>
                   </div>
                 {{/if}}
-              </section>
-            </div>
-
-            <div
-              style='flex: 1.3 1 min(420px, 100%); min-width: 0; display: flex; flex-direction: column; gap: 20px'
-            >
-              <SetupPreview @setup={{this}} />
-
-              <section
-                data-test-inlay-setup-theme
-                aria-labelledby='{{this.id}}-file'
-                style='display: flex; flex-direction: column; gap: 10px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
-              >
-                <div>
-                  <h2 id='{{this.id}}-file' style={{H2}}>The theme file</h2>
-                  <p style={{HINT}}>The page writes this file. The meeting components read it. No
-                    fork.</p>
-                </div>
-                <pre data-test-inlay-setup-theme-file style={{PRE}}>{{#each
-                    this.themeLines
-                    as |line|
-                  }}{{#if (this.isKind line 'declaration')}}<span
-                        data-test-inlay-setup-theme-line
-                        style='display: block'
-                      >{{line.indent}}<span
-                          style='color: var(--primary)'
-                        >{{line.name}}</span>{{line.rest}}</span>{{else if
-                      (this.isKind line 'comment')
-                    }}<span
-                        data-test-inlay-setup-theme-line
-                        style='display: block; color: var(--muted-foreground)'
-                      >{{line.text}}</span>{{else}}<span
-                        data-test-inlay-setup-theme-line
-                        style='display: block'
-                      >{{line.text}}</span>{{/if}}{{/each}}</pre>
               </section>
             </div>
           </div>
@@ -2955,131 +3042,62 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
   </template>
 }
 
-/** The preview of the room of the guest: the check step and the form by hand show it. */
+/** What the guest sees at the link: the check step and the form by hand show it. */
 const SetupPreview = <template>
   <section
     data-test-inlay-setup-preview
     aria-labelledby='{{@setup.id}}-prev'
-    style='display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px'
+    style='display: flex; flex-direction: column; gap: 10px'
   >
-    <div style='display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px'>
-      <h2 id='{{@setup.id}}-prev' style={{H2}}>What the guest sees</h2>
-      <span data-test-inlay-setup-tab style={{SMALL}}>{{@setup.tab}}</span>
-    </div>
-
+    <h2 id='{{@setup.id}}-prev' style={{PREVIEW_TITLE}}>What people see when they open the link</h2>
     <div data-test-inlay-setup-room style={{@setup.previewStyle}}>
-      <div style='display: flex; align-items: center; gap: 10px'>
-        <span
-          aria-hidden='true'
-          style='width: 30px; height: 30px; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--inlay-meeting-accent); color: var(--inlay-meeting-accent-foreground); border-radius: var(--inlay-meeting-radius)'
-        >{{@setup.livery.mark}}</span>
-        <span data-test-inlay-setup-brand style='font-weight: 700'>{{@setup.livery.brand}}</span>
-      </div>
-      <div>
-        <div
-          data-test-inlay-setup-room-title
-          style='font-size: 24px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere'
-        >{{@setup.title}}</div>
-        <div
-          data-test-inlay-setup-when
-          style='margin-top: 4px; font-size: 14.5px; color: var(--soft)'
-        >{{@setup.when}}</div>
-      </div>
       <div
-        style='display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--inlay-meeting-tile); border-radius: var(--inlay-meeting-radius)'
+        aria-hidden='true'
+        style='display: grid; place-items: center; height: 210px; background: var(--inlay-meeting-tile)'
       >
         <span
-          style='width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; font-size: 24px; font-weight: 700; background: var(--inlay-meeting-accent); color: var(--inlay-meeting-accent-foreground)'
-        >{{@setup.hostInitials}}</span>
-      </div>
-      <div style='display: flex; flex-wrap: wrap; gap: 8px; align-items: center'>
-        <span
-          aria-hidden='true'
-          style='width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--inlay-meeting-radius)'
+          style='display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--inlay-meeting-background)'
         ><svg
-            width='18'
-            height='18'
+            width='28'
+            height='28'
             viewBox='0 0 24 24'
             fill='none'
             stroke='currentColor'
-            stroke-width='2'
-            stroke-linecap='round'
-          ><rect x='9' y='3' width='6' height='11' rx='3' /><path
-              d='M5 11a7 7 0 0 0 14 0M12 18v3'
-            /></svg></span>
-        <span
-          aria-hidden='true'
-          style='width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--inlay-meeting-radius)'
-        ><svg
-            width='18'
-            height='18'
-            viewBox='0 0 24 24'
-            fill='none'
-            stroke='currentColor'
-            stroke-width='2'
-            stroke-linecap='round'
+            stroke-width='1.75'
             stroke-linejoin='round'
-          ><rect x='3' y='6' width='12' height='12' rx='2' /><path
-              d='M15 10l6-3v10l-6-3'
+          ><rect x='3' y='7' width='12' height='10' rx='1.5' /><path
+              d='M15 11l6-3v8l-6-3'
             /></svg></span>
-        <span
-          style='flex: 1 1 120px; min-height: 44px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--inlay-meeting-radius)'
-        >{{@setup.hostName}}</span>
-        <span
-          aria-hidden='true'
-          style='min-height: 44px; display: flex; align-items: center; padding: 0 22px; font-weight: 700; background: var(--inlay-meeting-accent); color: var(--inlay-meeting-accent-foreground); border-radius: var(--inlay-meeting-radius)'
-        >Join</span>
       </div>
-      <div style='padding-top: 12px; border-top: 1px solid var(--line)'>
-        <div style='display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px'>
-          <span style='font-weight: 700'>Agenda</span>
-          <span data-test-inlay-setup-room-agenda style='font-size: 13.5px; color: var(--soft)'>
-            {{@setup.agenda.length}}
-            items ·
-            {{@setup.draft.total}}
-            min
-          </span>
-        </div>
-        {{#each @setup.agenda key='id' as |item|}}
+      <div style='display: grid; gap: 4px; padding: 20px'>
+        {{#if @setup.hasBrand}}
           <div
-            data-test-inlay-setup-room-item
-            style='display: flex; align-items: center; gap: 10px; padding: 5px 0'
-          >
-            <Checkbox
-              disabled
-              aria-label={{item.title}}
-              style='width: 16px; height: 16px; border-color: var(--line)'
-            />
-            <span style='flex: 1; min-width: 0'>{{item.title}}</span>
-            <span style='font-size: 13.5px; white-space: nowrap; color: var(--soft)'>
-              {{item.minutes}}
-              min
-            </span>
-          </div>
-        {{/each}}
-      </div>
-      {{#if @setup.documents.length}}
-        <div style='padding-top: 12px; border-top: 1px solid var(--line)'>
-          <div style='display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px'>
-            <span style='font-weight: 700'>Documents</span>
-            <span style='font-size: 13.5px; color: var(--soft)'>
-              {{@setup.documents.length}}
-              ready to open
-            </span>
-          </div>
-          {{#each @setup.documents key='id' as |document|}}
-            <div
-              data-test-inlay-setup-room-document
-              style='display: flex; align-items: center; gap: 10px; padding: 5px 0'
-            >
-              <span style='flex: 1; min-width: 0'>{{document.title}}</span>
-              <span style='font-size: 13.5px; white-space: nowrap; color: var(--soft)'>
-                {{document.label}}
-              </span>
-            </div>
-          {{/each}}
+            data-test-inlay-setup-brand
+            style='font-size: 14px; font-weight: 600'
+          >{{@setup.livery.brand}}</div>
+        {{/if}}
+        <div data-test-inlay-setup-room-title style={{PREVIEW_NAME}}>{{@setup.title}}</div>
+        <div
+          data-test-inlay-setup-when
+          style='font-size: 14px; line-height: 20px; color: var(--soft)'
+        >{{@setup.when}}</div>
+        <div aria-hidden='true' style='display: flex; gap: 8px; margin-top: 12px'>
+          <span style={{PREVIEW_FIELD}}>Your name</span>
+          <span style={{PREVIEW_JOIN}}>Join</span>
         </div>
-      {{/if}}
+        {{#if @setup.agenda.length}}
+          <div style='margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line)'>
+            <div
+              data-test-inlay-setup-room-agenda
+              style='font-weight: 500; line-height: 22px'
+            >{{@setup.agendaSummary}}</div>
+            <div
+              data-test-inlay-setup-room-items
+              style='font-size: 14px; line-height: 20px; color: var(--soft); overflow-wrap: anywhere'
+            >{{@setup.agendaTitles}}</div>
+          </div>
+        {{/if}}
+      </div>
     </div>
   </section>
 </template> satisfies TOC<{ Args: { setup: MeetingSetup } }>

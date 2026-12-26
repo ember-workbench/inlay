@@ -53,6 +53,22 @@ const TENANT = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const RADIUS = /^(0|\d+(\.\d+)?(px|rem|em))$/
 const FONT = /^[\w\s,'"-]+$/
 
+/** What a host can change in the look of a room. The brand and the texts are not the look. */
+const LOOK = [
+  'accent',
+  'accentForeground',
+  'background',
+  'foreground',
+  'tile',
+  'radius',
+  'font',
+] as const satisfies readonly (keyof Livery)[]
+
+/** True when the host changed no part of the look. */
+export function hasDefaultLook(livery: Livery): boolean {
+  return LOOK.every(part => livery[part] === DEFAULT_LIVERY[part])
+}
+
 /** `value` in lower case. Throws for a value that is not a hex colour `#rrggbb`. */
 export function hexColour(value: string): string {
   if (!HEX.test(value)) throw new Error(`"${value}" is not a hex colour of the form #rrggbb.`)

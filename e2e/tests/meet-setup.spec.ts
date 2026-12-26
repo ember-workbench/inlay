@@ -1,4 +1,4 @@
-// The setup page on the meet page of the built site: "Set up a meeting" on the start screen shows
+// The setup page on the meet page of the built site: "Plan one" on the start screen shows
 // the setup page with the interview of the scripted agent and the mode switch, a message in the
 // box of the start screen is the first answer, Back goes to the start screen, and at the width of
 // a phone the page does not scroll to the side. The page opens no room here: the test of a room with a relay is in
@@ -13,13 +13,13 @@ const MEET = 'guide/meet'
 /** Opens the start screen of the meet page, and then the setup page. */
 async function openSetup(page: Page): Promise<SetupPage> {
   await page.goto(MEET)
-  await page.getByRole('button', { name: 'Set up a meeting' }).click()
+  await page.getByRole('button', { name: 'Plan one' }).click()
   const setup = new SetupPage(page)
   await expect(setup.root).toBeVisible()
   return setup
 }
 
-it('"Set up a meeting" shows the interview of the agent, and Back goes to the start screen', async ({
+it('"Plan one" shows the interview of the agent, and Back goes to the start screen', async ({
   page,
 }) => {
   const setup = await openSetup(page)
@@ -50,8 +50,8 @@ it('"Set up a meeting" shows the interview of the agent, and Back goes to the st
 
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(setup.root).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Start a room' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Set up a meeting' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start now' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Plan one' })).toBeVisible()
 })
 
 it('a message on the start screen is the first answer, and a new visit starts again', async ({
@@ -60,7 +60,7 @@ it('a message on the start screen is the first answer, and a new visit starts ag
   // The agent reads "14 January" as the next 14 January after today.
   await page.clock.setFixedTime(new Date('2026-12-17T15:00:00Z'))
   await page.goto(MEET)
-  const box = page.getByRole('textbox', { name: 'Or tell the agent about the meeting' })
+  const box = page.getByRole('textbox', { name: 'Or describe it' })
   await box.fill(
     'Q1 planning on Thursday 14 January at 10 for 45 minutes. ' +
       'Agenda: review of Q4 numbers 10 min, hiring plan 15, next steps. ' +
@@ -84,9 +84,9 @@ it('a message on the start screen is the first answer, and a new visit starts ag
   await expectLine(progress, 'Ready to check')
   await expect.poll(() => setup.summaryRows()).toContain('Colours Acme Legal')
 
-  // Back, then "Set up a meeting" again: a new draft and a new interview.
+  // Back, then "Plan one" again: a new draft and a new interview.
   await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await page.getByRole('button', { name: 'Set up a meeting' }).click()
+  await page.getByRole('button', { name: 'Plan one' }).click()
   await expectLine(progress, 'Still needed: the name, the time and the agenda')
   await expect(test(setup.root, 'inlay-setup-summary')).toHaveCount(0)
 })
@@ -104,7 +104,7 @@ it.describe('at the width of a phone', () => {
       390.5,
     )
     await setup.mode('By hand').click()
-    const regions = ['This meeting', 'Livery', 'What the guest sees', 'The theme file']
+    const regions = ['This meeting', 'What people see when they open the link', 'Look']
     let before: { name: string; x: number; y: number; height: number } | undefined
     for (const name of regions) {
       const box = await setup.region(name).boundingBox()

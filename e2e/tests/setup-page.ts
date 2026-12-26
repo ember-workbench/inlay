@@ -81,15 +81,19 @@ export class SetupPage {
   }
 
   get livery(): Locator {
-    return this.region('Livery')
+    return this.region('Look')
+  }
+
+  /** Clicks Change, and opens the other choices of the look and the field for hex codes. */
+  async openLook(): Promise<void> {
+    await this.livery.getByRole('button', { name: 'Change the look' }).click()
+    await this.livery.getByRole('button', { name: 'Paste hex codes' }).click()
+    await this.livery.getByText('More choices').click()
+    await expect(this.field('Corners')).toBeVisible()
   }
 
   get preview(): Locator {
     return test(this.root, 'inlay-setup-room')
-  }
-
-  get theme(): Locator {
-    return this.region('The theme file')
   }
 
   get interview(): Locator {
@@ -136,7 +140,7 @@ export class SetupPage {
     return items
   }
 
-  /** Each document of the form, as `Kind title, Linked` or `Kind title, New`. */
+  /** Each document of the form, as `Kind title, linked` or `Kind title, new`. */
   async documents(): Promise<string[]> {
     const rows = test(this.form, 'inlay-setup-document')
     const documents: string[] = []
@@ -160,14 +164,18 @@ export class SetupPage {
     await box.press('Enter')
   }
 
-  /** The five colours of the livery card, in order. */
+  /** The five colours of the look, in order. */
   tokens(): Promise<string[]> {
-    return lines(test(this.livery, 'inlay-setup-token-value'))
+    return Promise.all(
+      ['accent', 'accentForeground', 'background', 'foreground', 'tile'].map(key =>
+        test(this.livery, 'inlay-setup-colour', key).inputValue(),
+      ),
+    )
   }
 
-  /** The lines of the theme file. */
+  /** The lines of the theme file. The demo of the guide shows it below the setup page. */
   async themeFile(): Promise<string[]> {
-    const texts = await test(this.theme, 'inlay-setup-theme-line').allInnerTexts()
-    return texts.map(text => text.trimEnd())
+    const text = await test(this.page, 'meeting-setup-theme-file').textContent()
+    return (text ?? '').split('\n')
   }
 }

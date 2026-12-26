@@ -32,7 +32,7 @@ async function toMode(page: Page, name: string): Promise<void> {
 /** Starts a new room and gives its link. */
 async function startRoom(page: Page, query = ''): Promise<string> {
   await page.goto(`/meet?relay=${RELAY}${query}`)
-  await page.getByRole('button', { name: 'Start a room' }).click()
+  await page.getByRole('button', { name: 'Start now' }).click()
   // The join screen shows the short link of the room. The link of the page is the link to send.
   await expect(page.getByLabel('Meeting link')).toHaveValue(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
   await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
@@ -44,7 +44,7 @@ async function startRoom(page: Page, query = ''): Promise<string> {
 async function join(page: Page, name: string): Promise<void> {
   await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
   await page.getByLabel('Your name').fill(name)
-  await page.getByRole('button', { name: 'Join now' }).click()
+  await page.getByRole('button', { name: /^Join/ }).click()
   await expect(call(page)).toHaveAttribute('data-state', 'connected')
 }
 
@@ -130,9 +130,9 @@ test('a person chooses the picture quality, on the join screen and in the call',
   await startRoom(page)
   const width = (video: Locator) =>
     expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth))
-  const quality = page.getByLabel('Picture quality')
-  await expect(quality).toHaveValue('720')
-  await quality.selectOption('1080p')
+  await page.getByRole('button', { name: /, 720p$/ }).click()
+  await page.getByRole('menuitemradio', { name: '1080p' }).click()
+  await expect(page.getByRole('button', { name: /, 1080p$/ })).toBeVisible()
   await width(page.locator('video').first()).toBe(1920)
   await join(page, 'Ada')
   const tile = tiles(page).first().locator('video')
@@ -799,6 +799,248 @@ test.describe('in a wide and low window', () => {
     await page.setViewportSize({ width: 957, height: 380 })
     await swipe(page, group)
     await expect(control(page, 'Leave')).toBeInViewport({ ratio: 1 })
+  })
+})
+
+/** A person whose browser gives no camera and no microphone. */
+async function blocked(browser: Browser): Promise<Page> {
+  const context = await browser.newContext()
+  await context.addInitScript(() => {
+    // The empty first page of a context has no media devices.
+    if (navigator.mediaDevices as MediaDevices | undefined)
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new DOMException('Denied', 'NotAllowedError'))
+  })
+  return context.newPage()
+}
+
+// The join screen and the invite (the "Join" artboards).
+test.describe('the join screen', () => {
+  const prejoin = (page: Page) => page.locator('[data-test-inlay-meeting-prejoin]')
+  const picture = (page: Page) => page.locator('[data-test-inlay-meeting-prejoin-preview]')
+  const joinButton = (page: Page) => page.locator('[data-test-inlay-meeting-join]')
+  const note = (page: Page) => page.locator('[data-test-inlay-meeting-prejoin-note]')
+
+  test('the picture is beside the name, the devices are below the picture, and there is one heading', async ({
+    page,
+  }) => {
+    await startRoom(page)
+    await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
+    const seen = await box(picture(page))
+    expect(seen.width).toBeCloseTo(760, -1)
+    expect(seen.width / seen.height).toBeCloseTo(16 / 9, 1)
+    const join = await box(joinButton(page))
+    expect(join.x).toBeGreaterThan(seen.x + seen.width)
+    expect(join.width).toBeCloseTo(380, -1)
+    expect(join.height).toBeGreaterThanOrEqual(52)
+    const devices = page.locator('[data-test-inlay-meeting-prejoin-devices]')
+    await expect(devices).toHaveCount(3)
+    for (const one of await devices.all()) {
+      const found = await box(one)
+      expect(found.y).toBeGreaterThanOrEqual(seen.y + seen.height)
+      expect(found.height).toBeGreaterThanOrEqual(44)
+    }
+    await expect(prejoin(page).getByRole('heading')).toHaveCount(1)
+    // With the camera off, the line of the picture does not go below the switches.
+    const camera = page.getByRole('button', { name: 'Turn off camera' })
+    await camera.click()
+    const line = await box(page.getByText('This is how others see you'))
+    const first = await box(page.getByRole('button', { name: 'Mute microphone' }))
+    expect(line.x + line.width).toBeLessThan(first.x)
+    await shot(page, 'join-camera-off')
+    await camera.click()
+    await expect(page.getByText('Ready to join?')).toHaveCount(0)
+    await shot(page, 'join-desktop')
+  })
+
+  test('the name is empty, the page asks for it, and keeps it for next time', async ({ page }) => {
+    const link = await startRoom(page)
+    const name = page.getByLabel('Your name')
+    await expect(name).toHaveValue('')
+    await joinButton(page).click()
+    await expect(page.getByText('Type your name.')).toBeVisible()
+    await expect(call(page)).toHaveCount(0)
+    await join(page, 'Ana Ferreira')
+    const next = await page.context().newPage()
+    await next.goto(link)
+    await expect(next.getByLabel('Your name')).toHaveValue('Ana Ferreira')
+  })
+
+  test('it says who is in the meeting now', async ({ page, browser }) => {
+    const link = await startRoom(page)
+    await expect(note(page)).toHaveText('No one is here yet. Up to 4 people can join.')
+    await join(page, 'Joe Gray')
+    const guest = await (await browser.newContext()).newPage()
+    await guest.goto(link)
+    await expect(note(guest)).toHaveText('Joe is here. Up to 4 people can join.')
+    // A guest has no link to send.
+    await expect(guest.getByLabel('Meeting link')).toHaveCount(0)
+    const third = await person(browser, link, 'Ana Ferreira')
+    await expect(note(guest)).toHaveText('Joe and Ana are here. Up to 4 people can join.')
+    await shot(guest, 'join-who-is-here')
+    await control(page, 'Leave').click()
+    await expect(note(guest)).toHaveText('Ana is here. Up to 4 people can join.')
+    await third.context().close()
+    await guest.context().close()
+  })
+
+  test('Invite in the call has the name and the link, and no way to the room', async ({ page }) => {
+    await startRoom(page)
+    await join(page, 'Ada')
+    await page.getByRole('button', { name: 'Invite' }).click()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet.getByRole('heading')).toHaveText('Invite to this meeting')
+    await expect(sheet.getByLabel('Meeting link')).toHaveValue(/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
+    await expect(sheet).not.toContainText('The room is ready')
+    await expect(sheet.getByRole('button', { name: 'Go to the room' })).toHaveCount(0)
+    await shot(page, 'invite')
+  })
+
+  test('a blocked camera: the page says where to click, and the person can join without it', async ({
+    browser,
+  }) => {
+    const page = await blocked(browser)
+    await startRoom(page)
+    await expect(prejoin(page)).toContainText('Your browser is blocking the camera')
+    await expect(prejoin(page)).toContainText('Choose the camera icon in the address bar')
+    await expect(page.getByRole('button', { name: 'Try the camera again' })).toBeVisible()
+    // The icon is beside the text.
+    const text = await box(page.getByText('Your browser is blocking the camera'))
+    const icon = await box(picture(page).locator('svg').first())
+    expect(icon.x + icon.width).toBeLessThanOrEqual(text.x)
+    await shot(page, 'join-blocked')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(prejoin(page)).toContainText('Tap the icon beside the address')
+    await expect(page.getByRole('button', { name: 'Try the camera again' })).toBeInViewport({
+      ratio: 1,
+    })
+    await shot(page, 'join-blocked-phone')
+    await page.getByLabel('Your name').fill('Ray Kim')
+    await page.getByRole('button', { name: 'Join without a camera' }).click()
+    await expect(call(page)).toHaveAttribute('data-state', 'connected')
+    await page.context().close()
+  })
+
+  test('a full room says that it holds four, and Try again joins when a person left', async ({
+    page,
+    browser,
+  }) => {
+    test.slow()
+    const link = await startRoom(page)
+    await join(page, 'Ada')
+    const others: Page[] = []
+    for (const name of ['Ben', 'Cy', 'Dara']) {
+      const one = await blocked(browser)
+      await one.goto(link)
+      await one.getByLabel('Your name').fill(name)
+      await joinButton(one).click()
+      await expect(call(one)).toHaveAttribute('data-state', 'connected')
+      others.push(one)
+    }
+    await expect(tiles(page)).toHaveCount(4)
+    const fifth = await blocked(browser)
+    await fifth.goto(link)
+    await fifth.getByLabel('Your name').fill('Eve')
+    await joinButton(fifth).click()
+    // The four people stay in their call.
+    await page.waitForTimeout(3000)
+    for (const one of [page, ...others]) {
+      await expect(call(one)).toHaveAttribute('data-state', 'connected')
+      await expect(tiles(one)).toHaveCount(4)
+    }
+    const full = fifth.locator('[data-test-meet-trouble]')
+    await expect(full).toContainText('Four people are in this room')
+    await expect(full).toContainText('That is the most it holds.')
+    // The icon is beside the text, and the action is at the right.
+    const icon = await box(full.locator('svg'))
+    const text = await box(full.getByText('Four people are in this room'))
+    const action = await box(full.getByRole('button', { name: 'Try again' }))
+    expect(icon.x + icon.width).toBeLessThanOrEqual(text.x)
+    expect(text.x + text.width).toBeLessThanOrEqual(action.x)
+    expect(action.height).toBeGreaterThanOrEqual(44)
+    await shot(fifth, 'room-full')
+    await others[2]!.context().close()
+    // The relay finds a closed browser after a time.
+    await expect(tiles(page)).toHaveCount(3, { timeout: 20_000 })
+    await full.getByRole('button', { name: 'Try again' }).click()
+    await expect(fifth.getByLabel('Your name')).toHaveValue('Eve')
+    await joinButton(fifth).click()
+    await expect(call(fifth)).toHaveAttribute('data-state', 'connected')
+    for (const one of [...others.slice(0, 2), fifth]) await one.context().close()
+  })
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+    test('the picture, the name and Join are on one screen, and one control has the devices', async ({
+      page,
+    }) => {
+      await startRoom(page)
+      await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
+      const seen = await box(picture(page))
+      expect(seen.x).toBeCloseTo(0, 0)
+      expect(seen.y).toBeCloseTo(0, 0)
+      expect(seen.width).toBeCloseTo(390, 0)
+      for (const one of [page.getByLabel('Your name'), joinButton(page)]) {
+        await expect(one).toBeInViewport({ ratio: 1 })
+        expect((await box(one)).height).toBeGreaterThanOrEqual(44)
+      }
+      for (const name of ['Mute microphone', 'Turn off camera', 'Devices and background']) {
+        const found = await box(page.getByRole('button', { name }))
+        expect(found.width).toBeGreaterThanOrEqual(44)
+        expect(found.height).toBeGreaterThanOrEqual(44)
+        expect(found.y + found.height).toBeLessThanOrEqual(seen.y + seen.height)
+      }
+      // The copy control is as high as the link beside it.
+      const copy = await box(page.locator('[data-test-meet-copy-room-link]'))
+      expect(copy.width).toBeGreaterThanOrEqual(44)
+      expect(copy.height).toBeCloseTo((await box(page.getByLabel('Meeting link'))).height, 0)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      )
+      await shot(page, 'phone-join')
+      await page.getByRole('button', { name: 'Devices and background' }).tap()
+      const menu = page.getByRole('menu')
+      for (const name of ['Microphone', 'Camera', 'Picture quality', 'Background'])
+        await expect(menu.getByText(name, { exact: true })).toBeVisible()
+      await shot(page, 'phone-join-devices')
+      await menu.getByRole('menuitemradio', { name: '360p' }).tap()
+      await expect(menu).toHaveCount(0)
+      const video = page.locator('[data-test-inlay-meeting-preview]')
+      await expect
+        .poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth))
+        .toBe(640)
+    })
+
+    test('the start screen fits one screen, with each icon beside its text', async ({ page }) => {
+      await page.goto(`/meet?relay=${RELAY}`)
+      for (const [name, line] of [
+        ['Start now', 'Get a link to send'],
+        ['Plan one', 'Name, time, agenda, documents'],
+      ] as const) {
+        const title = page.getByRole('button', { name })
+        const card = page.locator('.meet-home-choice').filter({ has: title })
+        const icon = await box(card.locator('svg'))
+        const words = await box(title)
+        expect(icon.x + icon.width).toBeLessThanOrEqual(words.x)
+        const middle = icon.y + icon.height / 2
+        const below = await box(card.getByText(line))
+        expect(middle).toBeGreaterThan(words.y)
+        expect(middle).toBeLessThan(below.y + below.height)
+      }
+      const message = page.getByLabel('Or describe it')
+      await expect(message).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('button', { name: 'Send to the agent' })).toBeInViewport({
+        ratio: 1,
+      })
+      // The example in the box is not cut.
+      const cut = await message.evaluate(one => one.scrollHeight - one.clientHeight)
+      expect(cut).toBeLessThanOrEqual(1)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      )
+      await shot(page, 'phone-start')
+    })
   })
 })
 

@@ -22,7 +22,7 @@ const tiles = (page: Page) => page.locator('[data-test-inlay-meeting-tile]')
 async function join(page: Page, name: string): Promise<void> {
   await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
   await page.getByLabel('Your name').fill(name)
-  await page.getByRole('button', { name: 'Join now' }).click()
+  await page.getByRole('button', { name: /^Join/ }).click()
   await expect(call(page)).toHaveAttribute('data-state', 'connected')
 }
 
@@ -42,16 +42,18 @@ it('the call of three people has a clear name on each tile, and a person hides t
   // Three pages, and the 14 MB engine of the blur on the CPU of CI.
   it.slow()
   await page.goto(MEET)
-  await page.getByRole('button', { name: 'Start a room' }).click()
+  await page.getByRole('button', { name: 'Start now' }).click()
   // The join screen of the new room: the link of the page is the link of the room.
   await expect(page.getByLabel('Meeting link', { exact: true })).toHaveValue(/\S/)
   const link = page.url()
   // The join screen has the background choice, as the call has.
-  await expect(page.locator('[data-test-inlay-meeting-prejoin-background]')).toHaveText([
+  await page.getByRole('button', { name: 'Background off' }).click()
+  await expect(page.locator('[data-test-inlay-meeting-prejoin-choice]')).toHaveText([
     'Off',
     'Light',
     'Strong',
   ])
+  await page.keyboard.press('Escape')
   await join(page, 'Ada')
   const ben = await person(browser, link, 'Ben')
   const cy = await person(browser, link, 'Cy')

@@ -92,8 +92,8 @@ module('Ember | the room of a meeting that the setup page wrote', function (hook
     await check.state.should.equal('ready')
     await check.meetingTitle.should.equal('Q1 planning')
     await check.meetingWhen.should.equal('Thu Jan 14, 10:00 to 10:45 AM Eastern')
-    // On a wide view the title is a row above the preview and the form, not a column.
-    await check.titleIsAbove.should.be.true()
+    // The title of the meeting is the heading of the screen. There is no second one.
+    await check.heading.should.equal('Q1 planning')
   })
 
   test('the pre-join check shows no meeting without one', async function () {

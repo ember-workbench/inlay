@@ -41,7 +41,6 @@ export const template = <template>
     @draft={{draft}}
     @agent={{agent}}
     @library={{SETUP_LIBRARY}}
-    @hostName="Ana Lima"
     @appearance="dark"
     @transcription={{transcription}}
     @devices={{silentDevices}}

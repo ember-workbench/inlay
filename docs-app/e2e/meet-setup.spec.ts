@@ -64,7 +64,7 @@ const ACME = {
 /** Sets up the meeting "Board review" by hand, and opens its room. Gives the link of the room. */
 async function setUpAndOpen(page: Page): Promise<string> {
   await page.goto(`/meet?relay=${RELAY}`)
-  await page.getByRole('button', { name: 'Set up a meeting' }).click()
+  await page.getByRole('button', { name: 'Plan one' }).click()
   await expect(setup(page)).toBeVisible()
   // The meet page has the interview of the agent and no library of documents. This host works
   // by hand.
@@ -87,9 +87,15 @@ async function setUpAndOpen(page: Page): Promise<string> {
   await field(page, 'Kind of the new document').selectOption({ label: 'Slides' })
   await field(page, 'Title of the new document').fill('Budget deck')
   await field(page, 'Title of the new document').press('Enter')
+  // The look is one line, with no field and no file.
+  await expect(field(page, 'Brand name')).toHaveCount(0)
+  await expect(setup(page).getByRole('region', { name: 'Look' })).toContainText('Inlay default')
+  await setup(page).getByRole('button', { name: 'Change the look' }).click()
   await field(page, 'Brand name').fill('Acme Legal')
-  await field(page, 'Paste hex codes').fill('#1e3a5f #fbf8f3')
+  await setup(page).getByRole('button', { name: 'Paste hex codes' }).click()
+  await field(page, 'Hex codes').fill('#1e3a5f #fbf8f3')
   await setup(page).getByRole('button', { name: 'Use these' }).click()
+  await setup(page).getByText('More choices').click()
   await field(page, 'Video tile').fill('#ece6da')
   await field(page, 'Corners').selectOption({ label: 'Round, 14 px' })
   await field(page, 'Font').selectOption({ label: 'Georgia, serif' })
@@ -134,7 +140,7 @@ test('a host sets up a meeting by hand, and a guest of the link sees it in its r
   await guest.goto(link)
   await expectSetUpRoom(guest)
   await guest.getByLabel('Your name').fill('Ben')
-  await guest.getByRole('button', { name: 'Join now' }).click()
+  await guest.getByRole('button', { name: /^Join/ }).click()
   await expect(guest.locator('[data-test-inlay-meeting-call]')).toHaveAttribute(
     'data-state',
     'connected',
@@ -177,7 +183,7 @@ test.describe('from Edmonton', () => {
   /** Fills the time of the setup page by hand, and gives the meeting a document. */
   async function plan(page: Page): Promise<void> {
     await page.goto(`/meet?relay=${RELAY}`)
-    await page.getByRole('button', { name: 'Set up a meeting' }).click()
+    await page.getByRole('button', { name: 'Plan one' }).click()
     await page.getByRole('button', { name: 'By hand' }).click()
     await field(page, 'Name').fill('Restore drill review')
     await field(page, 'Date').fill(DATE)
@@ -223,6 +229,8 @@ test.describe('from Edmonton', () => {
     await setup(page).getByRole('button', { name: 'Open the room' }).click()
     await expect(page.locator('[data-test-meet-share-when]')).toHaveText(when)
     await page.getByRole('button', { name: 'Go to the room' }).click()
+    // The dialog keeps the focus until it is gone.
+    await expect(page.locator('[data-test-meet-share-sheet]')).toHaveCount(0)
     await expect(prejoin(page).locator('[data-test-inlay-meeting-prejoin-when]')).toHaveText(when)
   })
 
@@ -234,10 +242,12 @@ test.describe('from Edmonton', () => {
     await field(page, 'Title of the new document').press('Enter')
     await setup(page).getByRole('button', { name: 'Open the room' }).click()
     await page.getByRole('button', { name: 'Go to the room' }).click()
+    // The dialog keeps the focus until it is gone.
+    await expect(page.locator('[data-test-meet-share-sheet]')).toHaveCount(0)
     await expect(page.getByRole('banner')).toContainText('Inlay')
     await expect(page.getByRole('banner')).not.toContainText('Meetings')
     await page.getByLabel('Your name').fill('Joe')
-    await page.getByRole('button', { name: 'Join now' }).click()
+    await page.getByRole('button', { name: /^Join/ }).click()
     await expect(page.locator('[data-test-inlay-meeting-call]')).toHaveAttribute(
       'data-state',
       'connected',
@@ -253,9 +263,45 @@ test.describe('from Edmonton', () => {
   })
 })
 
-test('a plain room of Start a room keeps the look of the page', async ({ page }) => {
+test('the look of the setup is one line at each size, and it has no theme file', async ({
+  page,
+}) => {
   await page.goto(`/meet?relay=${RELAY}`)
-  await page.getByRole('button', { name: 'Start a room' }).click()
+  await page.getByRole('button', { name: 'Plan one' }).click()
+  await page.getByRole('button', { name: 'By hand' }).click()
+  await field(page, 'Name').fill('Restore drill review')
+  const look = setup(page).getByRole('region', { name: 'Look' })
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size)
+    await expect(look).toBeVisible()
+    expect((await look.boundingBox())!.height).toBeLessThanOrEqual(64)
+    await expect(setup(page).locator('input[type="color"]')).toHaveCount(0)
+    await expect(setup(page)).not.toContainText('--inlay-meeting')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      size.width,
+    )
+    await page.screenshot({ path: test.info().outputPath(`setup-${size.width}.png`) })
+  }
+  await look.getByRole('button', { name: 'Change the look' }).click()
+  await expect(setup(page).locator('input[type="color"]').first()).toBeVisible()
+  await expect(look).toContainText('White on the main colour is easy to read, 5.5 to 1.')
+  await page.screenshot({ path: test.info().outputPath('setup-look.png') })
+  // On a phone, each field of the look is in the screen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(field(page, 'Brand name')).toBeVisible()
+  const ends = await look
+    .locator('input:visible, button:visible')
+    .evaluateAll(all => all.map(one => Math.round(one.getBoundingClientRect().right)))
+  expect(Math.max(...ends)).toBeLessThanOrEqual(390 - 8)
+  await page.screenshot({ path: test.info().outputPath('setup-look-phone.png') })
+})
+
+test('a plain room of Start now keeps the look of the page', async ({ page }) => {
+  await page.goto(`/meet?relay=${RELAY}`)
+  await page.getByRole('button', { name: 'Start now' }).click()
   await expect(prejoin(page)).toBeVisible()
   await expect(prejoin(page).locator('[data-test-inlay-meeting-prejoin-title]')).toHaveCount(0)
   await expect(room(page)).not.toHaveAttribute('data-livery', /.*/)
@@ -266,10 +312,10 @@ test('Back on the setup page goes to the start screen, with no room in the link'
   page,
 }) => {
   await page.goto(`/meet?relay=${RELAY}`)
-  await page.getByRole('button', { name: 'Set up a meeting' }).click()
+  await page.getByRole('button', { name: 'Plan one' }).click()
   await expect(setup(page)).toBeVisible()
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(setup(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Start a room' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start now' })).toBeVisible()
   expect(new URL(page.url()).hash).toBe('')
 })
