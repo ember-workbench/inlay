@@ -186,7 +186,7 @@
   padding: 0 6px;
   border-radius: 3px;
   background: var(--form-person);
-  color: #fff;
+  color: var(--form-ink);
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;

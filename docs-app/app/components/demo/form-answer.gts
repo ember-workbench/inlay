@@ -8,12 +8,15 @@ import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type { TOC } from '@ember/component/template-only'
 import type { Answer, PeerUser, Question, QuestionType } from '@inlay-ts/core'
+import { inkOn } from './ink-on.ts'
 
 const firstName = ({ name }: PeerUser) => name.trim().split(/\s+/)[0] ?? ''
 
 /** The colour is a hex colour (`selections` checks it), so it is safe in a style. */
 export const personStyle = (person: PeerUser | undefined) =>
-  person ? htmlSafe(`--form-person: ${person.color}`) : undefined
+  person
+    ? htmlSafe(`--form-person: ${person.color}; --form-ink: ${inkOn(person.color)}`)
+    : undefined
 
 /** The name tag of a different person in a question. */
 export const PersonTag: TOC<{ Args: { person: PeerUser | undefined } }> = <template>
