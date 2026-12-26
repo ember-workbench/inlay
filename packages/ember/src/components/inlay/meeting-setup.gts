@@ -509,8 +509,12 @@ const LOOK_NAME = css(
   'margin: 0; font-size: 13px; line-height: 18px; color: var(--muted-foreground); ' +
     'overflow-wrap: anywhere',
 )
-const LOOK_PANEL = css('display: grid; gap: 14px; padding: 6px 0 20px')
-const LOOK_FIELD = css('display: flex; align-items: center; gap: 6px; min-height: 44px')
+const LOOK_PANEL = css(
+  'display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 6px 0 20px',
+)
+const LOOK_FIELD = css(
+  'display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px',
+)
 const LOOK_LABEL = css('flex: 0 0 104px; color: var(--muted-foreground)')
 const MORE_SUMMARY = css('min-height: 44px; line-height: 44px; font-weight: 500; cursor: pointer')
 const MORE_PANEL = css('display: grid; gap: 10px')

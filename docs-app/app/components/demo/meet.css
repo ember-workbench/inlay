@@ -2259,6 +2259,14 @@ body:has(.meet-page) {
   min-width: 0;
 }
 
+/* The copy control is as high as the link, so a finger hits it. */
+.meet-link-row button {
+  flex: none;
+  width: 2.75rem;
+  height: auto;
+  min-height: 2.75rem;
+}
+
 /* A microphone or a camera that is off is red, as Leave is. The rule is last, so it wins over the
    colours of an open control. */
 .meet-page .meet-controls button.meet-off,

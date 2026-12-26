@@ -986,6 +986,10 @@ test.describe('the join screen', () => {
         expect(found.height).toBeGreaterThanOrEqual(44)
         expect(found.y + found.height).toBeLessThanOrEqual(seen.y + seen.height)
       }
+      // The copy control is as high as the link beside it.
+      const copy = await box(page.locator('[data-test-meet-copy-room-link]'))
+      expect(copy.width).toBeGreaterThanOrEqual(44)
+      expect(copy.height).toBeCloseTo((await box(page.getByLabel('Meeting link'))).height, 0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         390,
       )

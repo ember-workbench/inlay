@@ -289,6 +289,14 @@ test('the look of the setup is one line at each size, and it has no theme file',
   await expect(setup(page).locator('input[type="color"]').first()).toBeVisible()
   await expect(look).toContainText('White on the main colour is easy to read, 5.5 to 1.')
   await page.screenshot({ path: test.info().outputPath('setup-look.png') })
+  // On a phone, each field of the look is in the screen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(field(page, 'Brand name')).toBeVisible()
+  const ends = await look
+    .locator('input:visible, button:visible')
+    .evaluateAll(all => all.map(one => Math.round(one.getBoundingClientRect().right)))
+  expect(Math.max(...ends)).toBeLessThanOrEqual(390 - 8)
+  await page.screenshot({ path: test.info().outputPath('setup-look-phone.png') })
 })
 
 test('a plain room of Start now keeps the look of the page', async ({ page }) => {
