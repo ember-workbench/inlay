@@ -22,13 +22,14 @@ import AppWindow from './app-window.gts'
 import EmptyState from './empty-state.gts'
 import { MAP } from './icons.ts'
 import { MapLook } from './map-look.ts'
+import type { MapService } from './map-service.ts'
 import { onUndoKey } from './undo-key.ts'
 import UndoMessage from './undo-message.gts'
 import './map-app.css'
 
 /**
- * A style with only a clear background: the demo asks no map service for pictures. The colour of
- * the land is the background of the map element (map-app.css), in the tokens of Joinery.
+ * A style with only a clear background, for a map with no service. The colour of the land is the
+ * background of the map element (map-app.css), in the tokens of Joinery.
  */
 export const LAND: StyleSpecification = {
   version: 8,
@@ -98,6 +99,8 @@ interface MapPaneSignature {
     readOnly?: boolean
     /** The style of the map, or its URL. The default has no pictures. */
     mapStyle?: string | StyleSpecification
+    /** Gives the style for the scheme of the page. The default asks no map service. */
+    service?: MapService
   }
 }
 
@@ -152,7 +155,10 @@ export default class MapPane extends Component<MapPaneSignature> {
   }
 
   /** The style of the map, as a list of one item. With no pictures, the features stay on the land. */
-  stylesOf = (failed: boolean) => [failed ? BLANK : (this.args.mapStyle ?? LAND)]
+  stylesOf = (failed: boolean) => {
+    if (failed) return [BLANK]
+    return [this.args.mapStyle ?? this.args.service?.(this.look.scheme) ?? LAND]
+  }
 
   read = () => (this.features = this.listed = this.sync.features())
 

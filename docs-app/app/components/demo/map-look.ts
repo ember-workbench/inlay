@@ -1,6 +1,7 @@
 // The look of the features on the map: dark lines, and the colour of a person only on the feature
 // that this person edits. The colours change with the scheme of the page and with each selection.
 import type { DrawFeature, DrawSignature } from '@meridian-ts/draw'
+import { tracked } from '@glimmer/tracking'
 import { selections } from '@inlay-ts/core'
 import type { PresenceAwareness } from '@inlay-ts/core'
 
@@ -32,15 +33,24 @@ export function editorColors(awareness: PresenceAwareness): Map<string, Hex> {
   return colors
 }
 
+const schemeOfPage = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
+
 /** The styles of the features of one map. */
 export class MapLook {
+  /** The scheme of the page. The streets change with it. */
+  @tracked scheme: 'light' | 'dark' = schemeOfPage()
   #colors: Map<string, Hex>
   #draw: DrawApi | undefined
   readonly #stops: (() => void)[]
 
   constructor(awareness: PresenceAwareness) {
     this.#colors = editorColors(awareness)
-    const scheme = new MutationObserver(() => this.#paint())
+    const scheme = new MutationObserver(() => {
+      const next = schemeOfPage()
+      // Other classes of the page change too, and a new value makes a new map.
+      if (next !== this.scheme) this.scheme = next
+      this.#paint()
+    })
     scheme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     const stop = awareness.onChange(() => {
       const next = editorColors(awareness)
@@ -62,10 +72,6 @@ export class MapLook {
     this.#draw = draw
   }
 
-  #scheme(): 'light' | 'dark' {
-    return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
-  }
-
   #paint(): void {
     // New styles make terra-draw read the colours of all the features again.
     if (this.#draw?.enabled) this.#draw.updateModeOptions('point', { styles: {} })
@@ -73,11 +79,11 @@ export class MapLook {
 
   /** The colour of the lines of a feature: of the person who edits it, or dark. */
   ink = (feature?: Pick<DrawFeature, 'id'>): Hex =>
-    this.#colors.get(String(feature?.id)) ?? INK[this.#scheme()]
+    this.#colors.get(String(feature?.id)) ?? INK[this.scheme]
 
   /** The inside of a point: clear while a different person edits it. */
   #dot = (feature: DrawFeature): Hex =>
-    this.#colors.has(String(feature.id)) ? PAPER[this.#scheme()] : INK[this.#scheme()]
+    this.#colors.has(String(feature.id)) ? PAPER[this.scheme] : INK[this.scheme]
 
   /** `@modes` of `<Draw>`: the modes that the tools use, and those of older features. */
   modes: Modes = lib => {
@@ -112,13 +118,13 @@ export class MapLook {
           selectedLineStringWidth: 4,
           selectedPointColor: ink,
           selectedPointWidth: 8,
-          selectedPointOutlineColor: () => PAPER[this.#scheme()],
+          selectedPointOutlineColor: () => PAPER[this.scheme],
           selectedPointOutlineWidth: 2,
-          selectionPointColor: () => INK[this.#scheme()],
-          selectionPointOutlineColor: () => INK[this.#scheme()],
+          selectionPointColor: () => INK[this.scheme],
+          selectionPointOutlineColor: () => INK[this.scheme],
           selectionPointWidth: 5,
-          midPointColor: () => PAPER[this.#scheme()],
-          midPointOutlineColor: () => INK[this.#scheme()],
+          midPointColor: () => PAPER[this.scheme],
+          midPointOutlineColor: () => INK[this.scheme],
           midPointOutlineWidth: 1.5,
           midPointWidth: 4,
         },
@@ -128,7 +134,7 @@ export class MapLook {
           pointColor: this.#dot,
           pointWidth: 7,
           pointOutlineColor: feature =>
-            this.#colors.has(String(feature.id)) ? ink(feature) : PAPER[this.#scheme()],
+            this.#colors.has(String(feature.id)) ? ink(feature) : PAPER[this.scheme],
           pointOutlineWidth: feature => (this.#colors.has(String(feature.id)) ? 4 : 1),
         },
       }),

@@ -14,6 +14,7 @@ import { DEMO_MAP } from '../../demos/room.ts'
 import { DocsPane } from './docs.gts'
 import { BOARD, SHEETS, SLIDES } from './icons.ts'
 import { BoardAppPane, MapPane } from './rich.gts'
+import { streets } from './map-service.ts'
 import MeetRow from './meet-row.gts'
 import { SheetPane, emptySheet } from './sheet-pane.gts'
 import { CodePane, FormPane, OutlinePane, PollPane } from './simple.gts'
@@ -162,7 +163,12 @@ export const MeetDocument = <template>
     {{else if (is @kind 'code')}}
       <CodePane @handle={{@handle}} @name={{@name}} @readOnly={{@readOnly}} />
     {{else if (is @kind 'map')}}
-      <MapPane @handle={{@handle}} @label='Map of {{@name}}' @readOnly={{@readOnly}} />
+      <MapPane
+        @handle={{@handle}}
+        @label='Map of {{@name}}'
+        @readOnly={{@readOnly}}
+        @service={{streets}}
+      />
     {{else if (is @kind 'poll')}}
       <PollPane
         @handle={{@handle}}

@@ -2,6 +2,7 @@
 // browsers. Each test has its own room.
 import { expect, test } from '@playwright/test'
 import type { Browser, Locator, Page } from '@playwright/test'
+import { answerForMapService } from './map-service'
 import { failOnPageErrors, pageErrors } from './page-errors'
 
 failOnPageErrors()
@@ -304,7 +305,8 @@ test('the stage follows the artboard: the panel is at the side, above a bar with
   await shot(page, 'stage')
 })
 
-test('the workspace starts each type of document', async ({ page }) => {
+test('the workspace starts each type of document', async ({ page, context }) => {
+  await answerForMapService(context)
   await startRoom(page)
   await join(page, 'Ada')
   await mode(page, 'Workspace').click()
