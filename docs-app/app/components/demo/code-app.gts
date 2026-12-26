@@ -57,7 +57,10 @@ interface CodePaneSignature {
   Args: {
     handle: DocHandle
     name: string
-    /** True: the files open, and a person cannot change them. The stage of the meet page. */
+    /**
+     * True: the text shows, and a person cannot change it. The stage of the meet page: it shows the
+     * file that the presenter has open, and it has no tabs.
+     */
     readOnly?: boolean
   }
   Element: HTMLElement
@@ -94,7 +97,7 @@ export class CodePane extends Component<CodePaneSignature> {
       args.handle.awareness.onChange(() => this.presence++),
     ]
     registerDestructor(this, () => stops.forEach(stop => stop()))
-    this.#tell()
+    if (!args.readOnly) this.#tell()
   }
 
   get empty(): boolean {
@@ -102,7 +105,13 @@ export class CodePane extends Component<CodePaneSignature> {
   }
 
   get file(): CodeFile {
-    return this.files.find(file => file.id === this.openId) ?? this.files[0]!
+    const id = this.args.readOnly ? this.#shownId : this.openId
+    return this.files.find(file => file.id === id) ?? this.files[0]!
+  }
+
+  /** The file that a different person has open: the presenter, on the stage. */
+  get #shownId(): string | undefined {
+    return this.files.find(file => this.peopleIn(file).length > 0)?.id
   }
 
   /** The open file as a list of one item: a different file, or a new language, makes a new editor. */
@@ -244,51 +253,53 @@ export class CodePane extends Component<CodePaneSignature> {
       {{on 'drop' this.drop}}
     >
       <div class='doc-tools code-app-tools'>
-        <div
-          class='code-app-tabs'
-          role='tablist'
-          aria-label='Files of {{@name}}'
-          {{on 'keydown' this.tabKey}}
-        >
-          {{#each this.files key='id' as |file|}}
-            {{#if (this.isNaming file)}}
-              <input
-                class='code-app-name'
-                aria-label='Name of the file'
-                autocomplete='off'
-                spellcheck='false'
-                maxlength='80'
-                value={{file.name}}
-                {{startNaming}}
-                {{on 'keydown' (fn this.nameKey file)}}
-                {{on 'blur' (fn this.endName file)}}
-              />
-            {{else}}
-              <button
-                type='button'
-                class='code-app-tab'
-                role='tab'
-                aria-selected={{if (this.isOpen file) 'true' 'false'}}
-                tabindex={{if (this.isOpen file) '0' '-1'}}
-                data-id={{file.id}}
-                data-test-code-file
-                {{on 'click' (fn this.choose file)}}
-                {{on 'dblclick' (fn this.startName file)}}
-              >
-                <span data-test-code-file-name>{{file.name}}</span>
-                {{#each (this.peopleIn file) key='id' as |person|}}
-                  <span
-                    class='code-app-face'
-                    style={{faceStyle person}}
-                    title={{person.name}}
-                    data-test-code-file-person
-                  >{{initialsOf person.name}}</span>
-                {{/each}}
-              </button>
-            {{/if}}
-          {{/each}}
-        </div>
-        {{#unless @readOnly}}
+        {{#if @readOnly}}
+          <span class='code-app-shown'>{{this.file.name}}</span>
+        {{else}}
+          <div
+            class='code-app-tabs'
+            role='tablist'
+            aria-label='Files of {{@name}}'
+            {{on 'keydown' this.tabKey}}
+          >
+            {{#each this.files key='id' as |file|}}
+              {{#if (this.isNaming file)}}
+                <input
+                  class='code-app-name'
+                  aria-label='Name of the file'
+                  autocomplete='off'
+                  spellcheck='false'
+                  maxlength='80'
+                  value={{file.name}}
+                  {{startNaming}}
+                  {{on 'keydown' (fn this.nameKey file)}}
+                  {{on 'blur' (fn this.endName file)}}
+                />
+              {{else}}
+                <button
+                  type='button'
+                  class='code-app-tab'
+                  role='tab'
+                  aria-selected={{if (this.isOpen file) 'true' 'false'}}
+                  tabindex={{if (this.isOpen file) '0' '-1'}}
+                  data-id={{file.id}}
+                  data-test-code-file
+                  {{on 'click' (fn this.choose file)}}
+                  {{on 'dblclick' (fn this.startName file)}}
+                >
+                  <span data-test-code-file-name>{{file.name}}</span>
+                  {{#each (this.peopleIn file) key='id' as |person|}}
+                    <span
+                      class='code-app-face'
+                      style={{faceStyle person}}
+                      title={{person.name}}
+                      data-test-code-file-person
+                    >{{initialsOf person.name}}</span>
+                  {{/each}}
+                </button>
+              {{/if}}
+            {{/each}}
+          </div>
           <Button
             @variant='ghost'
             @size='icon-sm'
@@ -296,7 +307,7 @@ export class CodePane extends Component<CodePaneSignature> {
             title='New file'
             {{on 'click' this.add}}
           ><Icon @icon={{PLUS}} @size={{16}} /></Button>
-        {{/unless}}
+        {{/if}}
       </div>
       {{#each this.open key='key' as |one|}}
         <Code
@@ -310,7 +321,7 @@ export class CodePane extends Component<CodePaneSignature> {
           class='code-app-empty'
           @icon={{CODE}}
           @title='No code yet'
-          @hint='Paste a snippet, or drop a file'
+          @hint={{if @readOnly 'The first text shows here' 'Paste a snippet, or drop a file'}}
           @action='New file'
           @onStart={{unless @readOnly this.add}}
         />

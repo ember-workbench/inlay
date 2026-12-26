@@ -57,6 +57,35 @@ module('Integration | the Code app', function (hooks) {
     await filesOf(BEN).people('main.js').should.deep.equal([])
   })
 
+  test('the stage has no tabs, and shows the file that the presenter has open', async function () {
+    const engine = yjsEngine()
+    const ana = engine.create()
+    seedCode(ana)
+    const audience = engine.load(ana.snapshot())
+    ana.awareness.setLocalStateField('user', { id: 'ana', name: 'Ana Ferreira', color: '#8f5f14' })
+    audience.awareness.setLocalStateField('user', {
+      id: 'ben',
+      name: 'Ben Okafor',
+      color: '#35704d',
+    })
+    pipeAwareness(ana.awareness, audience.awareness)
+    await render(
+      <template>
+        <div role='group' aria-label='Pane of Ana'><CodePane @handle={{ana}} @name='Ana' /></div>
+        <div role='group' aria-label='Pane of Ben'>
+          <CodePane @handle={{audience}} @name='Ben' @readOnly={{true}} />
+        </div>
+      </template>,
+    )
+    await codeOf(BEN).code.should.contain("import { subtract } from './math.js'")
+    await filesOf(ANA).choose('math.js')
+    await codeOf(BEN).code.should.contain('export function subtract(a, b) {')
+    await InlayHarness.at(ember(), role('tab'), BEN).self.count.should.equal(0)
+    await InlayHarness.at(ember(), role('button'), BEN).self.count.should.equal(0)
+    // The audience is not in a file for the others.
+    await filesOf(ANA).people('math.js').should.deep.equal([])
+  })
+
   test('two people who add a file at the same time each keep their file', async function () {
     const { merge } = await renderOffline()
     await buttonOf(ANA, 'New file').self.click()
