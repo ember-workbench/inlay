@@ -129,6 +129,9 @@ export const MEET_KINDS: readonly MeetKind[] = [
 export const meetKind = (id: string): MeetKind | undefined =>
   MEET_KINDS.find(kind => kind.id === id)
 
+/** The name of a kind, for example `Board`. */
+export const kindTitle = (id: string): string => meetKind(id)?.title ?? 'Document'
+
 export const kindIcon = (id: string): IconNode => meetKind(id)?.icon ?? BOARD
 
 const lower = (text: string) => text.toLowerCase()

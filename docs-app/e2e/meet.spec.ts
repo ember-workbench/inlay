@@ -1490,6 +1490,114 @@ test('the text on the green start card has 4.5:1 or more in each theme', async (
   }
 })
 
+// A person presents a document (the design audit: `meet-present` 1 to 5).
+test.describe('a presentation', () => {
+  /** Ada makes a board and presents it. Ben is the audience. */
+  async function presents(page: Page, browser: Browser) {
+    const link = await startRoom(page)
+    await join(page, 'Ada Byron')
+    const context = await browser.newContext()
+    const ben = await context.newPage()
+    await ben.goto(link)
+    await join(ben, 'Ben Okri')
+    await mode(page, 'Workspace').click()
+    await page.getByRole('button', { name: 'New board', exact: true }).click()
+    await expect(page.locator('[data-test-meet-document]')).toBeVisible()
+    await control(page, 'Present').click()
+    await page.locator('[data-test-meet-present-row]').click()
+    await expect(ben.locator('[data-test-meet-stage-document]')).toBeVisible()
+    return { ben, close: () => context.close() }
+  }
+  const rgb = (locator: Locator, property: string) =>
+    locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property)
+
+  test('the audience has a frame in the colour of the presenter, and Look around', async ({
+    page,
+    browser,
+  }) => {
+    const { ben, close } = await presents(page, browser)
+    const bar = ben.locator('[data-test-meet-stage-bar]')
+    await expect(bar).toContainText('Ada is presenting Board. You can look, not edit.')
+    // The frame is 3 px, flush, in the colour of the tile of the presenter.
+    const frame = ben.locator('[data-test-meet-stage-document]')
+    await control(page, 'Turn off camera').click()
+    const face = ben
+      .getByRole('figure', { name: 'Ada Byron', exact: true })
+      .locator('[data-test-inlay-meeting-tile-initials]')
+    await expect(face).toBeVisible()
+    await expect(frame).toHaveCSS('border-top-width', '3px')
+    expect(await rgb(frame, 'border-top-color')).toBe(await rgb(face, 'background-color'))
+    const box1 = await box(frame)
+    const line = await box(bar)
+    expect(box1.x).toBeCloseTo(80, 0)
+    expect(box1.y).toBeCloseTo(line.y + line.height, 0)
+    expect(box1.y + box1.height).toBeCloseTo(900, 0)
+    // No grey modes: Look around is the way out, and back.
+    await expect(mode(ben, 'Grid')).toHaveCount(0)
+    await shot(ben, 'audience')
+    await ben.getByRole('button', { name: 'Look around' }).click()
+    await expect(ben.locator('[data-test-meet-stage]')).toHaveCount(0)
+    await expect(mode(ben, 'Grid')).toHaveAttribute('aria-selected', 'true')
+    await expect(ben.locator('[data-test-meet-around]')).toContainText('Ada is presenting Board.')
+    await shot(ben, 'look-around')
+    await ben.getByRole('button', { name: 'Back to the presentation' }).click()
+    await expect(ben.locator('[data-test-meet-stage-document]')).toBeVisible()
+    await close()
+  })
+
+  test('the presenter has two rows above the document, and the tools on request', async ({
+    page,
+    browser,
+  }) => {
+    const { close } = await presents(page, browser)
+    const bar = page.locator('[data-test-meet-presenter-bar]')
+    await expect(bar).toContainText('Ben sees this')
+    const body = page.locator('[data-test-meet-document] [data-jn-window-frame-body]')
+    const tabs = await box(page.locator('.meet-doc-bar'))
+    const line = await box(bar)
+    expect(line.y).toBeCloseTo(tabs.y + tabs.height, 0)
+    expect((await box(body)).y).toBeCloseTo(line.y + line.height, 0)
+    await shot(page, 'presenter')
+    await page.getByRole('button', { name: 'Tools', exact: true }).click()
+    await expect.poll(async () => (await box(body)).y).toBeGreaterThan(line.y + line.height + 30)
+    await page.getByRole('button', { name: 'Stop presenting' }).click()
+    await expect(bar).toHaveCount(0)
+    await close()
+  })
+
+  test('on a phone, the people are a strip of 88 px and the document has the rest', async ({
+    page,
+    browser,
+  }) => {
+    const { ben, close } = await presents(page, browser)
+    await ben.setViewportSize({ width: 390, height: 844 })
+    const people = await Promise.all((await tiles(ben).all()).map(box))
+    expect(people).toHaveLength(2)
+    for (const tile of people) {
+      expect(Math.abs(tile.height - 88)).toBeLessThanOrEqual(1)
+      expect(Math.abs(tile.width - 195)).toBeLessThanOrEqual(1)
+      expect(tile.y).toBeCloseTo(people[0]!.y, 0)
+    }
+    const shown = await box(ben.locator('[data-test-meet-stage-document]'))
+    expect(shown.height).toBeGreaterThanOrEqual(590)
+    expect(shown.width).toBeCloseTo(390, 0)
+    await expect(ben.locator('[data-test-meet-phone-presenter]')).toHaveText(
+      /Ada\s+is presenting\s+Board/,
+    )
+    await expect(ben.locator('[data-test-meet-transcript-state]')).toBeInViewport({ ratio: 1 })
+    expect(await ben.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await shot(ben, 'phone-audience')
+    await control(ben, 'More').click()
+    await ben.getByRole('menuitem', { name: 'Look around' }).click()
+    await expect(ben.locator('[data-test-meet-stage]')).toHaveCount(0)
+    await expect(mode(ben, 'Workspace')).toBeVisible()
+    await shot(ben, 'phone-look-around')
+    await ben.getByRole('button', { name: 'Back to the presentation' }).click()
+    await expect(ben.locator('[data-test-meet-stage-document]')).toBeVisible()
+    await close()
+  })
+})
+
 // The transcript follows the artboards of the row "Transcript" of the design board.
 test.describe('the transcript', () => {
   /** A speech recognition that hears what the test gives to `__say`. */

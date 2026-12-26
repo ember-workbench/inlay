@@ -9,7 +9,7 @@ import type { IconNode } from '@ember-joinery/ember/components/icon'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
-import { Alert, Badge, Button, DropdownMenu, Icon, Toggle, Tooltip } from '@ember-joinery/ember'
+import { Alert, Button, DropdownMenu, Icon, Toggle, Tooltip } from '@ember-joinery/ember'
 import type { DropdownMenuBlockParams } from '@ember-joinery/ember'
 import { createTranscriber, transcriberAudio, TRANSCRIPT_LIMIT } from '@inlay-ts/core'
 import type {
@@ -160,7 +160,8 @@ export interface MeetingCallSignature {
     videoEffect?: VideoEffect | undefined
     /**
      * The tile of the person who presents a document: `local` for the user, else the peer id.
-     * The tile has a frame in the primary colour and the mark "Presenting" (`presentingMark`).
+     * The tile has a frame in `--inlay-meeting-presenter` (the primary colour without it) and the
+     * mark "Presenting" after the name (`presentingMark`).
      */
     presenter?: string | undefined
     /** Called after the user leaves the call. */
@@ -504,7 +505,7 @@ const TILE_CSS =
   "[data-inlay-meeting-tile-actions] button::after{content:'';position:absolute;" +
   'inset:min(0px,(100% - 2.75rem) / 2)}}' +
   // On a small tile the name needs the space of the host badge: a screen reader reads it still.
-  '@container (max-width:9rem){[data-inlay-meeting-host]{position:absolute;width:1px;height:1px;' +
+  '@container (max-width:9rem){[data-inlay-meeting-host],[data-inlay-meeting-presenting]{position:absolute;width:1px;height:1px;' +
   'overflow:hidden;clip-path:inset(50%)}}'
 // The rows of each menu of the call are 44 px high. Joinery gives a menu the width of its button:
 // these menus have the width of their longest row.
@@ -529,7 +530,7 @@ const MENU_CSS =
 const DEVICE_MENU_STYLE = htmlSafe('width: 18.75rem')
 const NOW_STYLE = htmlSafe('margin-inline-start: auto; font-weight: 400; opacity: 0.75')
 
-// The marks at the top of a tile: the presenter, a poor connection and the marks of the host app.
+// The marks at the top of a tile: a poor connection and the marks of the host app.
 // They are at the start side, so the actions have the end side.
 const MARKS_STYLE = htmlSafe(
   `position: absolute; inset-inline-start: var(--inlay-meeting-mark-inset, ${CAPTION_INSET}); ` +
@@ -636,25 +637,14 @@ const SMALL_TILES = htmlSafe(
 )
 
 /** The frame of the tile of the person who presents. */
-const PRESENTING_FRAME = '; outline: 2px solid var(--primary); outline-offset: -2px'
+const PRESENTING_FRAME =
+  '; outline: 2px solid var(--inlay-meeting-presenter, var(--primary)); outline-offset: -2px'
 const PRESENTING_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}${PRESENTING_FRAME}`)
 const PRESENTING_FILL_TILE_STYLE = htmlSafe(`${FILL_TILE_STYLE.toString()}${PRESENTING_FRAME}`)
-// A host with small tiles sets `--inlay-meeting-mark-inset`, `-padding` and `-size`.
-const PRESENTING_MARK_STYLE = htmlSafe(
-  'height: auto; border: 0; padding: var(--inlay-meeting-mark-padding, 0.1875rem 0.5rem); ' +
-    'border-radius: 999px; font-size: var(--inlay-meeting-mark-size, 0.75rem); ' +
-    'font-weight: 700; line-height: 1rem',
-)
 
 /** The marks at the top of a tile. */
 const TileMarks = <template>
   <span data-inlay-meeting-tile-marks style={{MARKS_STYLE}}>
-    {{#if @tile.presenting}}
-      <Badge
-        data-test-inlay-meeting-tile-presenting
-        style={{PRESENTING_MARK_STYLE}}
-      >{{@texts.presentingMark}}</Badge>
-    {{/if}}
     {{#if @tile.quality}}
       <span
         data-test-inlay-meeting-tile-quality
@@ -1073,6 +1063,13 @@ const Tile = <template>
           data-test-inlay-meeting-tile-host
           style={{HOST_STYLE}}
         >{{@texts.hostMark}}</span>
+      {{/if}}
+      {{#if @tile.presenting}}
+        <span
+          data-inlay-meeting-presenting
+          data-test-inlay-meeting-tile-presenting
+          style={{HOST_STYLE}}
+        >{{@texts.presentingMark}}</span>
       {{/if}}
     </figcaption>
     <TileMarks @tile={{@tile}} @texts={{@texts}} />

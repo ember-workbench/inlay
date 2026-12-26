@@ -130,13 +130,14 @@ import {
   ShareSheet as Sheet,
 } from '../../../machines/meet-page/machine.ts'
 import { MeetDevices, MeetMore } from './meet-devices.gts'
+import type { MoreRow } from './meet-devices.gts'
 import { ShareSheet } from './meet-share-sheet.gts'
 import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
 import { PLUS } from './icons.ts'
-import { PresentMenu, PresenterBar, Stage, TakeOver } from './meet-present.gts'
+import { LookingAround, PresentMenu, PresenterBar, Stage, TakeOver } from './meet-present.gts'
 import type { PresentRow, Staged } from './meet-present.gts'
-import { MeetDocument, MeetStart, kindIcon, meetKind } from './meet-document.gts'
+import { MeetDocument, MeetStart, kindIcon, kindTitle, meetKind } from './meet-document.gts'
 import { meetAgentUrl, MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
 import { meetTranscription } from './meet-transcription.ts'
@@ -202,6 +203,10 @@ const ICONS = {
     path('M12 17v4'),
     path('m9 10 3-3 3 3'),
     path('M12 13V7'),
+  ],
+  look: [
+    path('M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z'),
+    ['circle', { cx: 12, cy: 12, r: 3 }],
   ],
   devices: [
     path('M4 7h9'),
@@ -382,6 +387,8 @@ interface Shown {
   document: MeetingDocument
   handle: DocHandle
 }
+
+const and = (a: unknown, b: unknown) => Boolean(a) && Boolean(b)
 
 /** What the page needs of the app shell: the room for the island while the app captures. */
 interface ShellCapture {
@@ -927,14 +934,43 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
         document,
         open,
         presented: mine,
-        note: mine ? 'Stop presenting' : open ? 'Open now' : 'Not open',
+        note: mine ? 'Stop presenting' : `${kindTitle(document.kind)}${open ? ', open now' : ''}`,
       }
     })
     return [...rows.filter(row => row.open), ...rows.filter(row => !row.open)]
   }
 
+  /** The tools of the document show below the bar of the presenter. Each presentation hides them. */
+  @tracked presenterTools = false
+  togglePresenterTools = () => (this.presenterTools = !this.presenterTools)
+
+  /** A different person presents, and this person looks around. */
+  get looksAround(): boolean {
+    return this.m.matches(Presentation.LookingAround)
+  }
+
+  /** This person looks around, and the open tab is the presented document: only a look is right. */
+  get looksAtPresented(): boolean {
+    return this.looksAround && this.shownId === (this.m.presentedDocument ?? '')
+  }
+
+  /** A person who looks at a presentation: the header of a phone says who presents. */
+  get presenterFirstName(): string {
+    return this.presenterName.trim().split(/\s+/u)[0] ?? ''
+  }
+
+  /** The colour of the presenter, for the frame and the face of the stage. */
+  get presenterStyle(): SafeString | undefined {
+    void this.meetingChanges
+    const colour = this.meeting?.colourOf(this.presenterUser)
+    return colour === undefined ? undefined : htmlSafe(`--meet-presenter: ${colour}`)
+  }
+
   /** A row of the Present menu, or Present in the Documents tab of the panel. */
-  present = (document: MeetingDocument) => this.m.choose({ id: document.id, title: document.title })
+  present = (document: MeetingDocument) => {
+    this.presenterTools = false
+    this.m.choose({ id: document.id, title: document.title })
+  }
 
   presentScreen = () => this.m.choose('screen')
 
@@ -1180,6 +1216,20 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    */
   get smallBar(): boolean {
     return this.narrow || this.low
+  }
+
+  /**
+   * The rows that only a phone has in More: the way out of a presentation, and the light or the
+   * dark mode, which is in the header of a wide window.
+   */
+  get phoneRows(): MoreRow[] {
+    const scheme = this.dark
+      ? { label: 'Light mode', icon: ICONS.sun, run: this.toggleScheme }
+      : { label: 'Dark mode', icon: ICONS.moon, run: this.toggleScheme }
+    if (!this.narrow) return []
+    return this.onStage
+      ? [{ label: 'Look around', icon: ICONS.look, run: () => this.m.lookAround() }, scheme]
+      : [scheme]
   }
 
   /** The picture quality for the More menu, for example `720p`. Empty with no camera. */
@@ -1645,7 +1695,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       presentation !== undefined &&
       presentation.user !== this.user &&
       current !== null &&
-      this.m.onStage &&
+      this.m.othersPresent &&
       this.m.matches(Page.Connected) &&
       !current.users().includes(presentation.user)
     )
@@ -2057,7 +2107,19 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
           {{#if this.ready}}
             {{#if this.inCall}}
               <p class='meet-state'>
-                <span class='meet-people' data-test-meet-people>{{this.peopleLabel}}</span>
+                <span
+                  class='meet-people {{if this.onStage "meet-wide"}}'
+                  data-test-meet-people
+                >{{this.peopleLabel}}</span>
+                {{#if this.onStage}}
+                  {{! A phone has no room for the bar of the stage: the header says who presents. }}
+                  <span
+                    class='meet-people meet-phone'
+                    data-test-meet-phone-presenter
+                  >{{this.presenterFirstName}}
+                    is presenting
+                    {{this.presentedTitle}}</span>
+                {{/if}}
                 {{#if this.meeting}}
                   {{! In each mode, also with the panel closed: a person must know it before they
                       say something that is private. }}
@@ -2073,24 +2135,21 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
             {{! A person sees the modes and the link control only in the call. }}
             {{#if this.inCall}}
               {{! In the header on a desktop. On a phone the styles put them in a row below it. }}
-              <div class='meet-modes'>
-                <RailTabs
-                  @name='mode'
-                  @label='Mode'
-                  @value={{this.mode}}
-                  @onValueChange={{this.setMode}}
-                  as |tabs|
-                >
-                  {{#each MODES as |mode|}}
-                    <tabs.Tab
-                      @value={{mode.id}}
-                      @icon={{mode.icon}}
-                      @label={{mode.label}}
-                      @locked={{this.onStage}}
-                    />
-                  {{/each}}
-                </RailTabs>
-              </div>
+              {{#unless this.onStage}}
+                <div class='meet-modes'>
+                  <RailTabs
+                    @name='mode'
+                    @label='Mode'
+                    @value={{this.mode}}
+                    @onValueChange={{this.setMode}}
+                    as |tabs|
+                  >
+                    {{#each MODES as |mode|}}
+                      <tabs.Tab @value={{mode.id}} @icon={{mode.icon}} @label={{mode.label}} />
+                    {{/each}}
+                  </RailTabs>
+                </div>
+              {{/unless}}
               <Button
                 class='meet-copy'
                 @variant='outline'
@@ -2158,6 +2217,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
               <Alert role='alert' data-test-meet-share-refused as |a|>
                 <a.Description>The screen share did not start.</a.Description>
               </Alert>
+            {{/if}}
+
+            {{#if (and this.inCall this.looksAround)}}
+              <LookingAround
+                @presenter={{this.presenterName}}
+                @title={{this.presentedTitle}}
+                @onBack={{send this.m 'comeBack'}}
+              />
             {{/if}}
 
             {{#if this.unknownLink}}
@@ -2583,6 +2650,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                               @phone={{this.narrow}}
                               @placement={{if this.narrow 'top-end' 'right'}}
                               @canReact={{this.hasMeeting}}
+                              @rows={{this.phoneRows}}
                               @quality={{this.qualityLabel}}
                               @icons={{MORE_ICONS}}
                               @onPresent={{fn this.openAfterMore 'present'}}
@@ -2638,7 +2706,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       {{/each}}
                     </div>
                   {{/if}}
-                  <div class='meet-doc' data-stage={{if this.onStage 'true'}}>
+                  <div
+                    class='meet-doc'
+                    data-stage={{if this.onStage 'true'}}
+                    data-presents={{if this.presents (if this.presenterTools 'tools' 'true')}}
+                    style={{if this.onStage this.presenterStyle}}
+                  >
                     <h2 class='meet-sr'>Workspace</h2>
                     <p
                       class='meet-sr'
@@ -2654,6 +2727,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                         @staged={{this.stagedShown}}
                         @name={{this.name}}
                         @onRetry={{send this.m 'retryStageDocument'}}
+                        @onLookAround={{send this.m 'lookAround'}}
                       />
                     {{else}}
                       {{#if this.documentFailed}}
@@ -2721,20 +2795,28 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @title={{this.presentedTitle}}
                           @audience={{this.audience}}
                           @away={{this.lookingAt}}
+                          @tools={{this.presenterTools}}
+                          @onTools={{this.togglePresenterTools}}
                           @onPresentThis={{send this.m 'presentThis'}}
                           @onStop={{send this.m 'stopPresenting'}}
                         />
                       {{/if}}
                       {{#each this.shownList key='document.id' as |shown|}}
                         <h3 class='meet-sr'>{{shown.document.title}}</h3>
-                        <MeetDocument
-                          @kind={{shown.document.kind}}
-                          @handle={{shown.handle}}
-                          @name={{this.name}}
-                          @presenting={{this.isPresented shown.document.id}}
-                          @pollDraft={{this.pollDraft shown.document.id}}
-                          @onPollStart={{fn this.tellPoll shown.document.id}}
-                        />
+                        {{#if this.looksAtPresented}}
+                          {{! Only the presenter changes the presented document. }}
+                          <p class='meet-stage-message'>{{this.presenterFirstName}}
+                            is presenting this document. Go back to the presentation to see it.</p>
+                        {{else}}
+                          <MeetDocument
+                            @kind={{shown.document.kind}}
+                            @handle={{shown.handle}}
+                            @name={{this.name}}
+                            @presenting={{this.isPresented shown.document.id}}
+                            @pollDraft={{this.pollDraft shown.document.id}}
+                            @onPollStart={{fn this.tellPoll shown.document.id}}
+                          />
+                        {{/if}}
                       {{else}}
                         {{#unless this.documents.length}}
                           <div class='meet-doc-empty'>

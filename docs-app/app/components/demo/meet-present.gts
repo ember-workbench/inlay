@@ -9,9 +9,10 @@ import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
-import { AlertDialog, Avatar, Badge, Button, Icon, Separator } from '@ember-joinery/ember'
+import { AlertDialog, Button, Icon } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
+import { initials } from '@inlay-ts/ember'
 import { openDoc, views } from '@inlay-ts/core'
 import type { MeetingDocument } from '@inlay-ts/core'
 import { MeetDocument, kindIcon } from './meet-document.gts'
@@ -20,7 +21,7 @@ import { SlidesStage } from './slides.gts'
 /** One row of the Present menu: a document of the meeting. */
 export interface PresentRow {
   document: MeetingDocument
-  /** `Open now`, `Not open` or `Stop presenting`. */
+  /** The kind, for example `Board, open now` or `Doc`, or `Stop presenting`. */
   note: string
   /** True for the document that the workspace shows. */
   open: boolean
@@ -44,12 +45,9 @@ interface PresentMenuSignature {
 /** The content of the menu "Present to the meeting": the documents, then the screen. */
 export const PresentMenu = <template>
   <div class='meet-present' data-test-meet-present-menu>
-    <h2 class='meet-present-title' id='meet-present-title'>Present to the meeting</h2>
-    <p class='meet-present-lead'>The other people see what you show. They cannot change it while you
-      present.</p>
+    <h2 class='meet-sr' id='meet-present-title'>Present to the meeting</h2>
     {{#if @rows.length}}
-      <p class='meet-present-group' id='meet-present-documents'>A document of the meeting</p>
-      <ul class='meet-present-rows' aria-labelledby='meet-present-documents'>
+      <ul class='meet-present-rows' aria-label='The documents of the meeting'>
         {{#each @rows key='document.id' as |row|}}
           <li>
             <Button
@@ -71,7 +69,6 @@ export const PresentMenu = <template>
       </ul>
     {{/if}}
     {{#if @canShare}}
-      {{#if @rows.length}}<Separator class='meet-present-line' />{{/if}}
       <Button
         class='meet-present-row'
         @variant='ghost'
@@ -80,11 +77,11 @@ export const PresentMenu = <template>
       >
         <Icon @icon={{@screenIcon}} @size={{20}} />
         <span class='meet-present-text'>
-          <strong>Your screen or a window</strong>
+          <strong>Your screen</strong>
           <span class='meet-present-note' data-test-meet-present-screen-note>{{if
               @sharing
               'Stop sharing'
-              'The browser asks which one'
+              'Your browser asks which window'
             }}</span>
         </span>
       </Button>
@@ -100,47 +97,84 @@ interface PresenterBarSignature {
     audience: readonly string[]
     /** The title of the open tab, when the presenter looks at a different document. */
     away?: string | undefined
+    /** True while the tools of the document show below the bar. */
+    tools: boolean
+    onTools: () => void
     onPresentThis: () => void
     onStop: () => void
   }
 }
 
+const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? ''
+
 /** `Ben`, `Ben and Chidi`, `Ben, Chidi and Dara`. */
-function namesOf(names: readonly string[]): string {
+function namesOf(people: readonly string[]): string {
+  const names = people.map(firstName)
   if (names.length <= 1) return names[0] ?? ''
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
 }
 
 const seeOf = (names: readonly string[]) => (names.length === 1 ? 'sees' : 'see')
 
-/** The bar of the presenter, below the document tabs: what the others see, and Stop presenting. */
+/**
+ * The bar of the presenter, below the document tabs: who sees the document, and Stop presenting.
+ * It is in the place of the tools of the document. Tools shows them again, below the bar.
+ */
 export const PresenterBar = <template>
   <div class='meet-presenter-bar' data-test-meet-presenter-bar>
     <span class='meet-presenter-text' data-test-meet-presenter-text>
-      <strong>You present {{@title}}.</strong>
-      {{#if @away}}
-        You look at
-        {{@away}}
-        now.
-      {{else if @audience.length}}
+      {{#if @audience.length}}
         {{namesOf @audience}}
         {{seeOf @audience}}
-        this document. They cannot change it.
+        {{if @away @title 'this'}}
       {{else}}
-        No other person is in the meeting.
+        You present
+        {{@title}}. No other person is in the meeting.
       {{/if}}
     </span>
     {{#if @away}}
       <Button
-        @size='sm'
+        class='meet-bar-button'
         @variant='outline'
         data-test-meet-present-this
         {{on 'click' @onPresentThis}}
-      >Present this document</Button>
+      >Present {{@away}}</Button>
+    {{else}}
+      <Button
+        class='meet-bar-button'
+        @variant='outline'
+        aria-pressed={{if @tools 'true' 'false'}}
+        data-test-meet-presenter-tools
+        {{on 'click' @onTools}}
+      >Tools</Button>
     {{/if}}
-    <Button @size='sm' data-test-meet-stop-presenting {{on 'click' @onStop}}>Stop presenting</Button>
+    <Button
+      class='meet-bar-button meet-stop-presenting'
+      data-test-meet-stop-presenting
+      {{on 'click' @onStop}}
+    >Stop presenting</Button>
   </div>
 </template> satisfies TOC<PresenterBarSignature>
+
+interface AroundSignature {
+  Args: {
+    presenter: string
+    title: string
+    onBack: () => void
+  }
+}
+
+/** The line of a person who looks around while a different person presents: the way back. */
+export const LookingAround = <template>
+  <div class='meet-around' role='status' data-test-meet-around>
+    <span class='meet-presenter-text'>
+      <strong>{{firstName @presenter}} is presenting {{@title}}.</strong>
+      You look around.
+    </span>
+    <Button class='meet-bar-button' @variant='outline' {{on 'click' @onBack}}>Back to the
+      presentation</Button>
+  </div>
+</template> satisfies TOC<AroundSignature>
 
 /** The document that the stage shows. */
 export interface Staged {
@@ -163,11 +197,10 @@ interface StageSignature {
     /** The name of this person. */
     name: string
     onRetry: () => void
+    onLookAround: () => void
   }
 }
 
-const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? ''
-const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase()
 const isSlides = (staged: Staged | null) => staged?.document.kind === 'slides'
 
 /**
@@ -238,23 +271,22 @@ export class Stage extends Component<StageSignature> {
   <template>
     <div class='meet-stage' data-test-meet-stage data-state={{@state}}>
       <div class='meet-stage-bar' data-test-meet-stage-bar>
-        <Avatar class='meet-stage-face' aria-hidden='true' as |a|>
-          <a.Fallback>{{initial @presenter}}</a.Fallback>
-        </Avatar>
+        <span class='meet-stage-face' aria-hidden='true'>{{initials @presenter}}</span>
         <span class='meet-stage-text'>
-          <strong data-test-meet-stage-title>{{@presenter}} presents {{@title}}</strong>
+          <strong data-test-meet-stage-title>{{firstName @presenter}}
+            is presenting
+            {{@title}}.</strong>
           {{#if this.place}}
-            <span class='meet-stage-note'>
-              <span class='meet-stage-wide' aria-hidden='true'> · </span><span
-                data-test-meet-stage-place
-              >{{this.place}}</span><span class='meet-stage-wide'>
-                ·
-                {{firstName @presenter}}
-                controls the view</span>
-            </span>
+            <span data-test-meet-stage-place>{{this.place}}.</span>
           {{/if}}
+          <span data-test-meet-stage-mark>You can look, not edit.</span>
         </span>
-        <Badge class='meet-stage-mark' @variant='outline' data-test-meet-stage-mark>View only</Badge>
+        <Button
+          class='meet-bar-button'
+          @variant='outline'
+          data-test-meet-look-around
+          {{on 'click' @onLookAround}}
+        >Look around</Button>
       </div>
       {{#if @staged}}
         <h3 class='meet-sr'>{{@staged.document.title}}</h3>
