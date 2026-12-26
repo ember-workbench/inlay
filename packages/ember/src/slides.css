@@ -22,6 +22,22 @@
   gap: 0.25rem;
 }
 
+/* The small picture of a slide, with the button over all of it. */
+:where(.inlay-slides-frame) {
+  position: relative;
+  display: block;
+}
+:where(.inlay-slides-frame > .inlay-slides-picture) {
+  display: block;
+  block-size: 100%;
+}
+:where(.inlay-slides-frame > .inlay-slides-slide) {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
 /* The place where a dragged slide goes: a line before or after the slide. */
 :where(.inlay-slides-item)[data-drop]::after {
   content: '';

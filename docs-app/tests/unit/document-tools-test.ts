@@ -65,6 +65,9 @@ module('Unit | the undo of a deck', function () {
   class Text {
     steps = 0
     undone = 0
+    get depth() {
+      return this.steps
+    }
     undo = () => this.steps > 0 && (this.steps--, this.undone++, true)
     redo = () => this.undone > 0 && (this.undone--, this.steps++, true)
   }

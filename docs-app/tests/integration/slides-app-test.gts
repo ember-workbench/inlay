@@ -51,7 +51,8 @@ module('Integration | the Slides app', function (hooks) {
     await textOf(BEN).fill('Ben writes here')
     await windowOf(BEN).fill('Slide title', 'The plan of Ben')
     await deckOf(ANA).act('Plan', 'Delete')
-    await deckOf(ANA).current.should.equal('Ship')
+    // Ana looks at a different slide, so the delete does not change what she sees.
+    await deckOf(ANA).current.should.equal('Intro')
     await merge()
     for (const pane of BOTH) await deckOf(pane).titles.should.deep.equal(['Intro', 'Ship'])
 

@@ -6,7 +6,11 @@ import { Editor, getSchema } from '@tiptap/core'
 import type { JSONContent } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { DOMSerializer } from '@tiptap/pm/model'
-import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap'
+import {
+  prosemirrorJSONToYXmlFragment,
+  yUndoPluginKey,
+  yXmlFragmentToProseMirrorRootNode,
+} from '@tiptap/y-tiptap'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { YjsDocHandle, yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { createDovetail } from '@dovetail-ts/tiptap'
@@ -118,6 +122,11 @@ export const STYLES = [
   { value: 'h3', label: 'Heading' },
   { value: 'h4', label: 'Subheading' },
 ] as const
+
+/** The part of the undo manager of Yjs that tells how many steps there are. */
+interface UndoStack {
+  undoStack: readonly unknown[]
+}
 
 export type Mark = 'bold' | 'italic' | 'strike'
 export type Block = 'bulletList' | 'orderedList' | 'blockquote'
@@ -257,6 +266,14 @@ export class RichTextState {
     const done = this.#dovetail?.undo() ?? false
     this.changes++
     return done
+  }
+
+  /** The number of steps of this person that `undo` can take back. */
+  get depth(): number {
+    const state = this.#live?.state
+    const undo =
+      state && (yUndoPluginKey.getState(state) as { undoManager?: UndoStack } | undefined)
+    return undo?.undoManager?.undoStack.length ?? 0
   }
 
   redo = (): boolean => {

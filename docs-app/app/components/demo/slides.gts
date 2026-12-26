@@ -50,8 +50,8 @@ const SAMPLE = [
     id: 'plan',
     title: 'Plan',
     body: [
-      paragraph('Follow a person: your deck then shows the slide of that person.'),
-      bullets('Click Follow under the slide', 'Choose a slide again to stop'),
+      paragraph('The initials on a small slide are the people who look at it.'),
+      bullets('Open the menu of a slide to copy, move or delete it', 'Drag a slide to move it'),
     ],
   },
   {

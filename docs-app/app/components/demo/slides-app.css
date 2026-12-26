@@ -63,19 +63,32 @@
   line-height: 20px;
 }
 
-.deck .inlay-slides-slide,
-.deck .inlay-slides-slide:hover {
-  display: block;
+.deck .inlay-slides-frame {
+  flex: none;
+  box-sizing: border-box;
   width: 128px;
   height: 72px;
-  padding: 0;
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 4px;
   border: 1px solid var(--border);
-  border-radius: 0;
   background: var(--background);
   color: var(--foreground);
-  text-align: start;
-  white-space: normal;
+}
+
+.deck .inlay-slides-picture {
+  overflow: hidden;
+}
+
+/* The button covers the picture and its line. */
+.deck .inlay-slides-slide,
+.deck .inlay-slides-slide:hover {
+  inset: -1px;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .deck .inlay-slides-slide[aria-current='true'] {
@@ -246,8 +259,7 @@
     border-block-end: 1px solid var(--border);
   }
 
-  .deck .inlay-slides-slide,
-  .deck .inlay-slides-slide:hover {
+  .deck .inlay-slides-frame {
     width: 98px;
     height: 56px;
   }

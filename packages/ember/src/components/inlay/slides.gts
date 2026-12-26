@@ -449,23 +449,37 @@ export default class Slides extends Component<SlidesSignature> {
               {{on 'drop' this.dropHere}}
               {{on 'dragend' this.dragEnd}}
             >
-              <Button
-                class='inlay-slides-slide'
-                @variant={{if (this.isCurrent slide) 'default' 'outline'}}
-                aria-current={{if (this.isCurrent slide) 'true' 'false'}}
-                aria-label={{if (has-block 'thumbnail') (this.titleOf slide)}}
-                data-id={{slide.id}}
-                data-title={{this.titleOf slide}}
-                data-test-inlay-slides-slide
-                {{on 'click' (fn this.choose slide.id)}}
-                {{on 'keydown' (fn this.keydown slide.id)}}
-              >
-                {{~#if (has-block 'thumbnail')~}}
-                  {{yield slide (this.fieldOf slide) (this.titleOf slide) to='thumbnail'}}
-                {{~else~}}
-                  {{this.titleOf slide}}
-                {{~/if~}}
-              </Button>
+              {{#if (has-block 'thumbnail')}}
+                {{! The button is over the picture and has the name of the slide. The words of the
+                  picture are too small to read, so they are not in the button. }}
+                <span class='inlay-slides-frame'>
+                  <span class='inlay-slides-picture' aria-hidden='true'>
+                    {{yield slide (this.fieldOf slide) (this.titleOf slide) to='thumbnail'}}
+                  </span>
+                  <Button
+                    class='inlay-slides-slide'
+                    @variant='ghost'
+                    aria-current={{if (this.isCurrent slide) 'true' 'false'}}
+                    aria-label={{this.titleOf slide}}
+                    data-id={{slide.id}}
+                    data-title={{this.titleOf slide}}
+                    data-test-inlay-slides-slide
+                    {{on 'click' (fn this.choose slide.id)}}
+                    {{on 'keydown' (fn this.keydown slide.id)}}
+                  />
+                </span>
+              {{else}}
+                <Button
+                  class='inlay-slides-slide'
+                  @variant={{if (this.isCurrent slide) 'default' 'outline'}}
+                  aria-current={{if (this.isCurrent slide) 'true' 'false'}}
+                  data-id={{slide.id}}
+                  data-title={{this.titleOf slide}}
+                  data-test-inlay-slides-slide
+                  {{on 'click' (fn this.choose slide.id)}}
+                  {{on 'keydown' (fn this.keydown slide.id)}}
+                >{{this.titleOf slide}}</Button>
+              {{/if}}
               <span class='inlay-slides-faces'>
                 {{#each (this.peopleOn slide) key='id' as |person|}}
                   <span
