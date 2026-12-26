@@ -3,6 +3,7 @@
 // function that opens the room. The scripted agent calls no model and needs no network.
 import { tracked } from '@glimmer/tracking'
 import {
+  browserZone,
   colourRoles,
   CONTRAST_LIMIT,
   contrast,
@@ -13,6 +14,7 @@ import {
   roomLiveryValue,
   tenantOf,
   themeVariables,
+  zoneShort,
 } from '@inlay-ts/core'
 import type {
   AgentImage,
@@ -23,7 +25,7 @@ import type {
   MeetingTime,
   MissingField,
 } from '@inlay-ts/core'
-import { DEFAULT_ITEM_MINUTES, HEX_CODE, SETUP_ZONES } from './setup-kinds.ts'
+import { DEFAULT_ITEM_MINUTES, HEX_CODE } from './setup-kinds.ts'
 import type { LibraryDocument } from './setup-kinds.ts'
 import { readAnswer } from './setup-reader.ts'
 import type { FoundFields, SetupTopic } from './setup-reader.ts'
@@ -108,8 +110,6 @@ export const LIVERY_RADII: readonly { value: string; label: string }[] = [
   { value: '14px', label: 'Round, 14 px' },
 ]
 
-const zoneShort = (zone: string) => SETUP_ZONES.find(entry => entry.zone === zone)?.short ?? zone
-
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const TIME = /^(\d{2}):(\d{2})$/
 
@@ -128,29 +128,26 @@ const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
 const clock = (date: Date) => format(date, { hour: 'numeric', minute: '2-digit' })
 
 /**
- * The time as the setup page and the pre-join check show it:
- * `Thursday, January 14 · 10:00 AM to 10:45 AM Eastern`.
+ * The time of a meeting, the same on each page: `Tue Jan 12, 2:30 to 3:00 PM Mountain`. Empty when
+ * a part is not there.
  */
-export function setupWhen(date: string, time: string, minutes: number, zone: string): string {
-  const start = wallClock(date, time)
-  const end = wallClock(date, time, minutes)
-  if (!start || !end) return 'Set a date and a start time'
-  const day = format(start, { weekday: 'long', day: 'numeric', month: 'long' })
-  return `${day} · ${clock(start)} to ${clock(end)} ${zoneShort(zone)}`
-}
-
-/** The time as the room shows it: `Thursday 14 January · 10:00 to 10:45 AM Eastern`. */
 export function roomWhen(time: Partial<MeetingTime>): string {
   const [date, hour] = (time.start ?? '').split('T')
   if (date === undefined || hour === undefined || time.minutes === undefined) return ''
   const start = wallClock(date, hour)
   const end = wallClock(date, hour, time.minutes)
   if (!start || !end) return ''
-  const day = `${format(start, { weekday: 'long' })} ${start.getUTCDate()} ${format(start, { month: 'long' })}`
+  const day = `${format(start, { weekday: 'short' })} ${format(start, { month: 'short', day: 'numeric' })}`
   const from = clock(start)
   const to = clock(end)
   const samePeriod = from.slice(-2) === to.slice(-2)
-  return `${day} · ${samePeriod ? from.slice(0, -3) : from} to ${to} ${zoneShort(time.zone ?? '')}`
+  const zone = time.zone ? ` ${zoneShort(time.zone)}` : ''
+  return `${day}, ${samePeriod ? from.slice(0, -3) : from} to ${to}${zone}`
+}
+
+/** The time of the draft as `roomWhen` writes it, or what the host must set. */
+export function setupWhen(date: string, time: string, minutes: number, zone: string): string {
+  return roomWhen({ start: `${date}T${time}`, minutes, zone }) || 'Set a date and a start time'
 }
 
 /** The offset of `zone` from UTC at the instant `at`, in ms. Undefined for an unknown zone. */
@@ -274,7 +271,8 @@ export class SetupDraft implements SetupFill {
   @tracked date = ''
   @tracked start = ''
   @tracked minutes = 30
-  @tracked zone = 'America/New_York'
+  /** The time zone of the start. It starts from the zone of this computer. */
+  @tracked zone: string
   @tracked agenda: readonly SetupAgendaItem[] = []
   @tracked documents: readonly SetupDocument[] = []
   @tracked livery: Livery = DEFAULT_LIVERY
@@ -283,6 +281,10 @@ export class SetupDraft implements SetupFill {
   /** The id of the sample drop of the livery, or undefined when the person changed it. */
   @tracked sample: string | undefined
   #next = 0
+
+  constructor({ zone = browserZone() }: { zone?: string } = {}) {
+    this.zone = zone
+  }
 
   #id(prefix: string): string {
     this.#next += 1

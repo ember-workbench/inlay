@@ -14,9 +14,10 @@ green CI. Before the gate, CI only installs: Node 24.11.1, pnpm and the npm pack
 1. Install Node 24 with volta. The default Node 22 stops ESLint with
    `ERR_REQUIRE_CYCLE_MODULE`. The gate stops at once on a Node older than 24.
 2. Run `volta run --node 24.11.1 pnpm install`.
-3. Make sure that Google Chrome is installed. The Ember tests, the guide tests and the end-to-end
-   tests run in headless Chrome (`testem.cjs`, `e2e/playwright.config.ts`). `CHROME_BIN` names
-   another Chrome or Chromium. The end-to-end tests do not download a browser.
+3. Make sure that Google Chrome is installed. The Ember tests, the guide tests, the tests of the
+   meet page and the end-to-end tests run in headless Chrome (`testem.cjs`,
+   `docs-app/playwright.config.ts`, `e2e/playwright.config.ts`). `CHROME_BIN` names another Chrome
+   or Chromium. No step downloads a browser.
 
 ## The steps
 
@@ -32,6 +33,7 @@ shows a summary with `pass` or `FAIL` for each step.
 | `unit`        | `pnpm test`         | Vitest (`packages/*/tests`), the script tests and the CLI tests (`node --test`). |
 | `ember`       | `pnpm test:ember`   | The render tests and the story tests of `test-app`, in Chrome.                   |
 | `guide`       | `pnpm test:guide`   | The guide tests of `docs-app`, in Chrome.                                        |
+| `meet`        | `pnpm test:meet`    | The Playwright tests of the meet page and of the demos (`docs-app/e2e`).         |
 | `conformance` | `pnpm conformance`  | The record convergence suite (`packages/conformance/suite`), from I3.            |
 | `site`        | `pnpm site:gate`    | The guide, the stories and the site, as `pages.yml` builds.                      |
 | `e2e`         | `pnpm test:e2e`     | The Playwright tests of `e2e/`, on the site that the `site` step built.          |
@@ -41,6 +43,36 @@ To run the gate from one step to the end, use `--from`:
 ```bash
 volta run --node 24.11.1 pnpm gate --from ember
 ```
+
+## The tests of the meet page
+
+The `meet` step runs `docs-app/e2e` in headless Chrome, with a camera and a microphone of the
+browser and a relay in memory. So two or three browsers are in one real call. The page is the app
+that the `guide` step built in `docs-app/dist`. When you change the app and run only this step,
+build first:
+
+```bash
+NODE_ENV=development pnpm --filter docs-app exec vite build --mode development
+pnpm test:meet
+```
+
+It is a development build (`NODE_ENV=development`): Ember checks the page more there. For example, an
+update of a value that the same render already read is an error, and the page shows nothing. A
+production build does not check it. Each test fails when a page of it throws an error that nothing
+catches (`docs-app/e2e/page-errors.ts`).
+
+The tests save pictures of the screens in `docs-app/tmp/test-results`. CI keeps them for 7 days as the
+artifact `meet-pictures` of the run.
+
+`transcript-engines.spec.ts` is not in the gate. It downloads a real speech model from the network
+on its first run. Run it, with all the other tests, on the dev server:
+
+```bash
+pnpm --filter docs-app test:e2e
+```
+
+A second checkout on the same machine sets its own ports: `MEET_APP_PORT`, `MEET_RELAY_PORT` and
+`MEET_TRANSCRIBE_PORT`.
 
 ## The pictures of the end-to-end tests
 

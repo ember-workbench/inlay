@@ -46,7 +46,7 @@ const agent = (fetch: typeof globalThis.fetch) =>
 
 describe('SetupDraft.missing', () => {
   it('names the fields that the room still needs', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     expect(draft.missing).toEqual(['name', 'time', 'agenda'])
     draft.setName('Standup')
     draft.setDate('2026-12-20')
@@ -59,7 +59,7 @@ describe('SetupDraft.missing', () => {
 
 describe('applyAgentOp', () => {
   it('writes each change through the functions of the form', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     applyAgentOp(
       draft,
       { op: 'meeting', name: 'Q1 planning', start: '17:00', minutes: 45 },
@@ -110,7 +110,7 @@ describe('applyAgentOp', () => {
   })
 
   it('changes only what the change gives', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const meeting = {
       name: 'Q1',
       date: '2026-12-20',
@@ -146,7 +146,7 @@ describe('applyAgentOp', () => {
   })
 
   it('makes a new document when the id is not in the library', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     applyAgentOp(
       draft,
       { op: 'add_document', kind: 'sheet', title: 'Budget', doc: 'nope' },
@@ -158,7 +158,7 @@ describe('applyAgentOp', () => {
 
 describe('agentDraftOf', () => {
   it('is a draft that the protocol takes', () => {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.setName('Standup')
     draft.linkDocument(LIBRARY[0]!)
     expect(agentDraftOf(draft)).toMatchObject({
@@ -195,7 +195,7 @@ describe('RemoteSetupAgent', () => {
       { type: 'done' },
     ])
     const remote = agent(fetch)
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     expect(remote.transcript.map(entry => entry.text)).toEqual([REMOTE_INTRO])
     expect(remote.takesImages).toBe(true)
 
@@ -237,7 +237,10 @@ describe('RemoteSetupAgent', () => {
       { type: 'done' },
     ])
     const remote = agent(fetch)
-    await remote.answer('Standup tomorrow 9:30, updates', new SetupDraft())
+    await remote.answer(
+      'Standup tomorrow 9:30, updates',
+      new SetupDraft({ zone: 'America/New_York' }),
+    )
     expect(remote.question()).toBeUndefined()
   })
 
@@ -253,7 +256,7 @@ describe('RemoteSetupAgent', () => {
       })),
     ]
     const remote = new RemoteSetupAgent({ url: 'https://agent.example', library, fetch })
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.linkDocument(library[1]!)
     const image = { mediaType: 'image/png' as const, data: 'iVBORw0KGgo=', colours: [] }
     await remote.answer('Use these', draft, [
@@ -274,7 +277,7 @@ describe('RemoteSetupAgent', () => {
       [{ type: 'text', text: 'Ok.' }, { type: 'done' }],
     )
     const remote = agent(fetch)
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await remote.answer('x', draft)
     await remote.answer('Standup', draft)
     expect(bodies).toHaveLength(2)
@@ -286,7 +289,7 @@ describe('RemoteSetupAgent', () => {
   it('falls back to the scripted agent when the server fails, and keeps the answer', async () => {
     const { fetch, bodies } = fakeFetch('fail')
     const remote = agent(fetch)
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await remote.answer('Q1 planning', draft)
     expect(draft.name).toBe('Q1 planning')
     expect(remote.takesImages).toBe(false)
@@ -308,7 +311,7 @@ describe('RemoteSetupAgent', () => {
       { type: 'error', message: 'The agent has used its budget for today.', fallback: true },
     ])
     const remote = agent(fetch)
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await remote.answer('Use these colours', draft, [
       { mediaType: 'image/png', data: 'iVBORw0KGgo=', colours: ['#6d28d9', '#ffffff'] },
     ])
@@ -335,12 +338,12 @@ describe('RemoteSetupAgent', () => {
     ]
     for (const [name, events, fallen] of cases) {
       const remote = agent(fakeFetch(events).fetch)
-      await remote.answer('Standup', new SetupDraft())
+      await remote.answer('Standup', new SetupDraft({ zone: 'America/New_York' }))
       expect(remote.fallen, name).toBe(fallen)
       expect(remote.busy, name).toBe(false)
     }
     const empty = agent(async () => new Response(null))
-    await empty.answer('Standup', new SetupDraft())
+    await empty.answer('Standup', new SetupDraft({ zone: 'America/New_York' }))
     expect(empty.fallen).toBe(true)
   })
 
@@ -356,7 +359,7 @@ describe('RemoteSetupAgent', () => {
       '{"type":"text","text":"late"}',
     ]
     const remote = agent(async () => new Response(`${lines.join('\n')}\n`))
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await remote.answer('Standup', draft)
     expect([draft.name, draft.minutes]).toEqual(['Q1', 45])
     expect(remote.transcript.slice(1).map(({ from, text }) => [from, text])).toEqual([
@@ -369,11 +372,14 @@ describe('RemoteSetupAgent', () => {
   it('says what the person sent, and sends nothing for no text and no image', async () => {
     const { fetch, bodies } = fakeFetch([{ type: 'done' }], [{ type: 'done' }])
     const remote = agent(fetch)
-    await remote.answer('  ', new SetupDraft())
+    await remote.answer('  ', new SetupDraft({ zone: 'America/New_York' }))
     expect(bodies).toHaveLength(0)
     const image = { mediaType: 'image/png' as const, data: 'iVBORw0KGgo=', colours: [] }
-    await remote.answer('', new SetupDraft(), [{ ...image, name: 'logo.png' }, image])
-    await remote.answer('Go', new SetupDraft())
+    await remote.answer('', new SetupDraft({ zone: 'America/New_York' }), [
+      { ...image, name: 'logo.png' },
+      image,
+    ])
+    await remote.answer('Go', new SetupDraft({ zone: 'America/New_York' }))
     expect(remote.transcript.slice(1).map(({ text, attached }) => [text, attached])).toEqual([
       ['Use the colours of this image.', ['logo.png', 'image 2']],
       ['Go', undefined],
@@ -388,7 +394,7 @@ describe('RemoteSetupAgent', () => {
       { type: 'done' },
     ])
     const remote = agent(fetch)
-    await remote.answer('https://throughline.run', new SetupDraft())
+    await remote.answer('https://throughline.run', new SetupDraft({ zone: 'America/New_York' }))
     const steps = remote.transcript.filter(entry => entry.from === 'step')
     expect(steps.map(step => [step.text, step.done])).toEqual([
       ['Reading throughline.run', true],
@@ -413,7 +419,7 @@ describe('RemoteSetupAgent', () => {
       )) as typeof globalThis.fetch
     for (const fetch of [beforeAnswer, beforeEvent]) {
       const remote = agent(fetch)
-      const turn = remote.answer('Standup', new SetupDraft())
+      const turn = remote.answer('Standup', new SetupDraft({ zone: 'America/New_York' }))
       await new Promise(resolve => setTimeout(resolve, 5))
       remote.stop()
       await turn
@@ -436,7 +442,10 @@ describe('RemoteSetupAgent', () => {
       return new Response(stream)
     }) as typeof globalThis.fetch
     const remote = agent(fetch)
-    const turn = remote.answer('Use https://example.com', new SetupDraft())
+    const turn = remote.answer(
+      'Use https://example.com',
+      new SetupDraft({ zone: 'America/New_York' }),
+    )
     await new Promise(resolve => setTimeout(resolve, 10))
     expect(remote.busy).toBe(true)
     remote.stop()

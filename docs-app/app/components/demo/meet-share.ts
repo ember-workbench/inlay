@@ -1,7 +1,7 @@
 // The short link of a room on the meet page: the card of the meeting goes to the relay, which
 // gives a code (relay/src/codes.ts). The card picture is drawn here, in the page, so the relay
 // needs no renderer: a chat app shows it when someone pastes the link.
-import { startInstant } from '@inlay-ts/ember'
+import { roomWhen, startInstant } from '@inlay-ts/ember'
 import type { Livery, MeetingTime } from '@inlay-ts/core'
 
 /** The card of a meeting, as the relay keeps it. */
@@ -45,29 +45,9 @@ export function shareCard(
   }
 }
 
-/** `Mon 21 Dec · 10:00–10:45 AM PT`, as the card shows it. Empty with no time. */
-export function cardWhen(card: Pick<ShareCard, 'time' | 'start' | 'end'>): string {
-  if (!card.time || card.start === undefined || card.end === undefined) return ''
-  const zone = card.time.zone
-  const day = new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }).format(card.start)
-  const hour = (at: number, name: boolean) =>
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-      hour: 'numeric',
-      minute: '2-digit',
-      ...(name ? { timeZoneName: 'short' } : {}),
-    }).format(at)
-  const from = hour(card.start, false)
-  const to = hour(card.end, true)
-  // `10:00 AM` and `10:45 AM PST` give `10:00–10:45 AM PST`.
-  const samePeriod = from.slice(-2) === to.split(' ')[1]
-  return `${day} · ${samePeriod ? from.slice(0, -3) : from}–${to}`
-}
+/** `Mon Dec 21, 10:00 to 10:45 AM Pacific`, as each page writes the time. Empty with no time. */
+export const cardWhen = (card: Pick<ShareCard, 'time'>): string =>
+  card.time ? roomWhen(card.time) : ''
 
 /** The lines of `text` in `width` px with the font of `context`, at most `max` lines. */
 function wrap(context: CanvasRenderingContext2D, text: string, width: number, max: number) {
