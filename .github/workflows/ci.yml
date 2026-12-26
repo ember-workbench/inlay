@@ -28,3 +28,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm gate
+      # The pictures that the tests of the meet page take: a reviewer sees each screen of a pull
+      # request with no build. The calls have the test camera of Chrome, so no person is in them.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: meet-pictures
+          path: docs-app/tmp/test-results/**/*.png
+          retention-days: 7
+          if-no-files-found: ignore

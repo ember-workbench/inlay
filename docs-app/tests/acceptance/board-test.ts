@@ -82,31 +82,72 @@ module('Acceptance | boards', function (hooks) {
     await plain.due.should.equal(null)
   })
 
-  test('board app: the inspector edits the tags, the assignee and the due date, and the other pane sees each change', async function () {
+  test('board app: the editor of a card changes the tags, the owner and the due date, and the other pane sees each change', async function () {
     await open('board')
     const ana = boardOf('Lanes of Ana')
     const ben = boardOf('Lanes of Ben')
     await ana.lane('To do').waitForCard('Record the demo video', TIMEOUT)
     await ana.lane('To do').select('Record the demo video')
-    await windowOf(ANA).field('Assignee').should.equal('Rui Tan')
-    await windowOf(ANA).field('Due date').should.equal('')
-    await windowOf(ANA).isChecked('Site').should.equal(true)
-    await windowOf(ANA).isChecked('Docs').should.equal(false)
+    await windowOf(ANA).field('Owner').should.equal('Rui Tan')
+    await windowOf(ANA).field('Due').should.equal('')
 
-    await windowOf(ANA).choose('Assignee', 'Mara Kim')
-    await windowOf(ANA).fill('Due date', '2027-02-03')
-    await windowOf(ANA).toggle('Docs')
-    await windowOf(ANA).toggle('Site')
+    await windowOf(ANA).choose('Owner', 'Mara Kim')
+    await windowOf(ANA).fill('Due', '2027-02-03')
+    await windowOf(ANA).enter('Add a tag', 'Docs')
+    await windowOf(ANA).press('Remove the tag Site')
     const card = await ben.lane('To do').card('Record the demo video')
     await card.assignee.should.equal('Mara Kim')
     await card.initials.should.equal('MK')
     await card.due.should.equal('Feb 3')
     await card.tags.should.deep.equal(['Docs'])
 
-    await windowOf(ANA).choose('Assignee', 'Nobody')
-    await windowOf(ANA).fill('Due date', '')
+    await windowOf(ANA).choose('Owner', 'Nobody')
+    await windowOf(ANA).fill('Due', '')
     await card.assignee.should.equal(null)
     await card.due.should.equal(null)
+  })
+
+  test('board app: a person makes a tag of their own, and a tag that the board has keeps its name', async function () {
+    await open('board')
+    const ana = boardOf('Lanes of Ana')
+    await ana.lane('To do').waitForCard('Record the demo video', TIMEOUT)
+    await ana.lane('To do').select('Record the demo video')
+    await windowOf(ANA).enter('Add a tag', '  Studio   time ')
+    await windowOf(ANA).enter('Add a tag', 'relay')
+    await windowOf(ANA).field('Add a tag').should.equal('')
+    const card = await boardOf('Lanes of Ben').lane('To do').card('Record the demo video')
+    // The tags of the demo come first, in their order, then the other tags.
+    await card.tags.should.deep.equal(['Site', 'Relay', 'Studio time'])
+  })
+
+  test('board app: Delete card removes the card for the two people, and Undo gives it back', async function () {
+    await open('board')
+    const ana = boardOf('Lanes of Ana')
+    const ben = boardOf('Lanes of Ben')
+    await ana.lane('To do').waitForCard('Ship the demos', TIMEOUT)
+    await ana.lane('To do').select('Ship the demos')
+    await windowOf(ANA).press('Delete card')
+    for (const board of [ana, ben])
+      await board
+        .lane('To do')
+        .cards.should.deep.equal(['Record the demo video', 'Write the release notes'])
+    await InlayHarness.at(ember(), role('group', { name: 'Deleted' }), ANA).text.should.contain(
+      '“Ship the demos” is deleted',
+    )
+    await a11yAudit()
+    await windowOf(ANA).press('Undo')
+    for (const board of [ana, ben])
+      await board
+        .lane('To do')
+        .cards.should.deep.equal([
+          'Ship the demos',
+          'Record the demo video',
+          'Write the release notes',
+        ])
+    const card = await ben.lane('To do').card('Ship the demos')
+    await card.tags.should.deep.equal(['Site', 'Q/A'])
+    await card.due.should.equal('Jan 8')
+    await InlayHarness.at(ember(), role('group', { name: 'Deleted' }), ANA).should.be.absent()
   })
 
   test('board app: the add button of a lane adds a card to that lane on both boards', async function () {

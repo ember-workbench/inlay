@@ -424,13 +424,26 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-length')).selectOption(label)
   }
 
-  /** The time zone, as the picker shows it: `Eastern (New York)`. */
+  /** The time zone, as the field shows it: `Eastern, New York`. */
   async zone(): Promise<string> {
-    return this.#chosen('inlay-setup-zone')
+    return this.elementBy(testId('inlay-setup-zone')).inputValue()
   }
 
-  async chooseZone(label: string): Promise<void> {
-    await this.elementBy(testId('inlay-setup-zone')).selectOption(label)
+  /** Searches for a time zone, for example `Edmonton`, and chooses the first one. */
+  async chooseZone(search: string): Promise<void> {
+    const field = this.elementBy(testId('inlay-setup-zone'))
+    // The list is in the top layer, so it is not in the host of this harness.
+    const options = InlayHarness.at(this._env, testId('inlay-setup-zone-option')).self
+    await field.click()
+    await field.fill(search)
+    await this.#until(async () => (await options.count()) > 0, 'show the time zones')
+    const names = await options.texts()
+    await options.nth(names.findIndex(name => name.includes(search))).click()
+  }
+
+  /** True when the form says that the time zone comes from this computer. */
+  async zoneComesFromComputer(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-zone-hint')).count()) > 0
   }
 
   async #chosen(id: string): Promise<string> {
@@ -449,14 +462,14 @@ export class MeetingSetupHarness extends InlayHarness {
     return titles.map((title, index) => `${title}, ${minutes[index] ?? ''}`)
   }
 
-  /** For example `45 of 45 min`. */
+  /** For example `45 of 45 min planned`, or `50 of 45 min, 5 over`. */
   async total(): Promise<string> {
     return this.#text('inlay-setup-total')
   }
 
-  /** The fit of the agenda: `Fits`, `Over by 5 min` or `10 min free`. */
-  async fit(): Promise<string> {
-    return this.#text('inlay-setup-fit')
+  /** The fit of the agenda: `fits`, `over` or `free`. */
+  async fit(): Promise<string | null> {
+    return this.elementBy(testId('inlay-setup-total')).attribute('data-fit')
   }
 
   /** Adds the agenda item `title`, with 5 minutes. */
@@ -479,7 +492,7 @@ export class MeetingSetupHarness extends InlayHarness {
     await button.click()
   }
 
-  /** Each document as `Kind title, Linked` or `Kind title, New`. */
+  /** Each document as `Kind title, linked` or `Kind title, new`. */
   async documents(): Promise<string[]> {
     const kinds = await lines(this.elementBy(testId('inlay-setup-document-kind')))
     const titles = await lines(this.elementBy(testId('inlay-setup-document-title')))
@@ -526,79 +539,123 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.#remove('inlay-setup-document-remove', `Remove the document ${title}`)
   }
 
-  // The livery card.
+  // The look: one line, and its fields after Change.
+
+  /** The look, as its line says it: `Inlay default`, or the brand. */
+  async look(): Promise<string> {
+    return this.#text('inlay-setup-look')
+  }
+
+  /** True when the fields of the look show. */
+  async lookIsOpen(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-look-panel')).count()) > 0
+  }
+
+  /** Clicks Change, or Close when the fields show. */
+  async toggleLook(): Promise<void> {
+    await this.elementBy(testId('inlay-setup-look-change')).click()
+  }
+
+  async #openLook(): Promise<void> {
+    if (!(await this.lookIsOpen())) await this.toggleLook()
+  }
+
+  /** Opens the look with its other choices: the two other colours, the corners, the font. */
+  async #openMore(): Promise<void> {
+    await this.#openLook()
+    const more = this.elementBy(testId('inlay-setup-look-more'))
+    if ((await more.attribute('open')) !== null) return
+    await this.elementBy(testId('inlay-setup-look-more-title')).click()
+  }
 
   /** The five colour tokens, in order: accent, text on accent, background, text, tile. */
   async tokens(): Promise<string[]> {
-    return lines(this.elementBy(testId('inlay-setup-token-value')))
+    await this.#openLook()
+    const inputs = this.elementBy(testId('inlay-setup-colour'))
+    const keys = await inputs.map(input => input.attribute('data-test-inlay-setup-colour'))
+    const values = await inputs.map(input => input.inputValue())
+    return ['accent', 'accentForeground', 'background', 'foreground', 'tile'].map(
+      key => values[keys.indexOf(key)] ?? '',
+    )
   }
 
   /** The corners, as the picker shows them: `Slight, 3 px`. */
   async corners(): Promise<string> {
+    await this.#openMore()
     return this.#chosen('inlay-setup-corners')
   }
 
   async chooseCorners(label: string): Promise<void> {
+    await this.#openMore()
     await this.elementBy(testId('inlay-setup-corners')).selectOption(label)
   }
 
   /** The font, as the picker shows it: `Georgia, serif`. */
   async font(): Promise<string> {
+    await this.#openMore()
     return this.#chosen('inlay-setup-font')
   }
 
   async chooseFont(label: string): Promise<void> {
+    await this.#openMore()
     await this.elementBy(testId('inlay-setup-font')).selectOption(label)
   }
 
   /** The brand name of the livery. */
   async brandName(): Promise<string> {
+    await this.#openLook()
     return this.elementBy(testId('inlay-setup-brand-input')).inputValue()
   }
 
   async fillBrand(brand: string): Promise<void> {
+    await this.#openLook()
     await this.elementBy(testId('inlay-setup-brand-input')).fill(brand)
   }
 
   /** Pastes `text` in the hex code field, and uses the codes. */
   async pasteColours(text: string): Promise<void> {
-    await this.elementBy(testId('inlay-setup-paste')).fill(text)
+    await this.#openLook()
+    const field = this.elementBy(testId('inlay-setup-paste'))
+    if ((await field.count()) === 0) await this.elementBy(testId('inlay-setup-paste-open')).click()
+    await field.fill(text)
     await this.elementBy(testId('inlay-setup-paste-use')).click()
   }
 
   /** Sets the colour of the label `name` (`Accent`, `Text on accent`, `Background`, ...). */
   async setColour(name: string, hex: string): Promise<void> {
+    await this.#openMore()
     await this.elementBy(label(name)).fill(hex)
   }
 
   async resetLivery(): Promise<void> {
+    await this.#openMore()
     await this.elementBy(testId('inlay-setup-reset')).click()
   }
 
   /** For example `English, 73 of 73 from the default catalog`. */
   async texts(): Promise<string> {
+    await this.#openMore()
     return this.#text('inlay-setup-texts')
   }
 
-  /** The contrast pills, for example `Text on accent 11.5:1 passes`. */
+  /** The contrast in words, for example `White on the main colour is easy to read, 11.5 to 1.` */
   async checks(): Promise<string[]> {
+    await this.#openLook()
     return lines(this.elementBy(testId('inlay-setup-check')))
   }
 
   /** Each dropped colour and its role, as `#1e3a5f Accent: buttons and marks`. */
   async drops(): Promise<string[]> {
+    await this.#openLook()
     return lines(this.elementBy(testId('inlay-setup-drop')))
   }
 
-  // The preview of the guest and the theme file.
+  // The preview of the guest.
 
-  /** For example `Browser tab: Q1 planning · Acme Legal`. */
-  async tab(): Promise<string> {
-    return this.#text('inlay-setup-tab')
-  }
-
-  async brand(): Promise<string> {
-    return this.#text('inlay-setup-brand')
+  /** The brand that the guest sees, or null while the host named none. */
+  async brand(): Promise<string | null> {
+    const brand = this.elementBy(testId('inlay-setup-brand'))
+    return (await brand.count()) === 0 ? null : oneLine(await brand.text())
   }
 
   async previewTitle(): Promise<string> {
@@ -609,19 +666,14 @@ export class MeetingSetupHarness extends InlayHarness {
     return this.#text('inlay-setup-when')
   }
 
-  /** For example `4 items · 45 min`. */
+  /** For example `4 items, 45 min`. */
   async previewAgenda(): Promise<string> {
     return this.#text('inlay-setup-room-agenda')
   }
 
-  /** The agenda items of the preview, as `title N min`. */
-  async previewItems(): Promise<string[]> {
-    return lines(this.elementBy(testId('inlay-setup-room-item')))
-  }
-
-  /** The documents of the preview, as `title Kind`. */
-  async previewDocuments(): Promise<string[]> {
-    return lines(this.elementBy(testId('inlay-setup-room-document')))
+  /** The titles of the agenda of the preview, on one line. */
+  async previewItems(): Promise<string> {
+    return this.#text('inlay-setup-room-items')
   }
 
   /** The value of the custom property `name` on the preview, for example `--inlay-meeting-accent`. */
@@ -629,12 +681,6 @@ export class MeetingSetupHarness extends InlayHarness {
     const style = (await this.elementBy(testId('inlay-setup-room')).attribute('style')) ?? ''
     const match = new RegExp(`${name}:\\s*([^;]+)`).exec(style)
     return match?.[1]?.trim() ?? ''
-  }
-
-  /** The lines of the theme file, without the white space at the ends. */
-  async themeFile(): Promise<string[]> {
-    const texts = await this.elementBy(testId('inlay-setup-theme-line')).texts()
-    return texts.map(line => line.trimEnd())
   }
 
   // The header.

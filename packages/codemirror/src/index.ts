@@ -19,14 +19,23 @@ const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 const LIGHT = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const FALLBACK = '#30bced'
 
-/** The `user` of a state, with a safe `color` and `colorLight`. */
+/** The first word of a name: the tag on a caret is over the code, so it is short. */
+export const firstName = (name: string): string => name.trim().split(/\s+/u)[0] ?? ''
+
+/** The `user` of a state, with a safe `color` and `colorLight`, and with the first name only. */
 function safeUser(user: unknown): unknown {
   if (typeof user !== 'object' || user === null) return user
   const color = Reflect.get(user, 'color')
   const light = Reflect.get(user, 'colorLight')
   const safe = typeof color === 'string' && COLOR.test(color) ? color : FALLBACK
   const safeLight = typeof light === 'string' && LIGHT.test(light) ? light : `${safe}33`
-  return { ...user, color: safe, colorLight: safeLight }
+  const name: unknown = Reflect.get(user, 'name')
+  return {
+    ...user,
+    ...(typeof name === 'string' ? { name: firstName(name) } : {}),
+    color: safe,
+    colorLight: safeLight,
+  }
 }
 
 /**

@@ -4,7 +4,7 @@
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { htmlSafe } from '@ember/template'
-import { createDoc, MemoryMap } from '@inlay-ts/core'
+import { createDoc, MemoryMap, themeFile } from '@inlay-ts/core'
 import type { Livery, Meeting, RecordMap } from '@inlay-ts/core'
 import {
   liveryStyle,
@@ -56,7 +56,7 @@ function roomStyle(livery: Livery) {
 }
 
 export class MeetingSetupDemo extends Component {
-  readonly draft = new SetupDraft()
+  readonly draft = new SetupDraft({ zone: 'America/New_York' })
   readonly agent = new ScriptedSetupAgent({ library: LIBRARY })
   @tracked meeting: Meeting | undefined
   @tracked livery: Livery | undefined
@@ -64,6 +64,11 @@ export class MeetingSetupDemo extends Component {
 
   get roomStyle() {
     return this.livery ? roomStyle(this.livery) : undefined
+  }
+
+  /** The theme file of the look, for the host of a whole deployment. */
+  get theme(): string {
+    return themeFile(this.draft.livery).trimEnd()
   }
 
   opened = () => {
@@ -84,6 +89,10 @@ export class MeetingSetupDemo extends Component {
         @onOpenRoom={{this.opened}}
         @level={{2}}
       />
+      <details data-test-meeting-setup-theme>
+        <summary>The theme file of this look</summary>
+        <pre data-test-meeting-setup-theme-file>{{this.theme}}</pre>
+      </details>
       {{#if this.meeting}}
         <section aria-label='The room' data-test-meeting-setup-room style={{this.roomStyle}}>
           <MeetingHeader @meeting={{this.meeting}} @livery={{this.livery}} @level={{2}} />

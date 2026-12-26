@@ -8,7 +8,7 @@ import type { Manifest } from 'kolay'
 import { highlighter, LANG_ALIAS, THEMES } from '../highlight.ts'
 import { routeLinks } from '../links.ts'
 import { BookingDemo } from '../components/demo/booking.gts'
-import { followScheme } from '../color-scheme.ts'
+import { followScheme, GUIDE_ATTRIBUTE } from '../color-scheme.ts'
 import { MeetingDemo } from '../components/demo/meeting.gts'
 import { MeetingSetupDemo } from '../components/demo/meeting-setup.gts'
 import { CodeDemo, FormDemo, OutlineDemo, PollDemo } from '../components/demo/simple.gts'
@@ -44,8 +44,18 @@ export default class ApplicationRoute extends Route {
   constructor(...args: ConstructorParameters<typeof Route>) {
     super(...args)
     routeLinks(this, this.router)
-    // The guide and the demos follow the Joinery display mode (app/color-scheme.ts).
+    // The guide is dark. The meet page follows the Joinery display mode (app/color-scheme.ts).
     registerDestructor(this, followScheme())
+    const markGuide = () =>
+      document.documentElement.toggleAttribute(
+        GUIDE_ATTRIBUTE,
+        !['meet', 'meet-link'].includes(this.router.currentRouteName ?? ''),
+      )
+    this.router.on('routeDidChange', markGuide)
+    registerDestructor(this, () => {
+      this.router.off('routeDidChange', markGuide)
+      document.documentElement.removeAttribute(GUIDE_ATTRIBUTE)
+    })
   }
 
   async model(): Promise<{ manifest: Manifest }> {

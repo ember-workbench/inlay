@@ -6,9 +6,12 @@ import { modifier } from 'ember-modifier'
 import { Handle, NodeResizer, NodeToolbar } from '@spline-ts/ember'
 import type { NodeProps } from '@spline-ts/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
+import { Icon } from '@ember-joinery/ember'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import type { FlowNode } from '@inlay-ts/spline'
 import { DEMO_MAP } from '../../demos/room.ts'
+import { TRASH } from './icons.ts'
+import { placeBar } from './whiteboard-bar.ts'
 
 /** A node of the pane. `editing` is local: the document does not keep it. */
 export type WbNode = FlowNode & { editing?: boolean }
@@ -24,12 +27,12 @@ const COLORS = [
   { name: 'Blue', value: '#bae6fd' },
   { name: 'White', value: '#ffffff' },
 ].map(color => ({ ...color, style: htmlSafe(`background: ${color.value}`) }))
-const SHAPES = ['rect', 'ellipse', 'diamond']
-const SHAPE_NAMES: Record<string, string> = {
-  rect: 'Rectangle',
-  ellipse: 'Ellipse',
-  diamond: 'Diamond',
-}
+const SHAPE_BUTTONS = [
+  { value: 'rect', name: 'Rectangle', icon: 'M3 6h18v12H3z' },
+  { value: 'ellipse', name: 'Ellipse', icon: 'M21 12a9 7 0 1 1-18 0 9 7 0 0 1 18 0z' },
+  { value: 'diamond', name: 'Diamond', icon: 'M12 3l9 9-9 9-9-9z' },
+]
+const SHAPES = SHAPE_BUTTONS.map(shape => shape.value)
 /** The node types that have a text to edit. */
 export const WITH_TEXT = ['sticky', 'shape', 'text']
 
@@ -43,7 +46,6 @@ const shapeOf = (node: WbNode) => {
   const shape = node.data['shape']
   return typeof shape === 'string' && SHAPES.includes(shape) ? shape : 'rect'
 }
-const shapeName = (shape: string) => SHAPE_NAMES[shape]
 
 /** The numbers of a stroke: x and y of each point, from the corner of its node. */
 function pointsOf(node: WbNode): number[] {
@@ -82,36 +84,49 @@ const Text: TOC<{ Args: { node: WbNode; label: string } }> = <template>
   {{/if}}
 </template>
 
+/** Puts the bar on the side of the node that has the space, when the bar shows. */
+const placed = modifier((bar: HTMLElement) => {
+  const pane = bar.closest<HTMLElement>('.wbd')
+  if (pane) placeBar(pane)
+})
+
 /**
- * The row of a selected node. A button has no listener: the flow runs its `data-spline-action`
- * (`@onAction` of the pane).
+ * The bar of a selected node, in the frame of the `NodeToolbar`. A button has no listener: the
+ * flow runs its `data-spline-action` (`@onAction` of the pane).
  */
 const Row: TOC<{ Args: { node: WbNode; colors?: boolean; shapes?: boolean } }> = <template>
-  <NodeToolbar @position='bottom'>
-    <div class='wbd-row' role='toolbar' aria-label='Selected item'>
-      {{#if @colors}}
-        {{#each COLORS as |color|}}
-          <button
-            type='button'
-            class='wbd-swatch'
-            aria-label={{color.name}}
-            aria-pressed={{if (is color.value (colorOf @node)) 'true' 'false'}}
-            data-spline-action='color:{{color.value}}'
-          ><span style={{color.style}}></span></button>
-        {{/each}}
-      {{/if}}
-      {{#if @shapes}}
-        {{#each SHAPES as |shape|}}
-          <button
-            type='button'
-            class='wbd-row-text'
-            aria-pressed={{if (is shape (shapeOf @node)) 'true' 'false'}}
-            data-spline-action='shape:{{shape}}'
-          >{{shapeName shape}}</button>
-        {{/each}}
-      {{/if}}
-      <button type='button' class='wbd-row-text' data-spline-action='delete'>Delete</button>
-    </div>
+  <NodeToolbar @position='bottom' @label='Selected item' class='wbd-row' {{placed}}>
+    {{#if @colors}}
+      {{#each COLORS as |color|}}
+        <button
+          type='button'
+          class='wbd-swatch'
+          aria-label={{color.name}}
+          title={{color.name}}
+          aria-pressed={{if (is color.value (colorOf @node)) 'true' 'false'}}
+          data-spline-action='color:{{color.value}}'
+        ><span style={{color.style}}></span></button>
+      {{/each}}
+      <span class='wbd-row-line' aria-hidden='true'></span>
+    {{/if}}
+    {{#if @shapes}}
+      {{#each SHAPE_BUTTONS as |shape|}}
+        <button
+          type='button'
+          class='wbd-row-shape'
+          aria-label={{shape.name}}
+          title={{shape.name}}
+          aria-pressed={{if (is shape.value (shapeOf @node)) 'true' 'false'}}
+          data-spline-action='shape:{{shape.value}}'
+        ><svg aria-hidden='true' width='18' height='18' viewBox='0 0 24 24'><path
+              d={{shape.icon}}
+            /></svg></button>
+      {{/each}}
+      <span class='wbd-row-line' aria-hidden='true'></span>
+    {{/if}}
+    <button type='button' aria-label='Delete' title='Delete' data-spline-action='delete'>
+      <Icon @icon={{TRASH}} @size={{16}} />
+    </button>
   </NodeToolbar>
 </template>
 

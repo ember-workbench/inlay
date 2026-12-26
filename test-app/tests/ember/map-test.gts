@@ -7,7 +7,7 @@ import { ember } from '@harnessed-ts/ember'
 import { MapFollow, MapTools } from '@inlay-ts/ember'
 import type { MapFollowApi } from '@inlay-ts/ember'
 import { cursors, MemoryAwareness, setSelection, views } from '@inlay-ts/core'
-import { MapHarness, MapToolsHarness } from '@inlay-ts/test-support'
+import { InlayHarness, MapHarness, MapToolsHarness } from '@inlay-ts/test-support'
 import type { StoredFeature } from '@inlay-ts/meridian'
 import { testId } from '@harnessed-ts/core'
 
@@ -83,6 +83,13 @@ class Mode {
   set = (mode: string) => (this.mode = mode)
 }
 
+/** Keeps the features that the list shows. */
+class Listed {
+  @tracked features = features
+  remove = (gone: StoredFeature) =>
+    (this.features = this.features.filter(feature => feature.id !== gone.id))
+}
+
 /** Deselects while it renders a new mode, as `<Draw>` does. A real map needs WebGL, which CI has only for e2e. */
 class DrawLike extends Component<{ Args: { mode: string; onDeselect: () => void } }> {
   #mode = 'select'
@@ -93,6 +100,25 @@ class DrawLike extends Component<{ Args: { mode: string; onDeselect: () => void 
   }
   <template>{{(this.sync)}}</template>
 }
+
+/** The places of the pointer that `awareness` sends, in order. */
+class Sent {
+  @tracked places: string[] = []
+  constructor(awareness: MemoryAwareness) {
+    let last = 'none'
+    awareness.onChange(() => {
+      const cursor = awareness.getStates().get(awareness.clientId)?.['cursor'] ?? null
+      const place = cursor === null ? 'none' : JSON.stringify(cursor)
+      if (place !== last) this.places = [...this.places, place]
+      last = place
+    })
+  }
+  get text() {
+    return this.places.join(' ')
+  }
+}
+
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
 /** Opens and closes the map of a person. */
 class Shown {
@@ -255,6 +281,47 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     await waitUntil(() => cursors(chi).length === 0)
   })
 
+  test('writes the pointer of the user one time in each frame', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const yielded = new Yielded()
+    const sent = new Sent(ana)
+    const shown = new Shown()
+    await render(
+      <template>
+        {{#if shown.map}}
+          <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>{{yielded.keep map}}</MapFollow>
+        {{/if}}
+        <output data-test-inlay data-state={{sent.text}} />
+      </template>,
+    )
+    const places = new InlayHarness(ember())
+    const listeners: Record<string, (event: { lngLat: { lng: number; lat: number } }) => void> = {}
+    yielded.api!.onLoad({
+      on: (type, listener) => (listeners[type] = listener),
+      project: ([lng, lat]) => ({ x: lng, y: lat }),
+    })
+    const move = (lng: number) => listeners['mousemove']!({ lngLat: { lng, lat: 48 } })
+    move(1)
+    move(2)
+    move(3)
+    await nextFrame()
+    await settled()
+    await places.state.should.equal('{"x":3,"y":48}')
+    // The pointer leaves the map before the frame of its last move.
+    move(4)
+    listeners['mouseout']!({ lngLat: { lng: 4, lat: 48 } })
+    await nextFrame()
+    await settled()
+    await places.state.should.equal('{"x":3,"y":48} none')
+    // The map closes before the frame of the last move.
+    move(5)
+    shown.map = false
+    await settled()
+    await nextFrame()
+    await settled()
+    await places.state.should.equal('{"x":3,"y":48} none')
+  })
+
   test('writes the feature that the user selects, so the others see who edits it', async function () {
     const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
     const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
@@ -340,6 +407,7 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
       project: ([lng, lat]) => ({ x: lng, y: lat }),
     })
     yielded.api!.onSelect({ id: 'f1' })
+    await nextFrame()
     await settled()
     await chiMap.pointers.should.deep.equal([{ name: 'Ana', lng: 2.3, lat: 48.8 }])
     await chiMap.follow('Ana')
@@ -371,6 +439,50 @@ module('Ember | <Inlay::MapFollow>', function (hooks) {
     opened.awareness = undefined
     await settled()
     await chiMap.people.should.deep.equal([])
+  })
+
+  test('shows a feature: the camera goes to it, and the follow stops', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    ana.peer('c2', { user: ben, view: rome })
+    const yielded = new Yielded()
+    await render(
+      <template>
+        <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>{{yielded.keep map}}</MapFollow>
+      </template>,
+    )
+    const map = new MapHarness(ember())
+    await map.follow('Ben')
+    await map.state.should.equal('following')
+    yielded.api!.show({ geometry: { type: 'Point', coordinates: [10, 0] } })
+    await settled()
+    await map.state.should.equal('idle')
+    await map.camera.should.deep.equal({ ...rome, lng: 10, lat: 0 })
+  })
+
+  test('says that the map did not load, and tries again', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const yielded = new Yielded()
+    await render(
+      <template>
+        <MapFollow @awareness={{ana}} @camera={{paris}} as |map|>
+          {{yielded.keep map}}
+          <output data-test-inlay data-state={{if map.failed "failed" "well"}} />
+        </MapFollow>
+      </template>,
+    )
+    const map = new MapHarness(ember())
+    await map.fault.should.equal('')
+    // One picture that is lost is not a map that did not load.
+    yielded.api!.onError({ type: 'error', error: new Error('a picture'), tile: {} })
+    await settled()
+    await map.fault.should.equal('')
+    yielded.api!.onError({ type: 'error', error: new Error('the style') })
+    await settled()
+    await map.fault.should.equal('The map did not load')
+    await new InlayHarness(ember()).state.should.equal('failed')
+    await map.retry()
+    await map.fault.should.equal('')
+    await new InlayHarness(ember()).state.should.equal('well')
   })
 })
 
@@ -486,5 +598,37 @@ module('Ember | <Inlay::MapTools>', function (hooks) {
     await tools.open.should.equal(true)
     await tools.toggle()
     await tools.open.should.equal(false)
+  })
+
+  test('a row selects its feature, and only the selected feature has Delete', async function () {
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const state = new Mode()
+    const shown = new Listed()
+    const select = (feature: StoredFeature) =>
+      setSelection(ana, { kind: 'feature', ids: [feature.id] })
+    await render(
+      <template>
+        <MapTools
+          @awareness={{ana}}
+          @features={{shown.features}}
+          @mode={{state.mode}}
+          @onMode={{state.set}}
+          @onSelect={{select}}
+          @onDelete={{shown.remove}}
+        />
+      </template>,
+    )
+    const tools = new MapToolsHarness(ember())
+    await tools.selected.should.deep.equal([])
+    await tools.deletes.should.equal(null)
+    await tools.select('Walk from the station')
+    await tools.selected.should.deep.equal(['Walk from the station'])
+    await tools.deletes.should.equal('Delete Walk from the station')
+    await tools.remove()
+    await tools.features.should.deep.equal([
+      { name: 'Venue area', detail: 'Area' },
+      { name: 'Point', detail: 'Point' },
+    ])
+    await tools.deletes.should.equal(null)
   })
 })

@@ -10,7 +10,9 @@ The document is the rich text of Dovetail: a Tiptap editor on the field `default
 2. The text shows in the document of Ben, and the caret of Ana shows where she types.
 3. Select a word, then click **Bold** in the toolbar. The word is bold in both windows.
 4. Type a new name in the file name field of Ana. The window of Ben shows the new name.
-5. Click **Full screen** to give each window more room. Press Escape to go back.
+5. Select a word, then click **Comment** in the toolbar. Type the comment and press Enter. The word gets a mark in the colour of Ana, and the button tells the count of comments.
+6. Click **1 comment** in the window of Ben. Ben can reply to the comment and resolve it. A person can show the resolved comments and open one again.
+7. Click **Full screen** to give each window more room. Press Escape to go back.
 
 ## Try it with a second person
 

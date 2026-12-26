@@ -12,8 +12,9 @@
     "build": "INLAY_GUIDE=1 vite build --outDir ../docs/site/guide --emptyOutDir && cp ../docs/site/guide/index.html ../docs/site/404.html",
     "start": "vite",
     "typecheck": "ember-tsc --noEmit",
-    "test": "vite build --mode development && testem ci --port 0",
-    "test:e2e": "playwright test"
+    "test": "NODE_ENV=development vite build --mode development && testem ci --port 0",
+    "test:e2e": "playwright test",
+    "test:meet": "MEET_GATE=1 playwright test"
   },
   "devDependencies": {
     "@babel/core": "^7.29.13",

@@ -91,8 +91,8 @@ describe('the theme file', () => {
 
   it('has a plain default with no brand', () => {
     expect(DEFAULT_LIVERY).toMatchObject({
-      tenant: 'meetings',
-      brand: 'Meetings',
+      tenant: 'inlay',
+      brand: 'Inlay',
       accent: '#047857',
       accentForeground: '#ffffff',
       background: '#ffffff',

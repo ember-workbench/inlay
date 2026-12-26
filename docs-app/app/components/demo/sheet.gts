@@ -6,12 +6,18 @@ import { writeSheetOps } from '@inlay-ts/lattice/sheet'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
 import DemoRoom from './room.gts'
-import { budgetOps, SheetPane } from './sheet-pane.gts'
+import { budgetOps, emptySheet, SheetPane } from './sheet-pane.gts'
 
 export function seedSheet(handle: DocHandle): void {
   createDoc(handle, 'sheet')
   handle.map(DEMO_MAP).set('title', 'Q3 budget')
   writeSheetOps(handle, budgetOps())
+}
+
+/** A new sheet with no value: the rows and the columns only. */
+export function startSheet(handle: DocHandle): void {
+  createDoc(handle, 'sheet')
+  writeSheetOps(handle, [emptySheet('Sheet1')])
 }
 
 export const SheetDemo = <template>

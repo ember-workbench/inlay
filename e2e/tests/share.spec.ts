@@ -9,14 +9,12 @@ it('the share sheet has the short link, the time and the calendar links', async 
   await openDesignMeeting(page)
   const sheet = page.locator('[data-test-meet-share-sheet]')
   await expect(
-    sheet.getByRole('heading', { name: 'Throughline with Tina and Devin' }),
+    sheet.getByRole('heading', { name: 'Invite to Throughline with Tina and Devin' }),
   ).toBeVisible()
   await expect(sheet.locator('[data-test-meet-share-when]')).toHaveText(
-    'Mon 21 Dec · 10:00–10:45 AM PST',
+    'Mon Dec 21, 10:00 to 10:45 AM Pacific',
   )
-  const google = new URL(
-    (await sheet.getByRole('link', { name: 'Google Calendar' }).getAttribute('href'))!,
-  )
+  const google = new URL((await sheet.getByRole('link', { name: 'Google' }).getAttribute('href'))!)
   expect(google.searchParams.get('dates')).toBe('20261221T180000Z/20261221T184500Z')
   expect(google.searchParams.get('location')).toBe(`https://meet.inlay.ember-workbench.dev/${CODE}`)
   const outlook = new URL(
@@ -31,10 +29,10 @@ it('the share sheet has the short link, the time and the calendar links', async 
   )
 })
 
-it('Download .ics gives the event of the meeting', async ({ page }) => {
+it('the .ics file gives the event of the meeting', async ({ page }) => {
   await openDesignMeeting(page)
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download .ics' }).click()
+  await page.getByRole('button', { name: '.ics file' }).click()
   const file = await download
   expect(file.suggestedFilename()).toBe(`${CODE}.ics`)
   const ics = readFileSync((await file.path())!, 'utf8')

@@ -8,7 +8,7 @@ Two people edit one whiteboard. Each pane is one person: Ana has the first pane,
 2. Drag a note on the whiteboard of Ana. The note moves on the whiteboard of Ben during the drag.
 3. Click **Sticky note** in the tool bar, then click the whiteboard. Type the text of the note.
 4. Double-click a note, a shape or a text to change its text.
-5. Select a note to change its color or to delete it.
+5. Select a note. A bar below it has the colors and the button that deletes the note. Near the bottom of the board, the bar is above the note.
 
 The tool bar has these tools: Select, Move the view, Sticky note, Shape, Text, Connector, Section
 and Pen. With the Connector tool, drag from a point of one node to a point of a different node.

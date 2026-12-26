@@ -4,7 +4,7 @@
 import { MeetingSetup, RemoteSetupAgent, SetupDraft } from '@inlay-ts/ember'
 import { demoAgentReply, fakeAgentServer, pause, SETUP_LIBRARY } from './setup-fakes.ts'
 
-const draft = new SetupDraft()
+const draft = new SetupDraft({ zone: 'America/New_York' })
 const agent = new RemoteSetupAgent({
   url: 'https://agent.example',
   library: SETUP_LIBRARY,
@@ -16,5 +16,5 @@ const agent = new RemoteSetupAgent({
 export const story = { name: 'Inlay/Meeting/Setup, with a model agent' }
 
 export const template = <template>
-  <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} @hostName="Ana Lima" />
+  <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} />
 </template>

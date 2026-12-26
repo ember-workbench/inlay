@@ -57,7 +57,8 @@ html:has(.embed-demo[data-embed='showcase']) {
 }
 
 .embed-demo[data-embed='showcase'] .demo-window {
-  height: 468px;
+  /* The landing page sets the height of the frame (docs/site/site.css). */
+  height: 100vh;
   border: 0;
   border-radius: 0;
 }

@@ -17,7 +17,7 @@ it('a click on each part of a row votes', async ({ page }) => {
   const row = (name: string) => poll.locator('.inlay-poll-row').filter({ hasText: name })
   const radio = (name: string) => poll.getByRole('radio', { name })
   await expect(radio('Tuesday')).toBeChecked()
-  await clickPlace(row('Thursday').getByText('25%'))
+  await clickPlace(row('Thursday').locator('.inlay-poll-count'))
   await expect(radio('Thursday')).toBeChecked()
   await clickPlace(row('Tuesday').locator('.inlay-poll-face').first())
   await expect(radio('Tuesday')).toBeChecked()

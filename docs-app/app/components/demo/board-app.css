@@ -1,0 +1,280 @@
+/*
+ * The Board app: the lanes that fill the window, the tools, and the editor beside a card. The
+ * colours are the Joinery tokens. The lanes and the cards have their styles in
+ * `@inlay-ts/ember/board.css`.
+ */
+.board-app {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+  outline: none;
+  container-type: inline-size;
+}
+
+/* A board with more cards than the window has space for scrolls here. */
+.board-app-lanes {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.board-app-lanes > .inlay-board {
+  min-height: 100%;
+  height: max-content;
+  display: grid;
+}
+
+/* The tools. */
+.board-app-add {
+  font-weight: 400;
+}
+
+.board-app-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-inline-start: 6px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.board-app-find input {
+  width: 160px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--foreground);
+}
+
+.board-app-found {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* The editor of a card: beside the card, or a sheet at the bottom of a narrow pane. */
+.board-card-editor {
+  position: absolute;
+  z-index: 2;
+  width: 292px;
+  box-sizing: border-box;
+  padding: 14px 16px 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, var(--muted-foreground));
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 24px rgb(23 32 38 / 0.12);
+}
+
+.board-card-editor[data-sheet] {
+  inset-inline: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 100%;
+  overflow-y: auto;
+  border-inline: 0;
+  border-block-end: 0;
+  border-radius: 10px 10px 0 0;
+}
+
+.board-card-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block-end: 6px;
+}
+
+/* A field looks like text until the pointer or the focus is on it. */
+.board-card-editor :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  box-shadow: none;
+}
+
+.board-card-editor :is(input, select):hover {
+  border-color: var(--border);
+}
+
+.board-card-editor :is(input, select):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
+}
+
+.board-card-editor .board-card-editor-title {
+  flex: 1;
+  margin-inline-start: -7px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.board-card-editor-close {
+  flex: none;
+  margin-inline-end: -8px;
+  color: var(--muted-foreground);
+}
+
+.board-card-editor-row {
+  display: grid;
+  grid-template-columns: 73px minmax(0, 1fr);
+  align-items: center;
+  min-height: 36px;
+}
+
+.board-card-editor-row > label {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.board-card-editor-row .jn-native-select-wrapper {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.board-card-editor select {
+  padding-inline-end: 28px;
+  text-overflow: ellipsis;
+}
+
+.board-card-editor-owner {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.board-card-editor-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-inline-start: 7px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* An empty date is a hint, as the other empty fields. */
+.board-card-editor input[data-empty]:not(:focus) {
+  color: var(--muted-foreground);
+}
+
+.board-card-editor-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-block: 4px;
+}
+
+.board-card-editor-tags input {
+  flex: 1 1 90px;
+}
+
+.board-card-editor-tags input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.board-card-editor-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin-inline-start: 7px;
+  padding-inline-start: 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.board-card-editor-tag button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.board-card-editor-tag button:hover {
+  color: var(--foreground);
+}
+
+.board-card-editor-tag button:focus-visible {
+  outline: 2px solid var(--foreground);
+}
+
+.board-card-editor-foot {
+  margin: 8px -16px 0;
+  padding: 8px 16px 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.board-card-editor-delete,
+.board-card-editor-delete:hover {
+  margin-inline-start: -10px;
+  color: var(--destructive);
+  font-weight: 400;
+}
+
+/* A narrow pane, as on a phone: each control is 44px high or more. */
+@container (max-width: 40rem) {
+  .board-card-editor :is(input, select),
+  .board-card-editor-foot button {
+    height: 44px;
+  }
+
+  .board-card-editor :is(input, select) {
+    font-size: 16px;
+  }
+
+  .board-card-editor-close,
+  .board-card-editor-tag button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .board-card-editor-row {
+    min-height: 48px;
+  }
+}
+
+@media (max-width: 860px) {
+  .board-app-add,
+  .board-app-find input {
+    height: 44px;
+  }
+
+  .board-app-find input {
+    font-size: 16px;
+  }
+
+  .inlay-board .board-app-lanes .inlay-board-lane-add,
+  .board-app-lanes .inlay-board .inlay-board-lane-add {
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline-end: -8px;
+  }
+}

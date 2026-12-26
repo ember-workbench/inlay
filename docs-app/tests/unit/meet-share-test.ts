@@ -37,7 +37,7 @@ module('Unit | meet share', function () {
       foreground: '#0c1a3c',
       accent: '#0c1a3c',
     })
-    assert.strictEqual(cardWhen(card), 'Mon 21 Dec · 10:00–10:45 AM PST')
+    assert.strictEqual(cardWhen(card), 'Mon Dec 21, 10:00 to 10:45 AM Pacific')
   })
 
   test('a room with no setup has a plain card with no time', function (assert) {

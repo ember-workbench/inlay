@@ -27,6 +27,10 @@ focused item, and to show a ring with the name of each other person who selects 
 
 | Key                        | What it does                                           |
 | -------------------------- | ------------------------------------------------------ |
+| Enter, F2                  | Starts the edit of the text.                           |
+| Enter, in the text         | Adds an item below, and starts its edit.               |
+| Escape, in the text        | Ends the edit.                                         |
+| Delete                     | Deletes the item and the items in it.                  |
 | ArrowUp, ArrowDown         | Moves the focus to the item above or below.            |
 | ArrowRight                 | Opens a closed item, or moves the focus to its child.  |
 | ArrowLeft                  | Closes an open item, or moves the focus to its parent. |
@@ -34,7 +38,12 @@ focused item, and to show a ring with the name of each other person who selects 
 | Shift+Tab                  | Moves the item after its parent.                       |
 | Alt+ArrowUp, Alt+ArrowDown | Moves the item before or after its sibling.            |
 
-A closed item shows the number of its children. Which items are closed is local state: it is
+A click on a text also starts its edit. An item with no text goes when its edit ends. In the text,
+Tab and Shift+Tab move the item, and the edit goes on. With `@readOnly`, only the keys that move the
+focus work.
+
+An item with children has a button that opens and closes it. A closed item shows the number of the
+items in it, for example "4 items". Which items are closed is local state: it is
 not in the document.
 
 ## Concurrent moves

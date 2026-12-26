@@ -35,6 +35,11 @@ export class RichTextHarness extends InlayHarness {
     return (await this.#editor().count()) > 0 && (await this.elementBy(text(name)).count()) > 0
   }
 
+  /** The words that have the mark of a comment. */
+  async marks(): Promise<string[]> {
+    return this.elementBy(testId('doc-mark')).texts()
+  }
+
   #editor() {
     return this.elementBy(role('textbox'))
   }

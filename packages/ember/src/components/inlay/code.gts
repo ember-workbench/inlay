@@ -2,6 +2,7 @@ import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { Alert } from '@ember-joinery/ember'
 import { attach } from '../../attach.ts'
+import '../../code.css'
 
 export interface CodeSignature {
   Args: {
@@ -40,18 +41,14 @@ export default class Code extends Component<CodeSignature> {
   }
 
   <template>
-    <section data-test-inlay-code data-state={{this.state}} ...attributes>
+    <section class='inlay-code' data-test-inlay-code data-state={{this.state}} ...attributes>
       {{#if this.error}}
         <Alert @variant='destructive' data-test-inlay-code-error as |a|>
           <a.Title>This document cannot edit code</a.Title>
           <a.Description>{{this.error}}</a.Description>
         </Alert>
       {{/if}}
-      <div
-        data-test-inlay-code-editor
-        style='border: 1px solid var(--border); border-radius: var(--radius); min-height: 6rem'
-        {{attach this.mount}}
-      ></div>
+      <div data-test-inlay-code-editor class='inlay-code-editor' {{attach this.mount}}></div>
     </section>
   </template>
 }

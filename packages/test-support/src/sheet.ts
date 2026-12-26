@@ -55,6 +55,16 @@ export class SheetHarness extends InlayHarness {
     return globalThis.document.getSelection()?.toString() ?? ''
   }
 
+  /** Clicks the cell with the text `value`: it gets the cursor of this person. */
+  async select(value: string): Promise<void> {
+    await this.elementBy(role('gridcell', { name: value })).click()
+  }
+
+  /** The value `property` of the style that the browser computes for a cell. In-page only. */
+  async cellStyle(value: string, property: string): Promise<string> {
+    return getComputedStyle(await this.#cellElement(value)).getPropertyValue(property)
+  }
+
   /** The cell element of this sheet with the text `value`. In-page only. */
   async #cellElement(value: string): Promise<HTMLElement> {
     const cells = await this.elementBy(role('gridcell')).all()

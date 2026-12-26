@@ -29,21 +29,21 @@ const problem = (page: Page) => page.locator('[data-test-inlay-meeting-transcrip
 /** Starts a room with the engines of `query`, joins the call, and starts the record. */
 async function record(page: Page, query: string): Promise<void> {
   await page.goto(`/meet?relay=${RELAY}${query}`)
-  await page.getByRole('button', { name: 'Start a room' }).click()
+  await page.getByRole('button', { name: 'Start now' }).click()
   await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
   await page.getByLabel('Your name').fill('Ada')
-  await page.getByRole('button', { name: 'Join now' }).click()
+  await page.getByRole('button', { name: /^Join/ }).click()
   await expect(page.locator('[data-test-inlay-meeting-call]')).toHaveAttribute(
     'data-state',
     'connected',
   )
   await page
     .getByRole('group', { name: 'Meeting controls' })
-    .getByRole('button', { name: 'Chat', exact: true })
+    .getByRole('button', { name: 'Panel', exact: true })
     .click()
   await page.getByRole('tab', { name: 'Transcript' }).click()
   await page.getByRole('button', { name: 'Record' }).click()
-  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
 }
 
 test('the server engine: speech becomes a line, and the audio stays with the host', async ({

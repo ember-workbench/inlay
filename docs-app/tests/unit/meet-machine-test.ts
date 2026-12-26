@@ -31,7 +31,7 @@ function meetPage(): { m: MeetMachine; emitted: string[] } {
 }
 
 module('Unit | MeetMachine | the setup of a meeting', function () {
-  test('Set up a meeting shows the setup page with no camera, and Back goes to the start', function (assert) {
+  test('Plan one shows the setup page with no camera, and Back goes to the start', function (assert) {
     const { m, emitted } = meetPage()
     m.setUp()
     assert.true(m.matches(Page.Setup), 'the setup page shows')
@@ -61,7 +61,7 @@ module('Unit | MeetMachine | the setup of a meeting', function () {
     assert.strictEqual(m.preset, null, 'the room has the setup now')
   })
 
-  test('a room of Start a room has no setup', function (assert) {
+  test('a room of Start now has no setup', function (assert) {
     const { m } = meetPage()
     m.setUp()
     m.openSetupRoom(PRESET)

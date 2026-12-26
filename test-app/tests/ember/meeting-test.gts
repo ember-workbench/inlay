@@ -323,6 +323,10 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.cameraOff.should.be.true()
     await check.previewTrack.should.be.null()
     await check.text.should.contain('Your camera is off.')
+    await check.text.should.contain('This is how others see you')
+    // The others see the initials of the name.
+    await check.fillName('Ana Lima')
+    await check.face.should.equal('AL')
     await a11yAuditChecked()
   })
 
@@ -339,7 +343,7 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await log().text.should.contain('join Ben Okafor')
   })
 
-  test('with no camera, a click on the place of the preview asks the browser again', async function () {
+  test('with no camera, "Try the camera again" asks the browser again', async function () {
     const devices = new FakeDevices()
     devices.blocked = true
     const check = await show(devices)
@@ -350,14 +354,41 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.previewTrack.should.not.equal(null)
   })
 
+  test('says when no device answers: the browser is not blocking then', async function () {
+    const devices = new FakeDevices()
+    devices.getUserMedia = () => Promise.reject(new DOMException('None', 'NotFoundError'))
+    const check = await show(devices)
+    await check.state.should.equal('blocked')
+    await check.message.should.contain('No camera or microphone answers')
+    await check.text.should.not.contain('blocking')
+  })
+
+  test('shows the line of the host below the heading', async function () {
+    const devices = new FakeDevices()
+    const join = () => undefined
+    await render(
+      <template>
+        <MeetingPrejoin
+          @devices={{devices}}
+          @note="Joe is here. Up to 4 people can join."
+          @onJoin={{join}}
+        />
+      </template>,
+    )
+    const check = new MeetingPrejoinHarness(ember())
+    await check.state.should.equal('ready')
+    await check.note.should.equal('Joe is here. Up to 4 people can join.')
+    // The name is empty until the person types it.
+    await check.name.should.equal('')
+  })
+
   test('says when the browser gives no devices, and joins without them', async function () {
     const devices = new FakeDevices()
     devices.blocked = true
     const check = await show(devices, 'Chi Nguyen')
     await check.state.should.equal('blocked')
-    await check.message.should.equal(
-      'The browser gives no camera or microphone. You can join without them.',
-    )
+    await check.message.should.contain('Your browser is blocking the camera')
+    await check.joinText.should.equal('Join without a camera')
     await a11yAuditChecked()
     await check.join()
     await log().text.should.contain(
@@ -378,7 +409,6 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.state.should.equal('ready')
     await check.text.should.contain('Entrer')
     await check.text.should.contain('Votre nom')
-    await check.text.should.not.contain('Join now')
   })
 })
 
@@ -474,6 +504,30 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
       'Leave',
     ])
     await view.controlIcons.should.equal(6)
+    await a11yAuditChecked()
+  })
+
+  test('a person who says that the camera is off has the initials, with the colour of the host app', async function () {
+    const call = threePeople()
+    // The track of Ben is in the call: a received track does not say that it is off.
+    const off = new Map([['ben', { camera: false, microphone: false }]])
+    const mediaOf = (peer: string) => off.get(peer)
+    const colours: Record<string, string> = { local: '#2a6583', ben: '#8f5f14', chi: '#35704d' }
+    const colourOf = (id: string) => colours[id]
+    call.mute('video', true)
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @mediaOf={{mediaOf}} @colourOf={{colourOf}} />
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.tileMedia.should.deep.equal([
+      'Ana Lima (you): initials',
+      'ben: initials',
+      'chi: initials',
+    ])
+    await view.avatarColours.should.deep.equal(['#2a6583', '#8f5f14', '#35704d'])
+    await view.muted.should.deep.equal(['ben'])
     await a11yAuditChecked()
   })
 
@@ -1423,6 +1477,33 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.speaker.should.be.null()
   })
 
+  test('a host gives its own look to each notice in the notice block', async function () {
+    const call = new FakeCall()
+    call.setState('joining')
+    await render(
+      <template>
+        <MeetingCall @call={{call}} @name="Ana Lima" @nameOf={{nameOf}}>
+          <:notice as |notice|>
+            <p
+              role={{if notice.alert "alert" "status"}}
+              data-kind={{notice.kind}}
+              data-test-inlay-meeting-message
+            >{{notice.kind}}: {{notice.text}}</p>
+          </:notice>
+        </MeetingCall>
+      </template>,
+    )
+    const view = new MeetingCallHarness(ember())
+    await view.message.should.equal('joining: Joining the meeting.')
+    call.setState('reconnecting')
+    await settled()
+    await view.message.should.equal('reconnecting: The connection dropped. Reconnecting.')
+    call.setState('connected')
+    await settled()
+    await view.message.should.be.null()
+    await a11yAuditChecked()
+  })
+
   test('a host gives its own controls in the controls block', async function () {
     const call = threePeople()
     const out = new Log()
@@ -1513,14 +1594,24 @@ module('Ember | <Inlay::MeetingCall>', function (hooks) {
     await view.canShare.should.be.false()
   })
 
-  test('says when the mesh is full (more than 4 people)', async function () {
-    const call = threePeople()
+  test('says when the mesh is full (more than 4 people), to the person who has no place', async function () {
+    const call = new FakeCall()
+    call.setState('joining')
     const { view } = await show(call)
     call.setFull(true)
     await settled()
     await view.state.should.equal('full')
     await view.message.should.equal('This meeting is full. A meeting takes up to 4 people now.')
     await a11yAuditChecked()
+  })
+
+  test('the people of a full call stay in it when one more person comes', async function () {
+    const call = threePeople()
+    const { view } = await show(call)
+    call.setFull(true)
+    await settled()
+    await view.state.should.equal('connected')
+    await view.message.should.be.null()
   })
 
   test('says when the call joins and when it reconnects', async function () {

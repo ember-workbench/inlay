@@ -64,6 +64,11 @@ export interface Board {
    * it. `undefined` removes the field. The id and the rank are not fields: `move` writes them.
    */
   setField(id: string, field: string, value: JsonValue | undefined): Card
+  /**
+   * Removes the card `id` and its field writes. Throws when there is no such card. For an undo,
+   * give the map of a `RecordHistory` to the board, and call this in its `step`.
+   */
+  remove(id: string): void
   /** Calls `listener` with the changed ids, for local and merged changes. */
   onChange(listener: (ids: string[], origin: unknown) => void): () => void
 }
@@ -124,6 +129,11 @@ export function board(map: RecordMap, options: BoardOptions): Board {
       const card = getWithFields(map, id)
       if (!isCard(id, card)) throw new Error(`There is no card with the id "${id}".`)
       return card
+    },
+    remove(id) {
+      stored(id)
+      map.delete(id, origin)
+      deleteFields(map, id, origin)
     },
     onChange: listener => map.onChange((keys, from) => listener(changedIds(keys), from)),
   }

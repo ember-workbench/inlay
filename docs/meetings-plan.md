@@ -174,7 +174,7 @@ Biscuit. B7 to B11 come last.
 
 - **2026-12-17: the setup page on the meet page, and the livery of a room.** The maintainer
   approved it. The changes:
-  - The meet page has "Set up a meeting" next to "Start a room". It shows `<MeetingSetup>` by
+  - The meet page has "Plan one" next to "Start now". It shows `<MeetingSetup>` by
     hand only. "Open the room" makes a new room on the demo relay, makes each new document of the
     setup in the room, and writes the setup with `openRoom`. A setup has up to 15 documents
     (`@maxDocuments`), because the relay keeps 16 documents in a room with its meeting.
@@ -195,7 +195,7 @@ Biscuit. B7 to B11 come last.
   - With the agent, `<MeetingSetup>` shows the conversation only, in one column. "Check the
     meeting" shows the summary and what the guest sees; "Change it by hand" shows the form.
     `@appearance` (`light`, `dark` or `auto`) sets the colours of the page.
-  - The start screen of the meet page has "Start a room", "Set up a meeting" and a box: "Or tell
+  - The start screen of the meet page has "Start now", "Plan one" and a box: "Or tell
     the agent about the meeting". A message in the box is the first answer to the agent.
 
 - **2026-12-19: a model-backed setup agent.** The maintainer approved it. The scripted agent

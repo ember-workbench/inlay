@@ -12,15 +12,29 @@ import type Owner from '@ember/owner'
 import { Button, Icon } from '@ember-joinery/ember'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { modifier } from 'ember-modifier'
-import { createDoc, openDoc, slideField } from '@inlay-ts/core'
+import { RecordHistory, createDoc, openDoc, records, slideField } from '@inlay-ts/core'
 import type { DocRecord, JsonObject, JsonValue, Records } from '@inlay-ts/core'
 import { FollowMachine, Slides } from '@inlay-ts/ember'
+import type { SlidesControls } from '@inlay-ts/ember'
 import { DEMO_MAP } from '../../demos/room.ts'
 import AppWindow from './app-window.gts'
-import { PLUS } from './icons.ts'
+import { DeckUndo } from './deck-undo.ts'
+import { focusOnce } from './focus-once.ts'
+import EmptyState, { pasteOf, pastedLines } from './empty-state.gts'
+import { PLUS, SLIDES } from './icons.ts'
 import DemoRoom from './room.gts'
 import { FormatToolbar, RichText } from './rich-text.gts'
-import { bullets, paragraph, RichTextState, writeRichText } from './rich-text-state.ts'
+import {
+  bullets,
+  copyRichText,
+  drawRichText,
+  paragraph,
+  RichTextState,
+  writeRichText,
+} from './rich-text-state.ts'
+import UndoMessage from './undo-message.gts'
+import { onUndoKey } from './undo-key.ts'
+import './slides-app.css'
 
 const SLIDES_ENGINES = ['yjs'] as const
 
@@ -37,8 +51,8 @@ const SAMPLE = [
     id: 'plan',
     title: 'Plan',
     body: [
-      paragraph('Follow a person: your deck then shows the slide of that person.'),
-      bullets('Click Follow under the slide', 'Choose a slide again to stop'),
+      paragraph('The initials on a small slide are the people who look at it.'),
+      bullets('Open the menu of a slide to copy, move or delete it', 'Drag a slide to move it'),
     ],
   },
   {
@@ -60,6 +74,19 @@ export function seedSlides(handle: DocHandle): void {
     writeRichText(handle, slideField(id), { type: 'doc', content: body })
   }
 }
+
+const EMPTY_BODY = { type: 'doc', content: [{ type: 'paragraph' }] }
+
+/** Draws the text of a slide, with no editor. */
+const richTextPicture = modifier(
+  (element: HTMLElement, [handle, field]: [handle: DocHandle, field: string]) =>
+    drawRichText(element, handle, field),
+)
+
+/** The focus goes to the title of a new slide, with its text selected. */
+const startInTitle = modifier((input: HTMLInputElement, [slide]: [string | undefined]) => {
+  if (focusOnce(input, slide)) input.select()
+})
 
 const titleOf = (slide: DocRecord) => (typeof slide['title'] === 'string' ? slide['title'] : '')
 
@@ -115,78 +142,188 @@ interface SlidesPaneArgs {
 
 export class SlidesPane extends Component<{ Args: SlidesPaneArgs }> {
   readonly follow = new FollowMachine()
-  readonly text = new RichTextState()
   readonly slides: Records
+  readonly history: RecordHistory
+  readonly text: RichTextState
+  readonly undoing: DeckUndo
   @tracked count: number
+  /** The title of the slide that this person deleted last, while its message shows. */
+  @tracked deleted: string | null = null
+  /** The id of the slide that this person added last: its title takes the focus. */
+  @tracked added: string | null = null
+  #deck: SlidesControls | null = null
+  /** The field of the slide that shows. */
+  #field = ''
 
   constructor(owner: Owner, args: SlidesPaneArgs) {
     super(owner, args)
-    this.slides = openDoc(args.handle, 'slides')
+    this.history = new RecordHistory(openDoc(args.handle, 'slides').map)
+    this.slides = records(this.history.map)
+    this.text = new RichTextState({ onEdit: () => this.undoing.textChanged() })
+    this.undoing = new DeckUndo(this.history, this.text)
     this.count = this.slides.children(null).length
-    registerDestructor(
-      this,
+    const stops = [
       this.slides.onChange(() => (this.count = this.slides.children(null).length)),
-    )
+      this.history.onChange(change => this.undoing.slidesChanged(change)),
+    ]
+    registerDestructor(this, () => stops.forEach(stop => stop()))
   }
 
   get status(): string {
     return this.count === 1 ? '1 slide' : `${this.count} slides`
   }
 
-  /** Adds a slide at the end, with a title and an empty body. */
-  addSlide = () => {
-    const ids = new Set(this.slides.all().map(slide => slide.id))
-    let number = this.slides.children(null).length + 1
-    while (ids.has(`slide-${number}`)) number++
-    const id = `slide-${number}`
-    const last = this.slides.children(null).at(-1)
-    this.slides.put({ id, title: `Slide ${number}` }, last ? { after: last.id } : {})
-    writeRichText(this.args.handle, slideField(id), {
-      type: 'doc',
-      content: [{ type: 'paragraph' }],
-    })
+  get empty(): boolean {
+    return this.count === 0
   }
 
-  rename = (slide: DocRecord, event: Event) => {
-    this.slides.patch(slide.id, { title: (event.target as HTMLInputElement).value })
+  takeDeck = (deck: SlidesControls) => (this.#deck = deck)
+
+  /** Puts a slide with an empty body at the end. The id is unique, so two people each keep theirs. */
+  #put(title: string): string {
+    const id = crypto.randomUUID()
+    this.slides.put({ id, title })
+    writeRichText(this.args.handle, slideField(id), EMPTY_BODY)
+    return id
   }
+
+  /** Adds a slide at the end, and shows it with its title selected: the person can type. */
+  addSlide = () => {
+    const id = this.history.step(() => this.#put(`Slide ${this.count + 1}`))
+    this.added = id
+    this.#deck?.choose(id)
+  }
+
+  /** In an empty deck, a pasted outline makes a slide of each line. */
+  paste = (event: ClipboardEvent) => {
+    const text = this.empty ? pasteOf(event) : null
+    if (text === null) return
+    event.preventDefault()
+    this.history.step(() => pastedLines(text).forEach(line => this.#put(line)))
+  }
+
+  /** Writes only the title, so a parallel move of the slide stays. */
+  rename = (slide: DocRecord, event: Event) => {
+    this.slides.setField(slide.id, 'title', (event.target as HTMLInputElement).value)
+  }
+
+  /** The id of a slide that this person added last, so its title takes the focus one time. */
+  addedOf = (slide: DocRecord) => (slide.id === this.added ? slide.id : undefined)
+
+  copyBody = (from: string, to: string) => copyRichText(this.args.handle, from, to)
+
+  showDeleted = (title: string) => (this.deleted = title)
+  endMessage = () => (this.deleted = null)
+
+  undo = () => {
+    this.undoing.undo()
+    this.endMessage()
+  }
+
+  /** The Undo of the message takes back the delete, also when the person typed after it. */
+  undoDelete = () => {
+    this.history.undo()
+    this.endMessage()
+  }
+
+  redo = () => this.undoing.redo()
+
+  keydown = (event: KeyboardEvent) => onUndoKey(event, this)
+
+  /** A different slide has a different editor: the text of the slide before it has no undo now. */
+  fieldShown = modifier((_: HTMLElement, [field]: [string]) => {
+    if (this.#field && this.#field !== field) this.undoing.opened()
+    this.#field = field
+  })
 
   <template>
     <AppWindow @app='Slides' @handle={{@handle}} @status={{this.status}}>
       <:toolbar>
-        <div class='demo-slides-tools'>
-          <Button @variant='ghost' @size='sm' {{on 'click' this.addSlide}}>
+        <div class='demo-slides-tools deck-tools'>
+          <Button class='deck-add' @variant='ghost' @size='sm' {{on 'click' this.addSlide}}>
             <Icon @icon={{PLUS}} @size={{16}} />
             New slide
           </Button>
-          <FormatToolbar @state={{this.text}} @label='Format of {{@name}}' />
+          {{#unless this.empty}}
+            <span class='deck-line' aria-hidden='true'></span>
+            <FormatToolbar
+              @state={{this.text}}
+              @label='Format of {{@name}}'
+              @undo={{this.undo}}
+              @redo={{this.redo}}
+            />
+          {{/unless}}
         </div>
       </:toolbar>
       <:default>
-        <Slides
-          class='demo-deck'
-          @slides={{this.slides}}
-          @label='Deck of {{@name}}'
-          @awareness={{@handle.awareness}}
-          @follow={{this.follow}}
-          @followControls={{@followControls}}
-          as |slide field|
+        <div
+          class='deck-app'
+          role='group'
+          aria-label='Slides of {{@name}}'
+          tabindex='-1'
+          {{on 'keydown' this.keydown}}
+          {{on 'paste' this.paste}}
         >
-          <div class='demo-slide' {{sharePointer @handle (if @pointer true false)}}>
-            <input
-              class='demo-slide-title'
-              aria-label='Slide title'
-              value={{titleOf slide}}
-              {{on 'input' (fn this.rename slide)}}
+          {{#if this.empty}}
+            <EmptyState
+              @icon={{SLIDES}}
+              @title='No slides yet'
+              @hint='Start with a title, or paste an outline to get a slide per line'
+              @action='New slide'
+              @onStart={{this.addSlide}}
             />
-            <RichText
-              @state={{this.text}}
-              @handle={{@handle}}
-              @field={{field}}
-              @label='Slide of {{@name}}'
+          {{else}}
+            <Slides
+              class='deck'
+              @slides={{this.slides}}
+              @label='Deck of {{@name}}'
+              @awareness={{@handle.awareness}}
+              @follow={{this.follow}}
+              @followControls={{@followControls}}
+              @history={{this.history}}
+              @copyBody={{this.copyBody}}
+              @onDelete={{this.showDeleted}}
+              @onReady={{this.takeDeck}}
+            >
+              <:thumbnail as |slide field title|>
+                <span class='deck-picture' aria-hidden='true'>
+                  <span class='deck-picture-title'>{{title}}</span>
+                  <span class='deck-picture-text' {{richTextPicture @handle field}}></span>
+                </span>
+              </:thumbnail>
+              <:default as |slide field|>
+                <div
+                  class='demo-slide deck-slide'
+                  {{sharePointer @handle (if @pointer true false)}}
+                  {{this.fieldShown field}}
+                >
+                  <input
+                    class='demo-slide-title'
+                    aria-label='Slide title'
+                    placeholder='Title'
+                    autocomplete='off'
+                    value={{titleOf slide}}
+                    {{startInTitle (this.addedOf slide)}}
+                    {{on 'input' (fn this.rename slide)}}
+                  />
+                  <RichText
+                    @state={{this.text}}
+                    @handle={{@handle}}
+                    @field={{field}}
+                    @label='Slide of {{@name}}'
+                  />
+                </div>
+              </:default>
+            </Slides>
+          {{/if}}
+          {{#if this.deleted}}
+            <UndoMessage
+              @what={{this.deleted}}
+              @onUndo={{this.undoDelete}}
+              @onEnd={{this.endMessage}}
             />
-          </div>
-        </Slides>
+          {{/if}}
+        </div>
       </:default>
     </AppWindow>
   </template>

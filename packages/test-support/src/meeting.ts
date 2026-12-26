@@ -16,6 +16,9 @@ async function pressed(query: Query): Promise<boolean> {
   return (await query.attribute('aria-pressed')) === 'true'
 }
 
+/** The groups of choices of the join screen. */
+type DeviceSection = 'microphone' | 'camera' | 'quality' | 'background'
+
 /**
  * `<Inlay::MeetingPrejoin>`: the camera and microphone check before a person joins. `state()` is
  * `asking`, `ready` or `blocked`.
@@ -29,22 +32,17 @@ export class MeetingPrejoinHarness extends InlayHarness {
 
   /** The background choices of the join screen: `Off` and the levels of the blur. */
   async backgrounds(): Promise<string[]> {
-    return (await this.elementBy(testId('inlay-meeting-prejoin-background')).texts()).map(oneLine)
+    return this.#names('background')
   }
 
-  /** The background choice that is on, or null. */
-  async background(): Promise<string | null> {
-    for (const choice of await this.elementBy(testId('inlay-meeting-prejoin-background')).all()) {
-      if ((await choice.attribute('data-state')) === 'on') return oneLine(await choice.text())
-    }
-    return null
+  /** The background choice that is on. */
+  async background(): Promise<string> {
+    return this.#chosen('background')
   }
 
   /** Chooses the background `name`. */
   async chooseBackground(name: string): Promise<void> {
-    const choices = this.elementBy(testId('inlay-meeting-prejoin-background'))
-    const names = (await choices.texts()).map(oneLine)
-    await choices.nth(names.indexOf(name)).click()
+    await this.#choose('background', name)
   }
 
   /** The note of the blur (it starts, or it did not start), or null. */
@@ -52,7 +50,7 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-background-note')))
   }
 
-  /** Clicks the place of the preview, which asks the browser for the camera again. */
+  /** Clicks "Try the camera again", which asks the browser for the camera again. */
   async askAgain(): Promise<void> {
     await this.elementBy(testId('inlay-meeting-ask-again')).click()
   }
@@ -67,14 +65,14 @@ export class MeetingPrejoinHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-name-problem')))
   }
 
-  /** The labels of the cameras in the picker. */
+  /** The labels of the cameras in the menu. */
   async cameras(): Promise<string[]> {
-    return (await this.elementBy(testId('inlay-meeting-camera-option')).texts()).map(oneLine)
+    return this.#names('camera')
   }
 
-  /** The labels of the microphones in the picker. */
+  /** The labels of the microphones in the menu. */
   async microphones(): Promise<string[]> {
-    return (await this.elementBy(testId('inlay-meeting-microphone-option')).texts()).map(oneLine)
+    return this.#names('microphone')
   }
 
   /** The label of the chosen camera. */
@@ -94,25 +92,86 @@ export class MeetingPrejoinHarness extends InlayHarness {
 
   /** Chooses the picture quality `label`, for example `1080p`. */
   async chooseQuality(label: string): Promise<void> {
-    await this.elementBy(testId('inlay-meeting-quality')).selectOption(label)
-  }
-
-  async #chosen(picker: 'camera' | 'microphone' | 'quality'): Promise<string> {
-    const [value] = await this.elementBy(testId(`inlay-meeting-${picker}`)).selectedOptions()
-    const options = this.elementBy(testId(`inlay-meeting-${picker}-option`))
-    const values = await options.map(option => option.attribute('value'))
-    const labels = await options.texts()
-    return oneLine(labels[values.indexOf(value ?? null)] ?? '')
+    await this.#choose('quality', label)
   }
 
   /** Chooses the camera `label`. */
   async chooseCamera(label: string): Promise<void> {
-    await this.elementBy(testId('inlay-meeting-camera')).selectOption(label)
+    await this.#choose('camera', label)
   }
 
   /** Chooses the microphone `label`. */
   async chooseMicrophone(label: string): Promise<void> {
-    await this.elementBy(testId('inlay-meeting-microphone')).selectOption(label)
+    await this.#choose('microphone', label)
+  }
+
+  async #chosen(section: DeviceSection): Promise<string> {
+    const choices = this.elementBy(testId('inlay-meeting-prejoin-choices'))
+    return (await choices.attribute(`data-${section}`)) ?? ''
+  }
+
+  /** The rows of the open menu. The menu is in the top layer, out of the host. */
+  #rows() {
+    return InlayHarness.at(this._env, testId('inlay-meeting-prejoin-choice')).self
+  }
+
+  /** Opens the menu that has `section`: a phone has one menu, and a computer has three. */
+  async #open(section: DeviceSection): Promise<void> {
+    const controls = this.elementBy(testId('inlay-meeting-prejoin-devices'))
+    const ids = await controls.map(control =>
+      control.attribute('data-test-inlay-meeting-prejoin-devices'),
+    )
+    const own = ids.indexOf(section === 'quality' ? 'camera' : section)
+    await controls.nth(own === -1 ? 0 : own).click()
+  }
+
+  /** The names of the choices of `section`, and their places in the menu. */
+  async #section(section: DeviceSection): Promise<{ name: string; index: number }[]> {
+    const rows = this.#rows()
+    const sections = await rows.map(row => row.attribute('data-section'))
+    const names = (await rows.texts()).map(oneLine)
+    return names
+      .map((name, index) => ({ name, index }))
+      .filter(({ index }) => sections[index] === section)
+  }
+
+  async #names(section: DeviceSection): Promise<string[]> {
+    await this.#open(section)
+    const names = (await this.#section(section)).map(({ name }) => name)
+    await this.#rows().first().press('Escape')
+    return names
+  }
+
+  async #choose(section: DeviceSection, name: string): Promise<void> {
+    await this.#open(section)
+    const row = (await this.#section(section)).find(one => one.name === name)
+    if (!row) throw new Error(`The menu has no choice "${name}".`)
+    await this.#rows().nth(row.index).click()
+  }
+
+  /** The initials in place of the picture, or null when the picture shows. */
+  async face(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-face')))
+  }
+
+  /** The heading: the title of the meeting, or a text of the host without a meeting. */
+  async heading(): Promise<string> {
+    return oneLine(await this.elementBy(role('heading')).text())
+  }
+
+  /** The text of the name field. */
+  async name(): Promise<string> {
+    return this.elementBy(testId('inlay-meeting-name')).inputValue()
+  }
+
+  /** The line below the heading, or null. */
+  async note(): Promise<string | null> {
+    return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-note')))
+  }
+
+  /** The text of the Join button. */
+  async joinText(): Promise<string> {
+    return oneLine(await this.elementBy(testId('inlay-meeting-join')).text())
   }
 
   /** The id of the track that the preview shows, or null when it shows none. */
@@ -157,19 +216,12 @@ export class MeetingPrejoinHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-name')).press(key)
   }
 
-  /** True when the title of the meeting is in a row above the preview, not beside it. */
-  async titleIsAbove(): Promise<boolean> {
-    const title = await this.elementBy(testId('inlay-meeting-prejoin-title')).boundingBox()
-    const preview = await this.elementBy(testId('inlay-meeting-prejoin-preview')).boundingBox()
-    return title.y + title.height <= preview.y
-  }
-
-  /** The title of the meeting above the check, or null without a meeting. */
+  /** The title of the meeting, or null without a meeting. */
   async meetingTitle(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-title')))
   }
 
-  /** The time of the meeting above the check, or null. */
+  /** The time of the meeting, or null. */
   async meetingWhen(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-prejoin-when')))
   }
@@ -697,6 +749,11 @@ export class MeetingPanelHarness extends InlayHarness {
     await this.elementBy(testId('inlay-meeting-chat-input')).fill(text)
   }
 
+  /** The name of the send control. It is an icon, so the name is not in its text. */
+  async sendName(): Promise<string> {
+    return (await this.elementBy(testId('inlay-meeting-chat-send')).attribute('aria-label')) ?? ''
+  }
+
   /** Types `text` and sends it with the send button. */
   async send(text: string): Promise<void> {
     await this.type(text)
@@ -822,16 +879,30 @@ export class MeetingPanelHarness extends InlayHarness {
     await this.elementBy(role('checkbox', { name: title })).click()
   }
 
+  /**
+   * Does the action `name` of the row of `title`. A device with no pointer has no buttons in the
+   * row, but one menu.
+   */
+  async #agendaAction(title: string, name: string): Promise<void> {
+    const button = this.elementBy(role('button', { name }))
+    if ((await button.count()) > 0) return button.click()
+    const titles = await this.elementBy(testId('inlay-meeting-agenda-title')).texts()
+    await this.elementBy(testId('inlay-meeting-agenda-menu'))
+      .nth(titles.map(oneLine).indexOf(title))
+      .click()
+    await InlayHarness.at(this._env, role('menuitem', { name })).self.click()
+  }
+
   async remove(title: string): Promise<void> {
-    await this.elementBy(role('button', { name: `Remove ${title}` })).click()
+    await this.#agendaAction(title, `Remove ${title}`)
   }
 
   async moveUp(title: string): Promise<void> {
-    await this.elementBy(role('button', { name: `Move ${title} up` })).click()
+    await this.#agendaAction(title, `Move ${title} up`)
   }
 
   async moveDown(title: string): Promise<void> {
-    await this.elementBy(role('button', { name: `Move ${title} down` })).click()
+    await this.#agendaAction(title, `Move ${title} down`)
   }
 
   // The documents (WI-B4).
@@ -905,7 +976,7 @@ export class MeetingHeaderHarness extends InlayHarness {
     return textOrNull(this.elementBy(testId('inlay-meeting-title')))
   }
 
-  /** For example `Thursday 14 January · 10:00 to 10:45 AM Eastern`. */
+  /** For example `Thu Jan 14, 10:00 to 10:45 AM Eastern`. */
   async when(): Promise<string | null> {
     return textOrNull(this.elementBy(testId('inlay-meeting-when')))
   }

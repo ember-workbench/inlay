@@ -16,6 +16,10 @@ it('the card shows what the user draws and deletes, to the user and to the other
     await ben.locator('canvas').click()
     await expect(venue(ben)).toContainText('you edit it', { timeout: 1000 })
   }).toPass()
+  // The chip says its state in its name, so it has no pressed state.
+  await expect(ana.getByRole('button', { name: 'Follow Ben', exact: true })).not.toHaveAttribute(
+    'aria-pressed',
+  )
   // A new tool ends the edit, and Select with a click starts it again.
   await ben.getByRole('button', { name: 'Line' }).click()
   await expect(venue(ben)).not.toContainText('edit')

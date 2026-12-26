@@ -61,7 +61,7 @@ async function expectStacked(setup: SetupPage, regions: string[]): Promise<void>
 }
 
 /** The regions of the form, by hand. */
-const REGIONS = ['This meeting', 'Livery', 'What the guest sees', 'The theme file']
+const REGIONS = ['This meeting', 'What people see when they open the link', 'Look']
 
 /** The conversation, the check step and the form each fit a phone. */
 async function expectEachStepFits(page: Page, setup: SetupPage): Promise<void> {
@@ -70,7 +70,7 @@ async function expectEachStepFits(page: Page, setup: SetupPage): Promise<void> {
   expect(await sideScroll(page)).toBe(0)
 
   await setup.root.getByRole('button', { name: 'Check the meeting' }).click()
-  await expectStacked(setup, ['Check the meeting', 'What the guest sees'])
+  await expectStacked(setup, ['Check the meeting', 'What people see when they open the link'])
   expect(await cutOff(page, '[data-test-inlay-meeting-setup]')).toEqual([])
   expect(await sideScroll(page)).toBe(0)
 

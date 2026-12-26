@@ -75,8 +75,8 @@ export default defineDesign<MeetMachine>({
   create: () => new MeetMachine(),
   events: {
     'The room': {
-      startRoom: { say: 'A click on Start a room, or on Start a new room' },
-      setUp: { say: 'A click on Set up a meeting' },
+      startRoom: { say: 'A click on Start now, or on Start a new meeting' },
+      setUp: { say: 'A click on Plan one' },
       closeSetup: { say: 'A click on Back, on the setup page' },
       openSetupRoom: {
         say: 'A click on Open the room, on the setup page',
@@ -108,8 +108,8 @@ export default defineDesign<MeetMachine>({
       closeShareSheet: { say: 'A click on Go to the room, or on Close' },
     },
     'The join screen': {
-      join: { say: 'A click on Join now', args: ['Dara Park'] },
-      joinAgain: { say: 'A click on Join again' },
+      join: { say: 'A click on Join', args: ['Dara Park'] },
+      joinAgain: { say: 'A click on Join again, or on Open beside a document of the meeting' },
       tryAgain: { say: 'A click on Try again, on the screen of a full meeting' },
     },
     'The call controls': {
@@ -145,6 +145,7 @@ export default defineDesign<MeetMachine>({
       react: { say: 'A click on a reaction', args: ['clap'] },
       toggleStart: { say: 'A click on New document' },
       toggleMore: { say: 'A click on More' },
+      toggleDevices: { say: 'A click on Devices and background, in the More menu of a phone' },
       closeMenu: { say: 'A click out of the open menu' },
       toggleHand: { say: 'A click on Hand' },
     },
@@ -172,6 +173,8 @@ export default defineDesign<MeetMachine>({
       confirmTakeOver: { say: 'A click on "Present <title>", in the take-over question' },
       cancelTakeOver: { say: 'A click on Cancel, in the take-over question' },
       retryStageDocument: { say: 'A click on Retry, on the stage' },
+      lookAround: { say: 'A click on Look around, on the stage' },
+      comeBack: { say: 'A click on "Back to the presentation"' },
     },
     'The browser': {
       microphoneReady: { say: 'The browser gave the microphone' },
@@ -259,7 +262,7 @@ export default defineDesign<MeetMachine>({
   watch: {
     Screen: m =>
       m.matches(Page.Home)
-        ? 'Start a room'
+        ? 'Start now'
         : m.matches(Page.Setup)
           ? 'The setup page'
           : m.matches(Page.Check)
@@ -267,7 +270,7 @@ export default defineDesign<MeetMachine>({
             : m.matches(Page.Left) || m.matches(Page.Unavailable)
               ? 'You left, or the call is not available'
               : m.matches(Page.Full)
-                ? 'This meeting is full'
+                ? 'Four people are in this room'
                 : `The call, in the ${m.mode.value} mode`,
     People: m => String(m.people),
     Tiles: m =>
@@ -293,7 +296,9 @@ export default defineDesign<MeetMachine>({
             ? 'The options of the call, at the More control'
             : m.matches(Menu.Present)
               ? 'Present to the meeting, at the Present control'
-              : 'No menu',
+              : m.matches(Menu.Devices)
+                ? 'The devices and the background, above the controls'
+                : 'No menu',
     Presenter: m =>
       m.matches(Presentation.None)
         ? 'Nobody presents'

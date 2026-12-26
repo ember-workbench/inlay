@@ -8,6 +8,7 @@
 import type { Kind } from './kinds'
 import { DEFAULT_LIVERY, hexColour, proposeLivery } from './livery'
 import type { Livery } from './livery'
+import { browserZone, isTimeZone } from './zones'
 
 export { publicSiteAddress } from './site-address'
 
@@ -28,7 +29,10 @@ export const SETUP_DOCUMENT_KINDS: readonly SetupDocumentKind[] = [
   'whiteboard',
 ]
 
-/** The time zones of the setup page. `short` is the name in the time texts. */
+/**
+ * The time zones that a person says in one word ("Eastern"), and that the tool of the model has.
+ * The setup page has each zone of the browser (`timeZones`).
+ */
 export const SETUP_ZONES: readonly { zone: string; label: string; short: string }[] = [
   { zone: 'America/New_York', label: 'Eastern (New York)', short: 'Eastern' },
   { zone: 'America/Chicago', label: 'Central (Chicago)', short: 'Central' },
@@ -189,24 +193,10 @@ function minutes(value: unknown, least: number): number {
   throw new AgentProtocolError(`The minutes are not a whole number from ${least} to 480.`)
 }
 
+// The host, the draft and the changes of the model have any zone that Intl knows, for example
+// America/Edmonton: the setup page has them all.
 function zone(value: unknown): string {
-  if (typeof value === 'string' && SETUP_ZONES.some(entry => entry.zone === value)) return value
-  throw new AgentProtocolError(
-    `The zone is not one of ${SETUP_ZONES.map(entry => entry.zone).join(', ')}.`,
-  )
-}
-
-// The host and the draft have the zone of the browser, for example America/Toronto: any zone that
-// Intl knows. Only the changes of the model keep to SETUP_ZONES.
-function anyZone(value: unknown): string {
-  if (typeof value === 'string' && value !== '') {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: value })
-      return value
-    } catch {
-      // Not a zone: the error below.
-    }
-  }
+  if (typeof value === 'string' && isTimeZone(value)) return value
   throw new AgentProtocolError('The zone is not a time zone, for example America/New_York.')
 }
 
@@ -291,7 +281,7 @@ export function parseAgentDraft(value: unknown): AgentDraft {
     date: orEmpty(fields['date'], value => date(value, 'date')),
     start: orEmpty(fields['start'], start),
     minutes: minutes(fields['minutes'], 5),
-    zone: anyZone(fields['zone']),
+    zone: zone(fields['zone']),
     agenda: list(fields['agenda'] ?? [], 'agenda', AGENT_LIMITS.items).map(agendaItem),
     documents: list(fields['documents'] ?? [], 'documents', AGENT_LIMITS.items).map(document),
     livery: draftLivery(livery),
@@ -347,7 +337,7 @@ export function parseAgentTurn(value: unknown): AgentTurn {
     images: turnImages(fields['images'] ?? []),
     draft: parseAgentDraft(fields['draft']),
     today,
-    zone: anyZone(fields['zone']),
+    zone: zone(fields['zone']),
     library: list(fields['library'] ?? [], 'library', 200).map(libraryDocument),
   }
 }
@@ -436,7 +426,7 @@ export function emptyAgentDraft(): AgentDraft {
     date: '',
     start: '',
     minutes: 30,
-    zone: 'America/New_York',
+    zone: browserZone(),
     agenda: [],
     documents: [],
     livery: {

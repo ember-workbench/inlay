@@ -44,12 +44,29 @@ export interface MeetingTexts {
   microphoneNumber: string
   noDevice: string
   preview: string
+  /** For a screen reader, with the camera off. */
   cameraIsOff: string
+  /** Below the initials, with the camera off. */
+  seenByOthers: string
   asking: string
+  /** The browser or the person said no to the camera. */
   blocked: string
-  /** The control in the place of the preview, when the browser gave no camera. */
+  /** Where to click in a computer. */
+  blockedHelp: string
+  /** Where to tap on a phone. */
+  blockedHelpPhone: string
+  /** No camera and no microphone answered. */
+  noDevices: string
+  noDevicesHelp: string
+  /** The control that asks the browser again. */
   askAgain: string
   join: string
+  /** Join, when the browser gave no camera. */
+  joinWithout: string
+  /** The one control of the devices on a phone. */
+  devices: string
+  /** The control of the background. `{value}`: `off`, `light` or `strong`. */
+  backgroundNow: string
   // The call view.
   people: string
   controls: string
@@ -129,6 +146,10 @@ export interface MeetingTexts {
   noAgenda: string
   newItem: string
   addItem: string
+  /** The text in the empty field of a new agenda item. */
+  newItemHint: string
+  /** The menu of an agenda item, on a device with no pointer. `{title}`: the title of the item. */
+  itemMenu: string
   /** `{title}`: the title of the item. */
   removeItem: string
   /** The setup page. `{title}`: the title of the agenda item. */
@@ -237,10 +258,19 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   noDevice: 'None',
   preview: 'Your camera',
   cameraIsOff: 'Your camera is off.',
+  seenByOthers: 'This is how others see you',
   asking: 'Asking for the camera and the microphone.',
-  blocked: 'The browser gives no camera or microphone. You can join without them.',
-  askAgain: 'Turn on the camera and the microphone',
-  join: 'Join now',
+  blocked: 'Your browser is blocking the camera',
+  blockedHelp:
+    'Choose the camera icon in the address bar, then Allow. You can also join without it.',
+  blockedHelpPhone: 'Tap the icon beside the address, then allow the camera and microphone.',
+  noDevices: 'No camera or microphone answers',
+  noDevicesHelp: 'Connect one, or close the app that uses it. You can also join without it.',
+  askAgain: 'Try the camera again',
+  join: 'Join',
+  joinWithout: 'Join without a camera',
+  devices: 'Devices and background',
+  backgroundNow: 'Background {value}',
   people: 'People in the meeting',
   controls: 'Meeting controls',
   mute: 'Mute microphone',
@@ -306,6 +336,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   noAgenda: 'The agenda is empty.',
   newItem: 'New agenda item',
   addItem: 'Add',
+  newItemHint: 'Add an item',
+  itemMenu: 'Actions for {title}',
   removeItem: 'Remove {title}',
   removeAgendaItem: 'Remove the agenda item {title}',
   removeDocument: 'Remove the document {title}',
@@ -387,9 +419,13 @@ export type CallStatus = 'lobby' | 'joining' | 'connected' | 'reconnecting' | 'l
 const STATES: readonly string[] = ['lobby', 'joining', 'connected', 'reconnecting', 'left']
 const isStatus = (value: string): value is CallStatus => STATES.includes(value)
 
-/** `full` when the mesh is full, else the state of the call. An unknown state is `joining`. */
+/**
+ * `full` when the mesh has no place for this person, else the state of the call. An unknown state
+ * is `joining`. The mesh is full for each person when one too many comes: a person who is
+ * connected to an other one is in the call, and stays.
+ */
 export function callStatus(call: CallLike): CallStatus {
-  if (call.full) return 'full'
+  if (call.full && !call.peers.some(({ state }) => state === 'connected')) return 'full'
   const value = call.state.value
   return isStatus(value) ? value : 'joining'
 }
@@ -409,7 +445,12 @@ export interface CallTile {
 /** The tile of the user, then one tile for each other peer, in the order of the call. */
 export function callTiles(
   call: CallLike,
-  options: { name: string; nameOf?: ((peer: string) => string) | undefined },
+  options: {
+    name: string
+    nameOf?: ((peer: string) => string) | undefined
+    /** What an other person says about their camera: `false` gives a tile with no picture. */
+    mediaOf?: ((peer: string) => { camera?: boolean | undefined } | undefined) | undefined
+  },
 ): CallTile[] {
   const camera = call.local('video')
   const tiles: CallTile[] = [
@@ -432,7 +473,10 @@ export function callTiles(
     return tile
   }
   for (const { peer } of call.peers) tileOf(peer)
-  for (const { peer, kind, track } of call.remoteTracks) tileOf(peer)[kind] = track
+  for (const { peer, kind, track } of call.remoteTracks) {
+    if (kind === 'video' && options.mediaOf?.(peer)?.camera === false) continue
+    tileOf(peer)[kind] = track
+  }
   return tiles
 }
 

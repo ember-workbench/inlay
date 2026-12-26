@@ -31,7 +31,7 @@ it('a meeting set up by hand opens a room with its title, time, agenda, document
   await setup.field('Date').fill('2027-03-02')
   await setup.field('Start').fill('14:30')
   await setup.field('Length').selectOption({ label: '60 minutes' })
-  await setup.field('Time zone').selectOption({ label: 'Mountain (Denver)' })
+  await setup.chooseZone('Denver')
   for (const item of ['Minutes of the last meeting', 'Budget', 'Questions']) {
     await setup.field('New agenda item').fill(item)
     await setup.field('New agenda item').press('Enter')
@@ -39,8 +39,9 @@ it('a meeting set up by hand opens a room with its title, time, agenda, document
   await setup.field('Kind of the new document').selectOption({ label: 'Slides' })
   await setup.field('Title of the new document').fill('Budget deck')
   await setup.field('Title of the new document').press('Enter')
+  await setup.openLook()
   await setup.field('Brand name').fill('Acme Legal')
-  await setup.field('Paste hex codes').fill('#1e3a5f #fbf8f3')
+  await setup.field('Hex codes').fill('#1e3a5f #fbf8f3')
   await setup.livery.getByRole('button', { name: 'Use these' }).click()
   await setup.field('Video tile').fill('#ece6da')
   await setup.field('Corners').selectOption({ label: 'Round, 14 px' })
@@ -55,7 +56,7 @@ it('a meeting set up by hand opens a room with its title, time, agenda, document
   const room = roomOf(page)
   await expect(room).toBeVisible()
   await expect(room.getByRole('heading', { name: 'Board review' })).toBeVisible()
-  await expectLine(test(room, 'inlay-meeting-when'), 'Tuesday 2 March · 2:30 to 3:30 PM Mountain')
+  await expectLine(test(room, 'inlay-meeting-when'), 'Tue Mar 2, 2:30 to 3:30 PM Mountain')
   await expectLine(test(room, 'inlay-meeting-brand'), 'Acme Legal')
 
   // The agenda, with the minutes of each item and the total.
@@ -120,10 +121,7 @@ it('a meeting from the agent opens a room with the linked documents and the drop
 
   const room = roomOf(page)
   await expect(room.getByRole('heading', { name: 'Q1 planning' })).toBeVisible()
-  await expectLine(
-    test(room, 'inlay-meeting-when'),
-    'Thursday 14 January · 10:00 to 10:45 AM Eastern',
-  )
+  await expectLine(test(room, 'inlay-meeting-when'), 'Thu Jan 14, 10:00 to 10:45 AM Eastern')
   await expectLine(test(room, 'inlay-meeting-brand'), 'Tidewater Clinic')
   const agenda = room.getByRole('tabpanel', { name: 'Agenda' })
   await expect(agenda).toContainText('4 items · 45 min')

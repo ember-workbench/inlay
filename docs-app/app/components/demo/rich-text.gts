@@ -82,7 +82,15 @@ const BLOCKS = [
 const pressed = (on: boolean) => (on ? 'true' : 'false')
 
 /** The formatting toolbar of a rich text field: undo, the block style, marks and lists. */
-export const FormatToolbar: TOC<{ Args: { state: RichTextState; label: string } }> = <template>
+export const FormatToolbar: TOC<{
+  Args: {
+    state: RichTextState
+    label: string
+    /** What Undo and Redo do. The default is the undo of the text. */
+    undo?: () => unknown
+    redo?: () => unknown
+  }
+}> = <template>
   <Toolbar
     class='demo-format-toolbar'
     @size='sm'
@@ -97,7 +105,7 @@ export const FormatToolbar: TOC<{ Args: { state: RichTextState; label: string } 
         aria-label='Undo'
         title='Undo your last change'
         {{t.item}}
-        {{on 'click' @state.undo}}
+        {{on 'click' (if @undo @undo @state.undo)}}
       ><Icon @icon={{UNDO}} @size={{16}} /></Button>
       <Button
         @variant='ghost'
@@ -105,7 +113,7 @@ export const FormatToolbar: TOC<{ Args: { state: RichTextState; label: string } 
         aria-label='Redo'
         title='Redo'
         {{t.item}}
-        {{on 'click' @state.redo}}
+        {{on 'click' (if @redo @redo @state.redo)}}
       ><Icon @icon={{REDO}} @size={{16}} /></Button>
     </t.Group>
     <t.Separator />

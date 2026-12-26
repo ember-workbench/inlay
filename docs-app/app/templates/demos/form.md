@@ -5,7 +5,10 @@ Two people fill in one form. Each pane is one person: Ana has the first pane, an
 ## Try it in this page
 
 1. Type an answer in the form of Ana.
-2. The answer shows in the form of Ben.
+2. The answer shows in the form of Ben. The box has the colour and the name of Ana while she is in it.
+3. The line below the title tells how many questions have an answer.
+4. Click **Edit questions**. Change the text or the type of a question, add a question, or delete one. The message after a delete has **Undo**.
+5. Click **Fill in** to see the form.
 
 ## Try it with a second person
 

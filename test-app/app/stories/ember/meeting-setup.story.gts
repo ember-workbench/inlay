@@ -7,11 +7,5 @@ const { draft, agent } = designSetup('default')
 export const story = { name: 'Inlay/Meeting/Setup' }
 
 export const template = <template>
-  <MeetingSetup
-    @draft={{draft}}
-    @agent={{agent}}
-    @library={{SETUP_LIBRARY}}
-    @sample="default"
-    @hostName="Ana Lima"
-  />
+  <MeetingSetup @draft={{draft}} @agent={{agent}} @library={{SETUP_LIBRARY}} @sample="default" />
 </template>

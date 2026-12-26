@@ -1,11 +1,13 @@
 # Code demo
 
-Two people edit one code file. Each pane is one person: Ana has the first pane, and Ben has the second pane. The code demo uses the Yjs engine.
+Two people edit the files of one code document. Each pane is one person: Ana has the first pane, and Ben has the second pane. The code demo uses the Yjs engine.
 
 ## Try it in this page
 
 1. Type in the editor of Ana.
-2. The text and the cursor of Ana show in the editor of Ben.
+2. The text and the cursor of Ana show in the editor of Ben, with her name while she types.
+3. Click the tab `math.js`. The tab shows the initial of each person who is in the file.
+4. Click **New file** (the plus) to add a file, then type its name. Double-click a tab, or press F2 on it, to change the name.
 
 ## Try it with a second person
 

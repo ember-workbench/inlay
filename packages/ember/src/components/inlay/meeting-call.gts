@@ -9,7 +9,7 @@ import type { IconNode } from '@ember-joinery/ember/components/icon'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import type { TOC } from '@ember/component/template-only'
-import { Alert, Badge, Button, DropdownMenu, Icon, Toggle, Tooltip } from '@ember-joinery/ember'
+import { Alert, Button, DropdownMenu, Icon, Toggle, Tooltip } from '@ember-joinery/ember'
 import type { DropdownMenuBlockParams } from '@ember-joinery/ember'
 import { createTranscriber, transcriberAudio, TRANSCRIPT_LIMIT } from '@inlay-ts/core'
 import type {
@@ -115,11 +115,18 @@ export interface MeetingCallSignature {
      */
     fill?: boolean | undefined
     /**
-     * The colour of the initials of an other person, for example the colour of the user in the
-     * presence of the document. Without one, the person gets a colour of `AVATAR_COLOURS` in the
-     * order of the call. The user has the accent of the livery.
+     * The colour of the initials of a person, for example `Meeting.colourOf`. The id is `local`
+     * for the user, else the peer id. Without one, an other person gets a colour of
+     * `AVATAR_COLOURS` in the order of the call, and the user has the accent of the livery.
      */
     colourOf?: ((id: string) => string | undefined) | undefined
+    /**
+     * What an other person says about their camera and their microphone. A received track never
+     * says that it is off, so a camera that is off is a black picture. With this, the tile of the
+     * person has the initials, and the caption has the mark of a microphone that is off. Without
+     * it, or for a person who says nothing, the view shows the track.
+     */
+    mediaOf?: ((peer: string) => PeerMedia | undefined) | undefined
     /**
      * The layout: `grid` (the default) or `speaker`. The view follows each change of it. The
      * layout control of the person wins until the next change.
@@ -153,7 +160,8 @@ export interface MeetingCallSignature {
     videoEffect?: VideoEffect | undefined
     /**
      * The tile of the person who presents a document: `local` for the user, else the peer id.
-     * The tile has a frame in the primary colour and the mark "Presenting" (`presentingMark`).
+     * The tile has a frame in `--inlay-meeting-presenter` (the primary colour without it) and the
+     * mark "Presenting" after the name (`presentingMark`).
      */
     presenter?: string | undefined
     /** Called after the user leaves the call. */
@@ -185,8 +193,33 @@ export interface MeetingCallSignature {
   Blocks: {
     /** The controls of the host, in place of the standard controls. */
     controls?: [controls: MeetingCallControls]
+    /** The look of one notice of the call, in place of the standard one. Each notice gets it. */
+    notice?: [notice: MeetingCallNotice]
   }
   Element: HTMLElement
+}
+
+/** What a notice of the call is about. `transcribing` says that the words go into the transcript. */
+export type MeetingCallNoticeKind =
+  | 'joining'
+  | 'reconnecting'
+  | 'left'
+  | 'full'
+  | 'share'
+  | 'device'
+  | 'effect'
+  | 'transcript'
+  | 'transcribing'
+
+/** What the `notice` block gets: one notice of the call. */
+export interface MeetingCallNotice {
+  readonly kind: MeetingCallNoticeKind
+  /** The text of the notice, from `@texts`. */
+  readonly text: string
+  /** True for a fault: the element needs the role `alert`. Else the role is `status`. */
+  readonly alert: boolean
+  /** Tries again, for a notice that has a second try. */
+  readonly retry: (() => void) | undefined
 }
 
 /** What the `controls` block gets: the state of each control, and what changes it. */
@@ -223,10 +256,28 @@ export interface MeetingCallControls {
   leave: () => void
 }
 
+/** What a person sends about their devices. `false`: off, or not there. */
+export interface PeerMedia {
+  camera?: boolean | undefined
+  microphone?: boolean | undefined
+}
+
 /** A mark of a host on a tile. The symbol is decoration: a screen reader says the label. */
 export interface MeetingCallMark {
   symbol: string
   label: string
+  /** A drawing in place of the symbol. */
+  icon?: IconNode | undefined
+  /** A short text beside the symbol, for example `Hand up`. */
+  text?: string | undefined
+}
+
+/** One choice of a host app in a device menu, for example the picture quality. */
+export interface DeviceMenuChoice {
+  heading: string
+  options: readonly { id: string; label: string }[]
+  value: string
+  choose: (id: string) => void
 }
 
 /** The background choices of a menu: no effect, or a level of the blur. */
@@ -479,11 +530,11 @@ const TILE_CSS =
   "[data-inlay-meeting-tile-actions] button::after{content:'';position:absolute;" +
   'inset:min(0px,(100% - 2.75rem) / 2)}}' +
   // On a small tile the name needs the space of the host badge: a screen reader reads it still.
-  '@container (max-width:9rem){[data-inlay-meeting-host]{position:absolute;width:1px;height:1px;' +
+  '@container (max-width:9rem){[data-inlay-meeting-host],[data-inlay-meeting-presenting]{position:absolute;width:1px;height:1px;' +
   'overflow:hidden;clip-path:inset(50%)}}'
 // The rows of each menu of the call are 44 px high. Joinery gives a menu the width of its button:
 // these menus have the width of their longest row.
-const MENU_CSS =
+export const MENU_CSS =
   '[data-inlay-meeting-menu]{width:max-content;min-width:16.5rem;' +
   'max-width:min(20rem,calc(100vw - 1rem));padding:0.375rem;border-radius:0.75rem}' +
   "[data-inlay-meeting-menu='choices']{min-width:13.25rem}" +
@@ -504,7 +555,7 @@ const MENU_CSS =
 const DEVICE_MENU_STYLE = htmlSafe('width: 18.75rem')
 const NOW_STYLE = htmlSafe('margin-inline-start: auto; font-weight: 400; opacity: 0.75')
 
-// The marks at the top of a tile: the presenter, a poor connection and the marks of the host app.
+// The marks at the top of a tile: a poor connection and the marks of the host app.
 // They are at the start side, so the actions have the end side.
 const MARKS_STYLE = htmlSafe(
   `position: absolute; inset-inline-start: var(--inlay-meeting-mark-inset, ${CAPTION_INSET}); ` +
@@ -514,6 +565,13 @@ const MARKS_STYLE = htmlSafe(
 const MARK_STYLE = htmlSafe(
   'display: grid; place-items: center; min-width: 1.625rem; height: 1.375rem; ' +
     'font-size: 0.8125rem; line-height: 1; border-radius: 999px; color: #ffffff; ' +
+    `background: ${ON_TILE}; box-shadow: ${ON_TILE_EDGE}`,
+)
+
+/** A mark with a text beside its symbol. */
+const MARK_TEXT_STYLE = htmlSafe(
+  'display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.5rem; ' +
+    'font-size: 0.8125rem; line-height: 1.125rem; border-radius: 0.375rem; color: #ffffff; ' +
     `background: ${ON_TILE}; box-shadow: ${ON_TILE_EDGE}`,
 )
 
@@ -604,25 +662,14 @@ const SMALL_TILES = htmlSafe(
 )
 
 /** The frame of the tile of the person who presents. */
-const PRESENTING_FRAME = '; outline: 2px solid var(--primary); outline-offset: -2px'
+const PRESENTING_FRAME =
+  '; outline: 2px solid var(--inlay-meeting-presenter, var(--primary)); outline-offset: -2px'
 const PRESENTING_TILE_STYLE = htmlSafe(`${TILE_STYLE.toString()}${PRESENTING_FRAME}`)
 const PRESENTING_FILL_TILE_STYLE = htmlSafe(`${FILL_TILE_STYLE.toString()}${PRESENTING_FRAME}`)
-// A host with small tiles sets `--inlay-meeting-mark-inset`, `-padding` and `-size`.
-const PRESENTING_MARK_STYLE = htmlSafe(
-  'height: auto; border: 0; padding: var(--inlay-meeting-mark-padding, 0.1875rem 0.5rem); ' +
-    'border-radius: 999px; font-size: var(--inlay-meeting-mark-size, 0.75rem); ' +
-    'font-weight: 700; line-height: 1rem',
-)
 
 /** The marks at the top of a tile. */
 const TileMarks = <template>
-  <span style={{MARKS_STYLE}}>
-    {{#if @tile.presenting}}
-      <Badge
-        data-test-inlay-meeting-tile-presenting
-        style={{PRESENTING_MARK_STYLE}}
-      >{{@texts.presentingMark}}</Badge>
-    {{/if}}
+  <span data-inlay-meeting-tile-marks style={{MARKS_STYLE}}>
     {{#if @tile.quality}}
       <span
         data-test-inlay-meeting-tile-quality
@@ -651,8 +698,11 @@ const TileMarks = <template>
         data-test-inlay-meeting-tile-mark
         role='img'
         aria-label={{mark.label}}
-        style={{MARK_STYLE}}
-      >{{mark.symbol}}</span>
+        data-text={{if mark.text 'true'}}
+        style={{if mark.text MARK_TEXT_STYLE MARK_STYLE}}
+      >{{#if mark.icon}}<Icon @icon={{mark.icon}} @size={{14}} />{{else}}{{mark.symbol}}{{/if}}{{#if
+          mark.text
+        }}<span>{{mark.text}}</span>{{/if}}</span>
     {{/each}}
   </span>
 </template> satisfies TOC<{ Args: { tile: TileView; texts: MeetingTexts } }>
@@ -761,6 +811,8 @@ export const MeetingDeviceMenu: TOC<{
     menu: DeviceMenuModel
     /** The side of the control where the menu opens. Default `top`. */
     placement?: 'top' | 'right' | 'bottom' | 'left'
+    /** A choice of the host app, after the devices. */
+    choice?: DeviceMenuChoice | undefined
   }
   Element: HTMLElement
 }> = <template>
@@ -797,6 +849,17 @@ export const MeetingDeviceMenu: TOC<{
           {{#each @menu.speakers key='id' as |device|}}
             <group.Item @value={{device.id}} data-test-inlay-meeting-device>
               {{device.label}}
+            </group.Item>
+          {{/each}}
+        </m.RadioGroup>
+      {{/if}}
+      {{#if @choice}}
+        <m.Separator />
+        <m.Label>{{@choice.heading}}</m.Label>
+        <m.RadioGroup @value={{@choice.value}} @onValueChange={{@choice.choose}} as |group|>
+          {{#each @choice.options key='id' as |option|}}
+            <group.Item @value={{option.id}} data-test-inlay-meeting-choice>
+              {{option.label}}
             </group.Item>
           {{/each}}
         </m.RadioGroup>
@@ -1026,6 +1089,13 @@ const Tile = <template>
           style={{HOST_STYLE}}
         >{{@texts.hostMark}}</span>
       {{/if}}
+      {{#if @tile.presenting}}
+        <span
+          data-inlay-meeting-presenting
+          data-test-inlay-meeting-tile-presenting
+          style={{HOST_STYLE}}
+        >{{@texts.presentingMark}}</span>
+      {{/if}}
     </figcaption>
     <TileMarks @tile={{@tile}} @texts={{@texts}} />
     <TileActionBar
@@ -1181,7 +1251,8 @@ export default class MeetingCall
   /** The tiles of the call that the user sees: not the own tile while it is hidden. */
   get #shown(): CallTile[] {
     void this.changes
-    const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
+    const { call, name, nameOf, mediaOf } = this.args
+    const tiles = callTiles(call, { name, nameOf, mediaOf })
     return this.selfHidden ? tiles.filter(tile => !tile.local) : tiles
   }
 
@@ -1453,29 +1524,59 @@ export default class MeetingCall
     return this.args.devices?.getDisplayMedia !== undefined
   }
 
+  /** What the message is about, or undefined with no message. */
+  get messageKind(): Exclude<MeetingCallNoticeKind, 'transcribing'> | undefined {
+    const { status } = this
+    if (status === 'lobby') return 'joining'
+    if (status !== 'connected') return status
+    if (this.shareFailed) return 'share'
+    if (this.deviceFailed) return 'device'
+    if (this.effectFailed) return 'effect'
+    return this.transcriptFailed ? 'transcript' : undefined
+  }
+
   get message(): string | null {
-    switch (this.status) {
-      case 'full':
-        return this.texts.full
-      case 'lobby':
+    const { texts } = this
+    switch (this.messageKind) {
       case 'joining':
-        return this.texts.joining
+        return texts.joining
       case 'reconnecting':
-        return this.texts.reconnecting
+        return texts.reconnecting
       case 'left':
-        return this.texts.left
+        return texts.left
+      case 'full':
+        return texts.full
+      case 'share':
+        return texts.shareFailed
+      case 'device':
+        return texts.deviceFailed
+      case 'effect':
+        return texts.effectFailed
+      case 'transcript':
+        return texts.transcriptFailed
       default:
-        if (this.shareFailed) return this.texts.shareFailed
-        if (this.deviceFailed) return this.texts.deviceFailed
-        if (this.effectFailed) return this.texts.effectFailed
-        return this.transcriptFailed ? this.texts.transcriptFailed : null
+        return null
     }
   }
 
   get messageIsAlert(): boolean {
-    const failed =
-      this.shareFailed || this.deviceFailed || this.effectFailed || this.transcriptFailed
-    return this.status === 'full' || (this.status === 'connected' && failed)
+    return this.status === 'full' || this.status === 'connected'
+  }
+
+  /** The message and the note of the transcript, for the `notice` block. */
+  get notices(): MeetingCallNotice[] {
+    const { messageKind: kind, message, transcribingText } = this
+    const notices: MeetingCallNotice[] = []
+    if (kind && message)
+      notices.push({
+        kind,
+        text: message,
+        alert: this.messageIsAlert,
+        retry: kind === 'effect' ? this.retryEffect : undefined,
+      })
+    if (transcribingText)
+      notices.push({ kind: 'transcribing', text: transcribingText, alert: false, retry: undefined })
+    return notices
   }
 
   /** The text that tells the user that the words go into the transcript, or undefined. */
@@ -1530,15 +1631,13 @@ export default class MeetingCall
     return this.args.fill && !this.speakerView ? PRESENTING_FILL_TILE_STYLE : PRESENTING_TILE_STYLE
   }
 
-  /** The colour of the initials of `tile`: the accent for the user, else a colour of the person. */
+  /** The colour of the initials of `tile`: of the host app, else the accent or a colour in order. */
   #avatar(tile: CallTile, tiles: readonly CallTile[]): SafeString {
-    if (tile.local) return INITIALS_STYLE
-    const index = tiles.filter(other => !other.local).findIndex(other => other.id === tile.id)
     const own = this.args.colourOf?.(tile.id)
-    const colour =
-      own !== undefined && COLOUR.test(own)
-        ? own
-        : AVATAR_COLOURS[Math.max(0, index) % AVATAR_COLOURS.length]
+    const given = own !== undefined && COLOUR.test(own) ? own : undefined
+    if (tile.local && given === undefined) return INITIALS_STYLE
+    const index = tiles.filter(other => !other.local).findIndex(other => other.id === tile.id)
+    const colour = given ?? AVATAR_COLOURS[Math.max(0, index) % AVATAR_COLOURS.length]
     return htmlSafe(`${AVATAR_BASE}; background: ${colour}; color: #ffffff`)
   }
 
@@ -1574,7 +1673,7 @@ export default class MeetingCall
   #tileMuted(tile: CallTile): boolean {
     const call = this.args.call
     if (tile.local) return call.local('audio') !== undefined && call.muted('audio')
-    return tile.audio?.enabled === false
+    return tile.audio?.enabled === false || this.args.mediaOf?.(tile.id)?.microphone === false
   }
 
   /** 'reconnecting' while the link to the peer of the tile is down. */
@@ -2225,30 +2324,36 @@ export default class MeetingCall
       ...attributes
     >
       <style>{{TILE_CSS}}{{MENU_CSS}}</style>
-      {{#if this.message}}
-        {{#if this.messageIsAlert}}
-          <Alert role='alert' data-test-inlay-meeting-message as |a|>
-            <a.Description>{{this.message}}</a.Description>
-          </Alert>
-          {{#if this.effectFailed}}
-            <Button
-              @size='sm'
-              @variant='outline'
-              style='justify-self: start'
-              data-test-inlay-meeting-effect-retry
-              {{on 'click' this.retryEffect}}
-            >{{this.texts.tryAgain}}</Button>
-          {{/if}}
-        {{else}}
-          <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
-        {{/if}}
-      {{/if}}
-
       {{this.watchTranscription @transcription @user @meeting}}
-      {{#if this.transcribingText}}
-        <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
-          {{this.transcribingText}}
-        </p>
+      {{#if (has-block 'notice')}}
+        {{#each this.notices key='kind' as |notice|}}
+          {{yield notice to='notice'}}
+        {{/each}}
+      {{else}}
+        {{#if this.message}}
+          {{#if this.messageIsAlert}}
+            <Alert role='alert' data-test-inlay-meeting-message as |a|>
+              <a.Description>{{this.message}}</a.Description>
+            </Alert>
+            {{#if this.effectFailed}}
+              <Button
+                @size='sm'
+                @variant='outline'
+                style='justify-self: start'
+                data-test-inlay-meeting-effect-retry
+                {{on 'click' this.retryEffect}}
+              >{{this.texts.tryAgain}}</Button>
+            {{/if}}
+          {{else}}
+            <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
+          {{/if}}
+        {{/if}}
+
+        {{#if this.transcribingText}}
+          <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
+            {{this.transcribingText}}
+          </p>
+        {{/if}}
       {{/if}}
 
       {{#if this.muteRequest}}

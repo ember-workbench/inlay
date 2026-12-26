@@ -9,11 +9,13 @@ npx @inlay-ts/cli add outline
 
 ```text
 Created app/inlay/components/inlay/outline.gts
-Created app/inlay/components/inlay/presence-ring.gts
+Created app/inlay/attach.ts
+Created app/inlay/ink.ts
+Created app/inlay/outline.css
 ```
 
-The CLI writes the outline into `app/inlay/`. It also writes the parts that the outline uses
-(the presence ring) and each file that they import. The copies keep the folders of the package,
+The CLI writes the outline into `app/inlay/`. It also writes each file that the outline imports, for
+example its styles. The copies keep the folders of the package,
 so a relative import in a copy finds the other copies. Then the CLI installs the npm packages
 that the copies import, with the package manager of your lockfile.
 
@@ -26,7 +28,7 @@ Import a copy from your app by its path, for example
 
 | Part                | What it is                                                                                           |
 | ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `outline`           | `<Outline>` of `@inlay-ts/ember`, with `presence-ring` ([Outline](../kinds/outline.md)).             |
+| `outline`           | `<Outline>` of `@inlay-ts/ember` ([Outline](../kinds/outline.md)).                                   |
 | `poll`              | `<Poll>` of `@inlay-ts/ember` ([Poll](../kinds/poll.md)).                                            |
 | `slides`            | `<Slides>` and the follow statechart ([Slides](../kinds/slides.md)).                                 |
 | `presence-ring`     | `<PresenceRing>` ([Presence](../kinds/presence.md)).                                                 |

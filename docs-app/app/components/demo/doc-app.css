@@ -1,0 +1,358 @@
+/*
+ * The Docs app: the text in a column of 560px, and the comments at the side when a person opens
+ * them. The colours are the Joinery tokens.
+ */
+.doc-app {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 24rem;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+  container-type: inline-size;
+}
+
+/* The page has no paper edge: the text fills the window. */
+.demo-window .doc-app .doc-app-page.demo-docs-page {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The text. The selectors are more specific than the ones of the rich text (office.css). */
+.demo-window .doc-app .doc-app-text .demo-rich-text-editor {
+  box-sizing: content-box;
+  max-width: 560px;
+  min-height: calc(100% - 88px);
+  margin-inline: auto;
+  padding: 44px 24px;
+  font-size: 16px;
+  line-height: 27px;
+}
+
+.doc-app .doc-app-text {
+  height: 100%;
+}
+
+.demo-window .doc-app .demo-rich-text-editor :is(h2, h3, h4) {
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.demo-window .doc-app .demo-rich-text-editor h2 {
+  margin: 0 0 12px;
+  font-size: 30px;
+  line-height: 38px;
+}
+
+.demo-window .doc-app .demo-rich-text-editor h3 {
+  margin: 28px 0 8px;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.demo-window .doc-app .demo-rich-text-editor h4 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.demo-window .doc-app .demo-rich-text-editor p {
+  margin: 0 0 8px;
+}
+
+.demo-window .doc-app .demo-rich-text-editor :is(ul, ol) {
+  margin: 0 0 8px;
+  padding-inline-start: 22px;
+}
+
+.demo-window .doc-app .demo-rich-text-editor li > p {
+  margin: 0;
+}
+
+/* The text of a comment has the colour of the person who wrote the comment. */
+.doc-mark {
+  background: color-mix(in srgb, var(--doc-mark) 16%, transparent);
+  box-shadow: inset 0 -2px 0 var(--doc-mark);
+  cursor: pointer;
+}
+
+/* An empty doc: the words are behind the pointer, so a click goes to the text. */
+.doc-app .doc-app-blank {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.doc-app-page:focus-within .doc-app-blank {
+  display: none;
+}
+
+/* The tools: one row, which scrolls to the side in a narrow window. */
+.doc-app-tools {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.doc-app-tools > .demo-format-toolbar {
+  flex-wrap: nowrap;
+}
+
+/* The button of the comments, in the tools. */
+.doc-app-line {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: 6px;
+  background: var(--border);
+}
+
+.doc-app-comments {
+  flex: none;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.doc-app-comments[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--foreground) 9%, var(--background));
+}
+
+/* The comments. */
+.doc-comments {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 300px;
+  padding: 20px;
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--border);
+  background: var(--background);
+}
+
+.doc-comments-head {
+  display: none;
+}
+
+.doc-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.doc-comment[data-picked='true'] {
+  margin: -8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 6%, var(--background));
+}
+
+.doc-comment-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-comment-face {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.doc-comment-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-comment-age {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.doc-comment-age,
+.doc-app .doc-comment-quote,
+.doc-app .doc-comments-hint,
+.doc-comments-past {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.doc-app .doc-comment-quote {
+  display: block;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.doc-comment-quote,
+.doc-comments-past {
+  cursor: pointer;
+}
+
+button.doc-comment-quote:hover,
+.doc-comments-past:hover {
+  text-decoration: underline;
+}
+
+.doc-app .doc-comment-text {
+  margin: 4px 0 0;
+  color: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.doc-comment-answer {
+  margin-block-start: 14px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.doc-comment-actions {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+
+.doc-comment-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-block-start: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.doc-comment-form .doc-comment-actions {
+  margin-block-start: 8px;
+}
+
+.doc-comment-past .doc-comment-text {
+  color: var(--muted-foreground);
+}
+
+.doc-comments-foot {
+  margin-block-start: auto;
+}
+
+.doc-app .doc-comments-hint {
+  margin: 0;
+}
+
+.doc-comments-start {
+  max-width: 100%;
+}
+
+.doc-comments-start > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-comments-past {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+}
+
+.doc-app :is(.doc-comment-quote, .doc-comments-past):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* A narrow window: the comments are a sheet at the bottom, over the text. */
+@container (max-width: 44rem) {
+  .doc-comments {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 3;
+    width: auto;
+    max-height: 70%;
+    padding: 0 16px 16px;
+    border-block-start: 1px solid var(--border);
+    border-inline-start: 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -8px 24px rgb(23 32 38 / 0.12);
+  }
+
+  .doc-comments-head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    background: var(--background);
+  }
+
+  .doc-comments-head strong {
+    font-weight: 500;
+  }
+
+  .doc-comments :is(button, .doc-comments-past) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .demo-window .doc-app .doc-app-text .demo-rich-text-editor {
+    padding: 24px 16px;
+  }
+}
+
+@container (max-width: 40rem) {
+  .doc-app-tools {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .doc-app-tools > * {
+    flex: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .doc-app-tools :is(button, select) {
+    height: 44px;
+    min-width: 44px;
+  }
+}

@@ -8,7 +8,7 @@ npx @inlay-ts/cli add outline
 ```
 
 This command writes the source of `<Outline>` into `app/inlay/`. It also writes the parts that
-the outline uses (`<PresenceRing>`) and the files that they import. Then it installs the npm
+the outline uses (its CSS and its helpers) and the files that they import. Then it installs the npm
 packages that the copies import, for example `@inlay-ts/core`. You own the copies. Change them
 as necessary.
 

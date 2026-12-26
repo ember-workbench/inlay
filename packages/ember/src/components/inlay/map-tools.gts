@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
@@ -9,7 +10,8 @@ import { selections } from '@inlay-ts/core'
 import type { PeerUser, PresenceAwareness } from '@inlay-ts/core'
 import type { StoredFeature } from '@inlay-ts/meridian'
 import { initialOf, inkOn } from '../../ink.ts'
-import { AREA, LINE, PIN, POINTER } from '../../map-icons.ts'
+import { AREA, CHEVRON, LINE, PIN, POINTER, TRASH } from '../../map-icons.ts'
+import '../../map-tools.css'
 
 export interface MapToolsSignature {
   Args: {
@@ -23,7 +25,17 @@ export interface MapToolsSignature {
     /** The draw mode of Meridian Draw: `select`, `point`, `linestring` or `polygon`. */
     mode: string
     onMode: (mode: string) => void
-    /** True: the card shows the features, and the draw tools do not show. */
+    /**
+     * A click on a row of the list. Select the feature in Draw, and move the map to it with `show`
+     * of `<Inlay::MapFollow>`. Without this argument, a row is not a button.
+     */
+    onSelect?: ((feature: StoredFeature) => void) | undefined
+    /**
+     * The button "Delete" below the list, for the feature that the user edits. Without this
+     * argument, there is no button.
+     */
+    onDelete?: ((feature: StoredFeature) => void) | undefined
+    /** True: the list shows the features. The draw tools and "Delete" do not show. */
     readOnly?: boolean
   }
   Element: HTMLElement
@@ -43,6 +55,36 @@ const KINDS: Record<string, { name: string; icon: typeof PIN }> = {
   Polygon: { name: 'Area', icon: AREA },
 }
 
+/** The content of one row: the icon, the name, the type, and the face of the person who edits. */
+const MapRow: TOC<{
+  Args: {
+    row: {
+      icon: typeof PIN
+      name: string
+      kind: string
+      who?: string | undefined
+      editor?: PeerUser | undefined
+      initial?: string | undefined
+    }
+  }
+}> = <template>
+  <Icon @icon={{@row.icon}} @size={{20}} class='inlay-map-feature-icon' />
+  <span class='inlay-map-feature-text'>
+    <span data-test-inlay-map-feature-name>{{@row.name}}</span>
+    <span data-test-inlay-map-feature-detail>{{@row.kind}}<span
+        class='inlay-map-who'
+      >{{@row.who}}</span></span>
+  </span>
+  {{#if @row.editor}}
+    <span
+      class='inlay-map-face'
+      aria-hidden='true'
+      data-initial={{@row.initial}}
+      style='--inlay-person: {{@row.editor.color}}; --inlay-ink: {{inkOn @row.editor.color}}'
+    ></span>
+  {{/if}}
+</template>
+
 /** The ids of the features of a selection. A selection of a different kind has none. */
 function featureIds(selection: unknown): string[] {
   if (typeof selection !== 'object' || selection === null) return []
@@ -52,9 +94,9 @@ function featureIds(selection: unknown): string[] {
 }
 
 /**
- * The draw tools and the features card of a map (FR-10). Put it in the block of
- * `<Inlay::MapFollow>`, after the map: the tools and the card are on top of the map. In a map
- * narrower than 480 px, the tools are a row at the bottom, and a button opens the card.
+ * The draw tools and the list of the features of a map (FR-10). Put it in the block of
+ * `<Inlay::MapFollow>`, after the map: the tools are a row above the map, and the list is at the
+ * side of the map. In a map narrower than 640 px, the list is below the map, and a button opens it.
  */
 export default class MapTools extends Component<MapToolsSignature> {
   /** Changes at each change of the awareness, so the rows read the selections again. */
@@ -81,12 +123,14 @@ export default class MapTools extends Component<MapToolsSignature> {
       const label = feature.properties['label']
       const id = String(feature.id)
       const editor = mine.includes(id) ? undefined : editors.get(id)
-      const who = mine.includes(id) ? 'you edit it' : editor && `${editor.name} edits it`
+      const who = mine.includes(id) ? ' · you edit it' : editor && ` · ${editor.name} edits it`
       return {
         id,
+        feature,
         icon: kind.icon,
         name: typeof label === 'string' ? label : kind.name,
-        detail: who ? `${kind.name} · ${who}` : kind.name,
+        kind: kind.name,
+        who,
         mine: mine.includes(id),
         editor,
         initial: editor && initialOf(editor.name),
@@ -94,6 +138,13 @@ export default class MapTools extends Component<MapToolsSignature> {
     })
   }
 
+  /** The row of the feature that the user edits, when the user can delete it. */
+  get deletable() {
+    return this.args.readOnly || !this.args.onDelete ? undefined : this.rows.find(row => row.mine)
+  }
+
+  select = (feature: StoredFeature) => this.args.onSelect?.(feature)
+  remove = (feature: StoredFeature) => this.args.onDelete?.(feature)
   isMode = (mode: string) => mode === this.args.mode
   toggle = () => (this.open = !this.open)
 
@@ -104,191 +155,66 @@ export default class MapTools extends Component<MapToolsSignature> {
           {{#each TOOLS as |tool|}}
             <Button
               class='inlay-map-tool'
-              @variant={{if (this.isMode tool.mode) 'default' 'ghost'}}
+              @variant='ghost'
               aria-pressed={{if (this.isMode tool.mode) 'true' 'false'}}
               data-test-inlay-map-tool
               {{on 'click' (fn @onMode tool.mode)}}
-            ><Icon @icon={{tool.icon}} @size={{20}} />{{tool.label}}</Button>
+            ><Icon @icon={{tool.icon}} @size={{16}} />{{tool.label}}</Button>
           {{/each}}
         </div>
       {{/unless}}
       <div class='inlay-map-card' data-open={{if this.open 'true' 'false'}}>
-        <h2 class='inlay-map-card-head'>
-          <span>Features</span>
-          <span data-test-inlay-map-count>{{@features.length}}</span>
-        </h2>
-        <Button
-          class='inlay-map-card-toggle'
-          @variant='ghost'
-          aria-expanded={{if this.open 'true' 'false'}}
-          data-test-inlay-map-features-toggle
-          {{on 'click' this.toggle}}
+        {{! A list with no buttons takes the focus, so the keys can scroll it. }}
+        <div
+          class='inlay-map-list'
+          role='group'
+          aria-label='List of the features'
+          tabindex={{unless @onSelect '0'}}
         >
-          <span>Features</span>
-          <span>{{@features.length}}</span>
-        </Button>
-        <ul aria-label='Features'>
-          {{#each this.rows key='id' as |row|}}
-            <li data-test-inlay-map-feature data-mine={{if row.mine 'true' 'false'}}>
-              <Icon @icon={{row.icon}} @size={{18}} class='inlay-map-feature-icon' />
-              <span class='inlay-map-feature-text'>
-                <span data-test-inlay-map-feature-name>{{row.name}}</span>
-                <span data-test-inlay-map-feature-detail>{{row.detail}}</span>
-              </span>
-              {{#if row.editor}}
-                <span
-                  class='inlay-map-face'
-                  aria-hidden='true'
-                  data-initial={{row.initial}}
-                  style='--inlay-person: {{row.editor.color}}; --inlay-ink: {{inkOn
-                    row.editor.color
-                  }}'
-                ></span>
-              {{/if}}
-            </li>
-          {{else}}
-            <li class='inlay-map-feature-none'>No features</li>
-          {{/each}}
-        </ul>
+          <h2 class='inlay-map-card-head'>
+            On the map
+            <span data-test-inlay-map-count>{{@features.length}}</span>
+          </h2>
+          <Button
+            class='inlay-map-card-toggle'
+            @variant='ghost'
+            aria-expanded={{if this.open 'true' 'false'}}
+            data-test-inlay-map-features-toggle
+            {{on 'click' this.toggle}}
+          >
+            <span>On the map <span class='inlay-map-count'>{{@features.length}}</span></span>
+            <Icon @icon={{CHEVRON}} @size={{16}} class='inlay-map-chevron' />
+          </Button>
+          <ul aria-label='On the map'>
+            {{#each this.rows key='id' as |row|}}
+              <li data-test-inlay-map-feature data-mine={{if row.mine 'true' 'false'}}>
+                {{#if @onSelect}}
+                  <button
+                    type='button'
+                    class='inlay-map-row'
+                    aria-pressed={{if row.mine 'true' 'false'}}
+                    data-test-inlay-map-row
+                    {{on 'click' (fn this.select row.feature)}}
+                  ><MapRow @row={{row}} /></button>
+                {{else}}
+                  <span class='inlay-map-row'><MapRow @row={{row}} /></span>
+                {{/if}}
+              </li>
+            {{else}}
+              <li class='inlay-map-feature-none'>Nothing yet</li>
+            {{/each}}
+          </ul>
+          {{#if this.deletable}}
+            <Button
+              class='inlay-map-delete'
+              @variant='ghost'
+              data-test-inlay-map-delete
+              {{on 'click' (fn this.remove this.deletable.feature)}}
+            ><Icon @icon={{TRASH}} @size={{16}} /><span>Delete
+                {{this.deletable.name}}</span></Button>
+          {{/if}}
+        </div>
       </div>
-      <style>
-        .inlay-map-tools {
-          display: contents;
-        }
-        .inlay-map-toolbar,
-        .inlay-map-card {
-          position: absolute;
-          inset-inline-start: 0.75rem;
-          z-index: 3;
-          border: 1px solid var(--border);
-          border-radius: 0.75rem;
-          background: var(--popover);
-          color: var(--popover-foreground);
-          box-shadow:
-            0 1px 2px rgb(0 0 0 / 10%),
-            0 6px 16px rgb(0 0 0 / 14%);
-        }
-        .inlay-map-toolbar {
-          inset-block-start: 0.75rem;
-          display: flex;
-          flex-direction: column;
-          gap: 0.125rem;
-          padding: 0.25rem;
-        }
-        .inlay-map-tool.inlay-map-tool {
-          flex-direction: column;
-          gap: 0.25rem;
-          width: 4rem;
-          height: 3.5rem;
-          padding: 0;
-          font-size: 0.75rem;
-          font-weight: 600;
-        }
-        .inlay-map-card {
-          inset-block-end: 0.75rem;
-          width: 17rem;
-          max-width: calc(100% - 1.5rem);
-          padding: 0.75rem 0.5rem 0.5rem;
-        }
-        .inlay-map-card-head {
-          display: flex;
-          justify-content: space-between;
-          align-items: baseline;
-          margin: 0;
-          padding: 0 0.5rem 0.375rem;
-          font-size: 0.875rem;
-          font-weight: 700;
-        }
-        .inlay-map-card-head > :last-child {
-          color: var(--muted-foreground);
-          font-size: 0.75rem;
-          font-weight: 400;
-        }
-        .inlay-map-card-toggle.inlay-map-card-toggle {
-          display: none;
-        }
-        .inlay-map-card > ul {
-          display: grid;
-          gap: 0.125rem;
-          max-height: 14rem;
-          margin: 0;
-          padding: 0;
-          overflow-y: auto;
-          list-style: none;
-        }
-        .inlay-map-card li {
-          display: flex;
-          align-items: center;
-          gap: 0.625rem;
-          min-height: 2.75rem;
-          padding: 0 0.5rem;
-          border-radius: 0.5rem;
-        }
-        .inlay-map-card li[data-mine='true'] {
-          background: color-mix(in srgb, var(--primary) 12%, transparent);
-        }
-        .inlay-map-feature-icon {
-          flex: none;
-          color: var(--primary);
-        }
-        .inlay-map-feature-text {
-          flex: 1;
-          display: grid;
-          min-width: 0;
-        }
-        .inlay-map-feature-text > :first-child {
-          overflow: hidden;
-          font-size: 0.875rem;
-          font-weight: 600;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-        .inlay-map-feature-text > :last-child,
-        .inlay-map-feature-none {
-          color: var(--muted-foreground);
-          font-size: 0.75rem;
-        }
-        .inlay-map-card .inlay-map-face {
-          width: 1.5rem;
-          height: 1.5rem;
-          border: 0;
-        }
-        @container (max-width: 480px) {
-          .inlay-map-toolbar {
-            inset-block: auto 0.75rem;
-            inset-inline-start: 50%;
-            transform: translateX(-50%);
-            flex-direction: row;
-          }
-          .inlay-map-card {
-            inset-block: 0.75rem auto;
-            width: auto;
-            padding: 0;
-          }
-          .inlay-map-card-head {
-            display: none;
-          }
-          .inlay-map-card-toggle.inlay-map-card-toggle {
-            display: inline-flex;
-            gap: 0.5rem;
-            height: 2.75rem;
-            border-radius: 0.75rem;
-          }
-          /* The row of tools is at the bottom: the controls of MapLibre go above it. */
-          .inlay-map .maplibregl-ctrl-bottom-right,
-          .inlay-map .maplibregl-ctrl-bottom-left {
-            bottom: 4.75rem;
-          }
-          .inlay-map-card[data-open='false'] > ul {
-            display: none;
-          }
-          .inlay-map-card[data-open='true'] > ul {
-            width: 16rem;
-            max-width: calc(100cqw - 1.5rem);
-            padding: 0 0.5rem 0.5rem;
-          }
-        }
-      </style>
     </div>
   </template>
 }

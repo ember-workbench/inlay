@@ -6,7 +6,16 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import { Button, Checkbox, Icon, Input, Label, Tabs, Toggle } from '@ember-joinery/ember'
+import {
+  Button,
+  Checkbox,
+  DropdownMenu,
+  Icon,
+  Input,
+  Label,
+  Tabs,
+  Toggle,
+} from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
 import { CHAT_LIMIT, linkParts, parseLinkPreview, REACTION_MS, REACTIONS } from '@inlay-ts/core'
 import type {
@@ -23,6 +32,7 @@ import type {
 import { fillText, meetingTexts, REACTION_SYMBOLS } from '../../meeting.ts'
 import type { Unfurl } from '../../unfurl.ts'
 import type { MeetingTexts, TranscriberState } from '../../meeting.ts'
+import { ARROW_UP, MORE_VERTICAL, PLUS } from '../../meeting-icons.ts'
 import { Draft, PanelMachine } from '../../panel-machine.ts'
 
 export interface MeetingPanelSignature {
@@ -58,6 +68,10 @@ export interface MeetingPanelSignature {
     onPresent?: ((document: MeetingDocument) => void) | undefined
     /** The tab at the start: `chat` (the default), `hands`, `reactions`, `agenda` or `documents`. */
     tab?: string | undefined
+    /** Called when the person opens a tab, so the host app can open the panel on it again. */
+    onTab?: ((tab: string) => void) | undefined
+    /** False: the host app has its own Hand control, and the Hands tab is the list only. */
+    handControl?: boolean | undefined
     /**
      * The tabs of the panel, in order. All six without it. A host that has the hand and the
      * reactions in its own controls can leave the `reactions` tab out.
@@ -208,13 +222,11 @@ const COMPOSER_FIELD_STYLE = htmlSafe(
   'flex: 1; min-width: 0; height: 2.75rem; font-size: 0.9375rem',
 )
 const SEND_STYLE = htmlSafe(
-  'height: 2.75rem; padding-inline: 1rem; font-weight: 700; ' +
+  'flex: none; width: 2.75rem; height: 2.75rem; padding: 0; ' +
     'background: var(--inlay-meeting-accent, var(--primary)); ' +
     'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
     'border-radius: var(--inlay-meeting-radius, var(--radius))',
 )
-/** A field in a row with a button: it gets the free width, and shrinks on a narrow screen. */
-const FIELD_STYLE = htmlSafe('flex: 1; min-width: 0')
 
 /** The controls of the transcript have the height of the composer of the chat. */
 const TRANSCRIPT_CONTROL_STYLE = htmlSafe('flex: 1; min-width: 0; height: 2.75rem')
@@ -248,13 +260,17 @@ const EMPTY_STYLE = htmlSafe('margin: 0; color: var(--muted-foreground)')
 const LINE =
   'color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 22%, ' +
   'var(--inlay-meeting-background, var(--background)))'
+// A row of the agenda has the title and the time, from edge to edge. The next item has a surface.
 const ROW =
-  'display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; ' +
-  'border-radius: var(--inlay-meeting-radius, var(--radius)); '
-const ROW_STYLE = htmlSafe(`${ROW}border: 1px solid ${LINE}`)
-const CURRENT_ROW = htmlSafe(`${ROW}border: 2px solid var(--inlay-meeting-accent, var(--primary))`)
+  'position: relative; display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; ' +
+  `box-sizing: border-box; padding: 0.5rem 0.75rem; border-bottom: 1px solid ${LINE}; `
+const ROW_STYLE = htmlSafe(ROW)
+const CURRENT_ROW = htmlSafe(
+  `${ROW}background: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 7%, ` +
+    'transparent)',
+)
 const DONE_ROW = htmlSafe(
-  `${ROW}border: 1px solid ${LINE}; ` +
+  ROW +
     'color: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, var(--inlay-meeting-background, var(--background)))',
 )
 /** Soft text in the colours of the livery. */
@@ -265,22 +281,22 @@ const SUMMARY_STYLE = htmlSafe(
 )
 const BOTTOM_FORM_STYLE = htmlSafe('display: grid; gap: 0.5rem; margin-top: auto')
 const TITLE_STYLE = htmlSafe('flex: 1; min-width: 0; font-weight: 400')
-const CURRENT_TITLE = htmlSafe('flex: 1; min-width: 0; font-weight: 700')
-const DONE_TITLE = htmlSafe(
-  'flex: 1; min-width: 0; font-weight: 400; text-decoration: line-through',
-)
-const CURRENT_STYLE = htmlSafe(
-  'padding: 1px 8px; font-size: 0.8125rem; ' +
-    'background: var(--inlay-meeting-accent, var(--primary)); ' +
-    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
-    'border-radius: var(--inlay-meeting-radius, var(--radius))',
-)
+const CURRENT_TITLE = htmlSafe('flex: 1; min-width: 0; font-weight: 500')
+const DONE_TITLE = TITLE_STYLE
+/** The time of a row, or the mark of the current item in its place. */
+const TIME_STYLE = htmlSafe('flex: none; font-size: 0.875rem; white-space: nowrap')
+// The actions of a row show when the pointer or the focus is on the row, over the time. A device
+// with no pointer has them in a menu.
+const AGENDA_CSS =
+  '[data-inlay-agenda-actions]{position:absolute;inset-inline-end:0.375rem;display:flex;gap:2px;' +
+  'padding:2px;border-radius:0.5rem;background:var(--inlay-meeting-background,var(--background));' +
+  `box-shadow:0 0 0 1px ${LINE};opacity:0}` +
+  '[data-inlay-agenda-row]:hover [data-inlay-agenda-actions],' +
+  '[data-inlay-agenda-actions]:focus-within{opacity:1}' +
+  '[data-inlay-agenda-menu]{display:none}' +
+  '@media (hover:none){[data-inlay-agenda-actions]{display:none}' +
+  '[data-inlay-agenda-menu]{display:inline-flex}}'
 const EMPTY_FILL_STYLE = htmlSafe('flex: 1; margin: 0; color: var(--muted-foreground)')
-const ACCENT_STYLE = htmlSafe(
-  'background: var(--inlay-meeting-accent, var(--primary)); ' +
-    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
-    'border-radius: var(--inlay-meeting-radius, var(--radius))',
-)
 
 /**
  * The side panel of a meeting (WI-B2): the chat, the raised hands, the reactions, the agenda,
@@ -528,6 +544,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           : fillText(texts.itemMinutes, { minutes: String(item.minutes) }),
       inputId: `${this.id}-item-${item.id}`,
       removeLabel: fillText(texts.removeItem, { title: item.title }),
+      menuLabel: fillText(texts.itemMenu, { title: item.title }),
       upLabel: fillText(texts.moveUp, { title: item.title }),
       downLabel: fillText(texts.moveDown, { title: item.title }),
       first: index === 0,
@@ -535,6 +552,11 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       before: items[index - 1]?.id,
       after: items[index + 1]?.id,
     }))
+  }
+
+  /** False when the host app has the Hand control in its bar: the tab is then the list only. */
+  get hasHandControl(): boolean {
+    return this.args.handControl !== false
   }
 
   /** For example `4 items · 45 min`, or undefined when no item has minutes. */
@@ -668,7 +690,9 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   }
 
   chooseTab = (value: string) => {
-    if (isTab(value)) this.m.showTab(value)
+    if (!isTab(value)) return
+    this.m.showTab(value)
+    this.args.onTab?.(value)
   }
 
   setDraft = (value: string) => {
@@ -759,6 +783,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       style={{STYLE}}
       ...attributes
     >
+      <style>{{AGENDA_CSS}}</style>
       <p data-test-inlay-meeting-announce role='status' style={{VISUALLY_HIDDEN}}>
         {{this.announcement}}
       </p>
@@ -893,8 +918,15 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                 @value={{this.draft}}
                 @onValueChange={{this.setDraft}}
               />
-              <Button type='submit' data-test-inlay-meeting-chat-send style={{SEND_STYLE}}>
-                {{this.texts.send}}
+              <Button
+                type='submit'
+                @size='icon'
+                aria-label={{this.texts.send}}
+                title={{this.texts.send}}
+                data-test-inlay-meeting-chat-send
+                style={{SEND_STYLE}}
+              >
+                <Icon @icon={{ARROW_UP}} @size={{20}} />
               </Button>
             </div>
             {{#if this.draftProblem}}
@@ -910,17 +942,19 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
         </t.Content>
 
         <t.Content @value='hands' style={{CONTENT_STYLE}}>
-          <div>
-            <Toggle
-              @variant='outline'
-              @pressed={{this.handRaised}}
-              @onPressedChange={{this.setHand}}
-              data-test-inlay-meeting-raise-hand
-            >
-              <Icon @icon={{HAND}} @size={{16}} />
-              {{this.texts.raiseHand}}
-            </Toggle>
-          </div>
+          {{#if this.hasHandControl}}
+            <div>
+              <Toggle
+                @variant='outline'
+                @pressed={{this.handRaised}}
+                @onPressedChange={{this.setHand}}
+                data-test-inlay-meeting-raise-hand
+              >
+                <Icon @icon={{HAND}} @size={{16}} />
+                {{this.texts.raiseHand}}
+              </Toggle>
+            </div>
+          {{/if}}
           {{#if this.hands.length}}
             <ol aria-label={{this.texts.handsList}} style={{LIST_STYLE}} tabindex='0'>
               {{#each this.hands key='user' as |hand|}}
@@ -973,6 +1007,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                   data-test-inlay-meeting-agenda-item
                   data-done={{if item.done 'true' 'false'}}
                   data-current={{if item.current 'true' 'false'}}
+                  data-inlay-agenda-row
                   style={{item.rowStyle}}
                 >
                   <Checkbox
@@ -986,36 +1021,61 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
                     style={{item.titleStyle}}
                   >{{item.title}}</Label>
                   {{#if item.current}}
-                    <span data-test-inlay-meeting-agenda-current style={{CURRENT_STYLE}}>
+                    <span data-test-inlay-meeting-agenda-current style={{TIME_STYLE}}>
                       {{this.texts.current}}
                     </span>
                   {{/if}}
                   {{#if item.minutesLabel}}
                     <span
                       data-test-inlay-meeting-agenda-minutes
-                      style='font-size: 0.875rem; white-space: nowrap'
+                      style={{TIME_STYLE}}
                     >{{item.minutesLabel}}</span>
                   {{/if}}
-                  <Button
-                    @variant='ghost'
-                    @size='icon-sm'
-                    aria-label={{item.upLabel}}
-                    disabled={{item.first}}
-                    {{on 'click' (fn this.moveBefore item.id item.before)}}
-                  ><span aria-hidden='true'>↑</span></Button>
-                  <Button
-                    @variant='ghost'
-                    @size='icon-sm'
-                    aria-label={{item.downLabel}}
-                    disabled={{item.last}}
-                    {{on 'click' (fn this.moveAfter item.id item.after)}}
-                  ><span aria-hidden='true'>↓</span></Button>
-                  <Button
-                    @variant='ghost'
-                    @size='icon-sm'
-                    aria-label={{item.removeLabel}}
-                    {{on 'click' (fn this.removeItem item.id)}}
-                  ><span aria-hidden='true'>×</span></Button>
+                  <DropdownMenu @placement='bottom-end' as |m|>
+                    <Button
+                      @variant='ghost'
+                      @size='icon'
+                      aria-label={{item.menuLabel}}
+                      data-inlay-agenda-menu
+                      data-test-inlay-meeting-agenda-menu
+                      {{m.trigger}}
+                    >
+                      <Icon @icon={{MORE_VERTICAL}} @size={{20}} />
+                    </Button>
+                    <m.Content data-inlay-meeting-menu='choices'>
+                      <m.Item
+                        @disabled={{item.first}}
+                        @onSelect={{fn this.moveBefore item.id item.before}}
+                      >{{item.upLabel}}</m.Item>
+                      <m.Item
+                        @disabled={{item.last}}
+                        @onSelect={{fn this.moveAfter item.id item.after}}
+                      >{{item.downLabel}}</m.Item>
+                      <m.Item @onSelect={{fn this.removeItem item.id}}>{{item.removeLabel}}</m.Item>
+                    </m.Content>
+                  </DropdownMenu>
+                  <span data-inlay-agenda-actions>
+                    <Button
+                      @variant='ghost'
+                      @size='icon-sm'
+                      aria-label={{item.upLabel}}
+                      disabled={{item.first}}
+                      {{on 'click' (fn this.moveBefore item.id item.before)}}
+                    ><span aria-hidden='true'>↑</span></Button>
+                    <Button
+                      @variant='ghost'
+                      @size='icon-sm'
+                      aria-label={{item.downLabel}}
+                      disabled={{item.last}}
+                      {{on 'click' (fn this.moveAfter item.id item.after)}}
+                    ><span aria-hidden='true'>↓</span></Button>
+                    <Button
+                      @variant='ghost'
+                      @size='icon-sm'
+                      aria-label={{item.removeLabel}}
+                      {{on 'click' (fn this.removeItem item.id)}}
+                    ><span aria-hidden='true'>×</span></Button>
+                  </span>
                 </li>
               {{/each}}
             </ol>
@@ -1024,18 +1084,29 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
           {{/if}}
           {{! The form is at the bottom of the panel, under the items. }}
           <form style={{BOTTOM_FORM_STYLE}} {{on 'submit' this.addItem}}>
-            <Label for={{this.fieldId 'item'}}>{{this.texts.newItem}}</Label>
+            <Label
+              for={{this.fieldId 'item'}}
+              style={{VISUALLY_HIDDEN}}
+            >{{this.texts.newItem}}</Label>
             <div style='display: flex; gap: 0.5rem'>
               <Input
                 id={{this.fieldId 'item'}}
                 data-test-inlay-meeting-agenda-input
-                style={{FIELD_STYLE}}
+                style={{COMPOSER_FIELD_STYLE}}
                 autocomplete='off'
+                placeholder={{this.texts.newItemHint}}
                 @value={{this.itemDraft}}
                 @onValueChange={{this.setItemDraft}}
               />
-              <Button type='submit' data-test-inlay-meeting-agenda-add style={{ACCENT_STYLE}}>
-                {{this.texts.addItem}}
+              <Button
+                type='submit'
+                @size='icon'
+                aria-label={{this.texts.addItem}}
+                title={{this.texts.addItem}}
+                data-test-inlay-meeting-agenda-add
+                style={{SEND_STYLE}}
+              >
+                <Icon @icon={{PLUS}} @size={{18}} />
               </Button>
             </div>
           </form>

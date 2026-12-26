@@ -65,6 +65,16 @@ export const EYE_OFF: IconNode = [
   ['path', { d: 'M4 4l16 16' }],
 ]
 /** An arrow up: the devices of a control. */
+/** An arrow that points up: send. */
+export const ARROW_UP: IconNode = [
+  ['path', { d: 'M12 19V5' }],
+  ['path', { d: 'm6 11 6-6 6 6' }],
+]
+/** A plus: a new item. */
+export const PLUS: IconNode = [
+  ['path', { d: 'M12 5v14' }],
+  ['path', { d: 'M5 12h14' }],
+]
 export const CHEVRON_UP: IconNode = [['path', { d: 'M6 15l6-6 6 6' }]]
 /** A screen with lines of text: the captions. */
 export const CAPTIONS: IconNode = [

@@ -22,7 +22,7 @@ const tiles = (page: Page) => page.locator('[data-test-inlay-meeting-tile]')
 async function join(page: Page, name: string): Promise<void> {
   await expect(page.locator('[data-test-inlay-meeting-preview]')).toBeVisible()
   await page.getByLabel('Your name').fill(name)
-  await page.getByRole('button', { name: 'Join now' }).click()
+  await page.getByRole('button', { name: /^Join/ }).click()
   await expect(call(page)).toHaveAttribute('data-state', 'connected')
 }
 
@@ -42,21 +42,23 @@ it('the call of three people has a clear name on each tile, and a person hides t
   // Three pages, and the 14 MB engine of the blur on the CPU of CI.
   it.slow()
   await page.goto(MEET)
-  await page.getByRole('button', { name: 'Start a room' }).click()
+  await page.getByRole('button', { name: 'Start now' }).click()
   // The join screen of the new room: the link of the page is the link of the room.
   await expect(page.getByLabel('Meeting link', { exact: true })).toHaveValue(/\S/)
   const link = page.url()
   // The join screen has the background choice, as the call has.
-  await expect(page.locator('[data-test-inlay-meeting-prejoin-background]')).toHaveText([
+  await page.getByRole('button', { name: 'Background off' }).click()
+  await expect(page.locator('[data-test-inlay-meeting-prejoin-choice]')).toHaveText([
     'Off',
     'Light',
     'Strong',
   ])
+  await page.keyboard.press('Escape')
   await join(page, 'Ada')
   const ben = await person(browser, link, 'Ben')
   const cy = await person(browser, link, 'Cy')
   await expect(tiles(page)).toHaveCount(3)
-  await expect(tiles(page).first()).toHaveAttribute('aria-label', 'Ada (you)')
+  await expect(tiles(page).first()).toHaveAttribute('aria-label', 'You')
 
   // The name is white text on a dark pill. The page does not change these colours.
   const names = async () => {
@@ -80,7 +82,12 @@ it('the call of three people has a clear name on each tile, and a person hides t
       const big = await large.boundingBox()
       const strip = await page.locator('[data-test-inlay-meeting-tiles]').boundingBox()
       if (!big || !strip) return false
-      return strip.y + strip.height <= big.y + 1 || big.y + big.height <= strip.y + 1
+      // The strip is below the large tile, or at its side.
+      return (
+        strip.y + strip.height <= big.y + 1 ||
+        big.y + big.height <= strip.y + 1 ||
+        big.x + big.width <= strip.x + 1
+      )
     })
     .toBe(true)
   await page.screenshot({ path: it.info().outputPath('call-pinned.png') })
@@ -98,7 +105,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
 
   // The person hides the own tile. The other people continue to see the person.
   await page.locator('[data-test-inlay-meeting-more]').click()
-  await page.getByRole('menuitemcheckbox', { name: 'Hide self view' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Hide my picture' }).click()
   await expect(tiles(page)).toHaveCount(2)
   await expect(tiles(ben)).toHaveCount(3)
   await page.screenshot({ path: it.info().outputPath('call-self-hidden.png') })
@@ -124,7 +131,7 @@ it('the call of three people has a clear name on each tile, and a person hides t
   await expect(tiles(ben)).toHaveCount(3)
 
   // The blur: MediaPipe loads from this site, and the call gets the blurred picture.
-  const ownVideo = page.locator('[data-test-inlay-meeting-tile][aria-label="Ada (you)"] video')
+  const ownVideo = page.locator('[data-test-inlay-meeting-tile][aria-label="You"] video')
   const cameraLabel = () =>
     ownVideo.evaluate(video =>
       (video as HTMLVideoElement).srcObject instanceof MediaStream

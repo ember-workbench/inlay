@@ -177,49 +177,121 @@
   opacity: 1;
 }
 
-/* The row of a selected node. */
-.wbd-row {
-  display: flex;
-  gap: 2px;
+/* The bar of a selected node: one frame, 44px high at each zoom of the board. */
+.wbd .wbd-row {
+  box-sizing: border-box;
   align-items: center;
-  padding: 4px;
+  gap: 0;
+  height: 44px;
+  padding: 0 4px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--card);
-  box-shadow: 0 4px 12px rgb(11 18 21 / 16%);
   color: var(--foreground);
+  transform: translateX(calc(-50% + var(--wbd-bar-shift, 0px) / var(--wbd-zoom, 1)))
+    scale(calc(1 / var(--wbd-zoom, 1)));
+  transform-origin: top center;
+}
+
+.wbd[data-bar='top'] .wbd-row {
+  top: auto;
+  bottom: calc(100% + 8px);
+  transform-origin: bottom center;
 }
 
 .wbd-row button {
   display: grid;
-  min-width: 44px;
-  height: 44px;
-  padding: 0 8px;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   place-items: center;
   border: 0;
-  border-radius: 8px;
   background: transparent;
   color: inherit;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
   cursor: pointer;
 }
 
-.wbd-row button[aria-pressed='true'],
-.wbd-row button:hover {
+.wbd-row button[data-spline-action='delete'] {
+  width: 40px;
+}
+
+.wbd-row button:hover,
+.wbd-row-shape[aria-pressed='true'] {
   background: var(--muted);
 }
 
+.wbd-row button:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
+.wbd-row svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
 .wbd-swatch span {
-  width: 24px;
-  height: 24px;
-  border: 1px solid #51606a;
-  border-radius: 50%;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #8d9aa1;
 }
 
 .wbd-swatch[aria-pressed='true'] span {
-  border: 2px solid var(--foreground);
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--foreground);
+}
+
+.wbd-row-line {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: 6px;
+  background: var(--border);
+}
+
+/* A touch: each button of the bar is 44px. The bar of a shape then has two lines. */
+@container (max-width: 40rem) {
+  .wbd .wbd-row {
+    flex-wrap: wrap;
+    width: max-content;
+    max-width: calc(100cqi - 16px);
+    height: auto;
+    min-height: 46px;
+  }
+
+  .wbd-row button,
+  .wbd-row button[data-spline-action='delete'] {
+    width: 44px;
+    height: 44px;
+  }
+
+  .wbd-row-line {
+    display: none;
+  }
+}
+
+/* The empty board: the words are over the dots, and the tools stay below them. */
+.wbd .wbd-blank {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: transparent;
+  color: var(--wbd-ink);
+}
+
+/* The board is white paper in each scheme, so these colours are fixed. */
+.wbd .wbd-blank :is(.doc-empty-icon, .doc-empty-text span) {
+  color: #51606a;
+}
+
+.wbd .wbd-blank .doc-empty-start {
+  background: var(--wbd-ink);
+  color: #fff;
 }
 
 /* The cover takes the pointer for a tool that adds, draws or moves the view. */
@@ -344,6 +416,16 @@
   font-weight: 600;
 }
 
+.wbd-zoom .wbd-fit {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
 .wbd-zoom span {
   min-width: 4ch;
   color: var(--muted-foreground);
@@ -360,12 +442,20 @@
 
   .wbd-tools {
     bottom: 8px;
-    padding: 4px;
+    gap: 0;
+    max-width: 100%;
+    padding: 1px;
+    overflow-x: auto;
   }
 
   .wbd-tools button {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .wbd-zoom button {
+    min-width: 44px;
+    height: 44px;
   }
 }
 

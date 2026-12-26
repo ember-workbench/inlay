@@ -1,6 +1,7 @@
 import { module, test } from 'qunit'
 import {
   followScheme,
+  GUIDE_ATTRIBUTE,
   saveScheme,
   SCHEME_ATTRIBUTE,
   SCHEME_STORAGE_KEY,
@@ -66,6 +67,20 @@ module('Unit | color scheme', function () {
     await tick()
     assert.deepEqual(stateOf(root), { dark: false, colorScheme: 'light' })
     stop()
+  })
+
+  test('a page of the guide is dark, and the meet page follows the saved choice', async function (assert) {
+    const root = document.createElement('html')
+    root.setAttribute(GUIDE_ATTRIBUTE, '')
+    const stop = followScheme({ root, media: new FakeMedia(false), storage: storage('light') })
+    assert.deepEqual(stateOf(root), { dark: true, colorScheme: 'dark' })
+    assert.false(root.classList.contains('light'))
+    root.removeAttribute(GUIDE_ATTRIBUTE)
+    await tick()
+    assert.deepEqual(stateOf(root), { dark: false, colorScheme: 'light' })
+    assert.true(root.classList.contains('light'), 'workbench-guide.css leaves the light colours')
+    stop()
+    assert.false(root.classList.contains('light'), 'stop removes the class')
   })
 
   test('a saved choice shows at once, in this tab too', function (assert) {

@@ -24,6 +24,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./look": {
+      "types": "./dist/look.d.ts",
+      "default": "./dist/look.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -38,6 +42,9 @@
     "prepack": "node ../../scripts/legal-files.mjs . && tsup"
   },
   "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.13.1",
+    "@lezer/highlight": "^1.2.5",
     "y-codemirror.next": "^0.3.6"
   },
   "peerDependencies": {

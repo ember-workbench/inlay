@@ -58,10 +58,6 @@
   color: var(--card-foreground);
 }
 
-.demo-slide-body {
-  margin: 0.75rem 0;
-}
-
 .demo-pane-map {
   display: grid;
   gap: 0.5rem;

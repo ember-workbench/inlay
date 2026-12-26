@@ -9,7 +9,10 @@ import { InlayHarness } from './inlay-harness'
 export class SlidesHarness extends InlayHarness {
   /** The titles of the slides, in order. */
   async titles(): Promise<string[]> {
-    return this.#slides().texts()
+    const count = await this.#slides().count()
+    return Promise.all(
+      Array.from({ length: count }, (_, index) => this.#titleOf(this.#slides().nth(index))),
+    )
   }
 
   /** The title of the slide that the deck shows. */
@@ -17,7 +20,7 @@ export class SlidesHarness extends InlayHarness {
     const [first] = await this.#slides().filter(
       async slide => (await slide.attribute('aria-current')) === 'true',
     )
-    return first ? (await first.text()).trim() : null
+    return first ? this.#titleOf(first) : null
   }
 
   /** The text of the body of the slide that the deck shows (the block of the app), on one line. */
@@ -33,6 +36,42 @@ export class SlidesHarness extends InlayHarness {
   /** Presses `key` (for example `Alt+ArrowUp`) on the slide `title`. */
   async press(title: string, key: string): Promise<void> {
     await (await this.#slide(title)).press(key)
+  }
+
+  /**
+   * Chooses the action `action` (`Duplicate`, `Move up`, `Move down` or `Delete`) in the menu of
+   * the slide `title`.
+   */
+  async act(title: string, action: string): Promise<void> {
+    await this.openMenu(title)
+    await this.elementBy(role('menuitem', { name: new RegExp(`^${action}`) })).click()
+  }
+
+  /** Opens the menu of the slide `title`. */
+  async openMenu(title: string): Promise<void> {
+    await this.elementBy(testId('inlay-slides-menu'))
+      .nth(await this.#index(title))
+      .click()
+  }
+
+  /** The actions of the open menu that a person can choose, in order. */
+  async actions(): Promise<string[]> {
+    const items = await this.elementBy(role('menuitem')).filter(
+      async item => (await item.attribute('aria-disabled')) !== 'true',
+    )
+    return Promise.all(
+      items.map(async item =>
+        (await item.text())
+          .replace(/\s+/g, ' ')
+          .trim()
+          .replace(/ Alt .$/, ''),
+      ),
+    )
+  }
+
+  /** True when the slides have a menu: a person can move, copy and delete them. */
+  async editable(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-slides-menu')).count()) > 0
   }
 
   /** False for the stage form of the deck (`@presenter`), which has no list of slides. */
@@ -76,8 +115,17 @@ export class SlidesHarness extends InlayHarness {
   }
 
   async #slide(title: string) {
+    return this.#slides().nth(await this.#index(title))
+  }
+
+  async #index(title: string): Promise<number> {
     const index = (await this.titles()).indexOf(title)
     if (index === -1) throw new Error(`The deck has no slide "${title}".`)
-    return this.#slides().nth(index)
+    return index
+  }
+
+  /** The title of a slide of the list. A list with pictures has the title in the attribute only. */
+  async #titleOf(slide: { attribute(name: string): Promise<string | null> }): Promise<string> {
+    return (await slide.attribute('data-title')) ?? ''
   }
 }

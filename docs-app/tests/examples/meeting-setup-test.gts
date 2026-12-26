@@ -58,7 +58,7 @@ module('Guide | meeting setup', function (hooks) {
       { doc: 'sheet-q4', kind: 'sheet', title: 'Q4 numbers' },
       { doc: 'slides-hiring', kind: 'slides', title: 'Hiring plan' },
     ]
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ library, today: '2026-12-17' })
     await render(
       <template><MeetingSetup @draft={{draft}} @agent={{agent}} @library={{library}} /></template>,
@@ -113,7 +113,7 @@ module('Guide | meeting setup', function (hooks) {
   })
 
   test('"Open the room" writes the meeting, and the room shows it', async function () {
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new ScriptedSetupAgent({ today: '2026-12-17' })
     await agent.answer('Q1 planning', draft)
     await agent.answer('Thursday 14 January at 10, for 45 minutes. Eastern time.', draft)
@@ -135,7 +135,7 @@ module('Guide | meeting setup', function (hooks) {
     )
     const header = new MeetingHeaderHarness(ember())
     await header.title.should.equal('Q1 planning')
-    await header.when.should.equal('Thursday 14 January · 10:00 to 10:45 AM Eastern')
+    await header.when.should.equal('Thu Jan 14, 10:00 to 10:45 AM Eastern')
     await header.left.should.equal('32 min left')
   })
 
@@ -150,7 +150,7 @@ module('Guide | meeting setup', function (hooks) {
         </ul>
       </template>,
     )
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     draft.dropColours([], ACME_LEGAL_LIVERY)
     const meeting = memoryMeeting()
     await openRoom(meeting, draft.preset(), {
@@ -213,7 +213,7 @@ module('Guide | meeting setup', function (hooks) {
       }
     }
     // #endregion
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     const agent = new NameAgent()
     await render(<template><MeetingSetup @draft={{draft}} @agent={{agent}} /></template>)
     const setup = new MeetingSetupHarness(ember())
@@ -243,7 +243,7 @@ module('Guide | meeting setup', function (hooks) {
       fetch: agentServer,
     })
     // #endregion
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     await render(
       <template><MeetingSetup @draft={{draft}} @agent={{agent}} @library={{library}} /></template>,
     )
@@ -256,7 +256,7 @@ module('Guide | meeting setup', function (hooks) {
 
   test('the host can talk to the agent', async function () {
     const agent = new ScriptedSetupAgent()
-    const draft = new SetupDraft()
+    const draft = new SetupDraft({ zone: 'America/New_York' })
     // #region talk
     // The engines of the transcript, in order, as the call takes them.
     const transcription = [

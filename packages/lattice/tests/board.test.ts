@@ -156,4 +156,15 @@ describe('board field writes', () => {
     cards.setField('a', 'title', 'A2')
     expect(seen).toEqual([['a']])
   })
+
+  it('removes a card and its field writes, and a new card with the id starts clean', () => {
+    const { map, cards } = lane('a', 'b')
+    cards.setField('a', 'title', 'A')
+    cards.remove('a')
+    expect(order(cards)).toEqual(['b'])
+    expect(map.get(fieldKey('a', 'title'))).toBeUndefined()
+    cards.add({ id: 'a', status: 'todo' })
+    expect(cards.items().find(card => card.id === 'a')).not.toHaveProperty('title')
+    expect(() => cards.remove('nobody')).toThrow('There is no card with the id "nobody".')
+  })
 })
