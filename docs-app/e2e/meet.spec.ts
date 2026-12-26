@@ -1,7 +1,10 @@
 // The meet page in a real browser: a fake camera, a relay in memory, and a real call between two
 // browsers. Each test has its own room.
+import { expect, test } from '@playwright/test'
 import type { Browser, Locator, Page } from '@playwright/test'
-import { expect, test } from './page-errors'
+import { failOnPageErrors } from './page-errors'
+
+failOnPageErrors()
 
 const RELAY = `ws://localhost:${process.env['MEET_RELAY_PORT'] ?? 5196}`
 
