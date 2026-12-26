@@ -432,8 +432,13 @@ export class MeetingSetupHarness extends InlayHarness {
   /** Searches for a time zone, for example `Edmonton`, and chooses the first one. */
   async chooseZone(search: string): Promise<void> {
     const field = this.elementBy(testId('inlay-setup-zone'))
+    // The list is in the top layer, so it is not in the host of this harness.
+    const options = InlayHarness.at(this._env, testId('inlay-setup-zone-option')).self
+    await field.click()
     await field.fill(search)
-    await field.press('Enter')
+    await this.#until(async () => (await options.count()) > 0, 'show the time zones')
+    const names = await options.texts()
+    await options.nth(names.findIndex(name => name.includes(search))).click()
   }
 
   /** True when the form says that the time zone comes from this computer. */

@@ -87,7 +87,7 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     await setup.summary.should.deep.equal([
       'Name Q1 planning',
       'When Thu Jan 14, 10:00 to 10:45 AM Eastern',
-      'Agenda Review of Q4 numbers 10 min Hiring plan 15 min Budget for the Denver office 15 min Next steps 5 min 45 of 45 min · Fits',
+      'Agenda Review of Q4 numbers 10 min Hiring plan 15 min Budget for the Denver office 15 min Next steps 5 min 45 of 45 min planned',
       'Documents Sheet: Q4 numbers Linked Slides: Hiring plan Linked Board: Denver office options New',
       'Colours Acme Legal',
     ])
