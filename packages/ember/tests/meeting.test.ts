@@ -6,6 +6,7 @@ import {
   deviceOptions,
   fillText,
   initials,
+  isCameraQuality,
   meetingTexts,
   speakerTile,
 } from '../src/meeting.ts'
@@ -160,5 +161,14 @@ describe('initials', () => {
     expect(initials('Ana Lima')).toBe('AL')
     expect(initials('ben')).toBe('B')
     expect(initials('  ')).toBe('?')
+    expect(initials('🚀 Rocket')).toBe('🚀R')
+  })
+})
+
+describe('isCameraQuality', () => {
+  it('takes the qualities of the list only', () => {
+    expect(['360', '720', '1080'].every(isCameraQuality)).toBe(true)
+    for (const other of ['constructor', 'toString', '4k', 720, undefined])
+      expect(isCameraQuality(other), String(other)).toBe(false)
   })
 })

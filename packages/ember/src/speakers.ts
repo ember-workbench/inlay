@@ -49,6 +49,19 @@ function firstPiece(text: string): string[] {
 }
 
 /**
+ * The end of the text that the voice can read now, in a reply that still grows: the last finished
+ * sentence, or for the `first` sentence, its comma or its first words. 0 for none.
+ */
+function readyEnd(text: string, first: boolean): number {
+  const ends = [...text.matchAll(/[.!?]["')\]]?\s+/g)].at(-1)
+  if (ends) return ends.index + ends[0].length
+  if (!first) return 0
+  const comma = /^(?:\S+\s+){2,}\S*?,\s+/.exec(text)
+  if (comma) return comma[0].length
+  return LONG.test(text) ? (FIRST_WORDS.exec(text)?.[0].length ?? 0) : 0
+}
+
+/**
  * Cuts a reply that grows into the pieces that the voice reads: each finished sentence, the
  * first one up to its comma, and the rest when the reply ends.
  */
@@ -58,16 +71,7 @@ export function sentenceFeed(): { take(text: string, final: boolean): string[] }
   return {
     take(text, final) {
       const rest = text.slice(taken)
-      let end = final ? rest.length : 0
-      if (!final) {
-        const ends = [...rest.matchAll(/[.!?]["')\]]?\s+/g)].at(-1)
-        if (ends) end = ends.index + ends[0].length
-        else if (first) {
-          const comma = /^(?:\S+\s+){2,}\S*?,\s+/.exec(rest)
-          if (comma) end = comma[0].length
-          else if (LONG.test(rest)) end = FIRST_WORDS.exec(rest)?.[0].length ?? 0
-        }
-      }
+      const end = final ? rest.length : readyEnd(rest, first)
       if (rest.slice(0, end).trim() === '') return []
       taken += end
       const pieces = sentences(rest.slice(0, end))
@@ -174,7 +178,7 @@ export function serverSpeaker(options: ServerSpeakerOptions): SetupSpeaker {
     const finished = () => {
       if (mine !== run || !closed || pumping || queue.length > 0 || playing.size > 0) return
       if (failed.length > 0 && options.fallback)
-        void options.fallback.speak(failed.splice(0).join(' ')).then(resolve)
+        void options.fallback.speak(failed.splice(0).join(' ')).then(resolve, resolve)
       else resolve()
     }
 

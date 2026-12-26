@@ -107,6 +107,19 @@ async function until(done: () => boolean | Promise<boolean>) {
   await settled()
 }
 
+/** The tracks that the browser gave, and their states as text. */
+class Tracks {
+  tracks: MediaStreamTrack[] = []
+  @tracked states = ''
+  keep(stream: MediaStream) {
+    this.tracks.push(...stream.getTracks())
+    return stream
+  }
+  read() {
+    this.states = this.tracks.map(track => track.readyState).join(' ')
+  }
+}
+
 let n = 0
 const newId = () => `id-${++n}`
 
@@ -255,6 +268,52 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.camera.should.equal('Front camera')
     await check.previewTrack.should.not.be.null()
     await check.state.should.equal('ready')
+  })
+
+  test('stops the camera and the microphone when the browser gives no list of the devices', async function () {
+    const devices = new FakeDevices()
+    const given = new Tracks()
+    const { getUserMedia } = devices
+    devices.getUserMedia = async constraints => given.keep(await getUserMedia(constraints))
+    devices.enumerateDevices = () => Promise.reject(new DOMException('Denied', 'NotAllowedError'))
+    const check = await show(devices)
+    await check.state.should.equal('blocked')
+    given.read()
+    await render(
+      <template>
+        <p data-test-log>{{given.states}}</p>
+      </template>,
+    )
+    await log().text.should.equal('ended ended')
+  })
+
+  test('two quick choices of a camera: the last one wins, and the other one stops', async function () {
+    const devices = new FakeDevices()
+    const given = new Tracks()
+    const { getUserMedia } = devices
+    let answerFirst = () => {}
+    const first = new Promise<void>(resolve => (answerFirst = resolve))
+    const check = await show(devices)
+    await check.state.should.equal('ready')
+    devices.getUserMedia = async constraints => {
+      const stream = given.keep(await getUserMedia(constraints))
+      // The browser answers the first choice after the second one.
+      if (given.tracks.length === 1) await first
+      return stream
+    }
+    await check.chooseCamera('Camera 2')
+    await check.chooseCamera('Front camera')
+    await until(() => given.tracks.length === 2)
+    answerFirst()
+    await until(() => given.tracks[0]?.readyState === 'ended')
+    given.read()
+    await check.camera.should.equal('Front camera')
+    await render(
+      <template>
+        <p data-test-log>{{given.states}}</p>
+      </template>,
+    )
+    await log().text.should.equal('ended live')
   })
 
   test('turns the camera off in the preview', async function () {

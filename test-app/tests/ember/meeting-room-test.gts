@@ -143,7 +143,11 @@ module('Ember | the room of the design', function (hooks) {
       dara: 'Dara Petrov',
     }
     const nameOf = (peer: string) => names[peer] ?? peer
-    const colours: Record<string, string> = { ben: '#6b4a1a' }
+    // The colour of Dara comes from an other device, and it is more than a colour.
+    const colours: Record<string, string> = {
+      ben: '#6b4a1a',
+      dara: 'red; background-image: url(https://example.com/dara.png)',
+    }
     const colourOf = (id: string) => colours[id]
     await render(
       <template>

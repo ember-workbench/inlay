@@ -60,6 +60,13 @@ class FakeClient implements BookingPageClient {
   summary: Promise<BookingPageSummary> = Promise.resolve(SUMMARY)
   open: BookingSlot[] = [...FRIDAY, ...SATURDAY]
   @tracked log: string[] = []
+  /** The key of each booking request, in order. */
+  @tracked keys: string[] = []
+  /** `1 1 2`: the second booking has the key of the first one, and the third one has a new key. */
+  get keyOrder() {
+    const seen = [...new Set(this.keys)]
+    return this.keys.map(key => seen.indexOf(key) + 1).join(' ')
+  }
   answer: (start: number) => Promise<BookingConfirmation> = start =>
     Promise.resolve({
       id: 'b1',
@@ -81,6 +88,7 @@ class FakeClient implements BookingPageClient {
     options: { idempotencyKey?: string } = {},
   ) => {
     const key = options.idempotencyKey ?? ''
+    this.keys = [...this.keys, key]
     this.log = [
       ...this.log,
       `book ${iso(start)} ${JSON.stringify(visitor)} key ${/^[\w-]{8,128}$/.test(key) ? 'ok' : 'missing'}`,
@@ -91,6 +99,9 @@ class FakeClient implements BookingPageClient {
 }
 
 const now = () => NOW
+
+/** The order of the keys of the bookings of the fake client. */
+const keyOrder = () => InlayHarness.at(ember(), testId('client-keys')).text
 
 /** The requests of the fake client. */
 const requests = () => InlayHarness.at(ember(), testId('client-log'))
@@ -109,6 +120,7 @@ module('Ember | <Inlay::BookingPage>', function (hooks) {
           @now={{now}}
           @texts={{texts}}
         />
+        <output data-test-client-keys>{{client.keyOrder}}</output>
         <ol data-test-client-log>
           {{#each client.log as |line|}}
             <li>{{line}}</li>
@@ -326,6 +338,23 @@ module('Ember | <Inlay::BookingPage>', function (hooks) {
     await page.submit()
     await page.state.should.equal('failed')
     await page.message.should.equal('The booking did not complete. Try again.')
+  })
+
+  test('sends the same key again for the same booking, and a new key for a different one', async function () {
+    // The answer of the first request does not come back: the server can have the booking.
+    const client = new FakeClient()
+    client.answer = () => Promise.reject(new TypeError('Failed to fetch'))
+    const page = await show(client)
+    await page.chooseTime('3:00 PM')
+    await fillForm(page)
+    await page.submit()
+    await page.submit()
+    await page.chooseTime('4:00 PM')
+    await page.submit()
+    await page.fill('name', 'Ada King')
+    await page.submit()
+    await page.state.should.equal('failed')
+    await keyOrder().should.equal('1 1 2 3')
   })
 
   test('passes the axe audit with problems, after a taken slot and when booked', async function () {

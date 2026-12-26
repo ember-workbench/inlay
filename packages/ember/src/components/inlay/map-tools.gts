@@ -8,7 +8,7 @@ import { Button, Icon } from '@ember-joinery/ember'
 import { selections } from '@inlay-ts/core'
 import type { PeerUser, PresenceAwareness } from '@inlay-ts/core'
 import type { StoredFeature } from '@inlay-ts/meridian'
-import { inkOn } from '../../ink.ts'
+import { initialOf, inkOn } from '../../ink.ts'
 import { AREA, LINE, PIN, POINTER } from '../../map-icons.ts'
 
 export interface MapToolsSignature {
@@ -89,7 +89,7 @@ export default class MapTools extends Component<MapToolsSignature> {
         detail: who ? `${kind.name} · ${who}` : kind.name,
         mine: mine.includes(id),
         editor,
-        initial: editor?.name.trim().charAt(0).toUpperCase(),
+        initial: editor && initialOf(editor.name),
       }
     })
   }

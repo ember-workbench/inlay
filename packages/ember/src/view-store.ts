@@ -28,7 +28,14 @@ export function readView(store: ViewStore | undefined): KeptView {
   }
 }
 
-/** Writes `changes` into the choices in `store`, and keeps the other choices. */
+/**
+ * Writes `changes` into the choices in `store`, and keeps the other choices. A store that is full
+ * or that the browser blocks keeps nothing: the choice then ends with the visit.
+ */
 export function keepView(store: ViewStore | undefined, changes: Partial<KeptView>): void {
-  store?.setItem(VIEW_KEY, JSON.stringify({ ...readView(store), ...changes }))
+  try {
+    store?.setItem(VIEW_KEY, JSON.stringify({ ...readView(store), ...changes }))
+  } catch {
+    // The view works without the store.
+  }
 }

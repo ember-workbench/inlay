@@ -254,21 +254,33 @@ export class SetupVoice {
       for (const track of stream.getTracks()) track.stop()
       return
     }
-    const track = stream.getAudioTracks()[0]
-    if (!track) {
-      for (const each of stream.getTracks()) each.stop()
-      return this.#fail(VOICE_ERRORS.microphone, () => this.m.microphoneBlocked())
-    }
+    if (this.#take(stream)) this.m.microphoneReady()
+    else this.#fail(VOICE_ERRORS.microphone, () => this.m.microphoneBlocked())
+  }
+
+  /** Uses the microphone of `stream`. False for a stream with no sound. */
+  #take(stream: MediaStream): boolean {
     this.#stream = stream
+    const track = stream.getAudioTracks()[0]
+    if (!track) return false
     this.#track = track
     track.enabled = this.m.live
-    this.#meter = (this.#options.meter ?? audioMeter)(stream)
+    this.#meter = this.#newMeter(stream)
     this.#levels = setInterval(() => {
       this.level = this.#readLevel()
       this.#watchBrowser()
     }, LEVEL_EVERY)
     this.#at = 0
-    this.m.microphoneReady()
+    return true
+  }
+
+  #newMeter(stream: MediaStream): LevelMeter | undefined {
+    try {
+      return (this.#options.meter ?? audioMeter)(stream)
+    } catch {
+      // No meter: the level stays at 0, and the voice still works.
+      return undefined
+    }
   }
 
   /** Opens the chosen microphone, and moves the meter and the engine to it. */
@@ -286,17 +298,7 @@ export class SetupVoice {
       for (const track of stream.getTracks()) track.stop()
       return
     }
-    const track = stream.getAudioTracks()[0]
-    if (!track) return this.#fail(VOICE_ERRORS.microphone, () => this.m.engineFailed())
-    this.#stream = stream
-    this.#track = track
-    track.enabled = this.m.live
-    this.#meter = (this.#options.meter ?? audioMeter)(stream)
-    this.#levels = setInterval(() => {
-      this.level = this.#readLevel()
-      this.#watchBrowser()
-    }, LEVEL_EVERY)
-    this.#at = 0
+    if (!this.#take(stream)) return this.#fail(VOICE_ERRORS.microphone, () => this.m.engineFailed())
     if (this.m.live) this.#listen()
   }
 

@@ -19,6 +19,11 @@ class Counter {
   }
 }
 
+/** A page that takes the outline away. */
+class Page {
+  @tracked open = true
+}
+
 /** An outline with the items `ids` under the root. The title of each item is its id. */
 function outline(...ids: string[]) {
   const items = records(new MemoryMap())
@@ -103,6 +108,38 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     await tree.press('Plan', 'ArrowRight')
     await tree.lines.should.deep.equal(['Plan', '  Spec', '  Mock', 'Build'])
     await tree.childCount('Plan').should.be.null()
+  })
+
+  test('a key that has nothing to do changes nothing, and Tab opens a closed item', async function () {
+    const items = outline('Plan', 'Build')
+    items.put({ id: 'Spec', title: 'Spec' }, { parent: 'Plan' })
+    await render(<template><Outline @records={{items}} @label="Release" /></template>)
+    const tree = new OutlineHarness(ember())
+    const lines = ['Plan', '  Spec', 'Build']
+    for (const [item, key] of [
+      ['Plan', 'Tab'],
+      ['Plan', 'Shift+Tab'],
+      ['Plan', 'Alt+ArrowUp'],
+      ['Plan', 'ArrowUp'],
+      ['Build', 'Alt+ArrowDown'],
+      ['Build', 'ArrowDown'],
+      ['Build', 'ArrowRight'],
+      ['Build', 'ArrowLeft'],
+      ['Build', 'Enter'],
+    ] as const)
+      await tree.press(item, key)
+    await tree.lines.should.deep.equal(lines)
+    await tree.selected.should.equal('Build')
+    await tree.press('Plan', 'ArrowRight')
+    await tree.selected.should.equal('Spec')
+    await tree.press('Spec', 'ArrowUp')
+    await tree.selected.should.equal('Plan')
+    await tree.press('Plan', 'ArrowLeft')
+    await tree.lines.should.deep.equal(['Plan', 'Build'])
+    await tree.press('Build', 'Tab')
+    await tree.lines.should.deep.equal(['Plan', '  Spec', '  Build'])
+    await tree.press('Build', 'Alt+ArrowUp')
+    await tree.lines.should.deep.equal(['Plan', '  Build', '  Spec'])
   })
 
   test('a remote change shows, and a record of a deleted parent shows under the root', async function () {
@@ -192,6 +229,48 @@ module('Ember | <Inlay::Outline>', function (hooks) {
     await tree.focus('Build')
     await ring.names.should.deep.equal(['Ana'])
     await tree.blur('Build')
+    await ring.names.should.deep.equal([])
+  })
+
+  test('removes the selection presence when the window loses the focus', async function () {
+    const items = outline('Plan', 'Build')
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const ben = new MemoryAwareness({ id: 'ben', name: 'Ben', color: '#b91c1c' })
+    ana.onChange(() => ben.peer('ana', ana.getStates().get(ana.clientId)!))
+    await render(
+      <template>
+        <Outline @records={{items}} @label="Release" @awareness={{ana}} />
+        <PresenceRing @awareness={{ben}} @target="Build" @kind="outline" data-test-ben-ring />
+      </template>,
+    )
+    const ring = PresenceRingHarness.at(ember(), testId('ben-ring'))
+    await new OutlineHarness(ember()).focus('Build')
+    await ring.names.should.deep.equal(['Ana'])
+    // The browser sends focusout, and the item stays the active element of the page.
+    document.activeElement?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await settled()
+    await ring.names.should.deep.equal([])
+  })
+
+  test('removes the selection presence when the outline goes', async function () {
+    const items = outline('Plan', 'Build')
+    const ana = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+    const ben = new MemoryAwareness({ id: 'ben', name: 'Ben', color: '#b91c1c' })
+    ana.onChange(() => ben.peer('ana', ana.getStates().get(ana.clientId)!))
+    const page = new Page()
+    await render(
+      <template>
+        {{#if page.open}}
+          <Outline @records={{items}} @label="Release" @awareness={{ana}} />
+        {{/if}}
+        <PresenceRing @awareness={{ben}} @target="Build" @kind="outline" data-test-ben-ring />
+      </template>,
+    )
+    const ring = PresenceRingHarness.at(ember(), testId('ben-ring'))
+    await new OutlineHarness(ember()).focus('Build')
+    await ring.names.should.deep.equal(['Ana'])
+    page.open = false
+    await settled()
     await ring.names.should.deep.equal([])
   })
 })

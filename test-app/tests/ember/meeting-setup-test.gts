@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render, settled } from '@ember/test-helpers'
+import { fillIn, render, settled, triggerEvent } from '@ember/test-helpers'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -41,6 +41,21 @@ import type { AgentTurn } from '@inlay-ts/core'
 import { a11yAuditChecked } from '../helpers/a11y-audit-checked.ts'
 
 const ratio = (a: string, b: string) => contrast(a, b).toFixed(1)
+
+/** Counts the image URLs that the page releases. */
+class ReleasedUrls {
+  @tracked count = 0
+  readonly #revoke = URL.revokeObjectURL.bind(URL)
+  constructor() {
+    URL.revokeObjectURL = url => {
+      this.count += 1
+      this.#revoke(url)
+    }
+  }
+  end() {
+    URL.revokeObjectURL = this.#revoke
+  }
+}
 
 module('Ember | <Inlay::MeetingSetup>', function (hooks) {
   setupRenderingTest(hooks)
@@ -724,6 +739,50 @@ module('Ember | <Inlay::MeetingSetup>', function (hooks) {
     const large = new File([new Uint8Array(6 * 1024 * 1024)], 'large.png', { type: 'image/png' })
     await setup.attachImages(large)
     await setup.imageError.should.equal('large.png is larger than 5 MB.')
+  })
+
+  test('a message takes four images, also when the person drops them in two parts', async function () {
+    const { setup } = await showModelAgent(() => [{ type: 'done' }])
+    const names = ['a', 'b', 'c', 'd', 'e', 'f']
+    const files = await Promise.all(names.map(name => png(`${name}.png`, '#0e7490')))
+    // The page reads the first part while the second part comes.
+    await Promise.all([setup.attachImages(files.slice(0, 3)), setup.attachImages(files.slice(3))])
+    await setup.imageError.should.equal('A message has 4 images or fewer.')
+    await setup.attachments.should.have.length(4)
+  })
+
+  test('the page releases the images of a message that the person did not send', async function () {
+    const released = new ReleasedUrls()
+    try {
+      const { setup } = await showModelAgent(() => [{ type: 'done' }])
+      await setup.attachImages(await png('a.png', '#0e7490'))
+      await setup.attachments.should.deep.equal(['a.png'])
+      await render(
+        <template>
+          <p data-test-log>{{released.count}}</p>
+        </template>,
+      )
+      await turnLog().text.should.equal('1')
+    } finally {
+      released.end()
+    }
+  })
+
+  test('Enter that ends a word of an input method does not send the message', async function () {
+    const { setup } = await showModelAgent(() => [
+      { type: 'text', text: 'Thanks.' },
+      { type: 'done' },
+    ])
+    const composer = document.querySelector<HTMLTextAreaElement>(
+      '[data-test-inlay-setup-composer]',
+    )!
+    await fillIn(composer, '会議')
+    await triggerEvent(composer, 'keydown', { key: 'Enter', isComposing: true })
+    // Safari ends the word before this event, and gives it the key code of an input method.
+    await triggerEvent(composer, 'keydown', { key: 'Enter', keyCode: 229 })
+    await setup.answers.should.deep.equal([])
+    await triggerEvent(composer, 'keydown', { key: 'Enter' })
+    await setup.answers.should.deep.equal(['会議'])
   })
 
   test('when the server fails, the agent continues with the scripted rules', async function () {
