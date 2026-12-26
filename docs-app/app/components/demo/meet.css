@@ -1950,7 +1950,8 @@ body:has(.meet-page) {
   .meet-layout[data-state='workspace'] .meet-call > [data-columns] {
     grid-area: 2 / 2 / 3 / 3;
     grid-row: 2 / 3;
-    margin-inline-start: 1px;
+    /* The hairline of the strip is above the row, so each tile starts at the same height. */
+    margin: -1px 0 0 1px;
     border-block-start: 1px solid var(--border);
   }
 
