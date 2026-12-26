@@ -18,6 +18,8 @@ export const STEPS = [
   ['unit', 'pnpm test'],
   ['ember', 'pnpm test:ember'],
   ['guide', 'pnpm test:guide'],
+  // The Playwright tests of the meet page run on the app that the `guide` step builds (docs-app/e2e).
+  ['meet', 'pnpm test:meet'],
   ['conformance', 'pnpm conformance'],
   ['site', 'pnpm site:gate'],
   // The Playwright tests run on the site that the `site` step builds (e2e/).
