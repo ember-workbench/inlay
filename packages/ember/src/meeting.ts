@@ -37,6 +37,8 @@ export interface MeetingTexts {
   nameProblem: string
   camera: string
   quality: string
+  /** Under the picture quality, while a different tab or app holds the camera at a smaller size. */
+  cameraHeld: string
   microphone: string
   /** `{number}`: the number of a camera that has no label. */
   cameraNumber: string
@@ -231,6 +233,8 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   nameProblem: 'Type your name.',
   camera: 'Camera',
   quality: 'Picture quality',
+  cameraHeld:
+    'A different tab or app uses the camera, so the picture quality does not change. Close it, then come back to this page.',
   microphone: 'Microphone',
   cameraNumber: 'Camera {number}',
   microphoneNumber: 'Microphone {number}',
@@ -475,6 +479,31 @@ export const isCameraQuality = (value: unknown): value is CameraQuality =>
 export function cameraSize(quality: CameraQuality): MediaTrackConstraints {
   const { width, height } = CAMERA_QUALITIES[quality]
   return { width: { ideal: width }, height: { ideal: height } }
+}
+
+/** The part of a camera track that says its size. `MediaStreamTrack` fits. */
+export interface CameraSizeLike {
+  getSettings(): { width?: number; height?: number }
+  /** Not each browser has it. */
+  getCapabilities?(): { width?: { max?: number }; height?: { max?: number } }
+}
+
+/**
+ * True when the camera can give `quality` and gives a smaller picture: a different tab or app has
+ * the camera at that size, and the browser does not change it for this page. A browser has no
+ * event for this, so read it after each request for a size. False when the browser does not say
+ * what the camera can give.
+ */
+export function cameraIsHeld(track: CameraSizeLike | undefined, quality: CameraQuality): boolean {
+  const now = track?.getSettings()
+  const most = track?.getCapabilities?.()
+  // A phone that is upright gives the long side as the height, so compare side with side.
+  const sides = (width = 0, height = 0) => [Math.max(width, height), Math.min(width, height)]
+  const { width, height } = CAMERA_QUALITIES[quality]
+  const [long = 0, short = 0] = sides(now?.width, now?.height)
+  const [mostLong = 0, mostShort = 0] = sides(most?.width?.max, most?.height?.max)
+  const canGive = mostLong >= width && mostShort >= height
+  return canGive && long > 0 && (long < width || short < height)
 }
 
 /** The devices of `kind`. A device with no label gets `fallback` with its number. */

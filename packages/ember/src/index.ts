@@ -67,6 +67,7 @@ export {
   DEFAULT_MEETING_TEXTS,
   CAMERA_QUALITIES,
   DEFAULT_CAMERA_QUALITY,
+  cameraIsHeld,
   cameraSize,
   deviceOptions,
   isCameraQuality,
@@ -77,6 +78,7 @@ export {
 export type {
   CallStatus,
   CallTile,
+  CameraSizeLike,
   DeviceOption,
   MeetingDeviceInfo,
   MeetingDevices,

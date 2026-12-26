@@ -43,6 +43,33 @@ export function fakeVideo(label: string, colour = '#1e3a8a'): MediaStreamTrack {
   return track
 }
 
+/**
+ * A track of a full HD camera, as Chrome gives it: it takes the size that the page asks for, and
+ * stays at 640 by 480 while `held` gives true (a different tab has the camera).
+ */
+function sized(
+  track: MediaStreamTrack,
+  asked: MediaTrackConstraints,
+  held: () => boolean,
+): MediaStreamTrack {
+  let size = { width: 640, height: 480 }
+  const ideal = (value: ConstrainULong | undefined, fallback: number) =>
+    typeof value === 'object' ? (value.ideal ?? fallback) : fallback
+  const take = (constraints: MediaTrackConstraints = {}) => {
+    const width = ideal(constraints.width, 640)
+    const height = ideal(constraints.height, 480)
+    size = held()
+      ? { width: Math.min(width, 640), height: Math.min(height, 480) }
+      : { width, height }
+  }
+  take(asked)
+  return Object.assign(track, {
+    getSettings: () => ({ ...size }),
+    getCapabilities: () => ({ width: { min: 1, max: 1920 }, height: { min: 1, max: 1080 } }),
+    applyConstraints: async (constraints?: MediaTrackConstraints) => take(constraints),
+  })
+}
+
 let audio: AudioContext | undefined
 
 /** A silent audio track. */
@@ -77,6 +104,8 @@ export class FakeDevices implements MeetingDevices {
   @tracked log: string[] = []
   blocked = false
   shareRefused = false
+  /** True while a different tab has the camera: its picture stays at 640 by 480. */
+  held = false
   /** The id of a device that the browser refuses, for example a camera that another app uses. */
   refuse: string | undefined
   devices: readonly MeetingDeviceInfo[] = FAKE_DEVICES
@@ -117,7 +146,9 @@ export class FakeDevices implements MeetingDevices {
       const ideal = typeof height === 'object' ? ` ${height.ideal ?? ''}` : ''
       this.log = [...this.log, `video ${camera}${ideal}`]
       const label = camera === 'cam-usb' ? 'USB camera' : 'Front camera'
-      tracks.push(fakeVideo(label, COLOURS[camera] ?? '#1e3a8a'))
+      const track = fakeVideo(label, COLOURS[camera] ?? '#1e3a8a')
+      const size = typeof constraints.video === 'object' ? constraints.video : {}
+      tracks.push(sized(track, size, () => this.held))
     }
     if (constraints.audio) {
       this.log = [...this.log, `audio ${id(constraints.audio)}`]

@@ -19,6 +19,7 @@ import type { IconNode } from '@ember-joinery/ember'
 import {
   CAMERA_QUALITIES,
   DEFAULT_CAMERA_QUALITY,
+  cameraIsHeld,
   cameraSize,
   deviceOptions,
   isCameraQuality,
@@ -193,6 +194,8 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   @tracked video: MediaStreamTrack | undefined
   @tracked audio: MediaStreamTrack | undefined
   @tracked quality: CameraQuality = DEFAULT_CAMERA_QUALITY
+  /** True while a different tab or app holds the camera, so the quality does not change. */
+  @tracked cameraHeld = false
   @tracked name: string
   /** Changes at each change of the meeting, so the getters read it again. */
   @tracked private changes = 0
@@ -224,6 +227,13 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     if (stop) registerDestructor(this, stop)
     registerDestructor(this, () => {
       if (!this.m.matches(Join.Joined)) for (const track of [this.video, this.audio]) track?.stop()
+    })
+    // A person who closed the other tab comes back to this one: the camera can give the size now.
+    window.addEventListener('focus', this.#askSizeAgain)
+    document.addEventListener('visibilitychange', this.#askSizeAgain)
+    registerDestructor(this, () => {
+      window.removeEventListener('focus', this.#askSizeAgain)
+      document.removeEventListener('visibilitychange', this.#askSizeAgain)
     })
     void this.start()
   }
@@ -307,6 +317,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       }
       this.video = stream.getVideoTracks()[0]
       this.audio = stream.getAudioTracks()[0]
+      this.#readHeld()
       // The labels of the devices come after the person allows the media.
       const list = await devices.enumerateDevices()
       if (isDestroying(this)) return
@@ -376,6 +387,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     this.video?.stop()
     next.enabled = this.cameraOn
     this.video = next
+    this.#readHeld()
     // The blur of the preview goes to the new camera.
     if (this.m.wanted) this.m.blur(this.m.wanted)
   }
@@ -384,7 +396,22 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   chooseQuality = (quality: string) => {
     if (!isCameraQuality(quality)) return
     this.quality = quality
-    void this.video?.applyConstraints(cameraSize(quality)).catch(() => undefined)
+    void this.#askSize()
+  }
+
+  /** Asks the camera for the size of the chosen quality, and reads the size that it gives. */
+  async #askSize() {
+    await this.video?.applyConstraints(cameraSize(this.quality)).catch(() => undefined)
+    if (!isDestroying(this)) this.#readHeld()
+  }
+
+  #askSizeAgain = () => {
+    // After the join, the tracks belong to the app.
+    if (this.cameraHeld && !this.m.matches(Join.Joined)) void this.#askSize()
+  }
+
+  #readHeld() {
+    this.cameraHeld = cameraIsHeld(this.video, this.quality)
   }
 
   chooseMicrophone = async (id: string) => {
@@ -661,6 +688,13 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
                 </s.Option>
               {{/each}}
             </NativeSelect>
+            {{#if this.cameraHeld}}
+              <p
+                role='status'
+                data-test-inlay-meeting-camera-held
+                style='margin: 0; font-size: 0.875rem'
+              >{{this.texts.cameraHeld}}</p>
+            {{/if}}
           </div>
           {{#if this.backgroundChoices}}
             <div style={{FIELD_STYLE}}>
