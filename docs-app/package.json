@@ -13,7 +13,8 @@
     "start": "vite",
     "typecheck": "ember-tsc --noEmit",
     "test": "vite build --mode development && testem ci --port 0",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:meet": "MEET_GATE=1 playwright test"
   },
   "devDependencies": {
     "@babel/core": "^7.29.13",

@@ -14,6 +14,19 @@ const panel = (page: Page) => page.locator('[data-test-inlay-meeting-panel]')
 const control = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Meeting controls' }).getByRole('button', { name, exact: true })
 
+/**
+ * The day of the meeting: a week from now. The relay gives no short link for a meeting that is
+ * more than 31 days ahead (relay/src/codes.ts), so a fixed date fails at some time.
+ */
+const DAY = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+const DATE = DAY.toISOString().slice(0, 10)
+const part = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(DAY)
+const WHEN = `${part({ weekday: 'long' })} ${part({ day: 'numeric' })} ${part({ month: 'long' })}`
+
+/** The short link of a room, as the page shows it. */
+const SHORT_LINK = /\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/
+
 /** The text of each element, on one line. */
 async function lines(locator: Locator): Promise<string[]> {
   return (await locator.allInnerTexts()).map(text => text.replace(/\s+/gu, ' ').trim())
@@ -57,7 +70,7 @@ async function setUpAndOpen(page: Page): Promise<string> {
     .click()
   await expect(field(page, 'Existing document to link')).toHaveCount(0)
   await field(page, 'Name').fill('Board review')
-  await field(page, 'Date').fill('2027-03-02')
+  await field(page, 'Date').fill(DATE)
   await field(page, 'Start').fill('14:30')
   await field(page, 'Length').selectOption({ label: '60 minutes' })
   await field(page, 'Time zone').selectOption({ label: 'Mountain (Denver)' })
@@ -76,10 +89,13 @@ async function setUpAndOpen(page: Page): Promise<string> {
   await field(page, 'Font').selectOption({ label: 'Georgia, serif' })
   await setup(page).getByRole('button', { name: 'Open the room' }).click()
 
-  // The join screen of the new room. The link of the page is the link to send.
-  await expect(page.getByLabel('Meeting ID')).toHaveValue(/^[a-z0-9-]{36}$/)
-  const id = await page.getByLabel('Meeting ID').inputValue()
-  expect(new URL(page.url()).hash).toBe(`#room=${id}`)
+  // The share sheet of the new room has its short link. The link of the page is the link to send.
+  const sheet = page.locator('[data-test-meet-share-sheet]')
+  await expect(sheet.getByLabel('Meeting link')).toHaveValue(SHORT_LINK)
+  await sheet.getByRole('button', { name: 'Go to the room' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByLabel('Meeting link')).toHaveValue(SHORT_LINK)
+  await expect(page).toHaveURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}\?/)
   return page.url()
 }
 
@@ -90,7 +106,7 @@ async function expectSetUpRoom(page: Page): Promise<void> {
     'Board review',
   )
   await expect(prejoin(page).locator('[data-test-inlay-meeting-prejoin-when]')).toHaveText(
-    'Tuesday 2 March · 2:30 to 3:30 PM Mountain',
+    `${WHEN} · 2:30 to 3:30 PM Mountain`,
   )
   await expect(page.locator('[data-test-meet-brand]')).toHaveText('Acme Legal')
   await expect(page.getByRole('banner')).not.toContainText('Inlay')
