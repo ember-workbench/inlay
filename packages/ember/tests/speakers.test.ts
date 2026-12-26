@@ -247,6 +247,18 @@ describe('serverSpeaker', () => {
     expect(fallback.said).toEqual(['One sentence here. Two sentences here.'])
   })
 
+  it('ends the reading when the fallback voice fails too', async () => {
+    const { context } = fakeContext()
+    const fallback: SetupSpeaker = {
+      speak: () => Promise.reject(new Error('No voice.')),
+      cancel: () => undefined,
+    }
+    const speaker = serverSpeaker(options(context, fakeServer(true).fetcher, fallback))
+    const end = speaker.speak('One sentence here.').then(() => 'ended')
+    const late = new Promise(resolve => setTimeout(() => resolve('late'), 50))
+    expect(await Promise.race([end, late])).toBe('ended')
+  })
+
   it('stops at once and reads no more sentences after cancel', async () => {
     const clock = fakeContext()
     const { fetcher } = fakeServer()

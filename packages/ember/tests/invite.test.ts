@@ -98,6 +98,8 @@ describe('the .ics event', () => {
     const odd = inviteIcs({ ...INVITE, title: 'A; B, C\\D' }, { stamp: 0, sequence: 2 })
     expect(odd).toContain('SUMMARY:A\\; B\\, C\\\\D')
     expect(odd).toContain('SEQUENCE:2')
+    const breaks = inviteIcs({ ...INVITE, title: 'A\rB\r\nC\nD' }, { stamp: 0, sequence: 0 })
+    expect(breaks).toContain('SUMMARY:A\\nB\\nC\\nD\r\n')
   })
 
   it('has one alarm, 10 minutes before', () => {

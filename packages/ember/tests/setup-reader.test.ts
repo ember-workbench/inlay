@@ -121,6 +121,12 @@ describe('readAnswer', () => {
     expect(read('Not now', 'name').skip).toBe(false)
   })
 
+  it('takes no date that the calendar does not have', () => {
+    for (const text of ['31 February at 10', 'February 30 at 10', '2027-02-29 at 10', '2027-13-01'])
+      expect(read(text, 'time').date, text).toBeUndefined()
+    expect(read('29 February 2028 at 10', 'time').date).toBe('2028-02-29')
+  })
+
   it('takes hex codes', () => {
     expect(read('Use #0e7490 and #0b1720', 'colours').colours).toEqual(['#0e7490', '#0b1720'])
   })
@@ -128,5 +134,124 @@ describe('readAnswer', () => {
   it('finds nothing in a message with no field', () => {
     const found = read('Soon', 'time')
     expect(found.found).toEqual([])
+  })
+})
+
+/** One message for each form that the reader takes, or refuses, with the fields that it finds. */
+const FORMS: [string, SetupTopic, object][] = [
+  ['12 am', 'time', { found: ['Start'], start: '00:00' }],
+  ['12 pm', 'time', { found: ['Start'], start: '12:00' }],
+  ['tonight at 9 am', 'time', { found: ['Date', 'Start'], date: '2026-12-19', start: '09:00' }],
+  ['tonight at 13', 'time', { found: ['Date', 'Start'], date: '2026-12-19', start: '13:00' }],
+  ['25 pm then 14:30', 'time', { found: ['Start'], start: '14:30' }],
+  ['at 25 or 9:15', 'time', { found: ['Start'], start: '09:15' }],
+  ['at 24', 'time', {}],
+  ['10:60', 'time', {}],
+  [
+    'midnight on 5 Foo 3 May',
+    'time',
+    { found: ['Date', 'Start'], date: '2027-05-03', start: '00:00' },
+  ],
+  ['midday', 'time', { found: ['Start'], start: '12:00' }],
+  ['Smarch 5, March 6', 'time', { found: ['Date'], date: '2027-03-05' }],
+  ['Saturday', 'time', { found: ['Date'], date: '2026-12-19' }],
+  ['next Saturday', 'time', { found: ['Date'], date: '2026-12-26' }],
+  ['0 min', 'time', {}],
+  ['90 minutes', 'time', { found: ['Length'], minutes: 90 }],
+  ['1.5 hours', 'time', { found: ['Length'], minutes: 90 }],
+  ['half an hour', 'time', { found: ['Length'], minutes: 30 }],
+  ['an hour and a half', 'time', { found: ['Length'], minutes: 90 }],
+  [
+    'Agenda:\nOne 5\n\n10, Two\n\nOpen a board',
+    'name',
+    {
+      made: [{ kind: 'board', title: 'Board' }],
+      found: ['Agenda', 'Documents'],
+      agenda: [{ title: 'One', minutes: 5 }],
+    },
+  ],
+  [
+    'Agenda is one, 10, 20, two. Then more',
+    'name',
+    {
+      found: ['Agenda'],
+      agenda: [
+        { title: 'One', minutes: 10 },
+        { title: 'Two', minutes: 5 },
+      ],
+    },
+  ],
+  ['Agenda: - , 7', 'name', { found: ['Agenda'], agenda: [{ title: '-', minutes: 7 }] }],
+  [
+    'one,, two',
+    'agenda',
+    {
+      found: ['Agenda'],
+      agenda: [
+        { title: 'One', minutes: 5 },
+        { title: 'Two', minutes: 5 },
+      ],
+    },
+  ],
+  ['no', 'agenda', { skip: true }],
+  ['no agenda', 'agenda', { skip: true }],
+  ['skip', 'name', { found: ['Name'], name: 'skip' }],
+  ['no', 'documents', { skip: true }],
+  ['none', 'colours', { skip: true }],
+  ['no #112233', 'colours', { colours: ['#112233'], found: ['Colours'] }],
+  ['a meeting', 'name', {}],
+  ['meeting', 'name', {}],
+  [', at 9 pm', 'name', { found: ['Start'], start: '21:00' }],
+  ['called . at 5 pm', 'name', { found: ['Name', 'Start'], start: '17:00', name: 'called' }],
+  ['called Budget at 5 pm', 'time', { found: ['Name', 'Start'], start: '17:00', name: 'Budget' }],
+  ['Standup', 'time', {}],
+  ['9 pm', 'name', { found: ['Start'], start: '21:00' }],
+  ['no thanks', 'name', { found: ['Name'], name: 'no thanks' }],
+  [
+    'called "The Big One" on Monday',
+    'agenda',
+    {
+      found: ['Name', 'Agenda'],
+      agenda: [{ title: 'Called "The Big One" on Monday', minutes: 5 }],
+      name: 'The Big One" on Monday',
+    },
+  ],
+  [
+    'the Hiring plan and Q4 Numbers',
+    'documents',
+    {
+      linked: [
+        { doc: 'slides-hiring', kind: 'slides', title: 'Hiring plan' },
+        { doc: 'sheet-q4', kind: 'sheet', title: 'Q4 numbers' },
+      ],
+      found: ['Documents'],
+    },
+  ],
+  [
+    'new spreadsheet called our budget; new deck',
+    'documents',
+    {
+      made: [
+        { kind: 'sheet', title: 'Budget' },
+        { kind: 'slides', title: 'Slides' },
+      ],
+      found: ['Name', 'Documents'],
+      name: 'our budget',
+    },
+  ],
+  ['ET', 'time', { found: ['Time zone'], zone: 'America/New_York' }],
+  ['et al', 'time', {}],
+  ['pacific', 'time', { found: ['Time zone'], zone: 'America/Los_Angeles' }],
+  ['pst', 'time', {}],
+]
+
+describe('the forms of a message', () => {
+  it.each(FORMS)('%j, for the question %s', (text, topic, fields) => {
+    const none = { linked: [], made: [], colours: [], skip: false, found: [] }
+    expect(read(text, topic)).toEqual({ ...none, ...fields })
+  })
+
+  it('links nothing with no library', () => {
+    expect(readAnswer('Hiring plan', { today: TODAY, topic: 'documents' }).linked).toEqual([])
   })
 })

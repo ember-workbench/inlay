@@ -108,8 +108,6 @@ export const LIVERY_RADII: readonly { value: string; label: string }[] = [
   { value: '14px', label: 'Round, 14 px' },
 ]
 
-/** A hex colour `#rrggbb` in a text. */
-
 const zoneShort = (zone: string) => SETUP_ZONES.find(entry => entry.zone === zone)?.short ?? zone
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -314,7 +312,9 @@ export class SetupDraft implements SetupFill {
   addAgendaItem = (title: string, minutes = DEFAULT_ITEM_MINUTES): void => {
     const trimmed = title.trim()
     if (trimmed === '') throw new Error('An agenda item needs a title.')
-    this.agenda = [...this.agenda, { id: this.#id('a'), title: trimmed, minutes }]
+    // A room refuses other minutes, so a draft with them could not open.
+    const valid = Number.isInteger(minutes) && minutes > 0 ? minutes : DEFAULT_ITEM_MINUTES
+    this.agenda = [...this.agenda, { id: this.#id('a'), title: trimmed, minutes: valid }]
   }
 
   removeAgendaItem = (id: string): void => {
@@ -370,7 +370,7 @@ export class SetupDraft implements SetupFill {
     const brand = value.slice(0, ROOM_BRAND_LIMIT)
     this.#change({
       brand,
-      mark: (brand.trim()[0] ?? 'M').toUpperCase(),
+      mark: (Array.from(brand.trim())[0] ?? 'M').toUpperCase(),
       tenant: tenantOf(brand),
     })
   }
@@ -745,51 +745,44 @@ export class ScriptedSetupAgent implements SetupAgent {
 
   answer(text: string, fill: SetupFill): Promise<void> {
     const answer = text.trim()
-    if (answer === '') return Promise.resolve()
+    if (answer !== '') this.#take(answer, fill)
+    return Promise.resolve()
+  }
+
+  #take(answer: string, fill: SetupFill) {
     const topic = this.topic
     const found = readAnswer(answer, { today: this.today, topic, library: this.#library })
     const filled = this.#fill(found, fill)
 
     if (filled.length === 0 && !found.skip && found.colours.length === 0) {
       this.#add({ from: 'person', text: answer })
-      this.#add({
-        from: 'agent',
-        text:
-          topic === undefined
-            ? 'I did not find a change. Name the time, the length, the agenda, a document or colours.'
-            : (RETRY[topic] ?? 'I did not understand. Try again.'),
-      })
-      return Promise.resolve()
+      this.#add({ from: 'agent', text: notUnderstood(topic) })
+      return
     }
+    this.#addAnswer(answer, filled)
+    if (found.skip && topic) this.#finish(topic)
+    if (found.colours.length) this.#takeColours(found.colours, fill)
+    if (topic !== undefined) this.#ask()
+    else if (filled.length) this.#add({ from: 'agent', text: changeNote(filled) })
+  }
 
+  /** The answer of the person, and the summary when it filled a field. */
+  #addAnswer(answer: string, filled: readonly string[]) {
     this.#add({
       from: 'person',
       text: answer,
       filled: filled.length ? `Filled: ${filled.join(', ')}` : undefined,
     })
     if (filled.length) this.#add({ from: 'summary', text: '' })
-    if (found.skip && topic) this.#finish(topic)
-    if (found.colours.length) {
-      this.#finish('colours')
-      fill.dropColours(found.colours)
-      this.#add({
-        from: 'agent',
-        text: liveryNote(
-          fill.livery,
-          colourRoles([...new Set(found.colours.map(hexColour))], fill.livery),
-        ),
-      })
-    }
-    if (topic === undefined) {
-      if (filled.length)
-        this.#add({
-          from: 'agent',
-          text: `I changed the ${changed(filled)}. Check the meeting when it is right.`,
-        })
-      return Promise.resolve()
-    }
-    this.#ask()
-    return Promise.resolve()
+  }
+
+  #takeColours(colours: readonly string[], fill: SetupFill) {
+    this.#finish('colours')
+    fill.dropColours(colours)
+    this.#add({
+      from: 'agent',
+      text: liveryNote(fill.livery, colourRoles([...new Set(colours.map(hexColour))], fill.livery)),
+    })
   }
 
   drop(colours: readonly string[], fill: SetupFill, base?: Livery): Promise<void> {
@@ -805,6 +798,14 @@ export class ScriptedSetupAgent implements SetupAgent {
 
   /** Writes the fields that `found` gives, and gives their names for the `Filled:` line. */
   #fill(found: FoundFields, fill: SetupFill): string[] {
+    return [
+      ...this.#fillTime(found, fill),
+      ...this.#fillAgenda(found, fill),
+      ...this.#fillDocuments(found, fill),
+    ]
+  }
+
+  #fillTime(found: FoundFields, fill: SetupFill): string[] {
     const filled: string[] = []
     if (found.name !== undefined && found.name !== '') {
       fill.setName(found.name)
@@ -830,22 +831,26 @@ export class ScriptedSetupAgent implements SetupAgent {
       filled.push('Time zone')
     }
     if (this.#date && this.#start) this.#finish('time')
-    if (found.agenda) {
-      for (const item of fill.agenda) fill.removeAgendaItem(item.id)
-      for (const item of found.agenda) fill.addAgendaItem(item.title, item.minutes)
-      this.#finish('agenda')
-      const count = found.agenda.length
-      filled.push(`Agenda, ${count} item${count === 1 ? '' : 's'}`)
-    }
+    return filled
+  }
+
+  #fillAgenda(found: FoundFields, fill: SetupFill): string[] {
+    if (!found.agenda) return []
+    for (const item of fill.agenda) fill.removeAgendaItem(item.id)
+    for (const item of found.agenda) fill.addAgendaItem(item.title, item.minutes)
+    this.#finish('agenda')
+    const count = found.agenda.length
+    return [`Agenda, ${count} item${count === 1 ? '' : 's'}`]
+  }
+
+  #fillDocuments(found: FoundFields, fill: SetupFill): string[] {
     for (const document of found.linked) fill.linkDocument(document)
     for (const document of found.made)
       fill.newDocument(document.kind, fromAgenda(document.title, fill.agenda))
     const count = found.linked.length + found.made.length
-    if (count > 0) {
-      this.#finish('documents')
-      filled.push(`Documents, ${count}${found.made.length ? ` (${found.made.length} new)` : ''}`)
-    }
-    return filled
+    if (count === 0) return []
+    this.#finish('documents')
+    return [`Documents, ${count}${found.made.length ? ` (${found.made.length} new)` : ''}`]
   }
 }
 
@@ -853,6 +858,17 @@ export class ScriptedSetupAgent implements SetupAgent {
 function changed(filled: readonly string[]): string {
   const words = filled.map(name => name.split(',')[0]!.toLowerCase())
   return words.length === 1 ? words[0]! : `${words.slice(0, -1).join(', ')} and ${words.at(-1)!}`
+}
+
+/** What the agent says after a change of a meeting that is ready. */
+const changeNote = (filled: readonly string[]) =>
+  `I changed the ${changed(filled)}. Check the meeting when it is right.`
+
+/** What the agent says when it found nothing in an answer. */
+function notUnderstood(topic: SetupTopic | undefined): string {
+  if (topic === undefined)
+    return 'I did not find a change. Name the time, the length, the agenda, a document or colours.'
+  return RETRY[topic] ?? 'I did not understand. Try again.'
 }
 
 /** The options of `openRoom`. */

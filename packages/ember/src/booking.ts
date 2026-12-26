@@ -154,14 +154,24 @@ export interface DayView {
   slots: SlotView[]
 }
 
-function dateKey(instant: number, timeZone: string): string {
-  // `en-CA` writes a date as `YYYY-MM-DD`.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(instant)
+/** The formats of a day view in `timeZone`. A format costs much more to make than to use. */
+function dayFormats(timeZone: string, locale: string | undefined) {
+  return {
+    // `en-CA` writes a date as `YYYY-MM-DD`.
+    key: new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }),
+    day: new Intl.DateTimeFormat(locale, {
+      timeZone,
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+    }),
+    time: new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit' }),
+  }
 }
 
 /** The slots on each local day in `timeZone`, in the order of time. */
@@ -170,30 +180,20 @@ export function groupByDay(
   timeZone: string,
   locale?: string,
 ): DayView[] {
-  const dayFormat = new Intl.DateTimeFormat(locale, {
-    timeZone,
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  })
-  const timeFormat = new Intl.DateTimeFormat(locale, {
-    timeZone,
-    hour: 'numeric',
-    minute: '2-digit',
-  })
+  const formats = dayFormats(timeZone, locale)
   const days = new Map<string, DayView>()
   for (const slot of [...slots].sort((a, b) => a.start - b.start)) {
-    const key = dateKey(slot.start, timeZone)
+    const key = formats.key.format(slot.start)
     let day = days.get(key)
     if (day === undefined) {
-      day = { key, label: dayFormat.format(slot.start), slots: [] }
+      day = { key, label: formats.day.format(slot.start), slots: [] }
       days.set(key, day)
     }
     day.slots.push({
       start: slot.start,
       end: slot.end,
       key: String(slot.start),
-      label: timeFormat.format(slot.start),
+      label: formats.time.format(slot.start),
     })
   }
   return [...days.values()]

@@ -209,6 +209,43 @@ describe('SetupVoice', () => {
     expect(voice.error).toBe('Talking does not work in this browser. Type instead.')
   })
 
+  it('listens with no level when the meter cannot start', async () => {
+    const microphone = fakeMicrophone()
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: microphone.open,
+      meter: () => {
+        throw new Error('No Web Audio.')
+      },
+      send: async () => '',
+    })
+    await voice.start()
+    expect(voice.state).toBe('listening')
+    await voice.chooseMicrophone('desk')
+    expect(voice.state).toBe('listening')
+    vi.advanceTimersByTime(200)
+    expect(voice.level).toBe(0)
+    voice.stop()
+    expect(microphone.track.stopped).toBe(true)
+  })
+
+  it('stops a chosen microphone that has no sound', async () => {
+    const picture = new FakeTrack()
+    const microphone = fakeMicrophone()
+    const silent = { getAudioTracks: () => [], getTracks: () => [picture] }
+    const voice = new SetupVoice({
+      transcription: { engine: 'voice-fake' },
+      microphone: id =>
+        id === undefined ? microphone.open() : Promise.resolve(silent as unknown as MediaStream),
+      send: async () => '',
+    })
+    await voice.start()
+    await voice.chooseMicrophone('desk')
+    expect(voice.state).toBe('failed')
+    expect(voice.error).toBe(VOICE_ERRORS.microphone)
+    expect(picture.stopped).toBe(true)
+  })
+
   it('says so when the page cannot use the microphone', async () => {
     const voice = new SetupVoice({
       transcription: { engine: 'voice-fake' },
