@@ -166,15 +166,16 @@ body:has(.meet-page) {
   border-radius: 8px;
 }
 
-/* The picture quality of the camera. A phone has this choice on the join screen only. */
+/* The picture quality of the camera. On a phone it is in Devices and background. */
 .meet-page .meet-quality {
   width: auto;
   height: 2.25rem;
   font-size: 0.875rem;
 }
 
-@media (width < 48rem) {
-  .meet-page .meet-quality {
+/* The arrow is in the wrapper of the select, so the wrapper goes too. */
+@media (max-width: 860px) {
+  .meet-page .meet-header :has(> .meet-quality) {
     display: none;
   }
 }

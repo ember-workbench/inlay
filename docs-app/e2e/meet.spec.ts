@@ -831,6 +831,31 @@ test.describe('on a phone', () => {
     await expect(page.getByText('You left the meeting')).toBeVisible()
   })
 
+  test('nothing prints on the words of the header', async ({ page, browser }) => {
+    const link = await startRoom(page)
+    await join(page, 'Ada')
+    await person(browser, link, 'Ben')
+    const people = page.locator('[data-test-meet-people]')
+    await expect(people).toHaveText('2 people')
+    for (const name of ['Grid', 'Stage', 'Workspace']) {
+      await mode(page, name).click()
+      const words = await box(people)
+      // The icons, also those that stay when their control is hidden.
+      for (const icon of await page.locator('.meet-header svg').all()) {
+        if (!(await icon.isVisible())) continue
+        const found = await box(icon)
+        const apart =
+          found.x >= words.x + words.width ||
+          found.x + found.width <= words.x ||
+          found.y >= words.y + words.height ||
+          found.y + found.height <= words.y
+        expect(apart, `${name}: an icon at ${JSON.stringify(found)}`).toBe(true)
+      }
+      expect(words.x + words.width).toBeLessThanOrEqual(390)
+    }
+    await shot(page, 'phone-header')
+  })
+
   test('More has Present, React, the own picture and the devices', async ({ page }) => {
     await startRoom(page)
     await join(page, 'Ada')
