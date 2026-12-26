@@ -88,10 +88,22 @@ export class DocsPane extends Component<DocsPaneSignature> {
     return this.text.editor?.isEmpty === true
   }
 
-  /** Puts the marks of the comments in the editor. */
-  marks = modifier((_element: HTMLElement, [editor]: [Editor | null]) =>
-    editor ? this.comments.attach(editor) : undefined,
-  )
+  /**
+   * Puts the marks of the comments in the editor. The marks read the tracked state of the comments,
+   * so this waits for the end of the render: the modifier must not run again at each change.
+   */
+  marks = modifier((_element: HTMLElement, [editor]: [Editor | null]) => {
+    if (!editor) return
+    let stop: (() => void) | undefined
+    let gone = false
+    void Promise.resolve().then(() => {
+      if (!gone) stop = this.comments.attach(editor)
+    })
+    return () => {
+      gone = true
+      stop?.()
+    }
+  })
 
   /**
    * The button of the comments. With text in the selection it starts a comment on that text.

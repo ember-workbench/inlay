@@ -48,6 +48,27 @@ test.describe('the doc', () => {
     await expect(ana.getByRole('complementary', { name: 'Comments of Ana' })).toBeVisible()
   })
 
+  test('the text is quiet when two people have a caret and nobody types', async ({ page }) => {
+    const [ana, ben] = await doc(page)
+    await selectWord(ana)
+    await button(ana, 'Comment').click()
+    await page.keyboard.type('With which tool?')
+    await page.keyboard.press('Enter')
+    await ben.getByText('Write the guide pages').click()
+    // An editor that draws its marks again and again takes the click from the mark.
+    const drawn = () =>
+      page.evaluate(async () => {
+        let count = 0
+        const seen = new MutationObserver(changes => (count += changes.length))
+        for (const editor of document.querySelectorAll('.demo-rich-text-editor'))
+          seen.observe(editor, { childList: true, characterData: true, subtree: true })
+        await new Promise(done => setTimeout(done, 500))
+        seen.disconnect()
+        return count
+      })
+    await expect.poll(drawn).toBe(0)
+  })
+
   test('the mark of a comment has the colour of its person, and it moves with the text', async ({
     page,
   }) => {
