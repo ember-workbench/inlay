@@ -178,7 +178,7 @@ export class OutlinePane extends Component<OutlinePaneSignature> {
           <EmptyState
             @icon={{OUTLINE}}
             @title='No items yet'
-            @hint='Type the first one, or paste a list'
+            @hint={{if @readOnly 'The first item shows here' 'Type the first one, or paste a list'}}
             @action='Add item'
             @onStart={{unless @readOnly this.start}}
           />
