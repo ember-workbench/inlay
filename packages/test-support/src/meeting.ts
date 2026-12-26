@@ -822,16 +822,30 @@ export class MeetingPanelHarness extends InlayHarness {
     await this.elementBy(role('checkbox', { name: title })).click()
   }
 
+  /**
+   * Does the action `name` of the row of `title`. A device with no pointer has no buttons in the
+   * row, but one menu.
+   */
+  async #agendaAction(title: string, name: string): Promise<void> {
+    const button = this.elementBy(role('button', { name }))
+    if ((await button.count()) > 0) return button.click()
+    const titles = await this.elementBy(testId('inlay-meeting-agenda-title')).texts()
+    await this.elementBy(testId('inlay-meeting-agenda-menu'))
+      .nth(titles.map(oneLine).indexOf(title))
+      .click()
+    await InlayHarness.at(this._env, role('menuitem', { name })).self.click()
+  }
+
   async remove(title: string): Promise<void> {
-    await this.elementBy(role('button', { name: `Remove ${title}` })).click()
+    await this.#agendaAction(title, `Remove ${title}`)
   }
 
   async moveUp(title: string): Promise<void> {
-    await this.elementBy(role('button', { name: `Move ${title} up` })).click()
+    await this.#agendaAction(title, `Move ${title} up`)
   }
 
   async moveDown(title: string): Promise<void> {
-    await this.elementBy(role('button', { name: `Move ${title} down` })).click()
+    await this.#agendaAction(title, `Move ${title} down`)
   }
 
   // The documents (WI-B4).
