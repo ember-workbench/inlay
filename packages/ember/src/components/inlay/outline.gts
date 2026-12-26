@@ -436,6 +436,8 @@ export default class Outline extends Component<OutlineSignature> {
     // An input method of the system uses Enter to choose a word.
     if (event.isComposing) return false
     if (key === 'Escape') {
+      // The item takes the focus before the field goes, so the next key is never lost.
+      field.closest<HTMLElement>('[role="treeitem"]')?.focus()
       this.#endEdit()
       return true
     }

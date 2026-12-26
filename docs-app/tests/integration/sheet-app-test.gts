@@ -10,7 +10,7 @@ import { sync } from '@inlay-ts/conformance'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import { writeSheetOps } from '@inlay-ts/lattice/sheet'
 import type { SheetHandle } from '@inlay-ts/lattice/sheet'
-import { InlayHarness, SheetHarness } from '@inlay-ts/test-support'
+import { InlayHarness, SheetHarness, ToolRowHarness } from '@inlay-ts/test-support'
 import { setupRenderingTest } from 'docs-app/tests/helpers'
 import { SheetPane, budgetOps, emptySheet } from '../../app/components/demo/sheet-pane.gts'
 
@@ -59,7 +59,7 @@ const waitForStyle = (sheet: SheetHarness, cell: string, property: string, value
 module('Integration | the Sheets app', function (hooks) {
   setupRenderingTest(hooks)
 
-  test('money has its currency, and Bold and Align of two people both stay', async function (assert) {
+  test('money has its currency, and Bold and Align of two people both stay', async function () {
     const merge = await renderOffline()
     const [ana, ben] = [sheetOf(ANA, 'Ana'), sheetOf(BEN, 'Ben')]
     await ana.waitForCell('$1,450.00')
@@ -67,7 +67,7 @@ module('Integration | the Sheets app', function (hooks) {
     await ana.select('Laptops')
     await button(ANA, 'Bold').click()
     await waitForStyle(ana, 'Laptops', 'font-weight', '700')
-    assert.strictEqual(await button(ANA, 'Bold').attribute('aria-pressed'), 'true')
+    await ToolRowHarness.at(ember(), role('toolbar'), ANA).pressed.should.deep.equal(['Bold'])
     await ben.select('Monitors')
     await choose(BEN, 'Align', 'Right')
     await merge()

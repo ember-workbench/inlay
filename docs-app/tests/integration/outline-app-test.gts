@@ -8,7 +8,7 @@ import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { sync } from '@inlay-ts/conformance'
 import { createDoc } from '@inlay-ts/core'
-import { InlayHarness, OutlineHarness } from '@inlay-ts/test-support'
+import { InlayHarness, OutlineHarness, ToolRowHarness } from '@inlay-ts/test-support'
 import { setupRenderingTest } from 'docs-app/tests/helpers'
 import { OutlinePane } from '../../app/components/demo/outline-app.gts'
 
@@ -62,13 +62,12 @@ module('Integration | the Outline app', function (hooks) {
     await press(ANA, 'Undo')
     await merge()
     for (const pane of BOTH) {
-      const lines = await outlineOf(pane).lines()
-      if (!lines.includes('Plan')) throw new Error(`The item is not back: ${lines.join()}`)
+      await outlineOf(pane).lines.should.contain('Plan')
     }
     await outlineOf(BEN).lines.should.deep.equal(await outlineOf(ANA).lines())
   })
 
-  test('two people who add an item at the same time each keep their item', async function (assert) {
+  test('two people who add an item at the same time each keep their item', async function () {
     const merge = await renderOffline()
     for (const [pane, title] of [
       [ANA, 'From Ana'],
@@ -79,16 +78,17 @@ module('Integration | the Outline app', function (hooks) {
       await outlineOf(pane).key('Escape')
     }
     await merge()
-    const [ana, ben] = [await outlineOf(ANA).titles(), await outlineOf(BEN).titles()]
-    for (const title of ['From Ana', 'From Ben']) assert.true(ana.includes(title), title)
-    assert.deepEqual(ana, ben)
+    for (const title of ['From Ana', 'From Ben']) await outlineOf(ANA).titles.should.contain(title)
+    await outlineOf(BEN).titles.should.deep.equal(await outlineOf(ANA).titles())
   })
 
-  test('the tools move the selected item, and a tool that cannot work is off', async function (assert) {
+  test('the tools move the selected item, and a tool that cannot work is off', async function () {
     const merge = await renderOffline()
     await outlineOf(ANA).focus('Ship')
-    const down = InlayHarness.at(ember(), role('button', { name: 'Move down' }), ANA)
-    assert.notStrictEqual(await down.self.attribute('disabled'), null)
+    await ToolRowHarness.at(ember(), role('toolbar'), ANA).off.should.deep.equal([
+      'Move out',
+      'Move down',
+    ])
     await press(ANA, 'Move in')
     await merge()
     for (const pane of BOTH)

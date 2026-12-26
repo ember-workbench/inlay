@@ -23,6 +23,7 @@ export { AppWindowHarness } from './app-window'
 export { VersionsHarness } from './versions'
 export { FormatToolbarHarness, RichTextHarness } from './rich-text'
 export { SheetHarness } from './sheet'
+export { ToolRowHarness } from './tool-row'
 export { BookingPageHarness } from './booking-page'
 export type { BookingField, BookingLook } from './booking-page'
 export {
