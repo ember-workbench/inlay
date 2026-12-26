@@ -22,7 +22,8 @@ async function demo(page: Page) {
 test('the questions are in one column of 620px, with 28px between them', async ({ page }) => {
   const [ana] = await demo(page)
   await page.getByRole('button', { name: 'Full screen' }).click()
-  const column = await box(ana.getByRole('form'))
+  // The column has 16px of space at each side for a narrow window: measure a field.
+  const column = await box(ana.getByLabel('Where do we eat?'))
   expect(Math.round(column.width)).toBe(620)
   const pane = await box(ana)
   const middle = (one: { x: number; width: number }) => one.x + one.width / 2

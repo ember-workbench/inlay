@@ -208,7 +208,8 @@
 
 /* ---- Edit questions ---- */
 
-.form-app-title-field {
+.form-app .form-app-title-field {
+  font-family: inherit;
   width: 100%;
   background: none;
   outline: none;
