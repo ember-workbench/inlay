@@ -1467,6 +1467,8 @@ body:has(.meet-page) {
 
   /* In a window that is lower than the rail, the rail scrolls, so a person can always leave. */
   .meet-layout[data-state='workspace'] .meet-call > [role='group'] {
+    /* One line: a line of a bar that wraps does not get less high than its controls. */
+    flex-wrap: nowrap !important;
     min-height: 0;
     padding-block: 0.5rem;
     overflow: hidden auto;

@@ -868,7 +868,10 @@ test.describe('on a phone', () => {
     await expect(devices).toBeVisible()
     for (const name of ['Microphone', 'Camera', 'Picture quality', 'Background']) {
       const field = devices.getByLabel(name, { exact: true })
-      expect((await box(field)).height).toBeGreaterThanOrEqual(44)
+      // The panel opens with a small zoom, so a box is final only after it.
+      await expect
+        .poll(async () => Math.round((await box(field)).height * 10) / 10)
+        .toBeGreaterThanOrEqual(44)
     }
     await devices.getByLabel('Picture quality').selectOption('360p')
     await expect
