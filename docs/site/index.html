@@ -34,1418 +34,1269 @@
       content="Inlay: co-edited documents for Ember. Two boards of one document, side by side."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0b0b14" />
-    <!-- The remembered light or dark choice, else the system setting, before the page draws. -->
-    <script>
-      try {
-        // The key of the Joinery colour scheme: the guide reads the same choice.
-        const saved =
-          localStorage.getItem('joinery-color-scheme') ?? localStorage.getItem('inlay-site-scheme')
-        const dark =
-          saved === 'dark' ||
-          (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.classList.toggle('dark', dark)
-      } catch {
-        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          document.documentElement.classList.add('dark')
-        }
-      }
-    </script>
+    <meta name="theme-color" content="#1b1c1e" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- The font loads after the first paint; the system font shows until then. -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Mona+Sans:wght@400..700&display=swap"
       media="print"
       onload="this.media = 'all'"
     />
-    <!-- site.css first: it puts its layer below the layer of Joinery. -->
+    <link rel="stylesheet" href="workbench-landing.css" />
     <link rel="stylesheet" href="site.css" />
-    <!-- The CSS of Joinery, as an app imports it (`pnpm site:css` copies it in). -->
-    <link rel="stylesheet" href="joinery/tokens.css" />
-    <link rel="stylesheet" href="joinery/joinery.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="workbench-footer.css" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <nav class="site-nav" aria-label="Site">
-      <div class="container">
-        <a href="./" class="brand"
-          ><img src="logo.svg" alt="" width="28" height="28" /><span>Inlay</span></a
-        >
-        <ul>
-          <li class="wide-only roomy-only"><a href="#office">Office suite</a></li>
-          <li class="wide-only roomy-only"><a href="#meetings">Meetings</a></li>
-          <li class="wide-only"><a href="#kinds">Demos</a></li>
-          <li class="wide-only roomy-only"><a href="#how-it-works">How it works</a></li>
-          <li class="wide-only roomy-only"><a href="#install">Install</a></li>
-          <li><a href="guide/">Guide</a></li>
-          <li class="wide-only"><a href="stories/">Stories</a></li>
-          <li><a href="https://github.com/ember-workbench/inlay">GitHub</a></li>
-          <li>
-            <button
-              type="button"
-              class="jn-button group/button jn-button-variant-ghost jn-button-size-icon-sm mode-toggle"
-              data-slot="button"
-              data-variant="ghost"
-              data-size="icon-sm"
-              aria-label="Dark mode"
-              aria-pressed="false"
-              data-site-scheme-toggle
-            >
-              <svg
-                class="when-light"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-              <svg
-                class="when-dark"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path
-                  d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
-                />
-              </svg>
-            </button>
-          </li>
-        </ul>
-      </div>
-    </nav>
+    <!-- workbench-header: written by scripts/workbench-footer/footer.mjs; do not edit -->
+    <!-- prettier-ignore -->
+    <header class="wb-header">
+<div class="wb-bar">
+<a class="wb-home" href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="26" height="26"><span>Ember Workbench</span></a>
+<a class="wb-tool" href="./"><img src="logo.svg" alt="" width="26" height="26">Inlay</a>
+<nav class="wb-nav" aria-label="Site">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="guide/">Guide</a></li>
+<li><a href="stories/">Stories</a></li>
+<li><a href="https://github.com/ember-workbench/inlay">GitHub</a></li>
+</ul>
+</nav>
+<a class="wb-search" data-workbench-search="header" href="https://ember-workbench.dev/?q=" aria-label="Search this site and the Workbench"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
+<details class="wb-menu">
+<summary>Menu</summary>
+<nav aria-label="Site menu">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="guide/">Guide</a></li>
+<li><a href="stories/">Stories</a></li>
+<li><a href="https://github.com/ember-workbench/inlay">GitHub</a></li>
+</ul>
+</nav>
+</details>
+</div>
+</header>
+    <!-- /workbench-header -->
 
-    <header class="hero-band">
-      <div class="wood" aria-hidden="true"></div>
-      <script>
-        // A new wood grain on each load: a random seed and grain size (BRAND.md section 4).
-        ;(() => {
-          const wood = document.currentScript.previousElementSibling
-          const s = Math.floor(Math.random() * 10000)
-          const f = `${(0.0004 + Math.random() * 0.0004).toFixed(5)} ${(0.007 + Math.random() * 0.005).toFixed(4)}`
-          const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' preserveAspectRatio='none'><filter id='g' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='2' seed='${s}'/><feColorMatrix type='matrix' values='0 0 0 0 1  0 0 0 0 0.83  0 0 0 0 0.64  1 0 0 0 0'/><feComponentTransfer><feFuncA type='table' tableValues='0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0'/></feComponentTransfer></filter><rect width='1600' height='900' filter='url(#g)'/></svg>`
-          wood.style.backgroundImage = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`
-        })()
-      </script>
-      <div class="container hero">
-        <div class="hero-copy dark">
-          <p class="eyebrow">Co-editing for Ember apps</p>
-          <h1>
-            Documents and meetings that
-            <span class="gradient-text">people edit together</span>.
-          </h1>
-          <p class="hero-sub">
+    <div class="wb-page" style="--a: #12a877; --at: #7dcfb4">
+      <header class="px top" id="top">
+        <h1>Documents and meetings that people edit together</h1>
+        <div>
+          <p class="s2">
             Inlay gives your Ember app ten kinds of live document, from a board to a video meeting.
             Each one is a component that you own, on a CRDT that you host.
           </p>
-          <div class="hero-actions">
-            <a
-              href="#kinds"
-              class="jn-button group/button jn-button-variant-default jn-button-size-lg"
-              data-slot="button"
-              data-variant="default"
-              data-size="lg"
-              >Try a live demo</a
-            >
-            <a
-              href="guide/"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-lg"
-              data-slot="button"
-              data-variant="outline"
-              data-size="lg"
-              >Read the guide</a
-            >
-            <a
-              href="https://github.com/ember-workbench/inlay"
-              class="jn-button group/button jn-button-variant-ghost jn-button-size-lg"
-              data-slot="button"
-              data-variant="ghost"
-              data-size="lg"
-              ><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-                <path
-                  fill="currentColor"
-                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
-                /></svg
-              >GitHub</a
-            >
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; padding-top: 20px">
+            <a class="b1" href="#kinds">Try a live demo</a
+            ><a class="b2" href="guide/">Read the guide</a>
           </div>
-          <p class="install">
-            <span class="prompt" aria-hidden="true">$</span
-            ><code>pnpm add @inlay-ts/core @inlay-ts/ember</code>
-          </p>
         </div>
-        <div>
-          <h2 class="sr-only">The live demo</h2>
-          <div class="demo-frame">
-            <iframe
-              src="guide/#demo=showcase"
-              title="The live demo: a meeting of Ana and Ben, where Ben presents a board"
-              loading="eager"
-              data-site-demo
-            ></iframe>
+      </header>
+      <div
+        class="stage"
+        role="img"
+        aria-label="An example app that uses Inlay. Each tag names a part."
+      >
+        <div class="in14">
+          <div class="fg" style="height: 570px">
+            <div
+              class="a lr f0"
+              style="left: 0; top: 0; bottom: 0; width: 208px; padding: 16px 10px"
+            >
+              <p class="q" style="margin: 0; padding: 0 10px 14px; font-size: 15px">Order 1042</p>
+              <div
+                class="r sb f3"
+                style="height: 34px; padding: 0 10px; border-radius: 8px; font-weight: 600"
+              >
+                <span>Cutting plan</span
+                ><span class="m" style="font-size: 12.5px; font-weight: 400">Doc</span>
+              </div>
+              <div class="r sb s" style="height: 34px; padding: 0 10px; border-radius: 8px">
+                <span>Costs</span
+                ><span class="m" style="font-size: 12.5px; font-weight: 400">Sheet</span>
+              </div>
+              <div class="r sb s" style="height: 34px; padding: 0 10px; border-radius: 8px">
+                <span>Client review</span
+                ><span class="m" style="font-size: 12.5px; font-weight: 400">Slides</span>
+              </div>
+              <div class="r sb s" style="height: 34px; padding: 0 10px; border-radius: 8px">
+                <span>Sprint</span
+                ><span class="m" style="font-size: 12.5px; font-weight: 400">Board</span>
+              </div>
+              <div class="r sb s" style="height: 34px; padding: 0 10px; border-radius: 8px">
+                <span>Joint ideas</span
+                ><span class="m" style="font-size: 12.5px; font-weight: 400">Whiteboard</span>
+              </div>
+              <div class="r sb s" style="height: 34px; padding: 0 10px; border-radius: 8px">
+                <span>Delivery route</span
+                ><span class="m" style="font-size: 12.5px; font-weight: 400">Map</span>
+              </div>
+              <div class="r sb s" style="height: 34px; padding: 0 10px; border-radius: 8px">
+                <span>Finish vote</span
+                ><span class="m" style="font-size: 12.5px; font-weight: 400">Poll</span>
+              </div>
+              <p style="margin: 14px 10px 0"><span class="sbn">New document</span></p>
+            </div>
+            <div class="a" style="left: 208px; top: 0; bottom: 0; width: 560px">
+              <div class="r sb lb" style="height: 58px; padding: 0 18px; gap: 14px">
+                <h4 style="font-size: 18px; letter-spacing: -0.012em; white-space: nowrap">
+                  Cutting plan
+                </h4>
+                <span class="r" style="gap: 8px"
+                  ><span class="r"
+                    ><span
+                      style="
+                        flex: none;
+                        display: grid;
+                        place-items: center;
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 50%;
+                        background: #a8553a;
+                        color: #fff;
+                        font-size: 10px;
+                        font-weight: 600;
+                        box-shadow: 0 0 0 2px var(--f1);
+                        margin-left: 0px;
+                      "
+                      >MO</span
+                    ><span
+                      style="
+                        flex: none;
+                        display: grid;
+                        place-items: center;
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 50%;
+                        background: #2f7d6b;
+                        color: #fff;
+                        font-size: 10px;
+                        font-weight: 600;
+                        box-shadow: 0 0 0 2px var(--f1);
+                        margin-left: -3px;
+                      "
+                      >PN</span
+                    ><span
+                      style="
+                        flex: none;
+                        display: grid;
+                        place-items: center;
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 50%;
+                        background: #5b62c9;
+                        color: #fff;
+                        font-size: 10px;
+                        font-weight: 600;
+                        box-shadow: 0 0 0 2px var(--f1);
+                        margin-left: -3px;
+                      "
+                      >JG</span
+                    ></span
+                  ><span class="pb" style="margin-left: 6px">Share</span></span
+                >
+              </div>
+              <div style="padding: 30px 48px">
+                <h4 style="font-size: 28px; letter-spacing: -0.02em">Oak dining table</h4>
+                <p class="m" style="margin: 4px 0 20px">Cutting plan, edited now by three people</p>
+                <p style="margin: 0 0 20px; font-size: 16px; line-height: 2.15">
+                  The top is five quartersawn boards, 2.2 m long. Mill them to 34 mm on Monday, then
+                  rest them for
+                  <span
+                    style="
+                      position: relative;
+                      display: inline-block;
+                      width: 2px;
+                      height: 20px;
+                      background: #2f7d6b;
+                      vertical-align: -4px;
+                      margin: 0 1px;
+                    "
+                    ><span
+                      style="
+                        position: absolute;
+                        left: 0;
+                        top: -17px;
+                        background: #2f7d6b;
+                        color: #fff;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        border-radius: 5px 5px 5px 0;
+                        padding: 0 6px;
+                        white-space: nowrap;
+                        line-height: 17px;
+                      "
+                      >Priya</span
+                    ></span
+                  >
+                  two days.
+                </p>
+                <p style="margin: 0 0 20px; font-size: 16px; line-height: 2.15">
+                  <span
+                    style="
+                      background: color-mix(in srgb, var(--a) 28%, transparent);
+                      border-bottom: 2px solid var(--a);
+                    "
+                    >Leave 6 mm at each breadboard end</span
+                  >, so the wood can move in winter.
+                  <span
+                    style="
+                      position: relative;
+                      display: inline-block;
+                      width: 2px;
+                      height: 20px;
+                      background: #a8553a;
+                      vertical-align: -4px;
+                      margin: 0 1px;
+                    "
+                    ><span
+                      style="
+                        position: absolute;
+                        left: 0;
+                        top: -17px;
+                        background: #a8553a;
+                        color: #fff;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        border-radius: 5px 5px 5px 0;
+                        padding: 0 6px;
+                        white-space: nowrap;
+                        line-height: 17px;
+                      "
+                      >Mina</span
+                    ></span
+                  >
+                </p>
+                <div class="g" style="gap: 9px; font-size: 16px">
+                  <span class="r" style="gap: 10px"
+                    ><svg
+                      class="ok"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      style="flex: none"
+                    >
+                      <path d="M3 8.6 6.4 12 13 4.6"></path></svg
+                    >Joint and glue the top</span
+                  ><span class="r" style="gap: 10px"
+                    ><svg
+                      class="ok"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      style="flex: none"
+                    >
+                      <path d="M3 8.6 6.4 12 13 4.6"></path></svg
+                    >Cut the tenons</span
+                  ><span class="r" style="gap: 10px"
+                    ><span
+                      style="
+                        display: block;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 5px;
+                        margin: 1px;
+                        box-shadow: inset 0 0 0 1.5px var(--fl2);
+                      "
+                    ></span
+                    >Drill the draw bores</span
+                  >
+                </div>
+              </div>
+            </div>
+            <div class="a ll" style="right: 0; top: 0; bottom: 0; width: 272px; padding: 14px">
+              <div class="g" style="gap: 9px">
+                <div
+                  style="
+                    position: relative;
+                    height: 118px;
+                    border-radius: 11px;
+                    background: #5d3526;
+                    overflow: hidden;
+                    box-shadow: 0 0 0 2px var(--a);
+                  "
+                >
+                  <svg
+                    viewBox="0 0 240 118"
+                    width="240"
+                    height="118"
+                    aria-hidden="true"
+                    style="display: block; width: 100%; height: 100%"
+                  >
+                    <circle cx="120" cy="50" r="24" fill="#d9a184" />
+                    <path d="M66 126c4-34 30-46 54-46s50 12 54 46Z" fill="#d9a184" /></svg
+                  ><span
+                    style="
+                      position: absolute;
+                      left: 8px;
+                      bottom: 7px;
+                      background: rgba(0, 0, 0, 0.55);
+                      color: #fff;
+                      border-radius: 6px;
+                      font-size: 12.5px;
+                      padding: 1px 7px;
+                    "
+                    >Mina Okafor</span
+                  >
+                </div>
+                <div
+                  style="
+                    position: relative;
+                    height: 118px;
+                    border-radius: 11px;
+                    background: #1f4b41;
+                    overflow: hidden;
+                  "
+                >
+                  <svg
+                    viewBox="0 0 240 118"
+                    width="240"
+                    height="118"
+                    aria-hidden="true"
+                    style="display: block; width: 100%; height: 100%"
+                  >
+                    <circle cx="120" cy="50" r="24" fill="#b98c6a" />
+                    <path d="M66 126c4-34 30-46 54-46s50 12 54 46Z" fill="#b98c6a" /></svg
+                  ><span
+                    style="
+                      position: absolute;
+                      left: 8px;
+                      bottom: 7px;
+                      background: rgba(0, 0, 0, 0.55);
+                      color: #fff;
+                      border-radius: 6px;
+                      font-size: 12.5px;
+                      padding: 1px 7px;
+                    "
+                    >Priya Nair</span
+                  >
+                </div>
+              </div>
+              <div class="r" style="gap: 7px; padding: 12px 0 14px">
+                <span class="sbn">Mute</span><span class="sbn">Camera</span
+                ><span class="sbn" style="color: var(--no)">Leave</span>
+              </div>
+              <div class="cd" style="padding: 12px">
+                <div class="r" style="gap: 9px">
+                  <span
+                    style="
+                      flex: none;
+                      display: grid;
+                      place-items: center;
+                      width: 24px;
+                      height: 24px;
+                      border-radius: 50%;
+                      background: #5b62c9;
+                      color: #fff;
+                      font-size: 10px;
+                      font-weight: 600;
+                      box-shadow: 0 0 0 2px var(--f1);
+                      margin-left: 0px;
+                    "
+                    >JG</span
+                  ><b class="q">Jo Gray</b><span class="m" style="font-size: 12.5px">14:02</span>
+                </div>
+                <p style="margin: 8px 0 0; line-height: 1.5">Is 6 mm enough for a 1 m top?</p>
+                <p class="s" style="margin: 8px 0 0; line-height: 1.5">
+                  <b class="q">Mina</b> Yes, the boards are quartersawn.
+                </p>
+              </div>
+            </div>
           </div>
-          <p class="demo-caption">
+          <span class="tg tl_" style="top: 52px; height: 24px">ten document kinds</span
+          ><span class="wire" style="left: 192px; top: 64px; width: 17px"></span
+          ><span class="pin" style="left: 205px; top: 60px"></span
+          ><span class="tg tl_" style="top: 205px; height: 24px">carets</span
+          ><span class="wire" style="left: 192px; top: 217px; width: 246px"></span
+          ><span class="pin" style="left: 434px; top: 213px"></span
+          ><span class="tg tr_" style="top: 60px; height: 24px"><code>&lt;Meeting&gt;</code></span
+          ><span class="wire" style="left: 1226px; top: 72px; width: 22px"></span
+          ><span class="pin" style="left: 1222px; top: 68px"></span
+          ><span class="tg tr_" style="top: 400px; height: 24px">anchored comments</span
+          ><span class="wire" style="left: 1226px; top: 412px; width: 22px"></span
+          ><span class="pin" style="left: 1222px; top: 408px"></span>
+        </div>
+      </div>
+
+      <main id="main">
+        <section class="px scn" id="live">
+          <h2>
+            A live meeting<a aria-label="Link to “A live meeting”" class="section-link" href="#live"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
             This is not a video. Ana and Ben are in a call in this page, with no network and no
             camera. Ben presents a board: move a card, or send a message. The
             <a href="#kinds">meeting demo</a> below uses your camera.
           </p>
-        </div>
-      </div>
-    </header>
-
-    <main id="main" class="container">
-      <section id="facts" aria-label="Inlay in four numbers">
-        <dl class="facts">
-          <div>
-            <dt>10 kinds</dt>
-            <dd>of live document</dd>
+          <div class="demo-frame">
+            <iframe
+              data-site-demo
+              loading="lazy"
+              src="guide/#demo=showcase"
+              title="The live demo: a meeting of Ana and Ben, where Ben presents a board"
+            ></iframe>
           </div>
-          <div>
-            <dt>3 CRDT engines</dt>
-            <dd>Yjs, Loro and Automerge</dd>
-          </div>
-          <div>
-            <dt>4 people</dt>
-            <dd>in a peer-to-peer call</dd>
-          </div>
-          <div>
-            <dt>24 hours</dt>
-            <dd>for a demo room, with no account</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section id="office">
-        <p class="eyebrow">The office suite</p>
-        <h2>
-          An office suite on one engine<a
-            class="section-link"
-            href="#office"
-            aria-label="Link to “An office suite on one engine”"
-            >#</a
-          >
-        </h2>
-        <p>
-          The guide puts the kinds together as an office suite: Docs, Sheets, Slides, Board and
-          Whiteboard. Each app is a window with the name of the file, the people in it and a
-          toolbar. Each demo page has two windows on one document, Ana and Ben. Type in one window,
-          and the text shows in the other window, with the caret of the person who types. Click
-          “Full screen” to give the two windows the full page.
-        </p>
-        <ul class="office">
-          <li>
-            <article
-              id="office-docs"
-              class="jn-card group/card kind office-app"
-              data-slot="card"
-              data-size="default"
-              data-app="docs"
+        </section>
+        <section aria-label="Inlay in four numbers" class="px scn" id="facts">
+          <dl class="facts g4">
+            <div>
+              <dt>10 kinds</dt>
+              <dd>of live document</dd>
+            </div>
+            <div>
+              <dt>3 CRDT engines</dt>
+              <dd>Yjs, Loro and Automerge</dd>
+            </div>
+            <div>
+              <dt>4 people</dt>
+              <dd>in a peer-to-peer call</dd>
+            </div>
+            <div>
+              <dt>24 hours</dt>
+              <dd>for a demo room, with no account</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="px scn" id="office">
+          <h2>
+            An office suite on one engine<a
+              aria-label="Link to “An office suite on one engine”"
+              class="section-link"
+              href="#office"
+              >#</a
             >
-              <div class="kind-shot office-shot">
-                <img
-                  class="when-light"
-                  src="images/office/docs-light.png"
-                  alt="The Docs demo: the windows of Ana and Ben on one document, with the caret of Ana in the window of Ben"
-                  width="1248"
-                  height="546"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="when-dark"
-                  src="images/office/docs-dark.png"
-                  alt="The Docs demo: the windows of Ana and Ben on one document, with the caret of Ana in the window of Ben"
-                  width="1248"
-                  height="546"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <div class="jn-card-header group/card-header" data-slot="card-header">
-                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                  <span class="office-name"
-                    ><span class="office-icon" aria-hidden="true"
-                      ><svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        focusable="false"
-                      >
-                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-                        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-                        <path d="M10 9H8" />
-                        <path d="M16 13H8" />
-                        <path d="M16 17H8" /></svg></span
-                    >Docs</span
-                  >
-                  <span
-                    class="jn-badge group/badge jn-badge-variant-secondary"
-                    data-slot="badge"
-                    data-variant="secondary"
-                    >Tiptap</span
-                  >
+          </h2>
+          <p class="sub">
+            The guide puts the kinds together as an office suite: Docs, Sheets, Slides, Board and
+            Whiteboard. Each app is a window with the name of the file, the people in it and a
+            toolbar. Each demo page has two windows on one document, Ana and Ben. Type in one
+            window, and the text shows in the other window, with the caret of the person who types.
+            Click “Full screen” to give the two windows the full page.
+          </p>
+          <ul class="office">
+            <li>
+              <article data-app="docs" id="office-docs">
+                <div class="shot">
+                  <img
+                    alt="The Docs demo: the windows of Ana and Ben on one document, with the caret of Ana in the window of Ben"
+                    decoding="async"
+                    height="546"
+                    loading="lazy"
+                    src="images/office/docs-dark.png"
+                    width="1248"
+                  />
+                </div>
+
+                <h3>
+                  Docs
+                  <span class="lib">Tiptap</span>
                 </h3>
-              </div>
-              <div class="jn-card-content" data-slot="card-content">
+
                 <p>
                   A document of rich text, on a Tiptap editor. Each person sees the caret of the
                   other people, and undo takes back only their own changes. The text is a field of
                   the Dovetail document, through <code>@dovetail-ts/tiptap</code>.
                 </p>
                 <a class="kind-link" href="guide/demos/docs.md">Open the Docs demo</a>
-              </div>
-            </article>
-          </li>
-          <li>
-            <article
-              id="office-sheets"
-              class="jn-card group/card kind office-app"
-              data-slot="card"
-              data-size="default"
-              data-app="sheets"
-            >
-              <div class="kind-shot office-shot">
-                <img
-                  class="when-light"
-                  src="images/office/sheets-light.png"
-                  alt="The Sheets demo: the windows of Ana and Ben on one budget, with the cell that Ben selects in the window of Ana"
-                  width="1248"
-                  height="528"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="when-dark"
-                  src="images/office/sheets-dark.png"
-                  alt="The Sheets demo: the windows of Ana and Ben on one budget, with the cell that Ben selects in the window of Ana"
-                  width="1248"
-                  height="528"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <div class="jn-card-header group/card-header" data-slot="card-header">
-                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                  <span class="office-name"
-                    ><span class="office-icon" aria-hidden="true"
-                      ><svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        focusable="false"
-                      >
-                        <rect width="18" height="18" x="3" y="3" rx="2" />
-                        <path d="M3 9h18" />
-                        <path d="M3 15h18" />
-                        <path d="M9 9v12" />
-                        <path d="M15 9v12" /></svg></span
-                    >Sheets</span
-                  >
-                  <span
-                    class="jn-badge group/badge jn-badge-variant-secondary"
-                    data-slot="badge"
-                    data-variant="secondary"
-                    >Lattice</span
-                  >
+              </article>
+            </li>
+            <li>
+              <article data-app="sheets" id="office-sheets">
+                <div class="shot">
+                  <img
+                    alt="The Sheets demo: the windows of Ana and Ben on one budget, with the cell that Ben selects in the window of Ana"
+                    decoding="async"
+                    height="528"
+                    loading="lazy"
+                    src="images/office/sheets-dark.png"
+                    width="1248"
+                  />
+                </div>
+
+                <h3>
+                  Sheets
+                  <span class="lib">Lattice</span>
                 </h3>
-              </div>
-              <div class="jn-card-content" data-slot="card-content">
+
                 <p>
                   A budget on a Lattice sheet. IronCalc computes the formulas in a worker. The sheet
                   of each person shows the cell that each other person selects, with the name of
                   that person.
                 </p>
                 <a class="kind-link" href="guide/demos/sheet.md">Open the Sheets demo</a>
-              </div>
-            </article>
-          </li>
-          <li>
-            <article
-              id="office-slides"
-              class="jn-card group/card kind office-app"
-              data-slot="card"
-              data-size="default"
-              data-app="slides"
-            >
-              <div class="kind-shot office-shot">
-                <img
-                  class="when-light"
-                  src="images/office/slides-light.png"
-                  alt="The Slides demo: the windows of Ana and Ben on one deck, with the caret of Ana on the first slide in the window of Ben"
-                  width="1248"
-                  height="546"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="when-dark"
-                  src="images/office/slides-dark.png"
-                  alt="The Slides demo: the windows of Ana and Ben on one deck, with the caret of Ana on the first slide in the window of Ben"
-                  width="1248"
-                  height="546"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <div class="jn-card-header group/card-header" data-slot="card-header">
-                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                  <span class="office-name"
-                    ><span class="office-icon" aria-hidden="true"
-                      ><svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        focusable="false"
-                      >
-                        <path d="M2 3h20" />
-                        <path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" />
-                        <path d="m7 21 5-5 5 5" /></svg></span
-                    >Slides</span
-                  >
-                  <span
-                    class="jn-badge group/badge jn-badge-variant-secondary"
-                    data-slot="badge"
-                    data-variant="secondary"
-                    >Joinery</span
-                  >
+              </article>
+            </li>
+            <li>
+              <article data-app="slides" id="office-slides">
+                <div class="shot">
+                  <img
+                    alt="The Slides demo: the windows of Ana and Ben on one deck, with the caret of Ana on the first slide in the window of Ben"
+                    decoding="async"
+                    height="546"
+                    loading="lazy"
+                    src="images/office/slides-dark.png"
+                    width="1248"
+                  />
+                </div>
+
+                <h3>
+                  Slides
+                  <span class="lib">Joinery</span>
                 </h3>
-              </div>
-              <div class="jn-card-content" data-slot="card-content">
+
                 <p>
                   A deck of slides. The body of each slide is its own Tiptap field, so two people
                   can type on one slide. Add a slide, give it a title, or follow the slide of
                   another person.
                 </p>
                 <a class="kind-link" href="guide/demos/slides.md">Open the Slides demo</a>
-              </div>
-            </article>
-          </li>
-          <li>
-            <article
-              id="office-board"
-              class="jn-card group/card kind office-app"
-              data-slot="card"
-              data-size="default"
-              data-app="board"
-            >
-              <div class="kind-shot office-shot">
-                <img
-                  class="when-light"
-                  src="images/office/board-light.png"
-                  alt="The Board demo: the windows of Ana and Ben on one board, with the card that Ana selects in the window of Ben"
-                  width="1248"
-                  height="528"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="when-dark"
-                  src="images/office/board-dark.png"
-                  alt="The Board demo: the windows of Ana and Ben on one board, with the card that Ana selects in the window of Ben"
-                  width="1248"
-                  height="528"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <div class="jn-card-header group/card-header" data-slot="card-header">
-                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                  <span class="office-name"
-                    ><span class="office-icon" aria-hidden="true"
-                      ><svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        focusable="false"
-                      >
-                        <path d="M6 5v11" />
-                        <path d="M12 5v6" />
-                        <path d="M18 5v14" /></svg></span
-                    >Board</span
-                  >
-                  <span
-                    class="jn-badge group/badge jn-badge-variant-secondary"
-                    data-slot="badge"
-                    data-variant="secondary"
-                    >Lattice</span
-                  >
+              </article>
+            </li>
+            <li>
+              <article data-app="board" id="office-board">
+                <div class="shot">
+                  <img
+                    alt="The Board demo: the windows of Ana and Ben on one board, with the card that Ana selects in the window of Ben"
+                    decoding="async"
+                    height="528"
+                    loading="lazy"
+                    src="images/office/board-dark.png"
+                    width="1248"
+                  />
+                </div>
+
+                <h3>
+                  Board
+                  <span class="lib">Lattice</span>
                 </h3>
-              </div>
-              <div class="jn-card-content" data-slot="card-content">
+
                 <p>
                   Cards in lanes, on a Lattice board. Add a card, change its title, or move it to a
                   different lane. A card that another person selects shows the colour and the
                   initial of that person.
                 </p>
                 <a class="kind-link" href="guide/demos/board.md">Open the Board demo</a>
-              </div>
-            </article>
-          </li>
+              </article>
+            </li>
+            <li>
+              <article data-app="whiteboard" id="office-whiteboard">
+                <div class="shot">
+                  <img
+                    alt="The Whiteboard demo: the windows of Ana and Ben on one whiteboard, with the cursor of Ana in the window of Ben"
+                    decoding="async"
+                    height="624"
+                    loading="lazy"
+                    src="images/office/whiteboard-dark.png"
+                    width="1264"
+                  />
+                </div>
 
-          <li>
-            <article
-              id="office-whiteboard"
-              class="jn-card group/card kind office-app"
-              data-slot="card"
-              data-size="default"
-              data-app="whiteboard"
-            >
-              <div class="kind-shot office-shot">
-                <img
-                  class="when-light"
-                  src="images/office/whiteboard-light.png"
-                  alt="The Whiteboard demo: the windows of Ana and Ben on one whiteboard, with the cursor of Ana in the window of Ben"
-                  width="1264"
-                  height="624"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <img
-                  class="when-dark"
-                  src="images/office/whiteboard-dark.png"
-                  alt="The Whiteboard demo: the windows of Ana and Ben on one whiteboard, with the cursor of Ana in the window of Ben"
-                  width="1264"
-                  height="624"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <div class="jn-card-header group/card-header" data-slot="card-header">
-                <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                  <span class="office-name"
-                    ><span class="office-icon" aria-hidden="true"
-                      ><svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        focusable="false"
-                      >
-                        <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" />
-                        <path d="M15 3v4a2 2 0 0 0 2 2h4" /></svg></span
-                    >Whiteboard</span
-                  >
-                  <span
-                    class="jn-badge group/badge jn-badge-variant-secondary"
-                    data-slot="badge"
-                    data-variant="secondary"
-                    >Spline</span
-                  >
+                <h3>
+                  Whiteboard
+                  <span class="lib">Spline</span>
                 </h3>
-              </div>
-              <div class="jn-card-content" data-slot="card-content">
+
                 <p>
                   A team whiteboard on Inlay records. Add sticky notes, shapes, text and sections.
                   Join two items with a connector, or draw with the pen. Each person sees the cursor
                   of the other person, and a drag shows before the drop.
                 </p>
                 <a class="kind-link" href="guide/demos/whiteboard.md">Open the Whiteboard demo</a>
-              </div>
-            </article>
-          </li>
-        </ul>
-      </section>
-
-      <section id="meetings">
-        <p class="eyebrow">New in 0.5</p>
-        <h2>
-          Meetings next to the documents<a
-            class="section-link"
-            href="#meetings"
-            aria-label="Link to “Meetings next to the documents”"
-            >#</a
-          >
-        </h2>
-        <p>
-          A meeting is a call with audio, video and screen share, next to the co-edited documents.
-          The agenda, the chat, the raised hands and the reactions are records in a
-          <code>meeting</code> document. The audio, the video and the screen are never in the
-          document. A person presents a document of the meeting, and each person sees it on the
-          stage. <a href="#kinds">Try the meeting demo</a> on this page.
-        </p>
-        <div class="features four">
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <rect x="2" y="3" width="20" height="8" rx="2" />
-                  <rect x="2" y="13" width="20" height="8" rx="2" />
-                  <path d="M6 7h.01M6 17h.01" /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                On your own servers
-              </h3>
-              <p class="jn-card-description" data-slot="card-description">
-                Inlay calls no third-party meeting service. Up to 4 people connect peer to peer. A
-                self-hosted LiveKit server for larger meetings is planned, not built.
-              </p>
+              </article>
+            </li>
+          </ul>
+        </section>
+        <section class="px scn" id="meetings">
+          <h2>
+            Meetings next to the documents<a
+              aria-label="Link to “Meetings next to the documents”"
+              class="section-link"
+              href="#meetings"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            A meeting is a call with audio, video and screen share, next to the co-edited documents.
+            The agenda, the chat, the raised hands and the reactions are records in a
+            <code>meeting</code> document. The audio, the video and the screen are never in the
+            document. A person presents a document of the meeting, and each person sees it on the
+            stage. <a href="#kinds">Try the meeting demo</a> on this page.
+          </p>
+          <div class="win">
+            <div class="pn p2">
+              <article>
+                <h3>On your own servers</h3>
+                <p>
+                  Inlay calls no third-party meeting service. Up to 4 people connect peer to peer. A
+                  self-hosted LiveKit server for larger meetings is planned, not built.
+                </p>
+              </article>
+              <article>
+                <h3>Your corporate livery</h3>
+                <p>
+                  A host replaces each text, and sets the accent, radius, font and colours with CSS
+                  custom properties. Each property has a Joinery token as its default.
+                </p>
+              </article>
+              <article>
+                <h3>Host controls are requests</h3>
+                <p>
+                  A host can ask to admit, remove or mute a person. Today only the client checks the
+                  role. The server check is a later work item, so do not make a meeting public yet.
+                </p>
+              </article>
+              <article>
+                <h3>Keyboard and screen reader</h3>
+                <p>
+                  Each control is a native button with a name. A live region says each new message
+                  and each raised hand. Axe checks each state of the tests, and each story in light
+                  and dark.
+                </p>
+              </article>
             </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <circle cx="13.5" cy="6.5" r="1.5" />
-                  <circle cx="17.5" cy="10.5" r="1.5" />
-                  <circle cx="8.5" cy="7.5" r="1.5" />
-                  <circle cx="6.5" cy="12.5" r="1.5" />
-                  <path
-                    d="M12 2a10 10 0 0 0 0 20c1 0 1.5-.8 1.5-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a6 6 0 0 0 6-6c0-4.9-4.5-8.6-10-8.6Z"
-                  /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                Your corporate livery
-              </h3>
-              <p class="jn-card-description" data-slot="card-description">
-                A host replaces each text, and sets the accent, radius, font and colours with CSS
-                custom properties. Each property has a Joinery token as its default.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                Host controls are requests
-              </h3>
-              <p class="jn-card-description" data-slot="card-description">
-                A host can ask to admit, remove or mute a person. Today only the client checks the
-                role. The server check is a later work item, so do not make a meeting public yet.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <circle cx="12" cy="4" r="2" />
-                  <path d="M4 8h16M12 8v6M8 22l4-8 4 8" /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                Keyboard and screen reader
-              </h3>
-              <p class="jn-card-description" data-slot="card-description">
-                Each control is a native button with a name. A live region says each new message and
-                each raised hand. Axe checks each state of the tests, and each story in light and
-                dark.
-              </p>
-            </div>
-          </article>
-        </div>
-        <p>
-          Read the <a href="guide/kinds/meeting.md">meeting kind</a> and the
-          <a href="guide/kinds/meeting-components.md">meeting components</a> in the guide.
-        </p>
-      </section>
-
-      <section id="kinds">
-        <p class="eyebrow">The demos</p>
-        <h2>
-          Each demo is live on this page<a
-            class="section-link"
-            href="#kinds"
-            aria-label="Link to “Each demo is live on this page”"
-            >#</a
-          >
-        </h2>
-        <p>
-          Choose a demo. It runs here, with the two windows of Ana and Ben on one document. Type in
-          one window, and the change shows in the other window. In the guide, a demo can start a
-          room for a second person: the room syncs through the demo relay for 24 hours, and it needs
-          no account.
-        </p>
-        <ul class="demo-picker" aria-label="Demos">
-          <li>
-            <a
-              href="guide/#demo=docs"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="docs"
-              data-library="Tiptap"
-              aria-current="true"
-              >Docs</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=meeting"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="meeting"
-              data-library="Dovetail"
-              >Meeting</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=sheet"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="sheet"
-              data-library="Lattice"
-              >Sheet</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=slides"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="slides"
-              data-library="Joinery"
-              >Slides</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=board"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="board"
-              data-library="Lattice"
-              >Board</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=outline"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="outline"
-              data-library="Joinery"
-              >Outline</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=code"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="code"
-              data-library="CodeMirror"
-              >Code</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=whiteboard"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="whiteboard"
-              data-library="Spline"
-              >Whiteboard</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=map"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="map"
-              data-library="Meridian"
-              >Map</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=poll"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="poll"
-              data-library="Joinery"
-              >Poll</a
-            >
-          </li>
-          <li>
-            <a
-              href="guide/#demo=form"
-              target="inlay-demos"
-              class="jn-button group/button jn-button-variant-outline jn-button-size-default"
-              data-slot="button"
-              data-variant="outline"
-              data-size="default"
-              data-demo="form"
-              data-library="Formwright"
-              >Form</a
-            >
-          </li>
-        </ul>
-        <div class="demo-notes" aria-live="polite">
-          <p data-demo-note="docs">
-            <strong>Docs</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Tiptap</span
-            >
-            Rich text with the caret of each person, and comments that each person can resolve.
-            <a href="guide/demos/docs.md">Open the docs demo in the guide</a> to start a room for a
-            second person.
-          </p>
-          <p data-demo-note="meeting" hidden>
-            <strong>Meeting</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Dovetail</span
-            >
-            A call with a chat, an agenda and a board on the stage. This demo asks for your camera.
-            <a href="guide/demos/meeting.md">Open the meeting demo in the guide</a> to start a room
-            for a second person.
-          </p>
-          <p data-demo-note="sheet" hidden>
-            <strong>Sheet</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Lattice</span
-            >
-            Cells, formulas, rows and columns. You see the cell that each other person selects.
-            <a href="guide/demos/sheet.md">Open the sheet demo in the guide</a> to start a room for
-            a second person.
-          </p>
-          <p data-demo-note="slides" hidden>
-            <strong>Slides</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Joinery</span
-            >
-            A deck where two people can type on one slide, and a presenter leads.
-            <a href="guide/demos/slides.md">Open the slides demo in the guide</a> to start a room
-            for a second person.
-          </p>
-          <p data-demo-note="board" hidden>
-            <strong>Board</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Lattice</span
-            >
-            Cards in lanes. Two moves of two cards both stay, and a find field dims the rest.
-            <a href="guide/demos/board.md">Open the board demo in the guide</a> to start a room for
-            a second person.
-          </p>
-          <p data-demo-note="outline" hidden>
-            <strong>Outline</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Joinery</span
-            >
-            A tree of items that you indent, outdent and move with the mouse or the keyboard.
-            <a href="guide/demos/outline.md">Open the outline demo in the guide</a> to start a room
-            for a second person.
-          </p>
-          <p data-demo-note="code" hidden>
-            <strong>Code</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >CodeMirror</span
-            >
-            The files of a project in one editor, with the cursor of each person.
-            <a href="guide/demos/code.md">Open the code demo in the guide</a> to start a room for a
-            second person.
-          </p>
-          <p data-demo-note="whiteboard" hidden>
-            <strong>Whiteboard</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Spline</span
-            >
-            Sticky notes, shapes, text, connectors, sections and a pen. Each person sees the cursor
-            of the other person, and a drag shows before the drop.
-            <a href="guide/demos/whiteboard.md">Open the whiteboard demo in the guide</a> to start a
-            room for a second person.
-          </p>
-          <p data-demo-note="map" hidden>
-            <strong>Map</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Meridian</span
-            >
-            Points, lines and areas on a map, and the camera of a person to follow.
-            <a href="guide/demos/map.md">Open the map demo in the guide</a> to start a room for a
-            second person.
-          </p>
-          <p data-demo-note="poll" hidden>
-            <strong>Poll</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Joinery</span
-            >
-            A question, its options and one vote for each person.
-            <a href="guide/demos/poll.md">Open the poll demo in the guide</a> to start a room for a
-            second person.
-          </p>
-          <p data-demo-note="form" hidden>
-            <strong>Form</strong>
-            <span
-              class="jn-badge group/badge jn-badge-variant-secondary"
-              data-slot="badge"
-              data-variant="secondary"
-              >Formwright</span
-            >
-            A form where two people edit two fields at the same time, and both values stay.
-            <a href="guide/demos/form.md">Open the form demo in the guide</a> to start a room for a
-            second person.
-          </p>
-        </div>
-        <div class="demos-frame">
-          <iframe
-            name="inlay-demos"
-            src="guide/#demo=docs"
-            title="The live demo that you chose: the windows of Ana and Ben on one document"
-            loading="lazy"
-            allow="camera; microphone; display-capture"
-            data-site-demos
-          ></iframe>
-        </div>
-        <p>
-          You can also own the code, as with shadcn/ui.
-          <code>npx @inlay-ts/cli add outline</code> copies the source of
-          <code>&lt;Outline&gt;</code> into your app, with the
-          <code>&lt;PresenceRing&gt;</code> that it uses. The copy still reads and writes the
-          records of <code>@inlay-ts/core</code> and uses the CSS of Joinery, and
-          <code>OutlineHarness</code> still tests it. The bindings of Lattice, CodeMirror,
-          Formwright, Spline and Meridian copy in the same way.
-        </p>
-        <div class="pair">
-          <div>
-            <p class="label-above">Copy it in</p>
-            <pre
-              data-lang="bash"
-            ><code><span class="line"><span style="color:#BDC4CC">$ </span><span style="color:#FFB757">npx</span><span style="color:#ADDCFF"> @inlay-ts/cli</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> outline</span></span>
-<span class="line"><span style="color:#F0F3F6">Created app/inlay/components/inlay/outline.gts</span></span>
-<span class="line"><span style="color:#F0F3F6">Created app/inlay/components/inlay/presence-ring.gts</span></span></code></pre>
           </div>
-          <div>
-            <p class="label-above">Your copy, tested by the same harness</p>
-            <pre
-              data-lang="typescript"
-            ><code><span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> Outline </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> 'my-app/inlay/components/inlay/outline.gts'</span></span>
-<span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { OutlineHarness } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@inlay-ts/test-support'</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#FF9492">await</span><span style="color:#DBB7FF"> render</span><span style="color:#F0F3F6">(&#x3C;</span><span style="color:#72F088">template</span><span style="color:#F0F3F6">>&#x3C;</span><span style="color:#FFB757">Outline</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">records</span><span style="color:#F0F3F6">=</span><span style="color:#FF9492">{{</span><span style="color:#91CBFF">items</span><span style="color:#FF9492">}}</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">label</span><span style="color:#F0F3F6">=</span><span style="color:#ADDCFF">'Release plan'</span><span style="color:#F0F3F6"> />&#x3C;/</span><span style="color:#72F088">template</span><span style="color:#F0F3F6">>)</span></span>
-<span class="line"><span style="color:#FF9492">const</span><span style="color:#91CBFF"> outline</span><span style="color:#FF9492"> =</span><span style="color:#FF9492"> new</span><span style="color:#DBB7FF"> OutlineHarness</span><span style="color:#F0F3F6">(</span><span style="color:#DBB7FF">ember</span><span style="color:#F0F3F6">())</span></span>
-<span class="line"><span style="color:#FF9492">await</span><span style="color:#F0F3F6"> outline.</span><span style="color:#DBB7FF">press</span><span style="color:#F0F3F6">(</span><span style="color:#ADDCFF">'Write the PRD'</span><span style="color:#F0F3F6">, </span><span style="color:#ADDCFF">'Tab'</span><span style="color:#F0F3F6">)</span></span>
-<span class="line"><span style="color:#FF9492">await</span><span style="color:#F0F3F6"> outline.lines.should.deep.</span><span style="color:#DBB7FF">equal</span><span style="color:#F0F3F6">([</span><span style="color:#ADDCFF">'Plan the release'</span><span style="color:#F0F3F6">, </span><span style="color:#ADDCFF">'  Write the PRD'</span><span style="color:#F0F3F6">])</span></span></code></pre>
-          </div>
-        </div>
-      </section>
-
-      <section id="how-it-works">
-        <p class="eyebrow">How it works</p>
-        <h2>
-          How a document syncs<a
-            class="section-link"
-            href="#how-it-works"
-            aria-label="Link to “How a document syncs”"
-            >#</a
-          >
-        </h2>
-        <p>
-          A board, an outline, a whiteboard, slides, a map and a sheet keep their items as records
-          with a string rank. Code is one text that merges character by character. A form keeps one
-          key for each field, and a poll keeps one vote for each person.
-        </p>
-        <div class="features four">
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                Records with a string rank
-              </h3>
-              <p class="jn-card-description" data-slot="card-description">
-                A record is a JSON object with an <code>id</code>, a <code>rank</code> and an
-                optional <code>parent</code>, in one value of a shared map. The rank is a fractional
-                index. When two people pick the same rank, each client sorts by the id too, so each
-                client shows one order.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 2 2 7l10 5 10-5-10-5Z" />
-                  <path d="m2 17 10 5 10-5" />
-                  <path d="m2 12 10 5 10-5" /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                A Dovetail CRDT engine
-              </h3>
-              <p class="jn-card-description" data-slot="card-description">
-                Each document is a Dovetail document on Yjs, Loro or Automerge.
-                <code>@inlay-ts/core</code> has no runtime dependency: it uses only the shared map
-                of the engine. One convergence suite runs on each of the three engines.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12.55a11 11 0 0 1 14.08 0" />
-                  <path d="M1.42 9a16 16 0 0 1 21.16 0" />
-                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-                  <path d="M12 20h.01" /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">The relay</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                Your Dovetail server (Node or Rails) syncs the rooms of your app. The demos use a
-                small relay on Vercel Functions: a room stays open for 24 hours and needs no
-                account.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <span class="feature-mark" aria-hidden="true"
-                ><svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg
-              ></span>
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Presence</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                Each client writes its selection to the awareness of the document. The components
-                show the selection and the cursor of each other person, in the colour of that
-                person.
-              </p>
-            </div>
-          </article>
-        </div>
-        <p class="label-above">The kinds on each engine</p>
-        <div class="jn-table-container" data-slot="table-container">
-          <table class="jn-table site-table" data-slot="table">
-            <thead class="jn-table-header" data-slot="table-header">
-              <tr class="jn-table-row" data-slot="table-row">
-                <th class="jn-table-head" data-slot="table-head" scope="col">Engine</th>
-                <th class="jn-table-head" data-slot="table-head" scope="col">Kinds</th>
-                <th class="jn-table-head" data-slot="table-head" scope="col">Not available</th>
-              </tr>
-            </thead>
-            <tbody class="jn-table-body" data-slot="table-body">
-              <tr class="jn-table-row" data-slot="table-row">
-                <th class="jn-table-cell" data-slot="table-cell" scope="row">Yjs</th>
-                <td class="jn-table-cell" data-slot="table-cell">9 of 9</td>
-                <td class="jn-table-cell" data-slot="table-cell">
-                  None. Yjs is the reference engine.
-                </td>
-              </tr>
-              <tr class="jn-table-row" data-slot="table-row">
-                <th class="jn-table-cell" data-slot="table-cell" scope="row">Loro</th>
-                <td class="jn-table-cell" data-slot="table-cell">8 of 9</td>
-                <td class="jn-table-cell" data-slot="table-cell">
-                  Code, because Loro has no plain text with character merge in Dovetail.
-                </td>
-              </tr>
-              <tr class="jn-table-row" data-slot="table-row">
-                <th class="jn-table-cell" data-slot="table-cell" scope="row">Automerge</th>
-                <td class="jn-table-cell" data-slot="table-cell">7 of 9</td>
-                <td class="jn-table-cell" data-slot="table-cell">
-                  Code, and slides, because Automerge has no Tiptap binding.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section id="booking">
-        <p class="eyebrow">Preview</p>
-        <h2>Booking<a class="section-link" href="#booking" aria-label="Link to “Booking”">#</a></h2>
-        <p>
-          <code>@inlay-ts/booking</code> is a module that a host app adds. It is not an app. A
-          visitor sees the open times of a booking page and books one time. The booking goes into
-          the calendar of the owner. The module is a preview on a branch: it is not on npm and it is
-          in no release.
-        </p>
-        <div class="features four">
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Open slots</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                A pure function reads the weekly hours, the buffers, the notice and the busy times.
-                The hours are on the clock of the time zone of the page.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Ports</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                The host gives the calendar, the meeting provider, the store and the rate limits.
-                <code>bookingCalendar</code> of Biscuit can be the calendar. It is not on npm yet.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">The server part</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                A Fetch handler with three routes, and a typed client. On PostgreSQL, an atomic
-                claim gives each time to one visitor only.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">The public page</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                <code>&lt;Inlay::BookingPage&gt;</code> on Joinery, with its harness. A host sets
-                the texts, and the look with CSS custom properties.
-              </p>
-            </div>
-          </article>
-        </div>
-        <p>
-          Only busy and free time leaves the calendar. Text from a visitor shows as plain text. Read
-          the <a href="guide/booking/index.md">booking guide</a>. Meetings are coming, as a second
-          module.
-        </p>
-      </section>
-
-      <section id="storage">
-        <p class="eyebrow">Preview</p>
-        <h2>Storage<a class="section-link" href="#storage" aria-label="Link to “Storage”">#</a></h2>
-        <p>
-          <code>@inlay-ts/storage</code> keeps the documents of a host app. Each document has an
-          owner, a folder and versions, so a person can get the whiteboard, the board and the slides
-          of a meeting back after the meeting ends. The module is a preview: it is not on npm and it
-          is in no release.
-        </p>
-        <aside class="storage-note" aria-labelledby="storage-postgres">
-          <h3 id="storage-postgres">The server part needs PostgreSQL.</h3>
           <p>
-            The relay keeps the live documents and the list of the archives in PostgreSQL. Set
-            <code>DATABASE_URL</code>, then call <code>migrateStorage</code> one time. The archive
-            of each meeting room goes into the table <code>inlay_storage_blobs</code>, or into a
-            bucket of S3, R2 or MinIO when you set <code>INLAY_ARCHIVE_BUCKET</code>. The demo relay
-            keeps an archive for 7 days, with 5 MB for each room and 200 MB for all the archives.
-            The disk and S3 targets are in the package, but no test runs them on a real disk or
-            bucket yet.
+            Read the <a href="guide/kinds/meeting.md">meeting kind</a> and the
+            <a href="guide/kinds/meeting-components.md">meeting components</a> in the guide.
           </p>
-        </aside>
-        <h3 class="label-above">Try it: save a whiteboard, then restore an old version</h3>
-        <div class="storage-demo">
-          <iframe
-            src="guide/#demo=versions"
-            title="The versions demo: a whiteboard, and its versions in @inlay-ts/storage"
-            loading="lazy"
-            data-site-demo
-            data-site-fit
-          ></iframe>
-        </div>
-        <p class="storage-demo-caption">
-          The demo keeps the versions in this page, on a <code>MemoryTarget</code>. A server uses
-          the same calls on a <code>PostgresTarget</code>.
-          <a href="guide/storage/demo.md">Open the versions demo in the guide</a>.
-        </p>
-        <div class="features four">
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Each kind</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                The module keeps the bytes of the CRDT engine and does not read them. So one storage
-                keeps a whiteboard, a board, a sheet, slides and a meeting, on Yjs, Loro and
-                Automerge.
-              </p>
+        </section>
+        <section class="px scn" id="kinds">
+          <h2>
+            Each demo is live on this page<a
+              aria-label="Link to “Each demo is live on this page”"
+              class="section-link"
+              href="#kinds"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            Choose a demo. It runs here, with the two windows of Ana and Ben on one document. Type
+            in one window, and the change shows in the other window. In the guide, a demo can start
+            a room for a second person: the room syncs through the demo relay for 24 hours, and it
+            needs no account.
+          </p>
+          <ul aria-label="Demos" class="demo-picker">
+            <li>
+              <a
+                aria-current="true"
+                data-demo="docs"
+                data-library="Tiptap"
+                href="guide/#demo=docs"
+                target="inlay-demos"
+                >Docs</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="meeting"
+                data-library="Dovetail"
+                href="guide/#demo=meeting"
+                target="inlay-demos"
+                >Meeting</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="sheet"
+                data-library="Lattice"
+                href="guide/#demo=sheet"
+                target="inlay-demos"
+                >Sheet</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="slides"
+                data-library="Joinery"
+                href="guide/#demo=slides"
+                target="inlay-demos"
+                >Slides</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="board"
+                data-library="Lattice"
+                href="guide/#demo=board"
+                target="inlay-demos"
+                >Board</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="outline"
+                data-library="Joinery"
+                href="guide/#demo=outline"
+                target="inlay-demos"
+                >Outline</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="code"
+                data-library="CodeMirror"
+                href="guide/#demo=code"
+                target="inlay-demos"
+                >Code</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="whiteboard"
+                data-library="Spline"
+                href="guide/#demo=whiteboard"
+                target="inlay-demos"
+                >Whiteboard</a
+              >
+            </li>
+            <li>
+              <a data-demo="map" data-library="Meridian" href="guide/#demo=map" target="inlay-demos"
+                >Map</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="poll"
+                data-library="Joinery"
+                href="guide/#demo=poll"
+                target="inlay-demos"
+                >Poll</a
+              >
+            </li>
+            <li>
+              <a
+                data-demo="form"
+                data-library="Formwright"
+                href="guide/#demo=form"
+                target="inlay-demos"
+                >Form</a
+              >
+            </li>
+          </ul>
+          <div aria-live="polite" class="demo-notes">
+            <p data-demo-note="docs">
+              <strong>Docs</strong>
+              <span class="lib">Tiptap</span>
+              Rich text with the caret of each person, and comments that each person can resolve.
+              <a href="guide/demos/docs.md">Open the docs demo in the guide</a> to start a room for
+              a second person.
+            </p>
+            <p data-demo-note="meeting" hidden>
+              <strong>Meeting</strong>
+              <span class="lib">Dovetail</span>
+              A call with a chat, an agenda and a board on the stage. This demo asks for your
+              camera.
+              <a href="guide/demos/meeting.md">Open the meeting demo in the guide</a> to start a
+              room for a second person.
+            </p>
+            <p data-demo-note="sheet" hidden>
+              <strong>Sheet</strong>
+              <span class="lib">Lattice</span>
+              Cells, formulas, rows and columns. You see the cell that each other person selects.
+              <a href="guide/demos/sheet.md">Open the sheet demo in the guide</a> to start a room
+              for a second person.
+            </p>
+            <p data-demo-note="slides" hidden>
+              <strong>Slides</strong>
+              <span class="lib">Joinery</span>
+              A deck where two people can type on one slide, and a presenter leads.
+              <a href="guide/demos/slides.md">Open the slides demo in the guide</a> to start a room
+              for a second person.
+            </p>
+            <p data-demo-note="board" hidden>
+              <strong>Board</strong>
+              <span class="lib">Lattice</span>
+              Cards in lanes. Two moves of two cards both stay, and a find field dims the rest.
+              <a href="guide/demos/board.md">Open the board demo in the guide</a> to start a room
+              for a second person.
+            </p>
+            <p data-demo-note="outline" hidden>
+              <strong>Outline</strong>
+              <span class="lib">Joinery</span>
+              A tree of items that you indent, outdent and move with the mouse or the keyboard.
+              <a href="guide/demos/outline.md">Open the outline demo in the guide</a> to start a
+              room for a second person.
+            </p>
+            <p data-demo-note="code" hidden>
+              <strong>Code</strong>
+              <span class="lib">CodeMirror</span>
+              The files of a project in one editor, with the cursor of each person.
+              <a href="guide/demos/code.md">Open the code demo in the guide</a> to start a room for
+              a second person.
+            </p>
+            <p data-demo-note="whiteboard" hidden>
+              <strong>Whiteboard</strong>
+              <span class="lib">Spline</span>
+              Sticky notes, shapes, text, connectors, sections and a pen. Each person sees the
+              cursor of the other person, and a drag shows before the drop.
+              <a href="guide/demos/whiteboard.md">Open the whiteboard demo in the guide</a> to start
+              a room for a second person.
+            </p>
+            <p data-demo-note="map" hidden>
+              <strong>Map</strong>
+              <span class="lib">Meridian</span>
+              Points, lines and areas on a map, and the camera of a person to follow.
+              <a href="guide/demos/map.md">Open the map demo in the guide</a> to start a room for a
+              second person.
+            </p>
+            <p data-demo-note="poll" hidden>
+              <strong>Poll</strong>
+              <span class="lib">Joinery</span>
+              A question, its options and one vote for each person.
+              <a href="guide/demos/poll.md">Open the poll demo in the guide</a> to start a room for
+              a second person.
+            </p>
+            <p data-demo-note="form" hidden>
+              <strong>Form</strong>
+              <span class="lib">Formwright</span>
+              A form where two people edit two fields at the same time, and both values stay.
+              <a href="guide/demos/form.md">Open the form demo in the guide</a> to start a room for
+              a second person.
+            </p>
+          </div>
+          <div class="demos-frame">
+            <iframe
+              allow="camera; microphone; display-capture"
+              data-site-demos
+              loading="lazy"
+              name="inlay-demos"
+              src="guide/#demo=docs"
+              title="The live demo that you chose: the windows of Ana and Ben on one document"
+            ></iframe>
+          </div>
+          <p>
+            You can also own the code, as with shadcn/ui.
+            <code>npx @inlay-ts/cli add outline</code> copies the source of
+            <code>&lt;Outline&gt;</code> into your app, with the
+            <code>&lt;PresenceRing&gt;</code> that it uses. The copy still reads and writes the
+            records of <code>@inlay-ts/core</code> and uses the CSS of Joinery, and
+            <code>OutlineHarness</code> still tests it. The bindings of Lattice, CodeMirror,
+            Formwright, Spline and Meridian copy in the same way.
+          </p>
+          <div class="pair">
+            <div>
+              <p class="label-above">Copy it in</p>
+              <pre
+                data-lang="bash"
+              ><code><i class="c">$ </i><i class="f">npx</i> @inlay-ts/cli add outline
+Created app/inlay/components/inlay/outline.gts
+Created app/inlay/components/inlay/presence-ring.gts</code></pre>
             </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">Targets</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                A PostgreSQL table or a bucket of S3, R2 or MinIO on the server, and memory for
-                tests. A folder on a disk is a preview. A target is four methods, so a host can
-                write its own.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">
-                Folders and versions
-              </h3>
-              <p class="jn-card-description" data-slot="card-description">
-                Each save is a new version. A restore saves an old version as the newest one, so
-                nothing is lost. A removed entry goes into a trash.
-              </p>
-            </div>
-          </article>
-          <article class="jn-card group/card" data-slot="card" data-size="default">
-            <div class="jn-card-header group/card-header" data-slot="card-header">
-              <h3 class="jn-card-title jn-font-heading" data-slot="card-title">After a meeting</h3>
-              <p class="jn-card-description" data-slot="card-description">
-                Before the relay deletes a room, <code>archiveMeeting</code> saves the chat, the
-                agenda, the transcript and each document of the meeting into one folder.
-              </p>
-            </div>
-          </article>
-        </div>
-        <p>
-          The owner comes from the auth of the host, never from a document. Read the
-          <a href="guide/storage/index.md">storage guide</a> and
-          <a href="guide/storage/targets.md">the targets</a>.
-        </p>
-      </section>
+            <div>
+              <p class="label-above">Your copy, tested by the same harness</p>
+              <pre
+                data-lang="typescript"
+              ><code><i class="k">import</i> Outline <i class="k">from</i><i class="t"> 'my-app/inlay/components/inlay/outline.gts'</i>
+<i class="k">import</i> { OutlineHarness } <i class="k">from</i><i class="t"> '@inlay-ts/test-support'</i>
 
-      <section id="install">
-        <p class="eyebrow">Get started</p>
-        <h2>Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
-        <p>
-          Add the core and the Ember components to an Ember app that uses Dovetail. Add the binding
-          of each library that you use: <code>@inlay-ts/lattice</code>,
-          <code>@inlay-ts/codemirror</code>, <code>@inlay-ts/spline</code>,
-          <code>@inlay-ts/formwright</code> or <code>@inlay-ts/meridian</code>. Version 0.1.0 of
-          each package is on npm.
-        </p>
-        <pre
-          data-lang="bash"
-        ><code><span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @inlay-ts/core</span><span style="color:#ADDCFF"> @inlay-ts/ember</span></span></code></pre>
-        <p class="label-above">The harnesses for your tests</p>
-        <pre
-          data-lang="bash"
-        ><code><span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#91CBFF"> -D</span><span style="color:#ADDCFF"> @inlay-ts/test-support</span></span></code></pre>
-        <div class="pair">
-          <div>
-            <p class="label-above">Make an outline document</p>
-            <pre
-              data-lang="typescript"
-              data-sample="kinds-test.gts#create"
-            ><code><span class="line"><span style="color:#FF9492">const</span><span style="color:#91CBFF"> outline</span><span style="color:#FF9492"> =</span><span style="color:#DBB7FF"> createDoc</span><span style="color:#F0F3F6">(handle, </span><span style="color:#ADDCFF">'outline'</span><span style="color:#F0F3F6">)</span></span>
-<span class="line"><span style="color:#F0F3F6">outline.</span><span style="color:#DBB7FF">put</span><span style="color:#F0F3F6">({ id: </span><span style="color:#ADDCFF">'c1'</span><span style="color:#F0F3F6">, title: </span><span style="color:#ADDCFF">'Write the PRD'</span><span style="color:#F0F3F6"> })</span></span></code></pre>
+<i class="k">await</i><i class="f"> render</i>(&lt;<i class="f">template</i>&gt;&lt;<i class="f">Outline</i> @<i class="n">records</i>=<i class="k">{{</i><i class="n">items</i><i class="k">}}</i> @<i class="n">label</i>=<i class="t">'Release plan'</i> /&gt;&lt;/<i class="f">template</i>&gt;)
+<i class="k">const</i><i class="n"> outline</i><i class="k"> =</i><i class="k"> new</i><i class="f"> OutlineHarness</i>(<i class="f">ember</i>())
+<i class="k">await</i> outline.<i class="f">press</i>(<i class="t">'Write the PRD'</i>, <i class="t">'Tab'</i>)
+<i class="k">await</i> outline.lines.should.deep.<i class="f">equal</i>([<i class="t">'Plan the release'</i>, <i class="t">'  Write the PRD'</i>])</code></pre>
+            </div>
           </div>
-          <div>
-            <p class="label-above">Read a record: it has a rank</p>
-            <pre
-              data-lang="typescript"
-              data-sample="kinds-test.gts#open"
-            ><code><span class="line"><span style="color:#FF9492">const</span><span style="color:#91CBFF"> same</span><span style="color:#FF9492"> =</span><span style="color:#DBB7FF"> openDoc</span><span style="color:#F0F3F6">(handle, </span><span style="color:#ADDCFF">'outline'</span><span style="color:#F0F3F6">)</span></span>
-<span class="line"><span style="color:#F0F3F6">same.</span><span style="color:#DBB7FF">get</span><span style="color:#F0F3F6">(</span><span style="color:#ADDCFF">'c1'</span><span style="color:#F0F3F6">) </span><span style="color:#BDC4CC">// { id: 'c1', title: 'Write the PRD', rank: 'V', parent: null }</span></span></code></pre>
+        </section>
+        <section class="px scn" id="how-it-works">
+          <h2>
+            How a document syncs<a
+              aria-label="Link to “How a document syncs”"
+              class="section-link"
+              href="#how-it-works"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            A board, an outline, a whiteboard, slides, a map and a sheet keep their items as records
+            with a string rank. Code is one text that merges character by character. A form keeps
+            one key for each field, and a poll keeps one vote for each person.
+          </p>
+          <div class="win">
+            <div class="pn p2">
+              <article>
+                <h3>Records with a string rank</h3>
+                <p>
+                  A record is a JSON object with an <code>id</code>, a <code>rank</code> and an
+                  optional <code>parent</code>, in one value of a shared map. The rank is a
+                  fractional index. When two people pick the same rank, each client sorts by the id
+                  too, so each client shows one order.
+                </p>
+              </article>
+              <article>
+                <h3>A Dovetail CRDT engine</h3>
+                <p>
+                  Each document is a Dovetail document on Yjs, Loro or Automerge.
+                  <code>@inlay-ts/core</code> has no runtime dependency: it uses only the shared map
+                  of the engine. One convergence suite runs on each of the three engines.
+                </p>
+              </article>
+              <article>
+                <h3>The relay</h3>
+                <p>
+                  Your Dovetail server (Node or Rails) syncs the rooms of your app. The demos use a
+                  small relay on Vercel Functions: a room stays open for 24 hours and needs no
+                  account.
+                </p>
+              </article>
+              <article>
+                <h3>Presence</h3>
+                <p>
+                  Each client writes its selection to the awareness of the document. The components
+                  show the selection and the cursor of each other person, in the colour of that
+                  person.
+                </p>
+              </article>
+            </div>
           </div>
-        </div>
-        <p class="label-above">Bind the cards of a Lattice board</p>
-        <pre
-          data-lang="typescript"
-          data-sample="board-test.gts#create"
-        ><code><span class="line"><span style="color:#FF9492">const</span><span style="color:#91CBFF"> handle</span><span style="color:#FF9492"> =</span><span style="color:#F0F3F6"> engine.</span><span style="color:#DBB7FF">create</span><span style="color:#F0F3F6">()</span></span>
-<span class="line"><span style="color:#DBB7FF">createDoc</span><span style="color:#F0F3F6">(handle, </span><span style="color:#ADDCFF">'board'</span><span style="color:#F0F3F6">)</span></span>
-<span class="line"><span style="color:#FF9492">const</span><span style="color:#91CBFF"> cards</span><span style="color:#FF9492"> =</span><span style="color:#DBB7FF"> board</span><span style="color:#F0F3F6">(</span><span style="color:#DBB7FF">openDoc</span><span style="color:#F0F3F6">(handle, </span><span style="color:#ADDCFF">'board'</span><span style="color:#F0F3F6">), { lane: </span><span style="color:#ADDCFF">'status'</span><span style="color:#F0F3F6"> })</span></span>
-<span class="line"><span style="color:#F0F3F6">cards.</span><span style="color:#DBB7FF">add</span><span style="color:#F0F3F6">({ id: </span><span style="color:#ADDCFF">'c1'</span><span style="color:#F0F3F6">, title: </span><span style="color:#ADDCFF">'Write the PRD'</span><span style="color:#F0F3F6">, status: </span><span style="color:#ADDCFF">'todo'</span><span style="color:#F0F3F6"> })</span></span></code></pre>
-        <p>
-          Each TypeScript sample of this section is a region of a test of the guide, so it runs in
-          CI. Start with the <a href="guide/getting-started/introduction.md">introduction</a> of the
-          <a href="guide/">guide</a>, and see each component in the <a href="stories/">stories</a>.
-        </p>
-        <h3>Or copy the source in</h3>
-        <p>
-          To change the markup or the behaviour of a component, or how a binding writes its records,
-          copy its source into your app with the <code>inlay</code> CLI of
-          <code>@inlay-ts/cli</code>. The CLI is the <code>add</code> command of shadcn/ui for
-          Ember, with its options. It also installs the npm packages that the copies import, for
-          example <code>@inlay-ts/core</code> and Joinery. To update a copy, run
-          <code>add</code> again. It shows what changed, and it updates the copies that you did not
-          change. It does not overwrite a change of yours without a question.
-        </p>
-        <div class="pair">
+          <p class="label-above">The kinds on each engine</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Engine</th>
+                  <th scope="col">Kinds</th>
+                  <th scope="col">Not available</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Yjs</th>
+                  <td>9 of 9</td>
+                  <td>None. Yjs is the reference engine.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Loro</th>
+                  <td>8 of 9</td>
+                  <td>Code, because Loro has no plain text with character merge in Dovetail.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Automerge</th>
+                  <td>7 of 9</td>
+                  <td>Code, and slides, because Automerge has no Tiptap binding.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="px scn" id="booking">
+          <h2>
+            Booking<a aria-label="Link to “Booking”" class="section-link" href="#booking">#</a>
+          </h2>
+          <p class="sub">
+            <code>@inlay-ts/booking</code> is a module that a host app adds. It is not an app. A
+            visitor sees the open times of a booking page and books one time. The booking goes into
+            the calendar of the owner. The module is a preview on a branch: it is not on npm and it
+            is in no release.
+          </p>
+          <div class="win">
+            <div class="pn p2">
+              <article>
+                <h3>Open slots</h3>
+                <p>
+                  A pure function reads the weekly hours, the buffers, the notice and the busy
+                  times. The hours are on the clock of the time zone of the page.
+                </p>
+              </article>
+              <article>
+                <h3>Ports</h3>
+                <p>
+                  The host gives the calendar, the meeting provider, the store and the rate limits.
+                  <code>bookingCalendar</code> of Biscuit can be the calendar. It is not on npm yet.
+                </p>
+              </article>
+              <article>
+                <h3>The server part</h3>
+                <p>
+                  A Fetch handler with three routes, and a typed client. On PostgreSQL, an atomic
+                  claim gives each time to one visitor only.
+                </p>
+              </article>
+              <article>
+                <h3>The public page</h3>
+                <p>
+                  <code>&lt;Inlay::BookingPage&gt;</code> on Joinery, with its harness. A host sets
+                  the texts, and the look with CSS custom properties.
+                </p>
+              </article>
+            </div>
+          </div>
+          <p>
+            Only busy and free time leaves the calendar. Text from a visitor shows as plain text.
+            Read the <a href="guide/booking/index.md">booking guide</a>. Meetings are coming, as a
+            second module.
+          </p>
+        </section>
+        <section class="px scn" id="storage">
+          <h2>
+            Storage<a aria-label="Link to “Storage”" class="section-link" href="#storage">#</a>
+          </h2>
+          <p class="sub">
+            <code>@inlay-ts/storage</code> keeps the documents of a host app. Each document has an
+            owner, a folder and versions, so a person can get the whiteboard, the board and the
+            slides of a meeting back after the meeting ends. The module is a preview: it is not on
+            npm and it is in no release.
+          </p>
+          <aside aria-labelledby="storage-postgres" class="storage-note">
+            <h3 id="storage-postgres">The server part needs PostgreSQL.</h3>
+            <p>
+              The relay keeps the live documents and the list of the archives in PostgreSQL. Set
+              <code>DATABASE_URL</code>, then call <code>migrateStorage</code> one time. The archive
+              of each meeting room goes into the table <code>inlay_storage_blobs</code>, or into a
+              bucket of S3, R2 or MinIO when you set <code>INLAY_ARCHIVE_BUCKET</code>. The demo
+              relay keeps an archive for 7 days, with 5 MB for each room and 200 MB for all the
+              archives. The disk and S3 targets are in the package, but no test runs them on a real
+              disk or bucket yet.
+            </p>
+          </aside>
+          <h3 class="label-above">Try it: save a whiteboard, then restore an old version</h3>
+          <div class="storage-demo">
+            <iframe
+              data-site-demo
+              data-site-fit
+              loading="lazy"
+              src="guide/#demo=versions"
+              title="The versions demo: a whiteboard, and its versions in @inlay-ts/storage"
+            ></iframe>
+          </div>
+          <p class="storage-demo-caption">
+            The demo keeps the versions in this page, on a <code>MemoryTarget</code>. A server uses
+            the same calls on a <code>PostgresTarget</code>.
+            <a href="guide/storage/demo.md">Open the versions demo in the guide</a>.
+          </p>
+          <div class="win">
+            <div class="pn p2">
+              <article>
+                <h3>Each kind</h3>
+                <p>
+                  The module keeps the bytes of the CRDT engine and does not read them. So one
+                  storage keeps a whiteboard, a board, a sheet, slides and a meeting, on Yjs, Loro
+                  and Automerge.
+                </p>
+              </article>
+              <article>
+                <h3>Targets</h3>
+                <p>
+                  A PostgreSQL table or a bucket of S3, R2 or MinIO on the server, and memory for
+                  tests. A folder on a disk is a preview. A target is four methods, so a host can
+                  write its own.
+                </p>
+              </article>
+              <article>
+                <h3>Folders and versions</h3>
+                <p>
+                  Each save is a new version. A restore saves an old version as the newest one, so
+                  nothing is lost. A removed entry goes into a trash.
+                </p>
+              </article>
+              <article>
+                <h3>After a meeting</h3>
+                <p>
+                  Before the relay deletes a room, <code>archiveMeeting</code> saves the chat, the
+                  agenda, the transcript and each document of the meeting into one folder.
+                </p>
+              </article>
+            </div>
+          </div>
+          <p>
+            The owner comes from the auth of the host, never from a document. Read the
+            <a href="guide/storage/index.md">storage guide</a> and
+            <a href="guide/storage/targets.md">the targets</a>.
+          </p>
+        </section>
+        <section class="px scn" id="install">
+          <h2>
+            Install<a aria-label="Link to “Install”" class="section-link" href="#install">#</a>
+          </h2>
+          <p class="sub">
+            Add the core and the Ember components to an Ember app that uses Dovetail. Add the
+            binding of each library that you use: <code>@inlay-ts/lattice</code>,
+            <code>@inlay-ts/codemirror</code>, <code>@inlay-ts/spline</code>,
+            <code>@inlay-ts/formwright</code> or <code>@inlay-ts/meridian</code>. Version 0.1.0 of
+            each package is on npm.
+          </p>
           <pre
             data-lang="bash"
-          ><code><span class="line"><span style="color:#BDC4CC"># Copy it in</span></span>
-<span class="line"><span style="color:#FFB757">npx</span><span style="color:#ADDCFF"> @inlay-ts/cli</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> outline</span></span>
-<span class="line"><span style="color:#BDC4CC"># Later: see what changed</span></span>
-<span class="line"><span style="color:#FFB757">npx</span><span style="color:#ADDCFF"> @inlay-ts/cli</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> outline</span><span style="color:#91CBFF"> --diff</span></span>
-<span class="line"><span style="color:#BDC4CC"># Take the new version</span></span>
-<span class="line"><span style="color:#FFB757">npx</span><span style="color:#ADDCFF"> @inlay-ts/cli</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> outline</span><span style="color:#91CBFF"> --overwrite</span></span></code></pre>
+          ><code><i class="f">pnpm</i> add @inlay-ts/core @inlay-ts/ember</code></pre>
+          <p class="label-above">The harnesses for your tests</p>
           <pre
-            data-lang="json"
-          ><code><span class="line"><span style="color:#BDC4CC">// inlay.json: the folder, and a hash of each copy</span></span>
-<span class="line"><span style="color:#F0F3F6">{</span></span>
-<span class="line"><span style="color:#72F088">  "path"</span><span style="color:#F0F3F6">: </span><span style="color:#ADDCFF">"app/inlay"</span><span style="color:#F0F3F6">,</span></span>
-<span class="line"><span style="color:#72F088">  "files"</span><span style="color:#F0F3F6">: { </span><span style="color:#72F088">"components/inlay/outline.gts"</span><span style="color:#F0F3F6">: </span><span style="color:#ADDCFF">"75ea…"</span><span style="color:#F0F3F6"> }</span></span>
-<span class="line"><span style="color:#F0F3F6">}</span></span></code></pre>
-        </div>
-        <p>
-          The guide page <a href="guide/getting-started/copy.md">Copy the source</a> has the parts,
-          the options and the steps to update a copy. <code>@inlay-ts/cli</code> is new: its first
-          version comes to npm with the next release of Inlay.
-        </p>
-      </section>
-
-      <section id="workbench">
-        <p class="eyebrow">Ember Workbench</p>
-        <h2>
-          The Workbench tools in Inlay<a
-            class="section-link"
-            href="#workbench"
-            aria-label="Link to “The Workbench tools in Inlay”"
-            >#</a
-          >
-        </h2>
-        <p>
-          Inlay is a tool of <a href="https://ember-workbench.dev/">Ember Workbench</a>. Its
-          documents sync through <a href="https://ember-workbench.dev/dovetail/">Dovetail</a>. Its
-          components use <a href="https://ember-workbench.dev/joinery/">Joinery</a>, and it binds
-          <a href="https://ember-workbench.dev/lattice/">Lattice</a>,
-          <a href="https://ember-workbench.dev/spline/">Spline</a>,
-          <a href="https://ember-workbench.dev/formwright/">Formwright</a> and
-          <a href="https://ember-workbench.dev/meridian/">Meridian</a>. Its tests use
-          <a href="https://ember-workbench.dev/harnessed/">Harnessed</a>, and its stories use
-          <a href="https://ember-workbench.dev/jig/">Jig</a>.
-        </p>
-      </section>
-    </main>
+            data-lang="bash"
+          ><code><i class="f">pnpm</i> add<i class="n"> -D</i> @inlay-ts/test-support</code></pre>
+          <div class="pair">
+            <div>
+              <p class="label-above">Make an outline document</p>
+              <pre
+                data-lang="typescript"
+                data-sample="kinds-test.gts#create"
+              ><code><i class="k">const</i><i class="n"> outline</i><i class="k"> =</i><i class="f"> createDoc</i>(handle, <i class="t">'outline'</i>)
+outline.<i class="f">put</i>({ id: <i class="t">'c1'</i>, title: <i class="t">'Write the PRD'</i> })</code></pre>
+            </div>
+            <div>
+              <p class="label-above">Read a record: it has a rank</p>
+              <pre
+                data-lang="typescript"
+                data-sample="kinds-test.gts#open"
+              ><code><i class="k">const</i><i class="n"> same</i><i class="k"> =</i><i class="f"> openDoc</i>(handle, <i class="t">'outline'</i>)
+same.<i class="f">get</i>(<i class="t">'c1'</i>) <i class="c">// { id: 'c1', title: 'Write the PRD', rank: 'V', parent: null }</i></code></pre>
+            </div>
+          </div>
+          <p class="label-above">Bind the cards of a Lattice board</p>
+          <pre
+            data-lang="typescript"
+            data-sample="board-test.gts#create"
+          ><code><i class="k">const</i><i class="n"> handle</i><i class="k"> =</i> engine.<i class="f">create</i>()
+<i class="f">createDoc</i>(handle, <i class="t">'board'</i>)
+<i class="k">const</i><i class="n"> cards</i><i class="k"> =</i><i class="f"> board</i>(<i class="f">openDoc</i>(handle, <i class="t">'board'</i>), { lane: <i class="t">'status'</i> })
+cards.<i class="f">add</i>({ id: <i class="t">'c1'</i>, title: <i class="t">'Write the PRD'</i>, status: <i class="t">'todo'</i> })</code></pre>
+          <p>
+            Each TypeScript sample of this section is a region of a test of the guide, so it runs in
+            CI. Start with the <a href="guide/getting-started/introduction.md">introduction</a> of
+            the <a href="guide/">guide</a>, and see each component in the
+            <a href="stories/">stories</a>.
+          </p>
+          <h3>Or copy the source in</h3>
+          <p>
+            To change the markup or the behaviour of a component, or how a binding writes its
+            records, copy its source into your app with the <code>inlay</code> CLI of
+            <code>@inlay-ts/cli</code>. The CLI is the <code>add</code> command of shadcn/ui for
+            Ember, with its options. It also installs the npm packages that the copies import, for
+            example <code>@inlay-ts/core</code> and Joinery. To update a copy, run
+            <code>add</code> again. It shows what changed, and it updates the copies that you did
+            not change. It does not overwrite a change of yours without a question.
+          </p>
+          <div class="pair">
+            <pre data-lang="bash"><code><i class="c"># Copy it in</i>
+<i class="f">npx</i> @inlay-ts/cli add outline
+<i class="c"># Later: see what changed</i>
+<i class="f">npx</i> @inlay-ts/cli add outline<i class="n"> --diff</i>
+<i class="c"># Take the new version</i>
+<i class="f">npx</i> @inlay-ts/cli add outline<i class="n"> --overwrite</i></code></pre>
+            <pre
+              data-lang="json"
+            ><code><i class="c">// inlay.json: the folder, and a hash of each copy</i>
+{
+<i class="f">  "path"</i>: <i class="t">"app/inlay"</i>,
+<i class="f">  "files"</i>: { <i class="f">"components/inlay/outline.gts"</i>: <i class="t">"75ea…"</i> }
+}</code></pre>
+          </div>
+          <p>
+            The guide page <a href="guide/getting-started/copy.md">Copy the source</a> has the
+            parts, the options and the steps to update a copy. <code>@inlay-ts/cli</code> is new:
+            its first version comes to npm with the next release of Inlay.
+          </p>
+        </section>
+        <section class="px scn" id="workbench">
+          <h2>
+            The Workbench tools in Inlay<a
+              aria-label="Link to “The Workbench tools in Inlay”"
+              class="section-link"
+              href="#workbench"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            Inlay is a tool of <a href="https://ember-workbench.dev/">Ember Workbench</a>. Its
+            documents sync through <a href="https://ember-workbench.dev/dovetail/">Dovetail</a>. Its
+            components use <a href="https://ember-workbench.dev/joinery/">Joinery</a>, and it binds
+            <a href="https://ember-workbench.dev/lattice/">Lattice</a>,
+            <a href="https://ember-workbench.dev/spline/">Spline</a>,
+            <a href="https://ember-workbench.dev/formwright/">Formwright</a> and
+            <a href="https://ember-workbench.dev/meridian/">Meridian</a>. Its tests use
+            <a href="https://ember-workbench.dev/harnessed/">Harnessed</a>, and its stories use
+            <a href="https://ember-workbench.dev/jig/">Jig</a>.
+          </p>
+          <div class="win">
+            <ul class="pn p4 rel">
+              <li>
+                <a href="https://ember-workbench.dev/dovetail/"
+                  ><img
+                    alt=""
+                    height="40"
+                    src="https://ember-workbench.dev/images/logos/dovetail.svg"
+                    width="40"
+                  />
+                  <div>
+                    <h3>Dovetail</h3>
+                    <p>Live and offline sync</p>
+                  </div></a
+                >
+              </li>
+              <li>
+                <a href="https://ember-workbench.dev/lattice/"
+                  ><img
+                    alt=""
+                    height="40"
+                    src="https://ember-workbench.dev/images/logos/ember-lattice.svg"
+                    width="40"
+                  />
+                  <div>
+                    <h3>Lattice</h3>
+                    <p>Lists, tables, boards and sheets</p>
+                  </div></a
+                >
+              </li>
+              <li>
+                <a href="https://ember-workbench.dev/spline/"
+                  ><img
+                    alt=""
+                    height="40"
+                    src="https://ember-workbench.dev/images/logos/spline.svg"
+                    width="40"
+                  />
+                  <div>
+                    <h3>Spline</h3>
+                    <p>Flowcharts and node editors</p>
+                  </div></a
+                >
+              </li>
+              <li>
+                <a href="https://ember-workbench.dev/joinery/"
+                  ><img
+                    alt=""
+                    height="40"
+                    src="https://ember-workbench.dev/images/logos/ember-joinery.svg"
+                    width="40"
+                  />
+                  <div>
+                    <h3>Joinery</h3>
+                    <p>shadcn/ui components for Ember</p>
+                  </div></a
+                >
+              </li>
+            </ul>
+          </div>
+        </section>
+      </main>
+    </div>
 
     <!-- workbench-footer: written by scripts/workbench-footer/footer.mjs; do not edit -->
     <!-- prettier-ignore -->
     <footer class="wb-footer">
 <div class="wb-inner">
 <div class="wb-row">
-<p class="wb-brand"><a class="wb-name" href="./"><img src="logo.svg" alt="" width="24" height="24">Inlay</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<a class="wb-name" href="./"><img src="logo.svg" alt="" width="30" height="30">Inlay</a>
 <ul class="wb-links">
 <li><a href="guide/">Guide</a></li>
 <li><a href="stories/">Stories</a></li>
 <li><a href="https://github.com/ember-workbench/inlay">GitHub</a></li>
 </ul>
+<a class="wb-search" data-workbench-search="footer" href="https://ember-workbench.dev/?q=" aria-label="Search all the tools"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
 </div>
-<div class="wb-family">
-<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a>
 <div class="wb-kinds">
 <div class="wb-kind"><span>Libraries</span>
 <ul class="wb-tools" data-kind="library">
@@ -1453,17 +1304,20 @@
 <li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
 <li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
 <li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
-<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/ledger/"><img src="https://ember-workbench.dev/images/logos/ledger.svg" alt="" width="16" height="16">Ledger</a></li>
 <li><a href="https://ember-workbench.dev/inlay/" aria-current="page"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
 <li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
 <li><a href="https://ember-workbench.dev/millwork/"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
 <li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
 <li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
 <li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
 <li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
 <li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
 </ul>
 </div>
 <div class="wb-kind"><span>Apps</span>
@@ -1476,10 +1330,19 @@
 <div class="wb-kind"><span>Tooling</span>
 <ul class="wb-tools" data-kind="tooling">
 <li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/railyard/"><img src="https://ember-workbench.dev/images/logos/railyard.svg" alt="" width="16" height="16">Railyard</a></li>
 <li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
 </ul>
 </div>
 </div>
+<div class="wb-end">
+<p class="wb-brand">MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></p>
+<p class="wb-family"><a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a></p>
+<ul class="wb-links">
+<li><a href="https://ember-workbench.dev/status/">Status</a></li>
+<li><a href="https://ember-workbench.dev/knowledge-base/">Knowledge base</a></li>
+</ul>
 </div>
 </div>
 </footer>

@@ -44,6 +44,13 @@ module('Acceptance | guide pages', function (hooks) {
     const title = await pageTitle()
     await title.text.should.equal('Introduction')
   })
+
+  test('the shared header and footer have the search of the Workbench', async function () {
+    await visit('/')
+    await pageTitle()
+    for (const name of ['Search this site and the Workbench', 'Search all the tools'])
+      await InlayHarness.at(ember(), role('link', { name })).should.be.visible()
+  })
 })
 
 /** The same pages in the dark scheme: the axe audit checks the contrast of the dark colours. */

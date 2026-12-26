@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark" data-guide>
   <head>
     <meta charset="utf-8" />
     <title>Inlay guide</title>
@@ -11,27 +11,33 @@
     <link rel="canonical" href="https://joegaudet.com/inlay/guide/" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Mona Sans and Geist Mono are for the guide, and Inter is for the meet page. -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Inter:wght@400;500;700;800&family=Mona+Sans:wght@400..700&display=swap"
     />
 
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <!--
-      The Joinery display mode before the page draws: the saved Joinery choice, else the system
-      setting. app/color-scheme.ts then follows each change.
+      The guide is dark. The meet page (`/meet`, or a short link `/kqz-mwtr-pfa`) follows the saved
+      Joinery choice, else the system setting, before the page draws. app/color-scheme.ts then
+      follows each change.
     -->
     <script>
-      try {
-        const saved = localStorage.getItem('joinery-color-scheme')
+      if (/\/(meet|[a-z]{3}-[a-z]{4}-[a-z]{3})\/?$/.test(location.pathname)) {
+        let saved
+        try {
+          saved = localStorage.getItem('joinery-color-scheme')
+        } catch {
+          // Storage is off: the system setting applies.
+        }
         const dark =
           saved === 'dark' ||
           (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.classList.toggle('dark', dark)
-      } catch {
-        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          document.documentElement.classList.add('dark')
-        }
+        const root = document.documentElement
+        root.removeAttribute('data-guide')
+        root.classList.toggle('dark', dark)
+        root.classList.toggle('light', !dark)
       }
     </script>
 
