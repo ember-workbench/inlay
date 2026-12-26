@@ -5,7 +5,6 @@ import Service from '@ember/service'
 import { label, role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import {
-  DemoHarness,
   InlayHarness,
   MeetingCallHarness,
   MeetingPrejoinHarness,
@@ -197,6 +196,7 @@ class NoDocs extends Service {
 /** Checks the camera and joins the call of the room. The relay is dead, so the call stays in `joining`. */
 async function join() {
   await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+  await prejoin().fillName('Ana Lima')
   await prejoin().join()
   await call().self.waitFor('visible', { timeout: TIMEOUT })
 }
@@ -213,7 +213,28 @@ module('Acceptance | the meet page', function (hooks) {
     setPosture(DESKTOP)
   })
 
-  hooks.afterEach(() => setPosture(undefined))
+  hooks.afterEach(() => {
+    setPosture(undefined)
+    // The page keeps the name of the person for the next visit.
+    window.localStorage.removeItem('inlay-meet-name')
+  })
+
+  test('the name is empty until the person gives it, and the page keeps it for next time', async function () {
+    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().name.should.equal('')
+    await prejoin().join()
+    await prejoin().nameProblem.should.equal('Type your name.')
+    await call().should.be.absent()
+    await prejoin().fillName('Ray Kim')
+    await prejoin().join()
+    await call().self.waitFor('visible', { timeout: TIMEOUT })
+    await visit('/')
+    await visit('/meet')
+    await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().name.should.equal('Ray Kim')
+  })
 
   test('on the closed iPhone Duo, the rail leaves room for the island while a person is in the call', async function () {
     setPosture(CLOSED_DUO)
@@ -221,6 +242,7 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await shell().railTop.should.equal('174px')
+    await prejoin().fillName('Ana Lima')
     await prejoin().join()
     await call().self.waitFor('visible', { timeout: TIMEOUT })
     // the camera is on, so the system makes the island larger
@@ -234,9 +256,8 @@ module('Acceptance | the meet page', function (hooks) {
 
   test('a person starts a room and gets its link, with no guide chrome', async function () {
     await visit('/meet')
-    const room = DemoHarness.at(ember(), ROOM)
-    await room.self.waitFor('visible', { timeout: TIMEOUT })
-    await room.start()
+    await button('Start now').self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Start now').self.click()
     // The field shows the short link of the room, when the relay gives it.
     await meetingLink().self.waitFor('visible', { timeout: TIMEOUT })
     await linkIs(`${MEET}/kqz-mwtr-pfa`)
@@ -246,8 +267,8 @@ module('Acceptance | the meet page', function (hooks) {
 
   test('a person sets up a meeting with the agent or by hand, and goes back to the start', async function () {
     await visit('/meet')
-    await button('Set up a meeting').self.waitFor('visible', { timeout: TIMEOUT })
-    await button('Set up a meeting').self.click()
+    await button('Plan one').self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Plan one').self.click()
     const setup = setupPage()
     await setup.self.waitFor('visible', { timeout: TIMEOUT })
     // The interview of the agent first, and no library of documents to link.
@@ -265,12 +286,12 @@ module('Acceptance | the meet page', function (hooks) {
     await a11yAudit()
     await button('Back').self.click()
     await setup.should.be.absent()
-    await button('Start a room').self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Start now').self.waitFor('visible', { timeout: TIMEOUT })
   })
 
   test('a message in the box of the start screen opens the setup with the meeting so far', async function () {
     await visit('/meet')
-    const box = textbox('Or tell the agent about the meeting')
+    const box = textbox('Or describe it')
     await box.self.waitFor('visible', { timeout: TIMEOUT })
     await box.self.fill(
       'Board review, Tuesday 2 March at 14:30 for an hour. Agenda: budget, questions 10',
@@ -313,8 +334,8 @@ module('Acceptance | the meet page', function (hooks) {
     if (!(docs instanceof FakeDocs)) throw new Error('The test has no documents in memory.')
     const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
     await visit('/meet')
-    await button('Set up a meeting').self.waitFor('visible', { timeout: TIMEOUT })
-    await button('Set up a meeting').self.click()
+    await button('Plan one').self.waitFor('visible', { timeout: TIMEOUT })
+    await button('Plan one').self.click()
     const setup = setupPage()
     await setup.self.waitFor('visible', { timeout: TIMEOUT })
     await setup.chooseMode('By hand')
@@ -346,9 +367,10 @@ module('Acceptance | the meet page', function (hooks) {
     // The share sheet: the short link, the calendar, and Go to the room.
     const sheet = InlayHarness.at(ember(), testId('meet-share-sheet'))
     await sheet.self.waitFor('visible', { timeout: TIMEOUT })
-    await InlayHarness.at(ember(), role('heading', { name: 'Board review' })).self.waitFor(
-      'visible',
-    )
+    await InlayHarness.at(
+      ember(),
+      role('heading', { name: 'Invite to Board review' }),
+    ).self.waitFor('visible')
     await InlayHarness.at(ember(), testId('meet-share-when')).text.should.equal(
       'Tue Mar 2, 2:30 to 3:30 PM Mountain',
     )
@@ -466,7 +488,11 @@ module('Acceptance | the meet page', function (hooks) {
     await InlayHarness.at(ember(), testId('meet-share')).self.click()
     const sheet = InlayHarness.at(ember(), testId('meet-share-sheet'))
     await sheet.self.waitFor('visible', { timeout: TIMEOUT })
-    await button('Go to the room').self.click()
+    // The person is in the room: the sheet has the link, and no way to the room.
+    await sheet.text.should.contain('Invite to this meeting')
+    await sheet.text.should.not.contain('The room is ready')
+    await button('Go to the room').should.be.absent()
+    await sheet.self.press('Escape')
     await sheet.should.be.absent()
   })
 

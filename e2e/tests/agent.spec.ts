@@ -84,11 +84,6 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   await expect(setup.root).toHaveAttribute('data-step', 'check')
   await expect(setup.interview).toHaveCount(0)
   await expectLine(test(setup.preview, 'inlay-setup-when'), 'Thu Jan 14, 10:00 to 11:00 AM Eastern')
-  await expectLines(test(setup.preview, 'inlay-setup-room-document'), [
-    'Q4 numbers Sheet',
-    'Hiring plan Slides',
-    'Denver office options Board',
-  ])
   await expect.poll(() => computed(setup.preview, '--inlay-meeting-accent')).toBe('#0e7490')
   await expectLine(test(setup.preview, 'inlay-setup-brand'), 'Tidewater Clinic')
   await setup.root.getByRole('button', { name: 'Back to the conversation' }).click()
@@ -103,11 +98,12 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   await expect(setup.field('Start')).toHaveValue('10:00')
   await expect(setup.field('Length')).toHaveValue('60')
   await expect(setup.field('Time zone')).toHaveValue('Eastern, New York')
+  await setup.openLook()
   await expect(setup.field('Brand name')).toHaveValue('Tidewater Clinic')
   await expect.poll(() => setup.tokens()).toContain('#0e7490')
   await expect
     .poll(() => lines(test(setup.livery, 'inlay-setup-check')))
-    .toContain('Text on accent 5.4:1 passes')
+    .toContain('White on the main colour is easy to read, 5.4 to 1.')
   await expect
     .poll(() => setup.themeFile())
     .toContain('/* livery/tidewater-clinic.css · tenant tidewater-clinic */')

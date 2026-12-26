@@ -218,6 +218,8 @@ module('Acceptance | the meet page | present a document on the stage', function 
   })
 
   hooks.afterEach(() => {
+    // The page keeps the name of the person for the next visit.
+    window.localStorage.removeItem('inlay-meet-name')
     delete (globalThis as Record<string, unknown>)['JOINERY_DEVICE_POSTURE']
     window.dispatchEvent(new Event('resize'))
   })

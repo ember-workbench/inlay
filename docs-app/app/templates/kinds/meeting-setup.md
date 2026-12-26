@@ -12,17 +12,20 @@ The page has two modes:
 - **With the agent:** the conversation only, in one column. After an answer that fills a field,
   the interview shows the meeting so far. "Check the meeting" shows the summary and what the
   guest sees.
-- **By hand:** the form (name, date, start, length, time zone, agenda, documents), the livery
-  card, what the guest sees and the theme file.
+- **By hand:** the form (name, date, start, length, time zone, agenda, documents), what people see
+  when they open the link, and the look in one line.
 
 The interview and the form write one draft, a `SetupDraft`. A change in one shows in the other.
 
 The agent is optional. Without `@agent`, the page has no interview and no mode switch: the host
-fills the form and the livery card by hand. With `@library`, the documents part of the form has
+fills the form by hand. With `@library`, the documents part of the form has
 a control that links an existing document of the host, as the agent does; without it, the form
 only makes new, empty documents. With an agent, "With the agent" and "By hand" switch
-between the two. The livery card works the same in each mode: the brand name, pasted hex codes,
-a colour input for each colour, the corners, the font, and "Reset to the default".
+between the two.
+
+The look is one line, for example "Inlay default". "Change" shows its fields: the brand name, the
+three main colours, and a field for pasted hex codes. "More choices" has the text on the main
+colour, the video tile, the corners, the font, and "Reset to the default".
 
 ## Render the page
 
@@ -181,13 +184,30 @@ text, the video tile, the corners and the font. The livery has one accent only.
   colour that is not used shows why: white text on it is under 4.5:1, or the livery has an accent.
 - `contrast(a, b)` is the WCAG contrast ratio of two colours.
 - `themeFile(livery)` writes the theme file, `livery/<tenant>.css`. The meeting components read
-  its `--inlay-meeting-*` custom properties. A value that could end a declaration is refused.
+  its `--inlay-meeting-*` custom properties. A value that could end a declaration is refused. The
+  setup page does not show the file: the host of one meeting does not need it. The
+  [demo](../demos/meeting-setup.md) shows it below the page.
 
 ```ts
 const proposal = proposeLivery(['#1e3a5f', '#b7791f', '#fbf8f3'], ACME_LEGAL_LIVERY)
 const roles = proposal.drops.map(drop => `${drop.hex} ${drop.role}`)
 const ratio = contrast('#ffffff', proposal.livery.accent).toFixed(1)
 const file = themeFile(proposal.livery)
+```
+
+This is a theme file:
+
+```css
+/* livery/acme-legal.css · tenant acme-legal */
+:root {
+  --inlay-meeting-accent: #1e3a5f;
+  --inlay-meeting-accent-foreground: #ffffff;
+  --inlay-meeting-background: #fbf8f3;
+  --inlay-meeting-foreground: #1b2430;
+  --inlay-meeting-tile: #ece6da;
+  --inlay-meeting-radius: 3px;
+  --inlay-meeting-font: Georgia, serif;
+}
 ```
 
 ## Open the room
@@ -242,7 +262,7 @@ on a value with no meeting.
 ## On the meet page
 
 The start screen of the meet page (`https://meet.inlay.ember-workbench.dev`) has two choices,
-"Start a room" and "Set up a meeting", and a box: "Or tell the agent about the meeting". A message
+"Start now" and "Plan one", and a box: "Or describe it". A message
 in the box opens `<MeetingSetup>` with that message as the first answer to `ScriptedSetupAgent`.
 "By hand" shows the form. It has no library of documents, so the agent makes new documents only. "Open the
 room" makes a new room on the demo relay and writes the setup into its meeting. A new document of
@@ -257,7 +277,7 @@ Three components show what the setup page wrote:
 
 - `<MeetingHeader>`: the mark and the brand of the livery, the title, the time, and the minutes
   left while the meeting runs.
-- `<MeetingPrejoin @meeting>`: the title and the time above the camera check.
+- `<MeetingPrejoin @meeting>`: the title is the heading of the screen, and the time is below it.
 - `<MeetingPanel>`: the minutes of each agenda item, the total, and the mark "Now" on the first
   item that is not done.
 

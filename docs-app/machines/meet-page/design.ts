@@ -75,8 +75,8 @@ export default defineDesign<MeetMachine>({
   create: () => new MeetMachine(),
   events: {
     'The room': {
-      startRoom: { say: 'A click on Start a room, or on Start a new room' },
-      setUp: { say: 'A click on Set up a meeting' },
+      startRoom: { say: 'A click on Start now, or on Start a new room' },
+      setUp: { say: 'A click on Plan one' },
       closeSetup: { say: 'A click on Back, on the setup page' },
       openSetupRoom: {
         say: 'A click on Open the room, on the setup page',
@@ -108,7 +108,7 @@ export default defineDesign<MeetMachine>({
       closeShareSheet: { say: 'A click on Go to the room, or on Close' },
     },
     'The join screen': {
-      join: { say: 'A click on Join now', args: ['Dara Park'] },
+      join: { say: 'A click on Join', args: ['Dara Park'] },
       joinAgain: { say: 'A click on Join again' },
       tryAgain: { say: 'A click on Try again, on the screen of a full meeting' },
     },
@@ -262,7 +262,7 @@ export default defineDesign<MeetMachine>({
   watch: {
     Screen: m =>
       m.matches(Page.Home)
-        ? 'Start a room'
+        ? 'Start now'
         : m.matches(Page.Setup)
           ? 'The setup page'
           : m.matches(Page.Check)
@@ -270,7 +270,7 @@ export default defineDesign<MeetMachine>({
             : m.matches(Page.Left) || m.matches(Page.Unavailable)
               ? 'You left, or the call is not available'
               : m.matches(Page.Full)
-                ? 'This meeting is full'
+                ? 'Four people are in this room'
                 : `The call, in the ${m.mode.value} mode`,
     People: m => String(m.people),
     Tiles: m =>

@@ -94,7 +94,7 @@ async function joinCall(page: Page, name: Name, devices: boolean): Promise<void>
     await camera.waitFor()
     await camera.click()
   }
-  await page.getByRole('button', { name: 'Join now' }).click()
+  await page.getByRole('button', { name: /^Join/ }).click()
   await page.locator('[data-test-inlay-meeting-call][data-state="connected"]').waitFor()
 }
 
@@ -127,7 +127,7 @@ export async function meeting(
   const [first, second]: Name[] = scene.starter === 'chidi' ? ['chidi', 'ana'] : ['ana', 'chidi']
   const start = await person(browser, first!, scene)
   await start.goto(MEET)
-  await start.getByRole('button', { name: 'Start a room' }).click()
+  await start.getByRole('button', { name: 'Start now' }).click()
   await start.getByLabel('Meeting link').waitFor()
   await start.waitForURL(/#room=/u)
   const link = start.url()

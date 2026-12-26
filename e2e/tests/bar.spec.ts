@@ -85,7 +85,7 @@ it('the modes stay in their place when the step and the mode change', async ({ p
 it('on the meet page, the setup page has the one bar of the page', async ({ page }) => {
   await page.goto(MEET)
   await expect(page.locator('.meet-header')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Set up a meeting' }).click()
+  await page.getByRole('button', { name: 'Plan one' }).click()
   await expect(bar(page)).toBeVisible()
   await expect(page.locator('.meet-header')).toHaveCount(0)
   await expect(page.locator('header')).toHaveCount(1)
@@ -99,7 +99,7 @@ it('on the meet page, the setup page has the one bar of the page', async ({ page
 it('on the meet page at 390 px, the name of the meeting is not cut', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(MEET)
-  await page.getByRole('button', { name: 'Set up a meeting' }).click()
+  await page.getByRole('button', { name: 'Plan one' }).click()
   const name = test(page, 'inlay-setup-crumb')
   await expect(name).toHaveText('New meeting')
   const cut = await name.evaluate(element => element.scrollWidth > element.clientWidth)

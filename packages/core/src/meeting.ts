@@ -610,6 +610,16 @@ export class Meeting {
     return PERSON_COLOURS[before % PERSON_COLOURS.length]
   }
 
+  /**
+   * The colour that `user` has, or gets with `join` now. The join screen shows it before the person
+   * has a turn. When an other person joins first, the turn and the colour are the next ones.
+   */
+  colourToBe(user: string): string {
+    const own = this.colourOf(user)
+    const turns = this.peopleMap.entries().filter(([, turn]) => isTurn(turn)).length
+    return own ?? PERSON_COLOURS[turns % PERSON_COLOURS.length]!
+  }
+
   // Requests of the hosts: one key for each request.
 
   requests(): MeetingRequest[] {

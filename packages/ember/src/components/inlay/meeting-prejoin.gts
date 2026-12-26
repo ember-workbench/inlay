@@ -5,22 +5,16 @@ import { on } from '@ember/modifier'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
-import {
-  Button,
-  Icon,
-  Input,
-  Label,
-  NativeSelect,
-  Spinner,
-  Toggle,
-  ToggleGroup,
-} from '@ember-joinery/ember'
+import type { TOC } from '@ember/component/template-only'
+import { Button, DropdownMenu, Icon, Input, Label, Spinner, Toggle } from '@ember-joinery/ember'
 import type { IconNode } from '@ember-joinery/ember'
 import {
   CAMERA_QUALITIES,
   DEFAULT_CAMERA_QUALITY,
   cameraSize,
   deviceOptions,
+  fillText,
+  initials,
   isCameraQuality,
   meetingTexts,
 } from '../../meeting.ts'
@@ -32,6 +26,8 @@ import type { ViewStore } from '../../view-store.ts'
 import type { VideoEffect, VideoEffectRun } from '../../video-effect.ts'
 import { playTrack } from '../../media.ts'
 import { roomWhen } from '../../setup.ts'
+import { watchWidth } from '../../width.ts'
+import { MENU_CSS } from './meeting-call.gts'
 import type { Meeting } from '@inlay-ts/core'
 import { Camera, Devices, Join, Microphone, Name, PrejoinMachine } from '../../prejoin-machine.ts'
 
@@ -62,8 +58,12 @@ export interface MeetingPrejoinSignature {
     name?: string | undefined
     /** The texts of the host. Each text that it does not give is the default text. */
     texts?: Partial<MeetingTexts> | undefined
-    /** The meeting. With it, the check shows its title and its time (2026-12-17). */
+    /** The meeting. With it, the heading is its title, and its time is below (2026-12-17). */
     meeting?: Meeting | undefined
+    /** A line below the heading, for example who is in the meeting now. */
+    note?: string | undefined
+    /** The colour of the person, behind the initials in place of the picture. */
+    colour?: string | undefined
     /**
      * The engine of the background blur, as `<MeetingCall @videoEffect>`. With it, the check has
      * the background choice, and the preview shows the blur. The call gets the plain camera, and
@@ -82,23 +82,85 @@ export interface MeetingPrejoinSignature {
 
 type Status = 'asking' | 'ready' | 'blocked'
 
-/** The preview and the form are side by side on a wide view, and in one column on a narrow one. */
+/** One group of choices in a device menu. */
+interface DeviceSection {
+  id: 'microphone' | 'camera' | 'quality' | 'background'
+  heading: string
+  value: string | undefined
+  options: readonly { id: string; label: string }[]
+  choose: (id: string) => void
+}
+
+/** A control that opens a device menu. */
+interface DeviceControl {
+  id: string
+  label: string
+  icon: IconNode | undefined
+  sections: readonly DeviceSection[]
+}
+
+/** With less width than this, the picture is above the form, and one control has the devices. */
+const WIDE = 720
+
+/** The colour of a quiet line: 4.5:1 or more on the background of the livery. */
+const QUIET =
+  'color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, ' +
+  'var(--inlay-meeting-background, var(--background)))'
+
 const STYLE = htmlSafe(
-  'display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3rem; ' +
-    'padding: 1rem; margin-inline: auto; width: 100%; box-sizing: border-box; max-width: var(--inlay-meeting-prejoin-width, 75rem); ' +
+  'width: 100%; box-sizing: border-box; margin-inline: auto; ' +
+    'max-width: var(--inlay-meeting-prejoin-width, 77.25rem); ' +
     'font-family: var(--inlay-meeting-font, inherit); ' +
     'background: var(--inlay-meeting-background, var(--background)); ' +
-    'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
-    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+    'color: var(--inlay-meeting-foreground, var(--foreground))',
 )
 
-const PREVIEW_STYLE = htmlSafe(
-  'position: relative; flex: 1 1 30rem; max-width: 47.5rem; min-width: 0; aspect-ratio: 16 / 9; ' +
-    'display: grid; place-items: center; overflow: hidden; margin: 0; ' +
-    'background: var(--inlay-meeting-tile-background, var(--muted)); ' +
-    'border: var(--inlay-meeting-tile-border, 1px solid var(--border)); ' +
-    'border-radius: var(--inlay-meeting-radius, var(--radius))',
-)
+const CSS =
+  '[data-inlay-prejoin]{display:flex;align-items:center;justify-content:center;gap:4rem;padding:1rem}' +
+  '[data-inlay-prejoin-side]{flex:1 1 0;min-width:0;max-width:47.5rem;display:grid;gap:0.875rem}' +
+  '[data-inlay-prejoin-picture]{position:relative;margin:0;display:grid;place-items:center;' +
+  'overflow:hidden;aspect-ratio:16/9;background:var(--inlay-meeting-tile-background,var(--muted));' +
+  'border:var(--inlay-meeting-tile-border,1px solid var(--border))}' +
+  '[data-inlay-prejoin-face]{display:grid;place-items:center;width:8.25rem;height:8.25rem;' +
+  'border-radius:50%;color:#ffffff;font-size:3rem;font-weight:500;line-height:1}' +
+  '[data-inlay-prejoin-caption]{position:absolute;inset-inline-start:1rem;bottom:0.875rem;' +
+  `margin:0;font-size:0.875rem;line-height:1.25rem;color:${QUIET}}` +
+  '[data-inlay-prejoin-switches]{position:absolute;inset-inline:0;bottom:1rem;display:flex;' +
+  'justify-content:center;gap:0.625rem;pointer-events:none}' +
+  '[data-inlay-prejoin-switches]>*{pointer-events:auto}' +
+  '[data-inlay-prejoin-devices]{display:flex;flex-wrap:wrap;gap:0.625rem}' +
+  '[data-inlay-prejoin-devices]>button{height:2.75rem;max-width:100%;padding:0 0.875rem;gap:0.75rem;' +
+  'border-radius:0.5rem;font-size:0.875rem;font-weight:500}' +
+  '[data-inlay-prejoin-devices]>button>span{overflow:hidden;text-overflow:ellipsis}' +
+  '[data-inlay-prejoin-trouble]{display:flex;align-items:center;gap:1.25rem;padding:0 1.5rem;' +
+  'max-width:30rem;text-align:start}' +
+  '[data-inlay-prejoin-trouble]>svg{flex:none}' +
+  '[data-inlay-prejoin-trouble] strong{display:block;font-size:1rem;line-height:1.5rem;font-weight:500}' +
+  `[data-inlay-prejoin-trouble] span{display:block;font-size:0.875rem;line-height:1.375rem;color:${QUIET}}` +
+  '[data-inlay-prejoin] form{flex:0 1 23.75rem;min-width:0;display:grid;gap:0.875rem}' +
+  '[data-inlay-prejoin] h2{margin:0;font-size:2rem;line-height:2.5rem;font-weight:600;' +
+  'letter-spacing:-0.01em;overflow-wrap:anywhere}' +
+  `[data-inlay-prejoin-line]{margin:0;font-size:1rem;line-height:1.5rem;color:${QUIET}}` +
+  '[data-inlay-prejoin-head]{display:grid;gap:0.375rem;margin-block-end:0.75rem}' +
+  '[data-inlay-prejoin] form input{width:100%;height:3rem;font-size:1.0625rem;border-radius:0.5rem}' +
+  '[data-inlay-prejoin] form input:focus-visible{outline:2px solid currentColor;' +
+  'outline-offset:-2px;border-color:transparent;box-shadow:none}' +
+  '[data-inlay-prejoin-action]{width:100%;height:3.25rem;border-radius:0.5rem;font-size:1rem;' +
+  'font-weight:500}' +
+  // The phone: the picture goes from edge to edge, and Join is on the first screen.
+  "[data-inlay-prejoin][data-view='narrow']{flex-direction:column;align-items:stretch;" +
+  'justify-content:flex-start;gap:0;padding:0}' +
+  "[data-view='narrow']>[data-inlay-prejoin-side]{flex:none;max-width:none}" +
+  "[data-view='narrow'] [data-inlay-prejoin-picture]{aspect-ratio:auto;" +
+  'height:clamp(11rem,42svh,22.5rem);border-width:0 0 1px}' +
+  "[data-view='narrow'] [data-inlay-prejoin-face]{width:7rem;height:7rem;font-size:2.5rem}" +
+  "[data-view='narrow'] [data-inlay-prejoin-caption]{display:none}" +
+  "[data-inlay-prejoin][data-view='narrow'] form{flex:none;padding:1.5rem 1rem 1rem}" +
+  "[data-inlay-prejoin][data-view='narrow'] h2{font-size:1.625rem;line-height:2rem}" +
+  "[data-view='narrow'] [data-inlay-prejoin-line]{font-size:0.9375rem;line-height:1.375rem}" +
+  "[data-view='narrow'] [data-inlay-prejoin-head]{gap:0.125rem;margin-block-end:0.5rem}" +
+  "[data-inlay-prejoin][data-view='narrow'] form input{height:3.25rem}" +
+  "[data-view='narrow'] [data-inlay-prejoin-action]{height:3.5rem;border-radius:0.75rem}"
 
 // The preview is the own camera, so the user sees it as a mirror does.
 const VIDEO_STYLE = htmlSafe(
@@ -106,51 +168,25 @@ const VIDEO_STYLE = htmlSafe(
     'transform: scaleX(-1)',
 )
 
-/** The switches are round buttons on the preview. */
-// The place of the preview has the box of the preview, with a dashed border.
-const PLACE =
-  'flex: 1 1 28rem; max-width: 47.5rem; aspect-ratio: 16 / 9; display: grid; ' +
-  'place-content: center; justify-items: center; gap: 0.75rem; padding: 1rem; margin: 0; ' +
-  'font: inherit; font-weight: 600; ' +
-  'color: var(--inlay-meeting-foreground, var(--foreground)); ' +
-  'background: var(--inlay-meeting-tile-background, var(--muted)); ' +
-  'border: 2px dashed var(--border); ' +
-  'border-radius: var(--inlay-meeting-radius, var(--radius))'
-const PLACEHOLDER_STYLE = htmlSafe(`${PLACE}; cursor: pointer`)
-/** The icon and the spinner have one box, so the texts under it do not move. */
-const SLOT_STYLE = htmlSafe('display: grid; place-items: center; width: 2.5rem; height: 2.5rem')
-const NOTE = 'max-width: 24rem; font-size: 0.875rem; font-weight: 400; text-align: center'
-const NOTE_STYLE = htmlSafe(NOTE)
-const NOTE_HIDDEN_STYLE = htmlSafe(`${NOTE}; visibility: hidden`)
-
-const SWITCHES_STYLE = htmlSafe(
-  'position: absolute; inset-inline: 0; bottom: 1rem; display: flex; justify-content: center; ' +
-    'gap: 0.75rem',
-)
+/** The switches are round buttons on the picture. */
+const ROUND = 'width: 3.25rem; height: 3.25rem; padding: 0; border-radius: 50%; '
 const SWITCH_ON = htmlSafe(
-  'width: 3.5rem; height: 3.5rem; padding: 0; border-radius: 50%; ' +
-    'background: var(--foreground); color: var(--background); border: 1px solid var(--foreground)',
+  `${ROUND}background: var(--foreground); color: var(--background); border: 1px solid var(--foreground)`,
 )
 // A microphone or a camera that is off is red, so a person sees it before the call.
 const SWITCH_OFF = htmlSafe(
-  'width: 3.5rem; height: 3.5rem; padding: 0; border-radius: 50%; ' +
-    'background: var(--destructive); color: var(--background); ' +
-    'border: 1px solid var(--destructive)',
+  `${ROUND}background: var(--destructive); color: var(--background); border: 1px solid var(--destructive)`,
+)
+const ROUND_STYLE = htmlSafe(
+  `${ROUND}background: var(--background); color: var(--foreground); border: 1px solid var(--border)`,
 )
 
-const FORM_STYLE = htmlSafe(
-  'flex: 1 1 20rem; max-width: 25rem; min-width: 0; display: grid; gap: 1.25rem',
-)
-/** The name of the background choice, as a `<Label>` looks. */
-const BACKGROUND_LABEL_STYLE = htmlSafe('font-size: 0.875rem; font-weight: 500; line-height: 1')
 const FIELD_STYLE = htmlSafe('display: grid; gap: 0.375rem')
-const CONTROL_STYLE = htmlSafe('width: 100%; height: 3rem; font-size: 1rem')
 const JOIN_STYLE = htmlSafe(
-  'width: 100%; height: 3.5rem; font-size: 1.0625rem; font-weight: 700; ' +
-    'background: var(--inlay-meeting-accent, var(--primary)); ' +
-    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground)); ' +
-    'border-radius: var(--inlay-meeting-radius, var(--radius))',
+  'background: var(--inlay-meeting-accent, var(--primary)); ' +
+    'color: var(--inlay-meeting-accent-foreground, var(--primary-foreground))',
 )
+const AGAIN_STYLE = htmlSafe('background: transparent; color: inherit')
 
 // The shapes of the `lucide` icons, drawn here: the package does not depend on `lucide`.
 const SLASH = ['path', { d: 'M2 2l20 20' }] as const
@@ -167,6 +203,60 @@ const CAMERA: IconNode = [
 ]
 const MICROPHONE_OFF: IconNode = [...MICROPHONE, SLASH]
 const CAMERA_OFF: IconNode = [...CAMERA, SLASH]
+const CHEVRON_DOWN: IconNode = [['path', { d: 'm6 9 6 6 6-6' }]]
+const SLIDERS: IconNode = [
+  ['path', { d: 'M10 7h10M4 7h2M18 17h2M4 17h10' }],
+  ['circle', { cx: 8, cy: 7, r: 2 }],
+  ['circle', { cx: 16, cy: 17, r: 2 }],
+]
+
+const or = (one: boolean, other: boolean) => one || other
+const hasMore = (narrow: boolean, controls: readonly DeviceControl[]) =>
+  !narrow && controls.length > 0
+
+/** A control with its device menu: a button below the picture, or a round one on it. */
+const DeviceMenu: TOC<{ Args: { control: DeviceControl; round?: boolean } }> = <template>
+  <DropdownMenu @placement={{if @round 'top' 'bottom-start'}} as |m|>
+    {{#if @round}}
+      <Button
+        @variant='outline'
+        type='button'
+        aria-label={{@control.label}}
+        title={{@control.label}}
+        data-test-inlay-meeting-prejoin-devices={{@control.id}}
+        style={{ROUND_STYLE}}
+        {{m.trigger}}
+      >
+        {{#if @control.icon}}<Icon @icon={{@control.icon}} @size={{22}} />{{/if}}
+      </Button>
+    {{else}}
+      <Button
+        @variant='outline'
+        type='button'
+        data-test-inlay-meeting-prejoin-devices={{@control.id}}
+        {{m.trigger}}
+      >
+        {{#if @control.icon}}<Icon @icon={{@control.icon}} @size={{18}} />{{/if}}
+        <span>{{@control.label}}</span>
+        <Icon @icon={{CHEVRON_DOWN}} @size={{16}} />
+      </Button>
+    {{/if}}
+    <m.Content data-inlay-meeting-menu>
+      {{#each @control.sections key='id' as |section|}}
+        <m.Label>{{section.heading}}</m.Label>
+        <m.RadioGroup @value={{section.value}} @onValueChange={{section.choose}} as |group|>
+          {{#each section.options key='id' as |option|}}
+            <group.Item
+              @value={{option.id}}
+              data-section={{section.id}}
+              data-test-inlay-meeting-prejoin-choice
+            >{{option.label}}</group.Item>
+          {{/each}}
+        </m.RadioGroup>
+      {{/each}}
+    </m.Content>
+  </DropdownMenu>
+</template>
 
 /**
  * The check before a person joins a meeting (WI-B2): a preview of the camera, a picker for the
@@ -196,6 +286,10 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   @tracked name: string
   /** Changes at each change of the meeting, so the getters read it again. */
   @tracked private changes = 0
+  /** True when the picture is above the form: the view has the width of a phone. */
+  @tracked narrow = false
+  /** True when the browser or the person said no. False when no device answered. */
+  @tracked refused = true
   /** The run of the engine that blurs the preview. */
   @tracked private effectRun: VideoEffectRun | undefined
 
@@ -280,6 +374,112 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
 
   fieldId = (field: string) => `${this.id}-${field}`
 
+  setWidth = (width: number) => {
+    this.narrow = width < WIDE
+  }
+
+  /** What happened to the camera, and what the person can do. */
+  get trouble(): { title: string; help: string } {
+    const texts = this.texts
+    if (!this.refused) return { title: texts.noDevices, help: texts.noDevicesHelp }
+    return { title: texts.blocked, help: this.narrow ? texts.blockedHelpPhone : texts.blockedHelp }
+  }
+
+  /** The initials in place of the picture. Empty while the person has no name. */
+  get face(): string {
+    return this.name.trim() === '' ? '' : initials(this.name)
+  }
+
+  get faceStyle() {
+    return htmlSafe(`background: ${this.args.colour ?? 'var(--inlay-meeting-face, #5b6b74)'}`)
+  }
+
+  get joinText(): string {
+    return this.blocked ? this.texts.joinWithout : this.texts.join
+  }
+
+  // ------------------------------------------------------------------ the device menus
+
+  get #microphoneSection(): DeviceSection {
+    return {
+      id: 'microphone',
+      heading: this.texts.microphone,
+      value: this.microphoneId,
+      options: this.microphones,
+      choose: id => void this.chooseMicrophone(id),
+    }
+  }
+
+  get #cameraSections(): DeviceSection[] {
+    return [
+      {
+        id: 'camera',
+        heading: this.texts.camera,
+        value: this.cameraId,
+        options: this.cameras,
+        choose: id => void this.chooseCamera(id),
+      },
+      {
+        id: 'quality',
+        heading: this.texts.quality,
+        value: this.quality,
+        options: QUALITY_OPTIONS,
+        choose: this.chooseQuality,
+      },
+    ]
+  }
+
+  /** The controls below the picture. A phone has one control with each choice. */
+  get controls(): DeviceControl[] {
+    const microphone = this.audio ? [this.#microphoneSection] : []
+    const camera = this.video ? this.#cameraSections : []
+    const choices = this.backgroundChoices
+    const background: DeviceSection[] = choices
+      ? [
+          {
+            id: 'background',
+            heading: this.texts.background,
+            value: this.background,
+            options: choices,
+            choose: this.chooseBackground,
+          },
+        ]
+      : []
+    if (this.narrow) {
+      const sections = [...microphone, ...camera, ...background]
+      return sections.length === 0
+        ? []
+        : [{ id: 'devices', label: this.texts.devices, icon: SLIDERS, sections }]
+    }
+    return [
+      { id: 'microphone', label: this.chosen.microphone, icon: MICROPHONE, sections: microphone },
+      {
+        id: 'camera',
+        label: [this.chosen.camera, this.chosen.quality].join(', '),
+        icon: CAMERA,
+        sections: camera,
+      },
+      {
+        id: 'background',
+        label: fillText(this.texts.backgroundNow, { value: this.chosen.background.toLowerCase() }),
+        icon: undefined,
+        sections: background,
+      },
+    ].filter(({ sections }) => sections.length > 0)
+  }
+
+  /** The names of the choices, for the controls and for a test. */
+  get chosen(): { microphone: string; camera: string; quality: string; background: string } {
+    const label = (options: readonly { id: string; label: string }[] = [], id?: string) =>
+      options.find(option => option.id === id)?.label ?? ''
+    return {
+      microphone: label(this.microphones, this.microphoneId),
+      camera: label(this.cameras, this.cameraId),
+      quality: label(QUALITY_OPTIONS, this.quality),
+      background: label(this.backgroundChoices, this.background),
+    }
+  }
+
   /** Asks the browser for the camera and the microphone again, after it gave none. */
   askAgain = () => {
     if (!this.m.can.askAgain) return
@@ -318,8 +518,9 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       this.m.devicesReady()
       const kept = readView(this.args.store).effect
       if (kept && this.args.videoEffect && this.video) this.m.blur(kept)
-    } catch {
+    } catch (error) {
       if (isDestroying(this)) return
+      this.refused = error instanceof DOMException && error.name === 'NotAllowedError'
       // The browser can give the media and then no list: the person has no preview of them.
       for (const track of [this.video, this.audio]) track?.stop()
       this.video = undefined
@@ -444,14 +645,8 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     return this.m.matches(Effect.Failed) ? this.texts.effectFailed : undefined
   }
 
-  chooseBackground = (id: string | string[]) => {
-    if (Array.isArray(id)) return
-    // A second press of the pressed item gives no value: the choice stays, or after a refusal
-    // the blur tries again.
-    if (id === '') {
-      if (this.m.matches(Effect.Failed) && this.m.wanted) this.m.blur(this.m.wanted)
-      return
-    }
+  /** A second choice of the same level after a refusal tries the blur again. */
+  chooseBackground = (id: string) => {
     const level = id === 'light' || id === 'strong' ? id : undefined
     if (level) this.m.blur(level)
     else if (this.m.can.clearEffect) this.m.clearEffect()
@@ -500,32 +695,40 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
   <template>
     <section
       data-test-inlay-meeting-prejoin
+      data-inlay-prejoin
+      data-view={{if this.narrow 'narrow' 'wide'}}
       data-state={{this.status}}
       aria-labelledby='{{this.id}}-title'
       style={{STYLE}}
+      {{watchWidth this.setWidth}}
       ...attributes
     >
-      {{#if this.meetingInfo}}
-        {{! A whole row above the preview and the form, so the title does not take a column. }}
-        <div
-          data-test-inlay-meeting-prejoin-meeting
-          style='flex: 1 0 100%; max-width: 75.5rem; text-align: center'
-        >
-          <p
-            data-test-inlay-meeting-prejoin-title
-            style='margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere'
-          >{{this.meetingInfo.title}}</p>
-          {{#if this.meetingInfo.when}}
+      <style>{{CSS}}{{MENU_CSS}}</style>
+      <div
+        data-inlay-prejoin-side
+        data-test-inlay-meeting-prejoin-choices
+        data-microphone={{this.chosen.microphone}}
+        data-camera={{this.chosen.camera}}
+        data-quality={{this.chosen.quality}}
+        data-background={{this.chosen.background}}
+      >
+        <figure data-inlay-prejoin-picture data-test-inlay-meeting-prejoin-preview>
+          {{#if this.asking}}
+            <Spinner @label={{this.texts.asking}} />
             <p
-              data-test-inlay-meeting-prejoin-when
-              style='margin: 0.25rem 0 0; color: color-mix(in srgb, var(--inlay-meeting-foreground, var(--foreground)) 78%, var(--inlay-meeting-background, var(--background)))'
-            >{{this.meetingInfo.when}}</p>
-          {{/if}}
-        </div>
-      {{/if}}
-      {{#if this.video}}
-        <figure data-test-inlay-meeting-prejoin-preview style={{PREVIEW_STYLE}}>
-          {{#if this.preview}}
+              data-test-inlay-meeting-message
+              data-inlay-prejoin-caption
+              role='status'
+            >{{this.texts.asking}}</p>
+          {{else if this.blocked}}
+            <div data-inlay-prejoin-trouble data-test-inlay-meeting-message role='status'>
+              <Icon @icon={{CAMERA_OFF}} @size={{32}} />
+              <p style='margin: 0'>
+                <strong>{{this.trouble.title}}</strong>
+                <span>{{this.trouble.help}}</span>
+              </p>
+            </div>
+          {{else if this.preview}}
             <video
               data-test-inlay-meeting-preview
               data-track={{this.preview.id}}
@@ -538,72 +741,95 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
               {{playTrack this.preview}}
             ></video>
           {{else}}
-            <p style='margin: 0'>{{this.texts.cameraIsOff}}</p>
-          {{/if}}
-          <div style={{SWITCHES_STYLE}}>
-            {{#if this.audio}}
-              <Toggle
-                @variant='outline'
-                @pressed={{if this.microphoneOn false true}}
-                @onPressedChange={{this.setMicrophoneMuted}}
-                aria-label={{this.texts.mute}}
-                data-test-inlay-meeting-mute
-                style={{if this.microphoneOn SWITCH_ON SWITCH_OFF}}
-              >
-                <Icon @icon={{if this.microphoneOn MICROPHONE MICROPHONE_OFF}} @size={{22}} />
-              </Toggle>
-            {{/if}}
-            <Toggle
-              @variant='outline'
-              @pressed={{if this.cameraOn false true}}
-              @onPressedChange={{this.setCameraOff}}
-              aria-label={{this.texts.cameraOff}}
-              data-test-inlay-meeting-camera-off
-              style={{if this.cameraOn SWITCH_ON SWITCH_OFF}}
-            >
-              <Icon @icon={{if this.cameraOn CAMERA CAMERA_OFF}} @size={{22}} />
-            </Toggle>
-          </div>
-        </figure>
-      {{else}}
-        {{! No preview: its place is one control for each state, so its texts do not move. The
-            control asks the browser again when the browser gave no camera. }}
-        <button
-          type='button'
-          data-test-inlay-meeting-ask-again
-          aria-busy={{if this.waiting 'true'}}
-          aria-disabled={{if this.asking 'true'}}
-          style={{PLACEHOLDER_STYLE}}
-          {{on 'click' this.askAgain}}
-        >
-          <span style={{SLOT_STYLE}}>
-            {{#if this.waiting}}
-              <Spinner @label={{this.texts.asking}} />
-            {{else}}
-              <Icon @icon={{CAMERA_OFF}} @size={{40}} />
-            {{/if}}
-          </span>
-          {{#if this.asking}}
-            <span data-test-inlay-meeting-message role='status'>{{this.texts.asking}}</span>
-            <span aria-hidden='true' style={{NOTE_HIDDEN_STYLE}}>{{this.texts.blocked}}</span>
-          {{else}}
-            <span>{{this.texts.askAgain}}</span>
+            {{! What the others see of a person with no picture: the initials. }}
             <span
-              data-test-inlay-meeting-message
-              role='status'
-              style={{NOTE_STYLE}}
-            >{{this.texts.blocked}}</span>
+              data-inlay-prejoin-face
+              data-test-inlay-meeting-prejoin-face
+              style={{this.faceStyle}}
+              aria-hidden='true'
+            >
+              {{#if this.face}}
+                {{this.face}}
+              {{else}}
+                <Icon @icon={{CAMERA_OFF}} @size={{44}} />
+              {{/if}}
+            </span>
+            <figcaption data-inlay-prejoin-caption>{{this.texts.cameraIsOff}}</figcaption>
           {{/if}}
-        </button>
-      {{/if}}
+          {{#unless (or this.asking this.blocked)}}
+            <div data-inlay-prejoin-switches>
+              {{#if this.audio}}
+                <Toggle
+                  @variant='outline'
+                  @pressed={{if this.microphoneOn false true}}
+                  @onPressedChange={{this.setMicrophoneMuted}}
+                  aria-label={{this.texts.mute}}
+                  data-test-inlay-meeting-mute
+                  style={{if this.microphoneOn SWITCH_ON SWITCH_OFF}}
+                >
+                  <Icon @icon={{if this.microphoneOn MICROPHONE MICROPHONE_OFF}} @size={{22}} />
+                </Toggle>
+              {{/if}}
+              {{#if this.video}}
+                <Toggle
+                  @variant='outline'
+                  @pressed={{if this.cameraOn false true}}
+                  @onPressedChange={{this.setCameraOff}}
+                  aria-label={{this.texts.cameraOff}}
+                  data-test-inlay-meeting-camera-off
+                  style={{if this.cameraOn SWITCH_ON SWITCH_OFF}}
+                >
+                  <Icon @icon={{if this.cameraOn CAMERA CAMERA_OFF}} @size={{22}} />
+                </Toggle>
+              {{/if}}
+              {{#if this.narrow}}
+                {{#each this.controls key='id' as |control|}}
+                  <DeviceMenu @control={{control}} @round={{true}} />
+                {{/each}}
+              {{/if}}
+            </div>
+          {{/unless}}
+        </figure>
+        {{#if (hasMore this.narrow this.controls)}}
+          <div data-inlay-prejoin-devices>
+            {{#each this.controls key='id' as |control|}}
+              <DeviceMenu @control={{control}} />
+            {{/each}}
+          </div>
+        {{/if}}
+        {{#if this.backgroundNote}}
+          <p
+            role='status'
+            data-test-inlay-meeting-prejoin-background-note
+            data-inlay-prejoin-note
+            style='margin: 0; padding-inline: 1rem; font-size: 0.875rem'
+          >{{this.backgroundNote}}</p>
+        {{/if}}
+      </div>
 
-      <form style={{FORM_STYLE}} {{on 'submit' this.join}}>
-        <h2
-          id='{{this.id}}-title'
-          style='margin: 0; font-size: 2rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15'
-        >
-          {{this.texts.prejoinTitle}}
-        </h2>
+      <form {{on 'submit' this.join}}>
+        <div data-inlay-prejoin-head>
+          <h2 id='{{this.id}}-title'>
+            {{#if this.meetingInfo}}
+              <span data-test-inlay-meeting-prejoin-title>{{this.meetingInfo.title}}</span>
+            {{else}}
+              {{this.texts.prejoinTitle}}
+            {{/if}}
+          </h2>
+          {{#if this.meetingInfo.when}}
+            <p
+              data-inlay-prejoin-line
+              data-test-inlay-meeting-prejoin-when
+            >{{this.meetingInfo.when}}</p>
+          {{/if}}
+          {{#if @note}}
+            <p
+              data-inlay-prejoin-line
+              data-test-inlay-meeting-prejoin-note
+              role='status'
+            >{{@note}}</p>
+          {{/if}}
+        </div>
 
         <div style={{FIELD_STYLE}}>
           <Label for={{this.fieldId 'name'}}>{{this.texts.yourName}}</Label>
@@ -613,7 +839,6 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
             autocomplete='name'
             aria-invalid={{if this.nameMissing 'true'}}
             aria-describedby={{this.nameProblemId}}
-            style={{CONTROL_STYLE}}
             @value={{this.name}}
             @onValueChange={{this.setName}}
           />
@@ -627,111 +852,30 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
             </p>
           {{/if}}
         </div>
-        {{#if this.video}}
-          <div style={{FIELD_STYLE}}>
-            <Label for={{this.fieldId 'camera'}}>{{this.texts.camera}}</Label>
-            <NativeSelect
-              id={{this.fieldId 'camera'}}
-              data-test-inlay-meeting-camera
-              style={{CONTROL_STYLE}}
-              @value={{this.cameraId}}
-              @onValueChange={{this.chooseCamera}}
-              as |s|
-            >
-              {{#each this.cameras key='id' as |camera|}}
-                <s.Option @value={{camera.id}} data-test-inlay-meeting-camera-option>
-                  {{camera.label}}
-                </s.Option>
-              {{/each}}
-            </NativeSelect>
-          </div>
-          <div style={{FIELD_STYLE}}>
-            <Label for={{this.fieldId 'quality'}}>{{this.texts.quality}}</Label>
-            <NativeSelect
-              id={{this.fieldId 'quality'}}
-              data-test-inlay-meeting-quality
-              style={{CONTROL_STYLE}}
-              @value={{this.quality}}
-              @onValueChange={{this.chooseQuality}}
-              as |s|
-            >
-              {{#each QUALITY_OPTIONS key='id' as |option|}}
-                <s.Option @value={{option.id}} data-test-inlay-meeting-quality-option>
-                  {{option.label}}
-                </s.Option>
-              {{/each}}
-            </NativeSelect>
-          </div>
-          {{#if this.backgroundChoices}}
-            <div style={{FIELD_STYLE}}>
-              <span id={{this.fieldId 'background'}} style={{BACKGROUND_LABEL_STYLE}}>
-                {{this.texts.background}}
-              </span>
-              <ToggleGroup
-                @type='single'
-                @variant='outline'
-                @value={{this.background}}
-                @onValueChange={{this.chooseBackground}}
-                aria-labelledby={{this.fieldId 'background'}}
-                style='align-self: flex-start'
-                as |g|
-              >
-                {{#each this.backgroundChoices key='id' as |choice|}}
-                  <g.Item @value={{choice.id}} data-test-inlay-meeting-prejoin-background>
-                    {{choice.label}}
-                  </g.Item>
-                {{/each}}
-              </ToggleGroup>
-              {{#if this.backgroundNote}}
-                <p
-                  role='status'
-                  data-test-inlay-meeting-prejoin-background-note
-                  style='margin: 0; font-size: 0.875rem'
-                >{{this.backgroundNote}}</p>
-              {{/if}}
-            </div>
-          {{/if}}
-        {{/if}}
-        {{#if this.audio}}
-          <div style={{FIELD_STYLE}}>
-            <Label for={{this.fieldId 'microphone'}}>{{this.texts.microphone}}</Label>
-            <NativeSelect
-              id={{this.fieldId 'microphone'}}
-              data-test-inlay-meeting-microphone
-              style={{CONTROL_STYLE}}
-              @value={{this.microphoneId}}
-              @onValueChange={{this.chooseMicrophone}}
-              as |s|
-            >
-              {{#each this.microphones key='id' as |microphone|}}
-                <s.Option @value={{microphone.id}} data-test-inlay-meeting-microphone-option>
-                  {{microphone.label}}
-                </s.Option>
-              {{/each}}
-            </NativeSelect>
-          </div>
-          {{#unless this.video}}
-            <div>
-              <Toggle
-                @variant='outline'
-                @pressed={{if this.microphoneOn false true}}
-                @onPressedChange={{this.setMicrophoneMuted}}
-                data-test-inlay-meeting-mute
-              >
-                {{this.texts.mute}}
-              </Toggle>
-            </div>
-          {{/unless}}
-        {{/if}}
 
         <Button
           type='submit'
+          data-inlay-prejoin-action
           data-test-inlay-meeting-join
           disabled={{this.asking}}
           style={{JOIN_STYLE}}
         >
-          {{this.texts.join}}
+          {{this.joinText}}
         </Button>
+        {{#if this.blocked}}
+          <Button
+            @variant='outline'
+            type='button'
+            data-inlay-prejoin-action
+            data-test-inlay-meeting-ask-again
+            aria-busy={{if this.waiting 'true'}}
+            style={{AGAIN_STYLE}}
+            {{on 'click' this.askAgain}}
+          >
+            {{#if this.waiting}}<Spinner @label={{this.texts.asking}} />{{/if}}
+            {{this.texts.askAgain}}
+          </Button>
+        {{/if}}
         {{yield}}
       </form>
     </section>

@@ -322,7 +322,10 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.toggleCamera()
     await check.cameraOff.should.be.true()
     await check.previewTrack.should.be.null()
-    await check.text.should.contain('Your camera is off.')
+    await check.text.should.contain('Your camera is off. This is how others see you.')
+    // The others see the initials of the name.
+    await check.fillName('Ana Lima')
+    await check.face.should.equal('AL')
     await a11yAuditChecked()
   })
 
@@ -339,7 +342,7 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await log().text.should.contain('join Ben Okafor')
   })
 
-  test('with no camera, a click on the place of the preview asks the browser again', async function () {
+  test('with no camera, "Try the camera again" asks the browser again', async function () {
     const devices = new FakeDevices()
     devices.blocked = true
     const check = await show(devices)
@@ -350,14 +353,41 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.previewTrack.should.not.equal(null)
   })
 
+  test('says when no device answers: the browser is not blocking then', async function () {
+    const devices = new FakeDevices()
+    devices.getUserMedia = () => Promise.reject(new DOMException('None', 'NotFoundError'))
+    const check = await show(devices)
+    await check.state.should.equal('blocked')
+    await check.message.should.contain('No camera or microphone answers')
+    await check.text.should.not.contain('blocking')
+  })
+
+  test('shows the line of the host below the heading', async function () {
+    const devices = new FakeDevices()
+    const join = () => undefined
+    await render(
+      <template>
+        <MeetingPrejoin
+          @devices={{devices}}
+          @note="Joe is here. Up to 4 people can join."
+          @onJoin={{join}}
+        />
+      </template>,
+    )
+    const check = new MeetingPrejoinHarness(ember())
+    await check.state.should.equal('ready')
+    await check.note.should.equal('Joe is here. Up to 4 people can join.')
+    // The name is empty until the person types it.
+    await check.name.should.equal('')
+  })
+
   test('says when the browser gives no devices, and joins without them', async function () {
     const devices = new FakeDevices()
     devices.blocked = true
     const check = await show(devices, 'Chi Nguyen')
     await check.state.should.equal('blocked')
-    await check.message.should.equal(
-      'The browser gives no camera or microphone. You can join without them.',
-    )
+    await check.message.should.contain('Your browser is blocking the camera')
+    await check.joinText.should.equal('Join without a camera')
     await a11yAuditChecked()
     await check.join()
     await log().text.should.contain(
@@ -378,7 +408,6 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.state.should.equal('ready')
     await check.text.should.contain('Entrer')
     await check.text.should.contain('Votre nom')
-    await check.text.should.not.contain('Join now')
   })
 })
 

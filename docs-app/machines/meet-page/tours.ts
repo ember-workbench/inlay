@@ -31,7 +31,7 @@ const INTO_THE_CALL: TourStep[] = [
   { say: 'The relay gives the meeting of the room.', send: 'meetingOpened' },
   { say: 'The browser gives the microphone.', send: 'microphoneReady' },
   { say: 'The browser gives the camera.', send: 'cameraReady' },
-  { say: 'Click Join now.', send: 'join', args: ['Dara Park'] },
+  { say: 'Click Join.', send: 'join', args: ['Dara Park'] },
   {
     say: 'The call connects. The page is in the grid mode.',
     send: 'callConnected',
@@ -59,11 +59,11 @@ const IN_THE_WORKSPACE: TourStep[] = [
 /** The walkthroughs of the meet page. */
 export const TOURS: Tour[] = [
   {
-    name: 'Start a room, join, leave and join again',
+    name: 'Start now, join, leave and join again',
     steps: [
       { say: 'The page has no room.', expect: { page: 'home', meeting: 'closed' } },
       {
-        say: 'Click Start a room. The page makes a room and asks for the camera.',
+        say: 'Click Start now. The page makes a room and asks for the camera.',
         send: 'startRoom',
         expect: { page: 'check', microphone: 'asking', camera: 'asking' },
         emits: ['makeRoom', 'askDevices'],
@@ -92,7 +92,7 @@ export const TOURS: Tour[] = [
         emits: ['setCamera'],
       },
       {
-        say: 'Click Join now. The page joins the call.',
+        say: 'Click Join. The page joins the call.',
         send: 'join',
         args: ['Dara Park'],
         expect: { page: 'joining' },
@@ -116,20 +116,20 @@ export const TOURS: Tour[] = [
         emits: ['askDevices'],
       },
       { say: 'The browser gives the camera.', send: 'cameraReady', expect: { camera: 'on' } },
-      { say: 'Click Join now.', send: 'join', args: ['Dara Park'], expect: { page: 'joining' } },
+      { say: 'Click Join.', send: 'join', args: ['Dara Park'], expect: { page: 'joining' } },
       { say: 'The call connects.', send: 'callConnected', expect: { page: 'connected' } },
     ],
   },
   {
-    name: 'Set up a meeting, then open its room',
+    name: 'Plan one, then open its room',
     steps: [
       {
-        say: 'Click Set up a meeting. The setup page shows, with no camera.',
+        say: 'Click Plan one. The setup page shows, with no camera.',
         send: 'setUp',
         expect: { page: 'setup', camera: 'idle', meeting: 'closed' },
       },
       { say: 'Click Back.', send: 'closeSetup', expect: { page: 'home' } },
-      { say: 'Click Set up a meeting again.', send: 'setUp', expect: { page: 'setup' } },
+      { say: 'Click Plan one again.', send: 'setUp', expect: { page: 'setup' } },
       {
         say: 'Fill the form, then click Open the room. The page makes the room and asks for the camera.',
         send: 'openSetupRoom',
@@ -286,7 +286,7 @@ export const TOURS: Tour[] = [
         args: ['chat'],
         expect: { panel: 'closed' },
       },
-      { say: 'Click Join now.', send: 'join', args: ['Dara Park'], expect: { page: 'joining' } },
+      { say: 'Click Join.', send: 'join', args: ['Dara Park'], expect: { page: 'joining' } },
       {
         say: 'The call connects with no meeting.',
         send: 'callConnected',
@@ -319,7 +319,7 @@ export const TOURS: Tour[] = [
   {
     name: 'The picture quality',
     steps: [
-      { say: 'Start a room.', send: 'startRoom', expect: { page: 'check' } },
+      { say: 'Start now.', send: 'startRoom', expect: { page: 'check' } },
       {
         say: 'Choose 1080p on the join screen. The page asks the camera for that size.',
         send: 'chooseQuality',
@@ -484,7 +484,7 @@ export const TOURS: Tour[] = [
     name: 'A full meeting',
     steps: [
       { say: 'A fifth person opens the link.', send: 'openLink', expect: { page: 'check' } },
-      { say: 'Click Join now.', send: 'join', args: ['Eve Tan'], expect: { page: 'joining' } },
+      { say: 'Click Join.', send: 'join', args: ['Eve Tan'], expect: { page: 'joining' } },
       {
         say: 'The call says that the meeting is full. The page leaves the call.',
         send: 'callFull',

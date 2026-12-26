@@ -46,10 +46,24 @@ export interface MeetingTexts {
   preview: string
   cameraIsOff: string
   asking: string
+  /** The browser or the person said no to the camera. */
   blocked: string
-  /** The control in the place of the preview, when the browser gave no camera. */
+  /** Where to click in a computer. */
+  blockedHelp: string
+  /** Where to tap on a phone. */
+  blockedHelpPhone: string
+  /** No camera and no microphone answered. */
+  noDevices: string
+  noDevicesHelp: string
+  /** The control that asks the browser again. */
   askAgain: string
   join: string
+  /** Join, when the browser gave no camera. */
+  joinWithout: string
+  /** The one control of the devices on a phone. */
+  devices: string
+  /** The control of the background. `{value}`: `off`, `light` or `strong`. */
+  backgroundNow: string
   // The call view.
   people: string
   controls: string
@@ -240,11 +254,19 @@ export const DEFAULT_MEETING_TEXTS: Readonly<MeetingTexts> = Object.freeze({
   microphoneNumber: 'Microphone {number}',
   noDevice: 'None',
   preview: 'Your camera',
-  cameraIsOff: 'Your camera is off.',
+  cameraIsOff: 'Your camera is off. This is how others see you.',
   asking: 'Asking for the camera and the microphone.',
-  blocked: 'The browser gives no camera or microphone. You can join without them.',
-  askAgain: 'Turn on the camera and the microphone',
-  join: 'Join now',
+  blocked: 'Your browser is blocking the camera',
+  blockedHelp:
+    'Choose the camera icon in the address bar, then Allow. You can also join without it.',
+  blockedHelpPhone: 'Tap the icon beside the address, then allow the camera and microphone.',
+  noDevices: 'No camera or microphone answers',
+  noDevicesHelp: 'Connect one, or close the app that uses it. You can also join without it.',
+  askAgain: 'Try the camera again',
+  join: 'Join',
+  joinWithout: 'Join without a camera',
+  devices: 'Devices and background',
+  backgroundNow: 'Background {value}',
   people: 'People in the meeting',
   controls: 'Meeting controls',
   mute: 'Mute microphone',

@@ -509,7 +509,7 @@ const TILE_CSS =
   'overflow:hidden;clip-path:inset(50%)}}'
 // The rows of each menu of the call are 44 px high. Joinery gives a menu the width of its button:
 // these menus have the width of their longest row.
-const MENU_CSS =
+export const MENU_CSS =
   '[data-inlay-meeting-menu]{width:max-content;min-width:16.5rem;' +
   'max-width:min(20rem,calc(100vw - 1rem));padding:0.375rem;border-radius:0.75rem}' +
   "[data-inlay-meeting-menu='choices']{min-width:13.25rem}" +

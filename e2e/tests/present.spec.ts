@@ -207,7 +207,7 @@ it('criterion 13: a person who joins during a presentation is on the stage', asy
   })
   await dara.goto(link.replace(/&mode=\w+/u, ''))
   await dara.getByLabel('Your name').fill('Dara Park')
-  await dara.getByRole('button', { name: 'Join now' }).click()
+  await dara.getByRole('button', { name: /^Join/ }).click()
   await expect(dara.locator(shown)).toBeVisible()
   await expectLine(test(dara, 'meet-stage-title'), 'Ana is presenting Slides.')
   // The presentation stays: the page of a person who joins does not clear it.
