@@ -1588,6 +1588,11 @@ body:has(.meet-page) {
   font-weight: 400 !important;
 }
 
+/* As in the header: green is for the person who speaks. */
+.meet-panel [data-test-inlay-meeting-transcript-notice] > span {
+  background: var(--foreground) !important;
+}
+
 .meet-panel :has(> [role='tablist']) {
   padding-inline: var(--meet-panel-side);
 }

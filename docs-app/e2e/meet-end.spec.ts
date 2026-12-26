@@ -96,6 +96,8 @@ test.describe('after the call', () => {
       await page.keyboard.press('Enter')
       await page.keyboard.press('Escape')
     }
+    const cards = await page.locator('[data-test-meet-document] [data-item-id]').count()
+    expect(cards).toBeGreaterThanOrEqual(2)
     await control(page, 'Leave').click()
 
     const title = left(page).getByRole('heading', { name: 'You left Restore drill review' })
@@ -113,7 +115,7 @@ test.describe('after the call', () => {
 
     await expect(rows(page)).toHaveCount(2)
     await expect(rows(page).nth(0)).toContainText(/Readout\s*Slides/)
-    await expect(rows(page).nth(1)).toContainText(/Actions\s*Board, \d+ cards?/)
+    await expect(rows(page).nth(1)).toContainText(`Board, ${cards} cards`)
     const icon = await box(rows(page).first().locator('svg'))
     const name = await box(rows(page).first().getByText('Readout'))
     expect(icon.x + icon.width).toBeLessThanOrEqual(name.x)

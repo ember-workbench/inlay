@@ -63,6 +63,7 @@ import type {
   MeetingTime,
   ReactionId,
 } from '@inlay-ts/core'
+import { board } from '@inlay-ts/lattice'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
   CAMERA_QUALITIES,
@@ -458,8 +459,9 @@ function timeOf({ start, minutes, zone }: MeetingInfo): MeetingTime | undefined 
 /** The name of the page, and the name that a room of before 2026-12-26 has: the host named no brand. */
 const DEFAULT_BRANDS: readonly string[] = [DEFAULT_LIVERY.brand, 'Meetings']
 
-/** `1 card`, `5 cards`. */
-const counted = (count: number, thing: string) => `${count} ${thing}${count === 1 ? '' : 's'}`
+/** `no cards`, `1 card`, `5 cards`. */
+const counted = (count: number, thing: string) =>
+  `${count === 0 ? 'no' : count} ${thing}${count === 1 ? '' : 's'}`
 
 /** The title that a person gave to the meeting, or an empty text. */
 const ownTitle = ({ title }: MeetingInfo) => (title === PLAIN_TITLE ? '' : title)
@@ -977,7 +979,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     void this.pollChanges
     const doc = this.#docs.get(name)
     if (!doc) return ''
-    if (kind === 'board') return counted(openDoc(doc.handle, 'board').entries().length, 'card')
+    if (kind === 'board')
+      return counted(board(openDoc(doc.handle, 'board'), { lane: 'status' }).items().length, 'card')
     if (kind === 'poll') return counted(new Poll(doc.handle).turnout([]).voted, 'vote')
     return ''
   }
