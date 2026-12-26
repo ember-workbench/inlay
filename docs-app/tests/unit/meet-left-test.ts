@@ -27,7 +27,7 @@ module('Unit | meet left', function () {
   })
 
   test('the note has the day and the time, or the rule', function (assert) {
-    assert.strictEqual(dayAndTime(NOW, 'America/Edmonton'), 'Sat Dec 26, 11:00 AM')
+    assert.strictEqual(dayAndTime(NOW, 'America/Denver'), 'Sat Dec 26, 11:00 AM')
     assert.strictEqual(roomNote(NOW, false), `The room is open until ${dayAndTime(NOW)}.`)
     assert.strictEqual(roomNote(undefined, false), 'The room closes 24 hours after it opened.')
     assert.true(roomNote(NOW, true).startsWith('The room is closed'))

@@ -136,3 +136,25 @@ export const MEETING: IconNode = [
   ['path', { d: 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5' }],
   ['rect', { x: '2', y: '6', width: '14', height: '12', rx: '2' }],
 ]
+export const TRASH: IconNode = [
+  ['path', { d: 'M3 6h18' }],
+  ['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }],
+  ['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }],
+]
+export const CLOSE: IconNode = [
+  ['path', { d: 'M18 6 6 18' }],
+  ['path', { d: 'm6 6 12 12' }],
+]
+export const CHEVRON_DOWN: IconNode = [['path', { d: 'm6 9 6 6 6-6' }]]
+export const ARROW_UP: IconNode = [
+  ['path', { d: 'm5 12 7-7 7 7' }],
+  ['path', { d: 'M12 19V5' }],
+]
+export const ARROW_DOWN: IconNode = [
+  ['path', { d: 'M12 5v14' }],
+  ['path', { d: 'm19 12-7 7-7-7' }],
+]
+export const WHITEBOARD_NODES: IconNode = [['path', { d: 'M3 4h8v7H3zM13 13h8v7h-8zM7 11v5h6' }]]
+export const COMMENT: IconNode = [
+  ['path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }],
+]

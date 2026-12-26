@@ -2,6 +2,7 @@ import { describe } from 'vitest'
 import { LoroDocHandle, loroEngine } from '@dovetail-ts/crdt-loro'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { formSuite } from './form.ts'
+import { historySuite } from './history.ts'
 import { whiteboardSuite } from './whiteboard.ts'
 import { kindsSuite } from './kinds.ts'
 import { meetingSuite } from './meeting.ts'
@@ -13,6 +14,7 @@ import { slidesSuite } from './slides.ts'
 
 describe('Loro', () => {
   recordsSuite(() => loroEngine())
+  historySuite(() => loroEngine())
   kindsSuite(() => loroEngine())
   pollSuite(() => loroEngine())
   formSuite(() => loroEngine())

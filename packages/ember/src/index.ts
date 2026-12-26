@@ -9,12 +9,16 @@ export type { BoardLaneHeaderSignature } from './components/inlay/board-lane-hea
 export { boardCardOf, cardTags, dueText, initialsOf, safeColor, tagField } from './board.ts'
 export type { BoardCardPerson, BoardCardTag, BoardCardView, BoardPalette } from './board.ts'
 export { default as Outline } from './components/inlay/outline.gts'
-export type { OutlineSignature } from './components/inlay/outline.gts'
+export type {
+  OutlineAction,
+  OutlineControls,
+  OutlineSignature,
+} from './components/inlay/outline.gts'
 export { default as Poll } from './components/inlay/poll.gts'
 export type { PollSignature } from './components/inlay/poll.gts'
 export { PollDraft } from './poll-draft.ts'
 export { default as Slides } from './components/inlay/slides.gts'
-export type { SlidesSignature } from './components/inlay/slides.gts'
+export type { SlidesControls, SlidesSignature } from './components/inlay/slides.gts'
 export { default as Code } from './components/inlay/code.gts'
 export type { CodeSignature } from './components/inlay/code.gts'
 export { default as MapFollow } from './components/inlay/map-follow.gts'

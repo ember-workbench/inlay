@@ -2092,6 +2092,17 @@ body:has(.meet-page) {
   }
 }
 
+/* The side column is less than 360 px here, so the five tabs of the panel are nearer. */
+@media (min-width: 861px) and (max-width: 1439px) {
+  .meet-layout[data-state='workspace'] .meet-panel {
+    --meet-panel-side: 0.875rem;
+  }
+
+  .meet-page .meet-layout[data-state='workspace'] .meet-panel [role='tablist'] {
+    gap: 0.625rem !important;
+  }
+}
+
 /* A wide and low window, for example a phone that is open flat. The people are small, so the panel
    has most of the side, and the controls of the rail are lower. */
 @media (min-width: 861px) and (max-height: 700px) {

@@ -100,9 +100,9 @@ test('a copy installs the Inlay packages at the version of this release', () => 
   assert.ok(manifest.items['map-follow'].dependencies.includes('@inlay-ts/meridian'))
 })
 
-test('add outline copies the outline and the presence ring into app/inlay', async () => {
+test('add outline copies the outline and the files that it imports into app/inlay', async () => {
   const { cwd, installs, out } = await add('outline')
-  assertCopied(cwd, ['components/inlay/outline.gts', 'components/inlay/presence-ring.gts'])
+  assertCopied(cwd, ['components/inlay/outline.gts', 'outline.css', 'ink.ts'])
   assert.ok(existsSync(join(cwd, 'inlay.json')))
   assert.equal(installs[0].pm, 'npm')
   assert.ok(installs[0].specs.includes(`@inlay-ts/core@^${version('core')}`))

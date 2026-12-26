@@ -183,8 +183,9 @@ const STAGE_KINDS: readonly StageKind[] = [
     name: 'code',
     title: 'Code',
     fill: seedCode,
-    part: text('function add(a, b) {'),
-    reads: 'function add(a, b) {',
+    // The colours of the syntax split a line in parts: this is the part of a string.
+    part: text("'./math.js'"),
+    reads: "'./math.js'",
   },
   { name: 'map', title: 'Map', fill: seedMap, part: text('Lunch'), reads: 'Lunch' },
   {
@@ -203,8 +204,9 @@ const STAGE_KINDS: readonly StageKind[] = [
     name: 'form',
     title: 'Form',
     fill: seedForm,
-    part: role('textbox', { name: 'Title' }),
-    reads: 'Team lunch',
+    // The sample of a form has questions now, and not the two fields "Title" and "Place".
+    part: role('textbox', { name: 'Where do we eat?' }),
+    reads: 'Noodle House',
   },
 ]
 

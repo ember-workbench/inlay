@@ -21,6 +21,9 @@ import type { EdgeChange, FlowEdge, NodeChange, SplineSync } from '@inlay-ts/spl
 import { localUser } from './people.ts'
 import { NODE_TYPES, WITH_TEXT, blank, is, pathOf, seedWhiteboard } from './whiteboard-nodes.gts'
 import type { Tool, WbNode } from './whiteboard-nodes.gts'
+import { placeBar } from './whiteboard-bar.ts'
+import EmptyState from './empty-state.gts'
+import { WHITEBOARD_NODES } from './icons.ts'
 import AppWindow from './app-window.gts'
 import DemoRoom from './room.gts'
 import './whiteboard.css'
@@ -167,6 +170,21 @@ export class WhiteboardPane extends Component<PaneSignature> {
   pane = modifier((element: HTMLElement) => {
     this.#pane = element
   })
+
+  /** Keeps the bar of the selected node in its place, and at its size, when the view changes. */
+  bar = modifier((element: HTMLElement, [view]: [{ zoom: number }, WbNode[]]) => {
+    element.style.setProperty('--wbd-zoom', String(view.zoom))
+    placeBar(element)
+  })
+
+  /** True for a board with nothing on it, until the person takes a tool. */
+  get blank(): boolean {
+    return !this.args.readOnly && this.tool === 'select' && this.nodes.length === 0
+  }
+
+  addNote = () => {
+    if (this.flow) this.#add('sticky', this.flow.viewCenter())
+  }
 
   /** Keeps the API that the flow yields. It renders nothing. */
   keep = (flow: FlowApi<WbNode, FlowEdge>) => {
@@ -367,6 +385,7 @@ export class WhiteboardPane extends Component<PaneSignature> {
       data-read-only={{if @readOnly 'true'}}
       style={{this.markerStyle}}
       {{this.pane}}
+      {{this.bar this.view this.nodes}}
       {{on 'pointermove' this.track}}
       {{on 'pointerup' this.track}}
       {{on 'pointerleave' this.leave}}
@@ -409,6 +428,17 @@ export class WhiteboardPane extends Component<PaneSignature> {
         {{this.keep flow}}
         <flow.Background />
       </Flow>
+
+      {{#if this.blank}}
+        <EmptyState
+          class='wbd-blank'
+          @icon={{WHITEBOARD_NODES}}
+          @title='A blank wall'
+          @hint='Drop a note, or draw'
+          @action='Add a note'
+          @onStart={{this.addNote}}
+        />
+      {{/if}}
 
       {{#if this.covers}}
         <div

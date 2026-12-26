@@ -1,0 +1,330 @@
+/*
+ * The Slides app: the list of small slides, the slide in the middle of the free space, and the
+ * line below it on a phone. The colours are the Joinery tokens. The slide has the size of its
+ * column, and its text scales with it (cqi), so the small slides of the list have the same rules.
+ */
+.deck-app {
+  position: relative;
+  height: 100%;
+  overflow: hidden auto;
+  background: var(--muted);
+  outline: none;
+  container-type: inline-size;
+}
+
+.deck-tools {
+  flex-wrap: nowrap;
+}
+
+.deck-add {
+  font-weight: 400;
+}
+
+.deck-line {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: 6px;
+  background: var(--border);
+}
+
+.deck {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / 184px minmax(0, 1fr);
+  gap: 0;
+  height: 100%;
+}
+
+/* The list of slides. */
+.deck > .inlay-slides-list {
+  grid-row: 1 / -1;
+  flex-flow: column nowrap;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 16px 14px;
+  overflow-y: auto;
+  border-inline-end: 1px solid var(--border);
+  background: var(--background);
+  counter-reset: slide;
+}
+
+.deck .inlay-slides-item {
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  counter-increment: slide;
+}
+
+.deck .inlay-slides-item::before {
+  content: counter(slide);
+  flex: none;
+  width: 14px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.deck .inlay-slides-frame {
+  flex: none;
+  box-sizing: border-box;
+  width: 128px;
+  height: 72px;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.deck .inlay-slides-picture {
+  overflow: hidden;
+}
+
+/* The button covers the picture and its line. */
+.deck .inlay-slides-slide,
+.deck .inlay-slides-slide:hover {
+  inset: -1px;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.deck .inlay-slides-slide[aria-current='true'] {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
+.deck .inlay-slides-slide:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* The people who look at the slide, over its corner. */
+.deck .inlay-slides-faces {
+  position: absolute;
+  inset-block-end: -8px;
+  inset-inline-end: -8px;
+}
+
+/* The menu of a slide shows on the open slide, and on a slide with the pointer or the focus. */
+.deck .inlay-slides-more {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--foreground);
+}
+
+.deck .inlay-slides-item > .inlay-slides-more,
+.deck .inlay-slides-item > div .inlay-slides-more {
+  position: absolute;
+  /* In the corner of the picture (14px + 8px + 128px), inside the line of the open slide. */
+  inset-block-start: 5px;
+  inset-inline: 121px auto;
+  background: var(--background);
+  /* The ring of Joinery is a shadow, and it covers the line of the open slide. */
+  box-shadow: none;
+  opacity: 0;
+}
+
+.deck .inlay-slides-more:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
+.deck .inlay-slides-item:is(:hover, :focus-within, [data-current]) .inlay-slides-more {
+  opacity: 1;
+}
+
+/* The slide, in the middle of the free space. */
+.deck > .inlay-slides-body {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.deck > .inlay-slides-people {
+  padding: 8px 16px;
+}
+
+.demo-room .deck-slide {
+  gap: 0;
+  width: min(100cqw - 70px, (100cqh - 32px) * 16 / 9);
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The text of a slide, large and small. The sizes are parts of the width of the slide. */
+.deck-picture {
+  display: block;
+  height: 100%;
+  container-type: inline-size;
+}
+
+.demo-room .deck-slide > .demo-slide-title,
+.deck-picture-title {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 7cqi 8cqi 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 7.5cqi;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.demo-room .deck-slide > .demo-slide-title:focus-visible {
+  outline: none;
+}
+
+.demo-room .deck-slide > .demo-slide-title::placeholder {
+  color: var(--muted-foreground);
+}
+
+.demo-room .deck-slide > .demo-rich-text {
+  flex: 1;
+  min-height: 0;
+  padding: 1.9cqi 8cqi 7cqi;
+  overflow: auto;
+}
+
+.demo-room .deck-slide .demo-rich-text-editor.demo-rich-text-editor,
+.deck-picture-text {
+  color: var(--muted-foreground);
+  font-size: 2.96cqi;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.45;
+}
+
+.demo-room .deck-slide .demo-rich-text-editor.demo-rich-text-editor {
+  min-height: 100%;
+}
+
+.deck-picture-title {
+  overflow: hidden;
+  max-height: calc(7cqi + 2.2 * 7.5cqi);
+}
+
+.deck-picture-text {
+  display: block;
+  padding: 1.9cqi 8cqi 0;
+}
+
+.deck-picture-text :is(p, h2, h3, h4, ul, ol, blockquote) {
+  margin: 0 0 1.6cqi;
+  padding: 0;
+  font-size: inherit;
+}
+
+.deck-picture-text :is(ul, ol) {
+  padding-inline-start: 3.4cqi;
+}
+
+.deck-picture-text ul {
+  list-style: disc;
+}
+
+.deck-picture-text ol {
+  list-style: decimal;
+}
+
+/* The menu of a slide. */
+.inlay-slides-menu {
+  width: 190px;
+}
+
+.inlay-slides-menu [role='menuitem'] {
+  min-height: 36px;
+}
+
+/*
+ * A narrow pane, as on a phone: the list is a row above the slide, and the menu of the open slide is
+ * in the line below it, because a small slide has no space for a control of 44px.
+ */
+@container (max-width: 40rem) {
+  /* A low window scrolls: the list and the slide keep their height. */
+  .deck {
+    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
+    height: auto;
+    min-height: 100%;
+  }
+
+  .deck > .inlay-slides-list {
+    grid-row: auto;
+    flex-direction: row;
+    gap: 12px;
+    padding: 12px 16px;
+    overflow: auto hidden;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .deck .inlay-slides-frame {
+    width: 98px;
+    height: 56px;
+  }
+
+  .deck .inlay-slides-item {
+    gap: 4px;
+  }
+
+  .deck .inlay-slides-item::before {
+    width: auto;
+  }
+
+  .deck .inlay-slides-faces {
+    inset-block-end: -4px;
+    inset-inline-end: -4px;
+  }
+
+  .deck .inlay-slides-item .inlay-slides-more {
+    display: none;
+  }
+
+  .deck > .inlay-slides-body {
+    padding: 16px 16px 0;
+    container-type: inline-size;
+  }
+
+  .demo-room .deck-slide {
+    width: 100%;
+  }
+
+  .deck > .inlay-slides-foot {
+    display: flex;
+    padding: 4px 8px 4px 16px;
+    font-size: 14px;
+  }
+
+  .deck .inlay-slides-foot .inlay-slides-more {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 860px) {
+  .deck-add,
+  .deck-tools :is(button, select) {
+    height: 44px;
+  }
+
+  .deck-tools {
+    overflow-x: auto;
+  }
+
+  .inlay-slides-menu [role='menuitem'] {
+    min-height: 44px;
+  }
+}

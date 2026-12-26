@@ -1,0 +1,6 @@
+/* The frame of `<Inlay::Code>`. The rules have no weight, so an app changes them with one class. */
+:where(.inlay-code-editor) {
+  min-height: 6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

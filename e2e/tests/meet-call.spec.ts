@@ -82,7 +82,12 @@ it('the call of three people has a clear name on each tile, and a person hides t
       const big = await large.boundingBox()
       const strip = await page.locator('[data-test-inlay-meeting-tiles]').boundingBox()
       if (!big || !strip) return false
-      return strip.y + strip.height <= big.y + 1 || big.y + big.height <= strip.y + 1
+      // The strip is below the large tile, or at its side.
+      return (
+        strip.y + strip.height <= big.y + 1 ||
+        big.y + big.height <= strip.y + 1 ||
+        big.x + big.width <= strip.x + 1
+      )
     })
     .toBe(true)
   await page.screenshot({ path: it.info().outputPath('call-pinned.png') })

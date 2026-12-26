@@ -1578,6 +1578,14 @@ test.describe('three people', () => {
       expect(inside(tab, side)).toBe(true)
     }
     await shot(page, 'three-workspace')
+    // In a window of 1280 px the column is 328 px wide. The tabs, with a count, still fit.
+    await page.getByRole('button', { name: 'New board', exact: true }).click()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(async () => {
+      const column = await box(page.locator('.meet-panel'))
+      expect(column.width).toBeLessThan(340)
+      for (const tab of await tabs.all()) expect(inside(await box(tab), column)).toBe(true)
+    }).toPass({ timeout: 10_000 })
     await others.close()
   })
 

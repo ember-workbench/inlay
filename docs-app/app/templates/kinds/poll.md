@@ -63,7 +63,7 @@ await render(<template><PollView @poll={{poll}} @user='ana' /></template>)
 vote and the control of the poll. A click on an option votes, and a click on the vote takes it
 back. The creator edits and closes the poll. A poll with no creator is of each person.
 
-**Write the poll** opens a form on an empty poll. The draft is on the device of the person until the poll starts. An
+**Write a question** opens a form on an empty poll. The draft is on the device of the person until the poll starts. An
 edit of a poll with votes asks first, because it deletes them.
 
 Give the awareness of the document to count the people here, and to show who writes a poll:
@@ -99,7 +99,7 @@ It also writes a poll in the form:
 
 ```ts
 const view = new PollHarness(ember())
-await view.press('Write the poll')
+await view.press('Write a question')
 await view.writeQuestion('Which room?')
 await view.writeOption(1, 'Room 1')
 await view.writeOption(2, 'Room 2')
