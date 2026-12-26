@@ -373,7 +373,11 @@ test('a document fills the workspace, from the rail to the side and to the end',
     await page.getByRole('button', { name: `New ${title}`, exact: true }).click()
     const pane = page.locator(`[data-test-meet-document][data-kind="${kind}"]`)
     await expect(pane).toBeVisible()
-    const frame = await box(pane.locator(':scope > *').first())
+    // The row with the people and Share is over the tools of a kind, or above a kind with none.
+    const row = await box(pane.locator('[data-test-meet-doc-row]'))
+    const content = await box(pane.locator(':scope > :not([data-test-meet-doc-row])'))
+    const top = Math.min(row.y, content.y)
+    const frame = { ...content, y: top, height: content.y + content.height - top }
     const rail = await box(page.getByRole('group', { name: 'Meeting controls' }))
     const side = await box(page.locator('.meet-panel'))
     const tabs = await box(page.locator('.meet-doc-bar'))

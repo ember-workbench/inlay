@@ -88,6 +88,8 @@ test('each kind has its name on the tab only, and one row of 48 px with the peop
       const found = await box(one)
       expect(found.y, kind).toBeGreaterThanOrEqual(tabs.y + tabs.height)
       expect(found.y + found.height, kind).toBeLessThanOrEqual(tabs.y + tabs.height + 48)
+      // Nothing covers it.
+      await one.click({ trial: true })
     }
     // No second name, and no second list of people.
     await expect(page.getByLabel('File name')).toHaveCount(0)
@@ -173,6 +175,9 @@ test.describe('on a phone', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         390,
       )
+      // The tools are on one row: they scroll at the side.
+      const tools = pane(page).locator('.demo-window-tools')
+      if (await tools.count()) expect((await box(tools)).height, kind).toBeLessThanOrEqual(52)
       await shot(page, `phone-${kind.toLowerCase()}`)
     }
   })

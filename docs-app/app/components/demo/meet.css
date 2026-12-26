@@ -1052,6 +1052,8 @@ body:has(.meet-page) {
 }
 
 .meet-page .meet-document .demo-docs-page {
+  box-sizing: border-box;
+  width: 100%;
   max-width: none;
   padding: 2rem 2.5rem;
   border: 0;
@@ -1283,6 +1285,19 @@ body:has(.meet-page) {
   height: 2rem;
 }
 
+/* The fields of a form are at the top, not over the height of the pane. */
+.meet-document[data-kind='form'] > :not(.meet-doc-row, .form-app) {
+  align-content: start;
+  justify-content: start;
+}
+
+/* The board of a whiteboard fills its pane. Its layers are its own, so they are below the row. */
+.meet-page .meet-document .wbd {
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+}
+
 /* The zoom of a whiteboard is at the start of its row. The strip of the row is a part of the
    board, because the zoom cannot leave the box of the board. */
 .meet-doc:not([data-presents='true']) .meet-document[data-kind='whiteboard']:has(> .meet-doc-row) {
@@ -1335,6 +1350,10 @@ body:has(.meet-page) {
   .meet-page .meet-document .demo-window-tools {
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  .meet-page .meet-document .demo-window-tools :is(.demo-format-toolbar, .demo-slides-tools) {
+    flex-wrap: nowrap;
   }
 }
 
