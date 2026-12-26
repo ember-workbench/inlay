@@ -71,6 +71,16 @@ export function paneCall(place: CallPlace, user: PresenceUser): PaneCall {
         ? fields.peer === peer
         : false
     })
+  /** The last name and user of each peer: a peer who reconnects has no presence for some time. */
+  const known = new Map<string, { name: string; person: string | undefined }>()
+  const personOf = (peer: string) => {
+    const found = peerOf(peer)
+    if (!found) return known.get(peer)
+    const person = found.extra['person']
+    const now = { name: found.user.name, person: typeof person === 'string' ? person : undefined }
+    known.set(peer, now)
+    return now
+  }
   let told = ''
   return {
     call,
@@ -82,11 +92,8 @@ export function paneCall(place: CallPlace, user: PresenceUser): PaneCall {
       presence.set({ media: { camera, microphone } })
     },
     onPresence: listener => presence.subscribe(listener),
-    nameOf: peer => peerOf(peer)?.user.name ?? peer,
-    userOf: peer => {
-      const person = peerOf(peer)?.extra['person']
-      return typeof person === 'string' ? person : undefined
-    },
+    nameOf: peer => personOf(peer)?.name ?? peer,
+    userOf: peer => personOf(peer)?.person,
     users: () =>
       presence.state.peers
         .map(({ extra }) => extra['person'])

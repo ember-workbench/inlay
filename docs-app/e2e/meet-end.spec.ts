@@ -1,7 +1,7 @@
 // After a call, and each kind of trouble in it, in a real browser: a fake camera, a relay in
 // memory, and a real call. Each test has its own room.
 import { expect, test } from '@playwright/test'
-import type { Browser, Locator, Page, WebSocketRoute } from '@playwright/test'
+import type { Browser, Locator, Page } from '@playwright/test'
 import { failOnPageErrors } from './page-errors'
 
 failOnPageErrors()
@@ -43,7 +43,7 @@ const TOMORROW = new Date(Date.now() + 24 * HOUR).toLocaleDateString('en-CA', {
   timeZone: 'America/Edmonton',
 })
 
-/** Sets up a meeting for tomorrow with a doc and a board, and joins its call. */
+/** Sets up a meeting for tomorrow with a deck and a board, and joins its call. */
 async function planAndJoin(page: Page): Promise<void> {
   await page.goto(`/meet?relay=${RELAY}`)
   await page.getByRole('button', { name: 'Plan one' }).click()
@@ -53,7 +53,7 @@ async function planAndJoin(page: Page): Promise<void> {
   await field('Date').fill(TOMORROW)
   await field('Start').fill('14:30')
   for (const [kind, title] of [
-    ['Doc', 'Runbook'],
+    ['Slides', 'Readout'],
     ['Board', 'Actions'],
   ] as const) {
     await field('Kind of the new document').selectOption({ label: kind })
@@ -112,10 +112,10 @@ test.describe('after the call', () => {
     expect(again.height).toBeCloseTo(48, 0)
 
     await expect(rows(page)).toHaveCount(2)
-    await expect(rows(page).nth(0)).toContainText(/Runbook\s*Doc/)
+    await expect(rows(page).nth(0)).toContainText(/Readout\s*Slides/)
     await expect(rows(page).nth(1)).toContainText(/Actions\s*Board, \d+ cards?/)
     const icon = await box(rows(page).first().locator('svg'))
-    const name = await box(rows(page).first().getByText('Runbook'))
+    const name = await box(rows(page).first().getByText('Readout'))
     expect(icon.x + icon.width).toBeLessThanOrEqual(name.x)
     expect((await box(rows(page).first())).height).toBeGreaterThanOrEqual(56)
 
@@ -130,11 +130,11 @@ test.describe('after the call', () => {
     await shot(page, 'left')
 
     // Open: the join screen, and then the document of the row.
-    await left(page).getByRole('button', { name: 'Open Runbook' }).click()
+    await left(page).getByRole('button', { name: 'Open Readout' }).click()
     await expect(page.getByLabel('Your name')).toHaveValue('Joe')
     await join(page, 'Joe')
-    await expect(page.locator('[data-test-meet-document]')).toHaveAttribute('data-kind', 'text')
-    await expect(documents.getByRole('tab', { selected: true })).toContainText('Runbook')
+    await expect(page.locator('[data-test-meet-document]')).toHaveAttribute('data-kind', 'slides')
+    await expect(documents.getByRole('tab', { selected: true })).toContainText('Readout')
     await ana.context().close()
   })
 
@@ -184,13 +184,11 @@ test('a dropped connection says so in one row, and the words of that time sync l
   browser,
 }) => {
   test.slow()
-  // The test stands between the page and the relay, and can drop each connection.
-  let down = false
-  const sockets = new Set<WebSocketRoute>()
+  // The test stands between the page and the relay, so it can drop each connection.
+  const drops = new Set<() => Promise<unknown>>()
   await page.routeWebSocket(new RegExp(RELAY.replace(/^ws:\/\//, '')), socket => {
-    if (down) return void socket.close()
-    sockets.add(socket)
-    socket.connectToServer()
+    const server = socket.connectToServer()
+    drops.add(() => Promise.all([server.close(), socket.close({ code: 1012 })]))
   })
   await page.goto(`/meet?relay=${RELAY}`)
   await page.getByRole('button', { name: 'Start now' }).click()
@@ -205,19 +203,21 @@ test('a dropped connection says so in one row, and the words of that time sync l
   await ben.getByRole('tab', { name: 'Workspace' }).click()
   await expect(text(ben)).toBeVisible()
 
-  down = true
-  for (const socket of sockets) await socket.close({ code: 1012 })
+  await page.context().setOffline(true)
+  for (const drop of drops) await drop()
   const row = page.locator('[data-test-meet-reconnecting]')
   await expectPattern(row, 'Reconnecting')
   await expect(row).toContainText('You can still read and type. It syncs when you are back.')
   await expect(page.getByText('Reconnecting', { exact: true })).toHaveCount(1)
+  // The tile keeps the name of the person while the page hears nothing from the relay.
+  await expect(page.locator('.meet-call figcaption').filter({ hasText: 'Ben' })).toHaveCount(1)
   await shot(page, 'reconnecting')
   await text(page).click()
   await page.keyboard.type('Typed with no connection. ')
   await expect(text(page)).toContainText('Typed with no connection.')
   await expect(text(ben)).not.toContainText('Typed with no connection.')
 
-  down = false
+  await page.context().setOffline(false)
   await expect(row).toHaveCount(0, { timeout: 60_000 })
   await expect(text(ben)).toContainText('Typed with no connection.', { timeout: 60_000 })
   await ben.context().close()
