@@ -210,7 +210,7 @@ export class Rooms {
         await this.archive.archive(room)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
-        this.archive.log(`${room}: the archive failed, and the documents stay. ${message}`)
+        this.archive.logRoom(room, `the archive failed, and the documents stay. ${message}`)
         return
       }
     }
