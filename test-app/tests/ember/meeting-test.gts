@@ -278,6 +278,20 @@ module('Ember | <Inlay::MeetingPrejoin>', function (hooks) {
     await check.quality.should.equal('1080p')
   })
 
+  test('asks the camera again when the browser frees it after the person comes back', async function () {
+    const devices = new FakeDevices()
+    devices.held = true
+    const check = await show(devices, 'Ana Lima')
+    await check.state.should.equal('ready')
+    window.dispatchEvent(new Event('focus'))
+    await settled()
+    await check.cameraHeldNote.should.not.be.null()
+    // Chrome frees the camera of a closed tab some time later, with no event.
+    devices.held = false
+    await until(async () => (await check.cameraHeldNote()) === null)
+    await check.cameraHeldNote.should.be.null()
+  })
+
   test('a camera that no other tab holds has no note, also a new camera', async function () {
     const devices = new FakeDevices()
     const check = await show(devices, 'Ana Lima')

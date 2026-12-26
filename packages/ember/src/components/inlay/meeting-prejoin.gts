@@ -229,11 +229,12 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       if (!this.m.matches(Join.Joined)) for (const track of [this.video, this.audio]) track?.stop()
     })
     // A person who closed the other tab comes back to this one: the camera can give the size now.
-    window.addEventListener('focus', this.#askSizeAgain)
-    document.addEventListener('visibilitychange', this.#askSizeAgain)
+    window.addEventListener('focus', this.#cameBack)
+    document.addEventListener('visibilitychange', this.#cameBack)
     registerDestructor(this, () => {
-      window.removeEventListener('focus', this.#askSizeAgain)
-      document.removeEventListener('visibilitychange', this.#askSizeAgain)
+      window.removeEventListener('focus', this.#cameBack)
+      document.removeEventListener('visibilitychange', this.#cameBack)
+      clearTimeout(this.#askTimer)
     })
     void this.start()
   }
@@ -405,10 +406,23 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
     if (!isDestroying(this)) this.#readHeld()
   }
 
-  #askSizeAgain = () => {
+  #askTimer: ReturnType<typeof setTimeout> | undefined
+
+  /**
+   * The person comes back to the page. The browser frees the camera of a closed tab some time
+   * later, with no event, so the view asks `tries` times, one second apart.
+   */
+  #askSizeAgain = async (tries: number) => {
+    clearTimeout(this.#askTimer)
     // After the join, the tracks belong to the app.
-    if (this.cameraHeld && !this.m.matches(Join.Joined)) void this.#askSize()
+    if (!this.cameraHeld || this.m.matches(Join.Joined)) return
+    await this.#askSize()
+    if (isDestroying(this) || !this.cameraHeld || tries <= 1) return
+    clearTimeout(this.#askTimer)
+    this.#askTimer = setTimeout(() => void this.#askSizeAgain(tries - 1), 1000)
   }
+
+  #cameBack = () => void this.#askSizeAgain(5)
 
   #readHeld() {
     this.cameraHeld = cameraIsHeld(this.video, this.quality)

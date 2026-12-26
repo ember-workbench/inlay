@@ -36,7 +36,8 @@ it('the join screen says when a different tab holds the camera, and asks again a
 
   await other.close()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(note).toHaveCount(0)
+  // Chrome frees the camera some time after the tab closes, and the page asks for five seconds.
+  await expect(note).toHaveCount(0, { timeout: 10_000 })
   await expect
     .poll(() => video.evaluate(element => (element as HTMLVideoElement).videoHeight))
     .toBe(1080)
