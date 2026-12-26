@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createSocket } from 'node:dgram'
 import { once } from 'node:events'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -129,6 +130,48 @@ test('the inspector reads the colours of a site, and a redirect cannot reach a b
     )
   } finally {
     site.close()
+  }
+})
+
+test('the calls of a page, of its frames and of its popups send nothing past the proxy', async () => {
+  let packets = 0
+  const peer = createSocket('udp4').on('message', () => (packets += 1))
+  peer.bind(0, '127.0.0.1')
+  await once(peer, 'listening')
+  const script = `const call = async view => {
+    const connection = new view.RTCPeerConnection({
+      iceServers: [{ urls: 'stun:127.0.0.1:${peer.address().port}' }],
+    })
+    connection.createDataChannel('data')
+    await connection.setLocalDescription(await connection.createOffer())
+  }
+  const frame = document.body.appendChild(document.createElement('iframe'))
+  Promise.all([window, frame.contentWindow, window.open('about:blank')].map(call))
+    .then(() => (document.title = 'Started'))`
+  const site = createServer((req, res) => {
+    // The load of the page ends with this file, so the calls have a second.
+    if (req.url === '/last.js') return void setTimeout(() => res.end(), 1000)
+    res
+      .writeHead(200, { 'content-type': 'text/html' })
+      .end(`<!doctype html><body><script>${script}</script><script src="/last.js"></script></body>`)
+  })
+  site.listen(0, '127.0.0.1')
+  await once(site, 'listening')
+  const { port } = site.address() as AddressInfo
+  const inspector = browserInspector({
+    resolve: async () => ['127.0.0.1'],
+    blocked: () => false,
+    ports: [port],
+    launch: args => chromium.launch({ executablePath: CHROMIUM, args }),
+  })
+  try {
+    const url = new URL(`http://brand.test:${port}/`)
+    const report = await inspector.inspect(url, new AbortController().signal)
+    assert.equal(report.title, 'Started')
+    assert.equal(packets, 0)
+  } finally {
+    site.close()
+    peer.close()
   }
 })
 

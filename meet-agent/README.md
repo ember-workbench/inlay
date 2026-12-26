@@ -30,7 +30,8 @@ applies.
 
 `inspect_site` opens the site in a headless Chromium. The browser reaches the network only
 through a proxy in the server, which connects only to public addresses on ports 80 and 443. So a
-redirect to a private address fails.
+redirect to a private address fails. The calls of a page (WebRTC) and the look-up of names go
+through the proxy too.
 
 ## Limits
 
