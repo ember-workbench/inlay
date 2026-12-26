@@ -126,6 +126,8 @@ export default class BookingPage extends Component<BookingPageSignature> {
   @tracked offered: BookingSlot[] = []
   @tracked booking: BookingConfirmation | undefined
   @tracked bookedName = ''
+  /** The last request of a booking, and its key. */
+  #sent: { request: string; key: string } | undefined
 
   constructor(owner: Owner, args: BookingPageSignature['Args']) {
     super(owner, args)
@@ -323,7 +325,7 @@ export default class BookingPage extends Component<BookingPageSignature> {
     this.status = 'submitting'
     try {
       const booking = await this.args.client.book(this.args.pageId, start, visitor, {
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: this.#keyOf(start, visitor),
       })
       if (isDestroying(this)) return
       this.booking = booking
@@ -334,26 +336,19 @@ export default class BookingPage extends Component<BookingPageSignature> {
     }
   }
 
+  /**
+   * The key of a booking request. The same request has the same key: when the answer of the first
+   * one was lost, the server gives the booking that it made, and does not refuse the taken slot.
+   */
+  #keyOf(start: number, visitor: BookingVisitor): string {
+    const request = JSON.stringify([this.args.pageId, start, visitor])
+    if (this.#sent?.request !== request) this.#sent = { request, key: crypto.randomUUID() }
+    return this.#sent.key
+  }
+
   async #failed(error: unknown, start: number) {
     const code = codeOf(error)
-    if (code === 'SLOT_TAKEN' || code === 'SLOT_UNAVAILABLE') {
-      try {
-        const page = this.page
-        if (page)
-          this.slots = await this.args.client.slots(
-            this.args.pageId,
-            slotsRange((this.args.now ?? Date.now)(), page.maxDaysAhead),
-          )
-      } catch {
-        // The old list without the taken slot is the best that the page has.
-      }
-      if (isDestroying(this)) return
-      this.slots = this.slots.filter(slot => slot.start !== start)
-      this.offered = nextSlots(this.slots, start, 3)
-      this.chosenStart = null
-      this.status = 'taken'
-      return
-    }
+    if (code === 'SLOT_TAKEN' || code === 'SLOT_UNAVAILABLE') return this.#taken(start)
     if (code === 'RATE_LIMITED') {
       this.status = 'limited'
       return
@@ -365,6 +360,25 @@ export default class BookingPage extends Component<BookingPageSignature> {
       return
     }
     this.status = 'failed'
+  }
+
+  /** Reads the open times again, and offers the next ones after the taken `start`. */
+  async #taken(start: number) {
+    try {
+      const page = this.page
+      if (page)
+        this.slots = await this.args.client.slots(
+          this.args.pageId,
+          slotsRange((this.args.now ?? Date.now)(), page.maxDaysAhead),
+        )
+    } catch {
+      // The old list without the taken slot is the best that the page has.
+    }
+    if (isDestroying(this)) return
+    this.slots = this.slots.filter(slot => slot.start !== start)
+    this.offered = nextSlots(this.slots, start, 3)
+    this.chosenStart = null
+    this.status = 'taken'
   }
 
   <template>

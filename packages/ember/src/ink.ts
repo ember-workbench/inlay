@@ -4,3 +4,8 @@ export function inkOn(color: string): string {
   const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
   return 0.299 * (r ?? 0) + 0.587 * (g ?? 0) + 0.114 * (b ?? 0) > 150 ? '#0b1215' : '#ffffff'
 }
+
+/** The first character of a name in upper case, or empty: the text of a small round mark. */
+export function initialOf(name: string): string {
+  return (Array.from(name.trim())[0] ?? '').toUpperCase()
+}
