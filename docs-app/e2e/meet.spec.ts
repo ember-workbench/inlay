@@ -1044,6 +1044,12 @@ test.describe('on a phone', () => {
       expect(Math.abs(width - 130)).toBeLessThanOrEqual(1)
       await expect(one.locator('[data-inlay-meeting-tile-actions]')).toBeHidden()
     }
+    // The face of a person is above the name.
+    await control(ben, 'Turn off camera').click()
+    const tileOfBen = page.getByRole('figure', { name: 'Ben' })
+    const face = await box(tileOfBen.locator('[data-test-inlay-meeting-tile-initials]'))
+    const words = await box(tileOfBen.locator('figcaption'))
+    expect(face.y + face.height).toBeLessThanOrEqual(words.y + 6)
     // A raised hand is one icon in the corner: it does not cover the face.
     const hand = page.getByRole('figure', { name: 'Ben' }).getByRole('img', { name: 'Hand raised' })
     await expect(hand).toBeVisible()

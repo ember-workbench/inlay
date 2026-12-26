@@ -1968,6 +1968,11 @@ body:has(.meet-page) {
     --meet-face: 2.5rem;
   }
 
+  /* The face is above the name, not on it. */
+  .meet-layout[data-state='workspace'] .meet-call [data-test-inlay-meeting-tile-initials] {
+    translate: 0 -0.625rem;
+  }
+
   /* A tile of the strip has room for the face and the name. The actions of a tile are in the grid
      and on the stage, and a raised hand is its icon only. The mark keeps its name. */
   .meet-page .meet-layout[data-state='workspace'] .meet-call [data-inlay-meeting-tile-actions] {
