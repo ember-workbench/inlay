@@ -1458,6 +1458,8 @@ test.describe('the state of the call', () => {
     page,
     browser,
   }) => {
+    // Three people, a poll, a doc and a whiteboard.
+    test.slow()
     const link = await startRoom(page)
     await join(page, 'Ada Byron')
     const ben = await person(browser, link, 'Ben Okri')
