@@ -1571,6 +1571,10 @@ test.describe('a presentation', () => {
   }) => {
     const { ben, close } = await presents(page, browser)
     await ben.setViewportSize({ width: 390, height: 844 })
+    // In the wide window the panel was open. On a phone, an open panel is in the place of the
+    // document, and a person closes it.
+    await ben.getByRole('button', { name: 'Close the panel' }).click()
+    await expect(ben.locator('[data-test-meet-stage-document]')).toBeVisible()
     const people = await Promise.all((await tiles(ben).all()).map(box))
     expect(people).toHaveLength(2)
     for (const tile of people) {
