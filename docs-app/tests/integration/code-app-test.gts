@@ -80,8 +80,8 @@ module('Integration | the Code app', function (hooks) {
     await codeOf(BEN).code.should.contain("import { subtract } from './math.js'")
     await filesOf(ANA).choose('math.js')
     await codeOf(BEN).code.should.contain('export function subtract(a, b) {')
-    await InlayHarness.at(ember(), role('tab'), BEN).self.count.should.equal(0)
-    await InlayHarness.at(ember(), role('button'), BEN).self.count.should.equal(0)
+    await InlayHarness.at(ember(), role('tab'), BEN).should.be.absent()
+    await InlayHarness.at(ember(), role('button'), BEN).should.be.absent()
     // The audience is not in a file for the others.
     await filesOf(ANA).people('math.js').should.deep.equal([])
   })
