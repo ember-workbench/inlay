@@ -504,6 +504,12 @@ export class Meeting {
     this.documentRecords.put({ id, doc, kind, title }, { ...place, parent: null }, origin)
   }
 
+  /** Changes the title of an open document. Throws for an empty title, or an id that is not open. */
+  renameDocument(id: string, title: string, origin?: unknown): void {
+    if (title.trim() === '') throw new Error('A document needs a title.')
+    this.documentRecords.patch(id, { title: title.trim() }, origin)
+  }
+
   closeDocument(id: string, origin?: unknown): void {
     this.documentRecords.remove(id, origin)
   }

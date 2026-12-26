@@ -20,23 +20,7 @@ import { htmlSafe } from '@ember/template'
 import type { SafeString } from '@ember/template'
 import type Owner from '@ember/owner'
 import { service } from '@ember/service'
-import {
-  Alert,
-  AppShell,
-  Badge,
-  Button,
-  Empty,
-  Icon,
-  Input,
-  Label,
-  NativeSelect,
-  Popover,
-  RailButton,
-  RailTabs,
-  Tabs,
-} from '@ember-joinery/ember'
-import type { IconNode } from '@ember-joinery/ember'
-import { modifier } from 'ember-modifier'
+import { Alert, AppShell, Button, Empty, Icon, Input, Label, RailTabs } from '@ember-joinery/ember'
 import type { TOC } from '@ember/component/template-only'
 import { throwConfetti } from './confetti.ts'
 import type { DocHandle } from '@dovetail-ts/crdt'
@@ -66,7 +50,6 @@ import type {
 import { board } from '@inlay-ts/lattice'
 import { registerWhisperTranscriber } from '@inlay-ts/whisper'
 import {
-  CAMERA_QUALITIES,
   SHARE_CODE,
   googleCalendarUrl,
   inviteIcs,
@@ -75,8 +58,6 @@ import {
   Dictation,
   deviceOptions,
   MeetingCall,
-  MeetingDeviceMenu,
-  MeetingMoreMenu,
   MeetingPanel,
   remoteUnfurl,
   MeetingPrejoin,
@@ -133,25 +114,23 @@ import {
   ShareLink,
   ShareSheet as Sheet,
 } from '../../../machines/meet-page/machine.ts'
-import { MeetDevices, MeetMore } from './meet-devices.gts'
+import { CallBar, MORE_ID, QUALITY_OPTIONS } from './meet-bar.gts'
+import { CallState, HeaderTitle, SchemeControl } from './meet-header.gts'
+import { MeetHome } from './meet-home.gts'
+import { ICONS, MODES } from './meet-icons.ts'
+import { Notices } from './meet-notices.gts'
+import { DocumentTabs } from './meet-tabs.gts'
 import type { MoreRow } from './meet-devices.gts'
 import { ShareSheet } from './meet-share-sheet.gts'
-import { CallNotice, RECONNECT, Trouble } from './meet-trouble.gts'
+import { CallNotice, Trouble } from './meet-trouble.gts'
 import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
-import { PLUS } from './icons.ts'
-import {
-  LookingAround,
-  PresentMenu,
-  PresenterBar,
-  Stage,
-  TakeOver,
-  namesOf,
-} from './meet-present.gts'
+import { PresenterBar, Stage, TakeOver, namesOf } from './meet-present.gts'
 import type { PresentRow, Staged } from './meet-present.gts'
-import { MeetDocument, MeetStart, kindIcon, kindTitle, meetKind } from './meet-document.gts'
+import { MeetDocument, MeetStart, kindTitle, meetKind } from './meet-document.gts'
 import { meetAgentUrl, MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
+import { showInMeeting } from './app-window.gts'
 import { Left, roomEnd, roomNote } from './meet-left.gts'
 import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
@@ -163,137 +142,10 @@ import '@ember-joinery/ember/themes/zinc.css'
 import '@ember-joinery/ember/joinery.css'
 import './demo.css'
 
-/** A square of the icon grid of `lucide` (24 units), for the icons of the modes. */
-const rect = (attrs: Record<string, number>) => ['rect', attrs] as const
-const box = (x: number, y: number, width: number, height: number) =>
-  rect({ x, y, width, height, rx: 1 })
-const path = (d: string) => ['path', { d }] as const
-const SLASH = path('M2 2l20 20')
-
-// The rail of the iPhone Duo shows the icon of a control only. The icons have the shapes of
-// `lucide`, drawn here because the docs app does not depend on it.
-const MICROPHONE: IconNode = [
-  path('M12 19v3'),
-  path('M19 10v2a7 7 0 0 1-14 0v-2'),
-  rect({ x: 9, y: 2, width: 6, height: 13, rx: 3 }),
-]
-const CAMERA: IconNode = [
-  path('m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5'),
-  rect({ x: 2, y: 6, width: 14, height: 12, rx: 2 }),
-]
 /** The same width as the wide layout of the styles (`meet.css`). */
 const NARROW = window.matchMedia('(max-width: 860px)')
 /** A wide and low window, for example a phone that is open flat (`meet.css`). */
 const LOW = window.matchMedia('(min-width: 861px) and (max-height: 700px)')
-
-const ICONS = {
-  chevronDown: [path('m6 9 6 6 6-6')],
-  video: CAMERA,
-  calendar: [
-    rect({ x: 3, y: 5, width: 18, height: 16, rx: 2 }),
-    path('M3 10h18'),
-    path('M8 3v4'),
-    path('M16 3v4'),
-  ],
-  send: [path('M5 12h14'), path('m13 6 6 6-6 6')],
-  microphone: MICROPHONE,
-  microphoneOff: [...MICROPHONE, SLASH],
-  more: [
-    ['circle', { cx: 5, cy: 12, r: 1.4, fill: 'currentColor' }],
-    ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }],
-    ['circle', { cx: 19, cy: 12, r: 1.4, fill: 'currentColor' }],
-  ],
-  eyeOff: [
-    path('M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z'),
-    ['circle', { cx: 12, cy: 12, r: 2.5 }],
-    path('M4 4l16 16'),
-  ],
-  camera: CAMERA,
-  cameraOff: [...CAMERA, SLASH],
-  share: [
-    rect({ x: 2, y: 3, width: 20, height: 14, rx: 2 }),
-    path('M8 21h8'),
-    path('M12 17v4'),
-    path('m9 10 3-3 3 3'),
-    path('M12 13V7'),
-  ],
-  page: [path('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'), path('M14 2v6h6')],
-  look: [
-    path('M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z'),
-    ['circle', { cx: 12, cy: 12, r: 3 }],
-  ],
-  devices: [
-    path('M4 7h9'),
-    path('M17 7h3'),
-    path('M4 17h3'),
-    path('M11 17h9'),
-    ['circle', { cx: 15, cy: 7, r: 2.5 }],
-    ['circle', { cx: 9, cy: 17, r: 2.5 }],
-  ],
-  list: [path('M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01')],
-  invite: [
-    path('M15 20c0-3-2.7-5-6-5s-6 2-6 5'),
-    ['circle', { cx: 9, cy: 8, r: 4 }],
-    path('M19 8v6'),
-    path('M16 11h6'),
-  ],
-  link: [
-    path('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'),
-    path('M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'),
-  ],
-  chat: [path('M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')],
-  copy: [
-    rect({ x: 8, y: 8, width: 14, height: 14, rx: 2 }),
-    path('M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'),
-  ],
-  check: [path('M20 6 9 17l-5-5')],
-  hand: [
-    path('M18 11V6a2 2 0 0 0-4 0'),
-    path('M14 10V4a2 2 0 0 0-4 0v2'),
-    path('M10 10.5V6a2 2 0 0 0-4 0v8'),
-    path(
-      'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15',
-    ),
-  ],
-  sun: [
-    ['circle', { cx: 12, cy: 12, r: 4 }] as const,
-    path('M12 2v2'),
-    path('M12 20v2'),
-    path('m4.93 4.93 1.41 1.41'),
-    path('m17.66 17.66 1.41 1.41'),
-    path('M2 12h2'),
-    path('M20 12h2'),
-    path('m6.34 17.66-1.41 1.41'),
-    path('m19.07 4.93-1.41 1.41'),
-  ],
-  moon: [path('M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z')],
-  react: [
-    ['circle', { cx: 12, cy: 12, r: 10 }] as const,
-    path('M8 14s1.5 2 4 2 4-2 4-2'),
-    path('M9 9h.01'),
-    path('M15 9h.01'),
-  ],
-  leave: [
-    path('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'),
-    path('m16 17 5-5-5-5'),
-    path('M21 12H9'),
-  ],
-} satisfies Record<string, IconNode>
-
-// Each icon of a mode is a drawing of its layout.
-const MODES: readonly { id: string; label: string; icon: IconNode }[] = [
-  {
-    id: 'grid',
-    label: 'Grid',
-    icon: [box(3, 3, 8, 8), box(13, 3, 8, 8), box(3, 13, 8, 8), box(13, 13, 8, 8)],
-  },
-  { id: 'stage', label: 'Stage', icon: [box(3, 3, 12, 18), box(17, 3, 4, 18)] },
-  {
-    id: 'workspace',
-    label: 'Workspace',
-    icon: [box(3, 3, 12, 18), box(17, 3, 4, 8), box(17, 13, 4, 8)],
-  },
-]
 
 /** The mode in the hash of the page (`#room=<id>&mode=stage`). Without one, the grid. */
 function readMode(hash: string): string {
@@ -325,9 +177,6 @@ const PANEL_TABS: readonly MeetingPanelTab[] = [
 registerWhisperTranscriber()
 const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 
-/** The id of the More control in a small bar. */
-const MORE_ID = 'meet-more-control'
-
 /** The texts of the call on this page. */
 const CALL_TEXTS = {
   hideSelf: 'Hide my picture',
@@ -340,9 +189,6 @@ const CALL_TEXTS = {
   transcribingThirdParty:
     'Everyone in the call can read it. The audio goes to a service outside the meeting.',
 }
-
-/** The icons of the More menu of a phone. */
-const MORE_ICONS = { present: ICONS.share, react: ICONS.react, devices: ICONS.devices }
 
 /** The call keeps the choices of the person here, for the next meeting on this device. */
 const VIEW_STORE = window.localStorage
@@ -404,13 +250,6 @@ const PANEL_TEXTS = {
 const PRESENTER_GRACE_MS = 3000
 
 const TEXTS = meetingTexts(undefined)
-/** The reactions of the menu of the React control. */
-const REACTION_ITEMS = REACTIONS.map(id => ({
-  id,
-  label: TEXTS[id],
-  symbol: REACTION_SYMBOLS[id],
-}))
-const QUALITY_OPTIONS = Object.entries(CAMERA_QUALITIES).map(([id, { label }]) => ({ id, label }))
 const HAND_MARK: MeetingCallMark = {
   symbol: '✋',
   label: 'Hand raised',
@@ -432,9 +271,6 @@ interface Shown {
   document: MeetingDocument
   handle: DocHandle
 }
-
-const not = (value: unknown) => !value
-const and = (a: unknown, b: unknown) => Boolean(a) && Boolean(b)
 
 /** What the page needs of the app shell: the room for the island while the app captures. */
 interface ShellCapture {
@@ -494,17 +330,6 @@ const JOIN_TEXTS = { prejoinTitle: 'Your meeting' }
 
 /** The most people in a call (the relay refuses the next one). */
 const MOST_PEOPLE = 4
-
-/** Scrolls a bar of tabs so its open tab is in view. `_open` makes it run again for a new tab. */
-const showOpenTab = modifier((bar: HTMLElement, [_open]: [string]) => {
-  // The tabs mark the open tab after this render, so wait for the next frame.
-  const frame = requestAnimationFrame(() =>
-    bar
-      .querySelector("[role='tab'][aria-selected='true']")
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
-  )
-  return () => cancelAnimationFrame(frame)
-})
 
 /** The link of the room with its copy control, for the person who made the room. */
 const RoomLink: TOC<{
@@ -1650,7 +1475,35 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (document && id !== this.shownId) this.openDocument(document)
   }
 
+  /** The document that has a field for its name in the place of the text of its tab. */
+  @tracked renaming: MeetingDocument | undefined
+
+  /** A second click on an open tab, or F2, changes the name of its document. */
+  rename = (document: MeetingDocument, event: Event) => {
+    if (event instanceof KeyboardEvent && event.key !== 'F2') return
+    event.preventDefault()
+    this.renaming = document
+  }
+
+  endRename = (keep: boolean, event: Event) => {
+    const { renaming } = this
+    // The field goes after Enter, and then it loses the focus too.
+    if (!renaming) return
+    this.renaming = undefined
+    const title = (event.currentTarget as HTMLInputElement).value.trim()
+    if (!keep || title === '' || title === renaming.title) return
+    this.meeting?.renameDocument(renaming.id, title)
+  }
+
+  renameKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return
+    // Esc is for this field only: the page has a use for it too.
+    event.stopPropagation()
+    if (!endsWord(event)) this.endRename(event.key === 'Enter', event)
+  }
+
   keydown = (event: KeyboardEvent) => {
+    if (this.renaming) return
     if (event.key === 'Escape') this.m.pressEscape()
   }
 
@@ -2005,10 +1858,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   }
 
   /**
-   * Makes a new document of `kindId` in the room, with its first content, and gives its name
+   * Makes a new document of `kindId` in the room, with nothing in it, and gives its name
    * (`d-<id>`) and its handle. Null when the relay does not give it.
    */
-  async #newDocument(kindId: string): Promise<{ id: string; handle: DocHandle } | null> {
+  async #newDocument(
+    kindId: string,
+    title: string,
+  ): Promise<{ id: string; handle: DocHandle } | null> {
     const found = meetKind(kindId)
     if (!found) return null
     // shortcut: the relay keeps 16 documents in a room, and refuses the next one. The page then
@@ -2016,7 +1872,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const id = `d-${crypto.randomUUID().slice(0, 8)}`
     const doc = await this.#open(id)
     if (!doc || isDestroying(this)) return null
-    found.seed(doc.handle)
+    found.seed(doc.handle, title)
     return { id, handle: doc.handle }
   }
 
@@ -2029,7 +1885,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     // A second document of a kind gets a number: "Board 2".
     const same = meeting.documents().filter(document => document.kind === kind).length
     const title = same ? `${found.title} ${same + 1}` : found.title
-    const made = await this.#newDocument(kind)
+    const made = await this.#newDocument(kind, title)
     if (isDestroying(this)) return
     if (!made) return this.m.documentFailed()
     const { id, handle } = made
@@ -2071,9 +1927,17 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (document && document.id !== this.shownId) this.openDocument(document)
   }
 
+  /** A person changed the name of the open document. */
+  #followName(meeting: Meeting): void {
+    const { shown } = this
+    const now = shown && meeting.documents().find(({ id }) => id === shown.document.id)
+    if (now && now.title !== shown.document.title) this.shown = { ...shown, document: now }
+  }
+
   /** Tells the machine a request of a host to this person, and a presentation of an other person. */
   #meetingChanged(meeting: Meeting): void {
     this.meetingChanges++
+    this.#followName(meeting)
     this.#followColour(meeting)
     this.#floatOthers(meeting)
     this.#readMuteRequest(meeting)
@@ -2130,6 +1994,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       return null
     }
     if (doc) {
+      // The windows of the apps leave the name, the people and Share to the page.
+      showInMeeting(doc.handle)
       this.#docs.set(name, doc)
       this.#introduce(doc)
       // The relay puts the id of the connection in the place of the id of the user. So the id
@@ -2184,7 +2050,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       await openRoom(new Meeting(handle), preset, {
         host: this.user,
         createDocument: async kind => {
-          const made = await this.#newDocument(kind)
+          const made = await this.#newDocument(kind, kindTitle(kind))
           if (!made) throw new Error('The relay did not give a new document.')
           return made.id
         },
@@ -2318,47 +2184,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       {{! The setup page has the one bar of the page: the brand and the scheme control go into it. }}
       {{#unless this.atSetup}}
         <shell.Header class='meet-header'>
-          <h1>
-            {{#if this.brand}}
-              <span class='meet-mark meet-brand' data-test-meet-brand>{{this.brand}}</span>
-            {{else}}
-              <span class='meet-mark'>Inlay</span>
-            {{/if}}
-            {{#if this.inCall}}
-              <span class='meet-title' data-test-meet-title>{{this.meetingTitle}}</span>
-            {{else if (and this.ready (and this.meetingWhen (not this.hasLeft)))}}
-              <span class='meet-title' data-test-meet-title>{{this.meetingTitle}}</span>
-              <span class='meet-when' data-test-meet-when>{{this.meetingWhen}}</span>
-            {{else if this.leftTitle}}
-              <span class='meet-title' data-test-meet-title>{{this.leftTitle}}</span>
-            {{/if}}
-          </h1>
+          <HeaderTitle @page={{this}} />
           {{#if this.ready}}
             {{#if this.inCall}}
-              <p class='meet-state'>
-                <span
-                  class='meet-people {{if this.onStage "meet-wide"}}'
-                  data-test-meet-people
-                >{{this.peopleLabel}}</span>
-                {{#if this.onStage}}
-                  {{! A phone has no room for the bar of the stage: the header says who presents. }}
-                  <span
-                    class='meet-people meet-phone'
-                    data-test-meet-phone-presenter
-                  >{{this.presenterFirstName}}
-                    is presenting
-                    {{this.presentedTitle}}</span>
-                {{/if}}
-                {{#if this.meeting}}
-                  {{! In each mode, also with the panel closed: a person must know it before they
-                      say something that is private. }}
-                  <span
-                    class='meet-transcript-state'
-                    data-state={{if this.transcribing 'on' 'off'}}
-                    data-test-meet-transcript-state
-                  >Transcript {{if this.transcribing 'on' 'off'}}</span>
-                {{/if}}
-              </p>
+              <CallState @page={{this}} />
             {{/if}}
             <span class='meet-grow'></span>
             {{! A person sees the modes and the link control only in the call. }}
@@ -2389,16 +2218,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                 Invite
               </Button>
             {{/if}}
-            <Button
-              class='meet-scheme'
-              @variant='outline'
-              @size='icon'
-              aria-label={{if this.dark 'Use the light mode' 'Use the dark mode'}}
-              title={{if this.dark 'Use the light mode' 'Use the dark mode'}}
-              {{on 'click' this.toggleScheme}}
-            >
-              <Icon @icon={{if this.dark ICONS.sun ICONS.moon}} @size={{18}} />
-            </Button>
+            <SchemeControl @page={{this}} />
           {{/if}}
         </shell.Header>
       {{/unless}}
@@ -2410,67 +2230,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
           style={{this.roomStyle}}
         >
           {{#if this.ready}}
-            {{#if this.reconnecting}}
-              <Trouble
-                role='status'
-                data-test-meet-reconnecting
-                @icon={{RECONNECT}}
-                @title='Reconnecting'
-                @line='You can still read and type. It syncs when you are back.'
-              />
-            {{/if}}
-            {{#if this.offline}}
-              <Trouble
-                role='status'
-                data-test-meet-offline
-                @icon={{ICONS.chat}}
-                @title='The chat and the documents did not open'
-                @line='The call still works.'
-              >
-                <Button @variant='outline' {{on 'click' (send this.m 'retryMeeting')}}>Try again</Button>
-              </Trouble>
-            {{/if}}
-            {{#if this.copyFailed}}
-              <div class='meet-link'>
-                <Label for='meet-link-by-hand'>The browser refused the clipboard. Copy the link here</Label>
-                <Input id='meet-link-by-hand' readonly @value={{this.link}} />
-              </div>
-            {{/if}}
-            {{#if this.muteAsked}}
-              <Trouble
-                role='alert'
-                data-test-meet-mute-request
-                @icon={{ICONS.microphone}}
-                @title='A host asks you to mute'
-                @line='The others hear you until you do.'
-              >
-                <Button {{on 'click' (send this.m 'acceptMuteRequest')}}>Mute now</Button>
-                <Button
-                  @variant='outline'
-                  {{on 'click' (send this.m 'dismissMuteRequest')}}
-                >Dismiss</Button>
-              </Trouble>
-            {{/if}}
-            {{#if this.shareRefused}}
-              <Trouble
-                role='alert'
-                data-test-meet-share-refused
-                @icon={{ICONS.share}}
-                @title='Your screen was not shared'
-                @line='The browser said no, or you closed its window.'
-              >
-                <Button @variant='outline' {{on 'click' this.presentScreen}}>Try again</Button>
-              </Trouble>
-            {{/if}}
-
-            {{#if (and this.inCall this.looksAround)}}
-              <LookingAround
-                @presenter={{this.presenterName}}
-                @title={{this.presentedTitle}}
-                @onBack={{send this.m 'comeBack'}}
-              />
-            {{/if}}
-
+            <Notices @page={{this}} />
             {{#if this.unknownLink}}
               <section class='meet-home' data-test-meet-unknown-link>
                 <Empty as |e|>
@@ -2485,112 +2245,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                 </Empty>
               </section>
             {{else if this.atHome}}
-              <section class='meet-home' data-test-meet-home aria-labelledby='meet-home-title'>
-                <h2 id='meet-home-title' class='meet-home-title'>Start a meeting</h2>
-                <div class='meet-home-choices'>
-                  <div class='meet-home-choice meet-home-choice-main'>
-                    <Icon @icon={{ICONS.video}} @size={{30}} />
-                    <div>
-                      <button
-                        type='button'
-                        class='meet-home-choice-title'
-                        aria-describedby='meet-home-start-note'
-                        {{on 'click' (send this.m 'startRoom')}}
-                      >Start now</button>
-                      <p id='meet-home-start-note' class='meet-home-choice-note'>Get a link to send</p>
-                    </div>
-                  </div>
-                  <div class='meet-home-choice'>
-                    <Icon @icon={{ICONS.calendar}} @size={{30}} />
-                    <div>
-                      <button
-                        type='button'
-                        class='meet-home-choice-title'
-                        aria-describedby='meet-home-setup-note'
-                        {{on 'click' this.setUp}}
-                      >Plan one</button>
-                      <p id='meet-home-setup-note' class='meet-home-choice-note'>Name, time, agenda,
-                        documents</p>
-                    </div>
-                  </div>
-                </div>
-                <form
-                  class='meet-home-tell'
-                  data-test-meet-home-tell
-                  {{on 'submit' this.tellAgent}}
-                >
-                  <label for='meet-home-message' class='meet-home-label'>Or describe it</label>
-                  <div class='meet-home-box' data-listening={{if this.speaking 'true'}}>
-                    <textarea
-                      id='meet-home-message'
-                      rows='2'
-                      autocomplete='off'
-                      aria-describedby='meet-home-hint'
-                      placeholder='Restore drill review, Tuesday at 2:30 for half an hour'
-                      readonly={{this.speaking}}
-                      value={{this.homeBox}}
-                      {{on 'input' this.setHomeMessage}}
-                      {{on 'keydown' this.tellOnEnter}}
-                    ></textarea>
-                    {{#if this.speaking}}
-                      <button
-                        type='button'
-                        class='meet-home-stop'
-                        aria-label='Stop and keep the words'
-                        data-test-meet-home-stop
-                        {{on 'click' this.stopSpeaking}}
-                      >
-                        <span class='meet-home-level' aria-hidden='true'>
-                          {{#each this.levelBars as |bar|}}<span style={{bar}}></span>{{/each}}
-                        </span>
-                        Stop
-                      </button>
-                    {{else if this.devices}}
-                      <button
-                        type='button'
-                        class='meet-home-mic'
-                        aria-label='Speak'
-                        title='Speak'
-                        data-test-meet-home-speak
-                        data-failed={{if this.homeHintFailed 'true'}}
-                        {{on 'click' this.speak}}
-                      >
-                        <Icon
-                          @icon={{if this.homeHintFailed ICONS.microphoneOff ICONS.microphone}}
-                          @size={{20}}
-                        />
-                      </button>
-                    {{/if}}
-                    <button type='submit' class='meet-home-send' aria-label='Send to the agent'>
-                      <Icon @icon={{ICONS.send}} @size={{18}} />
-                    </button>
-                  </div>
-                  <div class='meet-home-under'>
-                    <p
-                      id='meet-home-hint'
-                      class='meet-home-hint'
-                      aria-live='polite'
-                      data-test-meet-home-hint
-                      data-state={{if this.homeHintFailed 'failed' (if this.speaking 'listening')}}
-                    >{{this.homeHint}}</p>
-                    {{#if this.microphones.length}}
-                      <NativeSelect
-                        class='meet-home-microphone'
-                        aria-label='Microphone'
-                        title='Microphone'
-                        data-test-meet-home-microphone
-                        @value={{this.microphoneId}}
-                        @onValueChange={{this.chooseMicrophone}}
-                        as |s|
-                      >
-                        {{#each this.microphones key='id' as |microphone|}}
-                          <s.Option @value={{microphone.id}}>{{microphone.label}}</s.Option>
-                        {{/each}}
-                      </NativeSelect>
-                    {{/if}}
-                  </div>
-                </form>
-              </section>
+              <MeetHome @page={{this}} />
             {{else if this.atSetup}}
               <div class='meet-setup' data-test-meet-setup>
                 {{#if this.interview}}
@@ -2608,16 +2263,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       <span class='meet-mark'>{{if this.brand this.brand 'Inlay'}}</span>
                     </:brand>
                     <:end>
-                      <Button
-                        class='meet-scheme'
-                        @variant='outline'
-                        @size='icon'
-                        aria-label={{if this.dark 'Use the light mode' 'Use the dark mode'}}
-                        title={{if this.dark 'Use the light mode' 'Use the dark mode'}}
-                        {{on 'click' this.toggleScheme}}
-                      >
-                        <Icon @icon={{if this.dark ICONS.sun ICONS.moon}} @size={{18}} />
-                      </Button>
+                      <SchemeControl @page={{this}} />
                     </:end>
                   </MeetSetup>
                 {{/if}}
@@ -2708,218 +2354,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                         <CallNotice @notice={{notice}} @onStop={{this.stopTranscript}} />
                       </:notice>
                       <:controls as |controls|>
-                        <div class='meet-controls' data-small={{if this.smallBar 'true'}}>
-                          <span class='meet-clock' data-test-meet-clock>{{this.runTime}}</span>
-                          {{#if this.hasMicrophone}}
-                            <span class='meet-split'>
-                              <RailButton
-                                @icon={{if
-                                  this.microphoneMuted
-                                  ICONS.microphoneOff
-                                  ICONS.microphone
-                                }}
-                                @label={{if this.microphoneMuted 'Muted' 'Mute'}}
-                                class={{if this.microphoneMuted 'meet-off'}}
-                                aria-label='Mute microphone'
-                                aria-pressed={{if this.microphoneMuted 'true' 'false'}}
-                                data-test-inlay-meeting-mute
-                                {{on 'click' this.toggleMicrophone}}
-                              />
-                              {{#unless this.smallBar}}{{#if controls.microphoneMenu}}
-                                  <MeetingDeviceMenu
-                                    class='meet-devices'
-                                    @menu={{controls.microphoneMenu}}
-                                    @placement={{this.reactionsSide}}
-                                  />
-                                {{/if}}{{/unless}}
-                            </span>
-                          {{/if}}
-                          {{#if this.hasCamera}}
-                            <span class='meet-split'>
-                              <RailButton
-                                @icon={{if this.cameraOff ICONS.cameraOff ICONS.camera}}
-                                @label='Camera'
-                                class={{if this.cameraOff 'meet-off'}}
-                                aria-label='Turn off camera'
-                                aria-pressed={{if this.cameraOff 'true' 'false'}}
-                                data-test-inlay-meeting-camera-off
-                                {{on 'click' (fn this.toggleCamera controls)}}
-                              />
-                              {{#unless this.smallBar}}{{#if controls.cameraMenu}}
-                                  <MeetingDeviceMenu
-                                    class='meet-devices'
-                                    @menu={{controls.cameraMenu}}
-                                    @choice={{this.qualityChoice}}
-                                    @placement={{this.reactionsSide}}
-                                  />
-                                {{/if}}{{/unless}}
-                            </span>
-                          {{/if}}
-                          <Popover
-                            @open={{this.presentOpen}}
-                            @onOpenChange={{fn this.setMenu 'present'}}
-                            as |p|
-                          >
-                            {{! On a phone, Present is in the More menu, and this menu is above the bar. }}
-                            {{#if this.narrow}}
-                              <span class='meet-anchor' {{p.anchor}}></span>
-                            {{else}}
-                              <RailButton
-                                @icon={{ICONS.share}}
-                                @label='Present'
-                                aria-label='Present'
-                                aria-pressed={{if this.presentPressed 'true' 'false'}}
-                                data-test-meet-present
-                                {{p.trigger}}
-                              />
-                            {{/if}}
-                            <p.Content
-                              class='meet-menu meet-present-menu'
-                              @onCloseAutoFocus={{this.focusMore}}
-                              aria-labelledby='meet-present-title'
-                              @side={{this.reactionsSide}}
-                              @align={{if this.narrow 'end' 'start'}}
-                              @sideOffset={{11}}
-                              @alignOffset={{if this.narrow 0 -12}}
-                            >
-                              <PresentMenu
-                                @rows={{this.presentRows}}
-                                @canShare={{this.canShare}}
-                                @sharing={{this.sharing}}
-                                @screenIcon={{ICONS.share}}
-                                @onDocument={{this.present}}
-                                @onScreen={{this.presentScreen}}
-                              />
-                            </p.Content>
-                          </Popover>
-                          {{#if this.meeting}}
-                            <RailButton
-                              @icon={{ICONS.hand}}
-                              @label='Hand'
-                              aria-label='Raise hand'
-                              aria-pressed={{if this.handRaised 'true' 'false'}}
-                              data-test-meet-hand
-                              {{on 'click' (send this.m 'toggleHand')}}
-                            />
-                            <Popover
-                              @open={{this.reactionsOpen}}
-                              @onOpenChange={{fn this.setMenu 'reactions'}}
-                              as |p|
-                            >
-                              {{#if this.narrow}}
-                                <span class='meet-anchor' {{p.anchor}}></span>
-                              {{else}}
-                                <RailButton
-                                  @icon={{ICONS.react}}
-                                  @label='React'
-                                  data-test-meet-react
-                                  {{p.trigger}}
-                                />
-                              {{/if}}
-                              <p.Content
-                                class='meet-menu meet-reactions-menu'
-                                @onCloseAutoFocus={{this.focusMore}}
-                                aria-label='Reactions'
-                                @side={{this.reactionsSide}}
-                                @sideOffset={{12}}
-                              >
-                                <div class='meet-reactions' role='toolbar' aria-label='Reactions'>
-                                  {{#each REACTION_ITEMS as |reaction|}}
-                                    <button
-                                      type='button'
-                                      aria-label={{reaction.label}}
-                                      title={{reaction.label}}
-                                      {{on 'click' (fn this.react reaction.id)}}
-                                    ><span aria-hidden='true'>{{reaction.symbol}}</span></button>
-                                  {{/each}}
-                                </div>
-                                {{#unless this.narrow}}<p.Arrow
-                                    class='meet-menu-arrow'
-                                  />{{/unless}}
-                              </p.Content>
-                            </Popover>
-                          {{/if}}
-                          {{#if this.hasMeeting}}
-                            <RailButton
-                              @icon={{ICONS.chat}}
-                              class='meet-chat'
-                              @label={{if this.narrow 'Chat' 'Panel'}}
-                              aria-pressed={{if this.panelOpen 'true' 'false'}}
-                              {{on 'click' (send this.m 'toggleChat')}}
-                            />
-                          {{/if}}
-                          {{#if this.smallBar}}
-                            <Popover
-                              @open={{this.devicesOpen}}
-                              @onOpenChange={{fn this.setMenu 'devices'}}
-                              as |p|
-                            >
-                              <span class='meet-anchor' {{p.anchor}}></span>
-                              <p.Content
-                                class='meet-menu meet-devices-menu'
-                                @onCloseAutoFocus={{this.focusMore}}
-                                aria-labelledby='meet-devices-title'
-                                @side={{this.reactionsSide}}
-                                @align='end'
-                                @sideOffset={{11}}
-                              >
-                                <MeetDevices
-                                  @controls={{controls}}
-                                  @qualities={{QUALITY_OPTIONS}}
-                                  @quality={{this.quality}}
-                                  @onQuality={{this.chooseQuality}}
-                                  @onDone={{fn this.setMenu 'devices' false}}
-                                />
-                              </p.Content>
-                            </Popover>
-                            <MeetMore
-                              @controls={{controls}}
-                              @open={{this.moreOpen}}
-                              @onOpenChange={{fn this.setMenu 'more'}}
-                              @phone={{this.narrow}}
-                              @placement={{if this.narrow 'top-end' 'right'}}
-                              @canReact={{this.hasMeeting}}
-                              @rows={{this.phoneRows}}
-                              @quality={{this.qualityLabel}}
-                              @icons={{MORE_ICONS}}
-                              @onPresent={{fn this.openAfterMore 'present'}}
-                              @onReact={{fn this.openAfterMore 'reactions'}}
-                              @onDevices={{fn this.openAfterMore 'devices'}}
-                              @onCloseAutoFocus={{this.moreClosed}}
-                              as |trigger|
-                            >
-                              <RailButton
-                                id={{MORE_ID}}
-                                @icon={{ICONS.more}}
-                                @label='More'
-                                data-test-inlay-meeting-more
-                                {{trigger}}
-                              />
-                            </MeetMore>
-                          {{else}}
-                            <MeetingMoreMenu
-                              @controls={{controls}}
-                              @open={{this.moreOpen}}
-                              @onOpenChange={{fn this.setMenu 'more'}}
-                              @placement={{this.reactionsSide}}
-                              as |trigger|
-                            >
-                              <RailButton
-                                @icon={{ICONS.more}}
-                                @label='More'
-                                data-test-inlay-meeting-more
-                                {{trigger}}
-                              />
-                            </MeetingMoreMenu>
-                          {{/if}}
-                          <RailButton
-                            class='meet-leave'
-                            @icon={{ICONS.leave}}
-                            @label='Leave'
-                            data-test-inlay-meeting-leave
-                            {{on 'click' (send this.m 'leave')}}
-                          />
-                        </div>
+                        <CallBar @page={{this}} @controls={{controls}} />
                       </:controls>
                     </MeetingCall>
                   {{/each}}
@@ -2969,58 +2404,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                         />
                       {{/if}}
                       {{#if this.documents.length}}
-                        <div class='meet-doc-bar'>
-                          <Tabs
-                            class='meet-doc-tabs'
-                            {{showOpenTab this.shownId}}
-                            @value={{this.shownId}}
-                            @onValueChange={{this.chooseDocument}}
-                            as |t|
-                          >
-                            <t.List @variant='line' aria-label='Documents of the meeting'>
-                              {{#each this.documents key='id' as |document|}}
-                                <t.Trigger @value={{document.id}}>
-                                  <Icon @icon={{kindIcon document.kind}} @size={{16}} />
-                                  {{document.title}}
-                                  {{#let (this.pollBadge document) as |badge|}}
-                                    {{#if badge}}
-                                      <Badge
-                                        class='meet-poll-badge'
-                                        data-state={{badge}}
-                                        data-test-meet-poll-badge
-                                      >{{badge}}</Badge>
-                                    {{/if}}
-                                  {{/let}}
-                                  {{#if (this.isPresented document.id)}}
-                                    <Badge class='meet-live' data-test-meet-live>LIVE</Badge>
-                                  {{/if}}
-                                </t.Trigger>
-                              {{/each}}
-                            </t.List>
-                          </Tabs>
-                          <Popover
-                            @open={{this.startOpen}}
-                            @onOpenChange={{fn this.setMenu 'start'}}
-                            as |p|
-                          >
-                            <Button
-                              class='meet-doc-new'
-                              @variant='outline'
-                              @size='icon'
-                              aria-label='New document'
-                              title='New document'
-                              {{p.trigger}}
-                            ><Icon @icon={{PLUS}} @size={{20}} /></Button>
-                            <p.Content
-                              class='meet-menu meet-start-menu'
-                              @align='end'
-                              @sideOffset={{12}}
-                            >
-                              <MeetStart @onStart={{this.startDocument}} />
-                              <p.Arrow class='meet-menu-arrow' />
-                            </p.Content>
-                          </Popover>
-                        </div>
+                        <DocumentTabs @page={{this}} />
                       {{/if}}
                       {{#if this.presents}}
                         <PresenterBar
@@ -3047,6 +2431,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                             @presenting={{this.isPresented shown.document.id}}
                             @pollDraft={{this.pollDraft shown.document.id}}
                             @onPollStart={{fn this.tellPoll shown.document.id}}
+                            @onShare={{this.openShareSheet}}
                           />
                         {{/if}}
                       {{else}}

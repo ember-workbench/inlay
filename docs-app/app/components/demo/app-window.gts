@@ -59,6 +59,12 @@ const ICONS: Record<AppName, IconNode> = {
   Meeting: MEETING,
 }
 
+/** The documents of a meeting: the meeting draws the name, the people and Share of each one. */
+const IN_MEETING = new WeakSet<DocHandle>()
+
+/** Tells the windows that `handle` is a document of a meeting. Call it before the document shows. */
+export const showInMeeting = (handle: DocHandle) => void IN_MEETING.add(handle)
+
 export interface AppWindowSignature {
   Args: {
     /** The app of the window. */
@@ -91,6 +97,11 @@ export default class AppWindow extends Component<AppWindowSignature> {
       args.handle.awareness.onChange(() => this.changes++),
     ]
     registerDestructor(this, () => stops.forEach(stop => stop()))
+  }
+
+  /** In a meeting, the tab has the name, and the row of the meeting has the people and Share. */
+  get inMeeting(): boolean {
+    return IN_MEETING.has(this.args.handle)
   }
 
   get icon(): IconNode {
@@ -145,61 +156,70 @@ export default class AppWindow extends Component<AppWindowSignature> {
       ...attributes
       as |frame|
     >
-      <frame.TitleBar>
-        <TitleBar
-          @variant={{if (has-block 'toolbar') 'expanded' 'unified'}}
-          @draggable={{false}}
-          @inactive={{false}}
-          as |bar|
-        >
-          <bar.Leading>
-            <span class='demo-window-app' aria-hidden='true'>
-              <Icon @icon={{this.icon}} @size={{16}} />
-            </span>
-            <bar.Title @as='h4' id={{this.titleId}}>
-              <span data-test-demo-app-name>{{@app}}</span>
-              {{#if this.me}}<span class='demo-window-hidden'> of {{this.me}}</span>{{/if}}
-            </bar.Title>
-          </bar.Leading>
-          <bar.Center>
-            <input
-              class='demo-window-file'
-              aria-label='File name'
-              value={{this.title}}
-              {{on 'input' this.rename}}
-            />
-          </bar.Center>
-          <bar.Trailing>
-            <ul class='demo-window-people' aria-label='People in the file'>
-              {{#each this.people as |person|}}
-                <li
-                  class='demo-window-person'
-                  style={{this.colorOf person}}
-                  title={{person.name}}
-                  data-initial={{initialOf person.name}}
-                  data-test-demo-app-person
-                ><span class='demo-window-hidden'>{{person.name}}</span></li>
-              {{/each}}
-            </ul>
-            <Button class='demo-window-share' @size='sm' {{on 'click' this.share}}>Share</Button>
-          </bar.Trailing>
-          {{#if (has-block 'toolbar')}}
-            <bar.Toolbar>
-              {{yield to='toolbar'}}
-            </bar.Toolbar>
-          {{/if}}
-        </TitleBar>
-      </frame.TitleBar>
+      {{#if this.inMeeting}}
+        <h4 class='demo-window-hidden' id={{this.titleId}}>{{@app}} of {{this.me}}</h4>
+        {{#if (has-block 'toolbar')}}
+          <frame.TitleBar class='demo-window-tools'>{{yield to='toolbar'}}</frame.TitleBar>
+        {{/if}}
+      {{else}}
+        <frame.TitleBar>
+          <TitleBar
+            @variant={{if (has-block 'toolbar') 'expanded' 'unified'}}
+            @draggable={{false}}
+            @inactive={{false}}
+            as |bar|
+          >
+            <bar.Leading>
+              <span class='demo-window-app' aria-hidden='true'>
+                <Icon @icon={{this.icon}} @size={{16}} />
+              </span>
+              <bar.Title @as='h4' id={{this.titleId}}>
+                <span data-test-demo-app-name>{{@app}}</span>
+                {{#if this.me}}<span class='demo-window-hidden'> of {{this.me}}</span>{{/if}}
+              </bar.Title>
+            </bar.Leading>
+            <bar.Center>
+              <input
+                class='demo-window-file'
+                aria-label='File name'
+                value={{this.title}}
+                {{on 'input' this.rename}}
+              />
+            </bar.Center>
+            <bar.Trailing>
+              <ul class='demo-window-people' aria-label='People in the file'>
+                {{#each this.people as |person|}}
+                  <li
+                    class='demo-window-person'
+                    style={{this.colorOf person}}
+                    title={{person.name}}
+                    data-initial={{initialOf person.name}}
+                    data-test-demo-app-person
+                  ><span class='demo-window-hidden'>{{person.name}}</span></li>
+                {{/each}}
+              </ul>
+              <Button class='demo-window-share' @size='sm' {{on 'click' this.share}}>Share</Button>
+            </bar.Trailing>
+            {{#if (has-block 'toolbar')}}
+              <bar.Toolbar>
+                {{yield to='toolbar'}}
+              </bar.Toolbar>
+            {{/if}}
+          </TitleBar>
+        </frame.TitleBar>
+      {{/if}}
       {{#if (has-block 'sidebar')}}
         <frame.Sidebar>{{yield to='sidebar'}}</frame.Sidebar>
       {{/if}}
       <frame.Body>{{yield}}</frame.Body>
-      <frame.StatusBar>
-        <StatusBar data-test-demo-app-status as |status|>
-          <status.Leading><status.Item>{{@status}}</status.Item></status.Leading>
-          <status.Trailing><status.Item>{{this.peopleCount}}</status.Item></status.Trailing>
-        </StatusBar>
-      </frame.StatusBar>
+      {{#unless this.inMeeting}}
+        <frame.StatusBar>
+          <StatusBar data-test-demo-app-status as |status|>
+            <status.Leading><status.Item>{{@status}}</status.Item></status.Leading>
+            <status.Trailing><status.Item>{{this.peopleCount}}</status.Item></status.Trailing>
+          </StatusBar>
+        </frame.StatusBar>
+      {{/unless}}
     </WindowFrame>
   </template>
 }

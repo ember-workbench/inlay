@@ -253,7 +253,27 @@ test.describe('the whiteboard in a meeting', () => {
     )
   }
 
-  /** A host with a new whiteboard in the workspace, and a guest who has it open. */
+  /** The notes of the host. A new whiteboard has nothing on it. */
+  const NOTES = [
+    'Read the bank feed each morning',
+    'Match it to the open invoices',
+    'Who owns each step?',
+    'Ask the client',
+  ]
+
+  /** Writes the notes on the new board, in two rows. */
+  async function writeNotes(page: Page, pane: Locator): Promise<void> {
+    const { x, y } = await box(pane)
+    for (const [index, note] of NOTES.entries()) {
+      await tool(pane, 'Sticky note').click()
+      await page.mouse.click(x + 200 + (index % 2) * 320, y + 200 + Math.floor(index / 2) * 260)
+      await page.keyboard.type(note)
+      await page.keyboard.press('Escape')
+      await expect(notes(pane)).toHaveCount(index + 1)
+    }
+  }
+
+  /** A host with four notes on a whiteboard in the workspace, and a guest who has it open. */
   async function meeting(page: Page, browser: Browser): Promise<[Locator, Locator, Page]> {
     await page.goto(`/meet?relay=${RELAY}`)
     await page.getByRole('button', { name: 'Start now' }).click()
@@ -262,7 +282,8 @@ test.describe('the whiteboard in a meeting', () => {
     await page.getByRole('tab', { name: 'Workspace', exact: true }).click()
     await page.getByRole('button', { name: 'New whiteboard', exact: true }).click()
     const ada = board(page, 'Ada')
-    await expect(notes(ada)).toHaveCount(4)
+    await expect(notes(ada)).toHaveCount(0)
+    await writeNotes(page, ada)
 
     const guest = await (await browser.newContext()).newPage()
     await guest.goto(page.url())
@@ -291,9 +312,27 @@ test.describe('the whiteboard in a meeting', () => {
     expect(pane.y + pane.height - (tools.y + tools.height)).toBeCloseTo(16, -1)
     expect(select.width).toBeCloseTo(48, 0)
     expect(select.height).toBeCloseTo(48, 0)
-    // The zoom control is in the corner at the end.
-    expect(pane.x + pane.width - (zoom.x + zoom.width)).toBeCloseTo(16, -1)
-    expect(pane.y + pane.height - (zoom.y + zoom.height)).toBeCloseTo(16, -1)
+    // Fit and the zoom are at the start of the row of 48 px, where each document has its tools.
+    const row = await box(page.locator('[data-test-meet-doc-row]'))
+    expect(zoom.x).toBeGreaterThanOrEqual(pane.x)
+    expect(zoom.x + zoom.width).toBeLessThan(row.x)
+    expect(zoom.y).toBeGreaterThanOrEqual(pane.y)
+    expect(zoom.y + zoom.height).toBeLessThanOrEqual(pane.y + 48)
+    // Fit shows each note, also after a person zoomed in.
+    const group = ada.getByRole('group', { name: 'Zoom' })
+    for (let press = 0; press < 4; press++)
+      await group.getByRole('button', { name: 'Zoom in' }).click()
+    await expect(group).not.toContainText('100%')
+    await group.getByRole('button', { name: 'Fit the whiteboard' }).click()
+    await expect
+      .poll(async () => {
+        const places = await Promise.all((await notes(ada).all()).map(box))
+        return places.every(
+          note =>
+            note.x >= pane.x && note.x + note.width <= pane.x + pane.width && note.y >= pane.y,
+        )
+      })
+      .toBe(true)
     // The board fills the workspace.
     expect(pane.height).toBeGreaterThan(500)
     await shot(page, 'meet-whiteboard')

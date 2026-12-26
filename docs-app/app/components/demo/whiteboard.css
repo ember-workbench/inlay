@@ -416,6 +416,16 @@
   font-weight: 600;
 }
 
+.wbd-zoom .wbd-fit {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
 .wbd-zoom span {
   min-width: 4ch;
   color: var(--muted-foreground);

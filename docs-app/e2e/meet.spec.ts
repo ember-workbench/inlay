@@ -378,7 +378,11 @@ test('a document fills the workspace, from the rail to the side and to the end',
     await page.getByRole('button', { name: `New ${title}`, exact: true }).click()
     const pane = page.locator(`[data-test-meet-document][data-kind="${kind}"]`)
     await expect(pane).toBeVisible()
-    const frame = await box(pane.locator(':scope > *').first())
+    // The row with the people and Share is over the tools of a kind, or above a kind with none.
+    const row = await box(pane.locator('[data-test-meet-doc-row]'))
+    const content = await box(pane.locator(':scope > :not([data-test-meet-doc-row])'))
+    const top = Math.min(row.y, content.y)
+    const frame = { ...content, y: top, height: content.y + content.height - top }
     const rail = await box(page.getByRole('group', { name: 'Meeting controls' }))
     const side = await box(page.locator('.meet-panel'))
     const tabs = await box(page.locator('.meet-doc-bar'))
@@ -680,9 +684,8 @@ test.describe('one interface in each mode', () => {
           ring: parseFloat(style.outlineOffset) < 0,
         }
       })
-    const documents = page.getByRole('tablist', { name: 'Documents of the meeting' })
-    const open = await mark(documents.getByRole('tab', { selected: true }))
-    const shut = await mark(documents.getByRole('tab', { selected: false }).first())
+    const open = await mark(panel(page).getByRole('tab', { selected: true }))
+    const shut = await mark(panel(page).getByRole('tab', { selected: false }).first())
     expect(open).toEqual({
       line: 'text',
       height: '2px',
@@ -691,16 +694,29 @@ test.describe('one interface in each mode', () => {
       ring: true,
     })
     expect(shut.line).not.toBe('text')
-    expect(await mark(panel(page).getByRole('tab', { selected: true }))).toEqual(open)
-    expect(await mark(panel(page).getByRole('tab', { selected: false }).first())).toEqual(shut)
 
-    // The New document control has room above the line of the bar.
+    // An open document has the surface of its page, and a hairline is between two tabs. The control
+    // that starts a document is at the end of the bar, above its line.
+    const documents = page.getByRole('tablist', { name: 'Documents of the meeting' })
+    const surface = (tab: Locator) =>
+      tab.evaluate(element => {
+        const { backgroundColor, borderInlineEndWidth, fontWeight } = getComputedStyle(element)
+        const room = getComputedStyle(document.body).backgroundColor
+        return { page: backgroundColor === room, line: borderInlineEndWidth, weight: fontWeight }
+      })
+    const chosen = documents.getByRole('tab', { selected: true })
+    const other = documents.getByRole('tab', { selected: false }).first()
+    expect(await surface(chosen)).toEqual({ page: true, line: '1px', weight: '500' })
+    expect(await surface(other)).toEqual({ page: false, line: '1px', weight: '400' })
     const add = await box(page.getByRole('button', { name: 'New document' }))
     const bar = await box(page.locator('.meet-doc-bar'))
-    expect(bar.y + bar.height - (add.y + add.height)).toBeGreaterThanOrEqual(6)
-    expect(add.y - bar.y).toBeGreaterThanOrEqual(0)
+    expect(bar.height).toBeCloseTo(44, 0)
+    expect(add.width).toBeGreaterThanOrEqual(44)
+    expect(add.x + add.width).toBeCloseTo(bar.x + bar.width, 0)
+    expect(add.y + add.height).toBeLessThanOrEqual(bar.y + bar.height)
 
     // The code editor shows the caret in the colour of the text.
+    await code.locator('[data-test-doc-empty]').getByRole('button').click()
     await code.locator('.cm-content').click()
     const caret = await code.locator('.cm-content').evaluate(element => {
       const text = getComputedStyle(element.closest('.cm-editor')!).color
@@ -1379,6 +1395,7 @@ test.describe('the state of the call', () => {
     page,
     browser,
   }) => {
+    test.slow()
     const link = await startRoom(page)
     await join(page, 'Ada Byron')
     const ben = await person(browser, link, 'Ben Okri')
@@ -1448,6 +1465,8 @@ test.describe('the state of the call', () => {
     page,
     browser,
   }) => {
+    // Three people, a poll, a doc and a whiteboard.
+    test.slow()
     const link = await startRoom(page)
     await join(page, 'Ada Byron')
     const ben = await person(browser, link, 'Ben Okri')
@@ -1494,6 +1513,32 @@ test.describe('the state of the call', () => {
     expect(await colourOf(face.first())).toBe(seen[0]![1])
     await expect(face.first()).toHaveCSS('color', 'rgb(255, 255, 255)')
     await shot(page, 'colours')
+
+    // In each kind that shows the other people, Ben has the colour of his tile on the screen of Ada:
+    // in the row, at his caret, on the card that he opens, and at his cursor on the whiteboard.
+    const start = async (kind: string) => {
+      await page.getByRole('button', { name: 'New document' }).click()
+      await page.getByRole('button', { name: `New ${kind}`, exact: true }).click()
+      const title = kind[0]!.toUpperCase() + kind.slice(1)
+      const documents = ben.getByRole('tablist', { name: 'Documents of the meeting' })
+      await documents.getByRole('tab', { name: title, exact: true }).click()
+      const row = page.locator('[data-test-demo-app-person]').filter({ hasText: 'Ben Okri' })
+      await expect(row).toHaveCSS('background-color', seen[0]![1]!)
+      return ben.locator('[data-test-meet-document]')
+    }
+    const doc = await start('doc')
+    await doc.locator('.ProseMirror').click()
+    await ben.keyboard.type('Written by Ben')
+    await expect(page.locator('.collaboration-carets__label')).toHaveCSS(
+      'background-color',
+      seen[0]![1]!,
+    )
+    const board = (await start('whiteboard')).locator('[data-test-whiteboard]')
+    await expect(board).toBeVisible()
+    const wall = await box(board)
+    await ben.mouse.move(wall.x + wall.width / 2, wall.y + wall.height * 0.7)
+    await ben.mouse.move(wall.x + wall.width / 2 + 9, wall.y + wall.height * 0.7)
+    await expect(page.locator('[data-test-wbd-cursor]')).toHaveCSS('background-color', seen[0]![1]!)
     await ben.context().close()
     await cy.context().close()
   })

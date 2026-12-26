@@ -575,3 +575,20 @@ describe('the opening of the room', () => {
     expect(meeting.openedAt()).toBeUndefined()
   })
 })
+
+describe('the name of a document', () => {
+  it('changes, and the document keeps its place', () => {
+    const meeting = weekly()
+    const before = meeting.documents().length
+    meeting.openDocument({ id: 'a', doc: 'a', kind: 'board', title: 'Board' })
+    meeting.openDocument({ id: 'b', doc: 'b', kind: 'text', title: 'Doc' })
+    meeting.renameDocument('a', ' Actions ')
+    expect(
+      meeting
+        .documents()
+        .map(({ title }) => title)
+        .slice(before),
+    ).toEqual(['Actions', 'Doc'])
+    expect(() => meeting.renameDocument('a', ' ')).toThrow(/title/)
+  })
+})
