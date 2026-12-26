@@ -63,6 +63,11 @@ function seedMeeting(handle: DocHandle): void {
     at: Date.now() + 1,
   })
   meeting.openDocument({ id: 'plan', doc: 'plan-2027', kind: 'board', title: 'The plan' })
+  seedPlan(handle)
+}
+
+/** Writes the cards of the document `The plan`. */
+function seedPlan(handle: DocHandle): void {
   const cards = planOf(handle)
   cards.add({
     id: 'p1',

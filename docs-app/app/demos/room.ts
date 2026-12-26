@@ -193,6 +193,7 @@ export function connectPane(url: string, room: string, doc: string, handle: DocH
   }
 }
 
+// skillsaw-exempt CQ-PARAM: a public function: `<DemoRoom @connect>` has this type
 /**
  * Connects both panes to the document `doc` of the room `room` on the relay `url`. Resolves null
  * when the relay cannot be reached: it then stops both connections.

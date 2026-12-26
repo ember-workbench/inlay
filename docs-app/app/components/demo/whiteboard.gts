@@ -309,13 +309,18 @@ export class WhiteboardPane extends Component<PaneSignature> {
       const { x, y, zoom } = this.flow.getViewport()
       void this.flow.setViewport({ x: x + event.movementX, y: y + event.movementY, zoom })
     } else if (this.tool === 'pen' && this.#stroke.length && this.#pane) {
-      // A slow pen gives many points at one place: keep a point only 3 px or more from the last.
-      const [x = 0, y = 0] = this.#stroke.slice(-2)
-      if (Math.hypot(event.clientX - x, event.clientY - y) < 3) return
-      this.#stroke.push(event.clientX, event.clientY)
-      const { left, top } = this.#pane.getBoundingClientRect()
-      this.draft = pathOf(this.#stroke.map((n, i) => n - (i % 2 ? top : left)))
+      this.#extendStroke(this.#pane, event.clientX, event.clientY)
     }
+  }
+
+  /** Adds a point to the stroke of the pen, and draws the stroke so far in `pane`. */
+  #extendStroke(pane: HTMLElement, toX: number, toY: number) {
+    // A slow pen gives many points at one place: keep a point only 3 px or more from the last.
+    const [x = 0, y = 0] = this.#stroke.slice(-2)
+    if (Math.hypot(toX - x, toY - y) < 3) return
+    this.#stroke.push(toX, toY)
+    const { left, top } = pane.getBoundingClientRect()
+    this.draft = pathOf(this.#stroke.map((n, i) => n - (i % 2 ? top : left)))
   }
 
   up = (event: PointerEvent) => {

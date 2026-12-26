@@ -17,6 +17,12 @@ export function localUser(awareness: PresenceAwareness): PeerUser | null {
   return readUser(awareness.getStates().get(awareness.clientId)?.['user'])
 }
 
+/** The keys of a person: a connection with one of the same keys is the same person. */
+function keys(user: PeerUser, state: Record<string, unknown> | undefined): string[] {
+  const person = state?.['person']
+  return [user.id, `${user.name}\n${user.color}`, ...(typeof person === 'string' ? [person] : [])]
+}
+
 /**
  * The people in the document: the user of this client first, then each other person one time,
  * in the order of the awareness.
@@ -28,10 +34,6 @@ export function localUser(awareness: PresenceAwareness): PeerUser | null {
  * has a colour of its own, so a person shows with the colour of a document connection.
  */
 export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
-  const keys = (user: PeerUser, state: Record<string, unknown> | undefined) => {
-    const person = state?.['person']
-    return [user.id, `${user.name}\n${user.color}`, ...(typeof person === 'string' ? [person] : [])]
-  }
   const states = awareness.getStates()
   const self = localUser(awareness)
   const people = self ? [self] : []
@@ -59,5 +61,5 @@ export function peopleOf(awareness: PresenceAwareness): PeerUser[] {
   return people
 }
 
-/** The first letter of a name, for an avatar. */
-export const initialOf = (name: string): string => name.trim().charAt(0).toUpperCase()
+/** The first character of a name, for an avatar. */
+export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '').toUpperCase()

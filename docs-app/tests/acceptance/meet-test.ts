@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
-import { currentRouteName, visit } from '@ember/test-helpers'
+import { currentRouteName, fillIn, triggerEvent, visit } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { label, role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -283,6 +283,16 @@ module('Acceptance | the meet page', function (hooks) {
     await setup.summaryItems.should.deep.equal(['Budget 5 min', 'Questions 10 min'])
     await setup.progress.should.equal('Ready to check')
     await a11yAudit()
+  })
+
+  test('Enter that ends a word of an input method does not send the box of the start screen', async function (assert) {
+    await visit('/meet')
+    const box = document.querySelector<HTMLTextAreaElement>('#meet-home-message')!
+    await fillIn(box, '会議')
+    await triggerEvent(box, 'keydown', { key: 'Enter', isComposing: true })
+    // Safari ends the word before this event, and gives it the key code of an input method.
+    await triggerEvent(box, 'keydown', { key: 'Enter', keyCode: 229 })
+    assert.dom('#meet-home-message').hasValue('会議')
   })
 
   test('the microphone of the start screen says so when the browser gives it no microphone', async function () {

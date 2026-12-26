@@ -89,6 +89,33 @@ function wrap(context: CanvasRenderingContext2D, text: string, width: number, ma
   return lines
 }
 
+/** Draws the pill at the top right of the card. */
+function drawPill(
+  context: CanvasRenderingContext2D,
+  { background, accent }: ShareCard['colours'],
+  font: string,
+): void {
+  context.font = `600 26px ${font}`
+  const pill = 'Video meeting'
+  const width = context.measureText(pill).width + 44
+  context.fillStyle = accent
+  context.beginPath()
+  context.roundRect(1200 - 72 - width, 70, width, 52, 26)
+  context.fill()
+  context.fillStyle = background
+  context.fillText(pill, 1200 - 72 - width + 22, 105)
+}
+
+/** The picture of `canvas` as a PNG in base64. */
+async function pngOf(canvas: HTMLCanvasElement): Promise<string> {
+  const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'))
+  if (!blob) throw new Error('The browser made no picture.')
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
+
 /** The card picture: 1200 x 630, in the colours of the meeting, as a PNG in base64. */
 export async function drawCard(
   card: ShareCard,
@@ -99,7 +126,7 @@ export async function drawCard(
   canvas.height = 630
   const context = canvas.getContext('2d')
   if (!context) throw new Error('The browser has no canvas.')
-  const { background, foreground, accent } = card.colours
+  const { background, foreground } = card.colours
   context.fillStyle = background
   context.fillRect(0, 0, 1200, 630)
   context.textBaseline = 'alphabetic'
@@ -107,16 +134,7 @@ export async function drawCard(
   context.fillStyle = foreground
   context.font = `800 44px ${font}`
   context.fillText(card.brand || 'Inlay Meet', 72, 110)
-  // The pill, at the top right.
-  context.font = `600 26px ${font}`
-  const pill = 'Video meeting'
-  const pillWidth = context.measureText(pill).width + 44
-  context.fillStyle = accent
-  context.beginPath()
-  context.roundRect(1200 - 72 - pillWidth, 70, pillWidth, 52, 26)
-  context.fill()
-  context.fillStyle = background
-  context.fillText(pill, 1200 - 72 - pillWidth + 22, 105)
+  drawPill(context, card.colours, font)
   // The title and the time, at the bottom.
   context.fillStyle = foreground
   context.font = `700 68px ${font}`
@@ -132,12 +150,7 @@ export async function drawCard(
     context.fillText(when, 72, 578)
     context.globalAlpha = 1
   }
-  const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'))
-  if (!blob) throw new Error('The browser made no picture.')
-  const bytes = new Uint8Array(await blob.arrayBuffer())
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary)
+  return pngOf(canvas)
 }
 
 /** Asks the relay at `relay` for the code of the room of `card`. */

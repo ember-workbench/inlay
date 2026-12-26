@@ -113,7 +113,8 @@ export class RichTextState {
     // A read-only editor shows a one-way copy: it cannot write to the document of each person.
     const copy = this.readOnly ? oneWayCopy(handle) : null
     void Promise.resolve().then(() => {
-      if (!stopped) editor = this.#start(element, handle, copy?.copy ?? handle, field, label)
+      if (!stopped)
+        editor = this.#start(element, { handle, shown: copy?.copy ?? handle, field, label })
     })
     return () => {
       stopped = true
@@ -127,10 +128,12 @@ export class RichTextState {
   /** The editor on `shown`: `handle`, or its one-way copy. The user is the user of `handle`. */
   #start(
     element: HTMLElement,
-    handle: DocHandle,
-    shown: DocHandle,
-    field: string,
-    label: string,
+    {
+      handle,
+      shown,
+      field,
+      label,
+    }: Record<'handle' | 'shown', DocHandle> & Record<'field' | 'label', string>,
   ): Editor {
     const user = localUser(handle.awareness) ?? { id: 'guest', name: 'Guest', color: '#6b7280' }
     const dovetail = createDovetail({ handle: yjsHandle(shown), binding: yjsBinding, user, field })

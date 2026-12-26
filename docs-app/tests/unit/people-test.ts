@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import type { PresenceAwareness } from '@inlay-ts/core'
-import { peopleOf } from 'docs-app/components/demo/people'
+import { initialOf, peopleOf } from 'docs-app/components/demo/people'
 
 const awareness = (states: [number, unknown][]) =>
   ({
@@ -70,6 +70,10 @@ module('Unit | demo | peopleOf', function () {
         ['Ben', '#b91c1c'],
       ],
     )
+  })
+
+  test('the initial of a name is a whole character', function (assert) {
+    assert.deepEqual([' ana', '🚀 Rocket', ''].map(initialOf), ['A', '🚀', ''])
   })
 
   test('two people with the same name and different colours show as two', function (assert) {

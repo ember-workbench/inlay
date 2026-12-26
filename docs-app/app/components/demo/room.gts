@@ -49,6 +49,16 @@ const PEOPLE = [
   { id: 'ben', name: 'Ben', color: '#b91c1c' },
 ]
 
+/** Writes the person of each pane into its document. */
+function introduce(handles: readonly DocHandle[]): void {
+  PEOPLE.forEach((user, index) => {
+    const awareness = handles[index]?.awareness
+    awareness?.setLocalStateField('user', user)
+    // The relay replaces the id of `user`. A poll keeps the vote and the creator with this one.
+    awareness?.setLocalStateField('person', `${user.id}-${crypto.randomUUID()}`)
+  })
+}
+
 export interface DemoRoomSignature {
   Args: {
     /** The document: a kind, or `docs`. Its name on the relay starts with it. */
@@ -160,8 +170,8 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     }
   }
 
-  async #open(): Promise<void> {
-    const load = ++this.#load
+  /** Takes the documents of before off the page, and reads the room and the engine of the hash. */
+  #reset(): string | null {
     this.#link?.stop()
     this.#link = null
     this.panes = null
@@ -173,14 +183,26 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     this.room = room
     this.engine = engine && this.engines.includes(engine) ? engine : (this.engines[0] ?? 'yjs')
     this.mode = room ? 'connecting' : 'page'
+    return room
+  }
+
+  /** Connects the two documents through the relay. Null when it cannot be reached. */
+  #connect(room: string, left: DocHandle, right: DocHandle): Promise<PaneLink | null> {
+    return (this.args.connect ?? connectRoom)(
+      relayUrl(this.location.search),
+      roomName(room),
+      `${this.args.kind}-${this.engine}`,
+      left,
+      right,
+    )
+  }
+
+  async #open(): Promise<void> {
+    const load = ++this.#load
+    const room = this.#reset()
     const left = await createHandle(this.engine)
     const right = await createHandle(this.engine)
-    PEOPLE.forEach((user, index) => {
-      const awareness = [left, right][index]?.awareness
-      awareness?.setLocalStateField('user', user)
-      // The relay replaces the id of `user`. A poll keeps the vote and the creator with this one.
-      awareness?.setLocalStateField('person', `${user.id}-${crypto.randomUUID()}`)
-    })
+    introduce([left, right])
     const stale = () => load !== this.#load || isDestroying(this)
     /** A newer open or the destructor won: this open stops what it started. */
     const drop = (started: PaneLink | null) => {
@@ -190,36 +212,23 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     }
     if (stale()) return drop(null)
 
-    let link = room
-      ? await (this.args.connect ?? connectRoom)(
-          relayUrl(this.location.search),
-          roomName(room),
-          `${this.args.kind}-${this.engine}`,
-          left,
-          right,
-        )
-      : null
+    let link = room ? await this.#connect(room, left, right) : null
     if (stale()) return drop(link)
+    let mode: Mode = room ? 'fallback' : 'page'
+    // The first person in the room writes the sample. A second person gets it from the relay.
+    if (!hasSample(left)) this.args.seed(left)
     if (link) {
-      // The first person in the room writes the sample. A second person gets it from the relay.
-      if (!hasSample(left)) this.args.seed(left)
       const synced = await whenSample(right, this.args.syncTimeout)
       if (stale()) return drop(link)
-      // A pane opens its document only after the sample is there. Without it, use the page.
-      if (synced) {
-        this.mode = 'relay'
-      } else {
-        link.stop()
-        link = null
-        this.mode = 'unsynced'
-      }
+      mode = synced ? 'relay' : 'unsynced'
     }
-    if (!link) {
-      if (!hasSample(left)) this.args.seed(left)
-      link = linkInPage(left, right)
-      if (this.mode !== 'unsynced') this.mode = room ? 'fallback' : 'page'
+    // A pane opens its document only after the sample is there. Without it, use the page.
+    if (mode === 'unsynced') {
+      link?.stop()
+      link = null
     }
-    this.#link = link
+    this.mode = mode
+    this.#link = link ?? linkInPage(left, right)
     this.#handles.replace([left, right])
     this.panes = { left, right }
   }
