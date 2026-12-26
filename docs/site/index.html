@@ -434,9 +434,9 @@
       </div>
 
       <main id="main">
-        <section class="px scn" id="live">
+        <section id="live" class="px scn">
           <h2>
-            A live meeting<a aria-label="Link to “A live meeting”" class="section-link" href="#live"
+            A live meeting<a class="section-link" href="#live" aria-label="Link to “A live meeting”"
               >#</a
             >
           </h2>
@@ -447,14 +447,14 @@
           </p>
           <div class="demo-frame">
             <iframe
-              data-site-demo
-              loading="lazy"
               src="guide/#demo=showcase"
               title="The live demo: a meeting of Ana and Ben, where Ben presents a board"
+              loading="lazy"
+              data-site-demo
             ></iframe>
           </div>
         </section>
-        <section aria-label="Inlay in four numbers" class="px scn" id="facts">
+        <section id="facts" class="px scn" aria-label="Inlay in four numbers">
           <dl class="facts g4">
             <div>
               <dt>10 kinds</dt>
@@ -474,12 +474,12 @@
             </div>
           </dl>
         </section>
-        <section class="px scn" id="office">
+        <section id="office" class="px scn">
           <h2>
             An office suite on one engine<a
-              aria-label="Link to “An office suite on one engine”"
               class="section-link"
               href="#office"
+              aria-label="Link to “An office suite on one engine”"
               >#</a
             >
           </h2>
@@ -492,15 +492,15 @@
           </p>
           <ul class="office">
             <li>
-              <article data-app="docs" id="office-docs">
+              <article id="office-docs" data-app="docs">
                 <div class="shot">
                   <img
+                    src="images/office/docs-dark.png"
                     alt="The Docs demo: the windows of Ana and Ben on one document, with the caret of Ana in the window of Ben"
-                    decoding="async"
+                    width="1248"
                     height="546"
                     loading="lazy"
-                    src="images/office/docs-dark.png"
-                    width="1248"
+                    decoding="async"
                   />
                 </div>
 
@@ -518,15 +518,15 @@
               </article>
             </li>
             <li>
-              <article data-app="sheets" id="office-sheets">
+              <article id="office-sheets" data-app="sheets">
                 <div class="shot">
                   <img
+                    src="images/office/sheets-dark.png"
                     alt="The Sheets demo: the windows of Ana and Ben on one budget, with the cell that Ben selects in the window of Ana"
-                    decoding="async"
+                    width="1248"
                     height="528"
                     loading="lazy"
-                    src="images/office/sheets-dark.png"
-                    width="1248"
+                    decoding="async"
                   />
                 </div>
 
@@ -544,15 +544,15 @@
               </article>
             </li>
             <li>
-              <article data-app="slides" id="office-slides">
+              <article id="office-slides" data-app="slides">
                 <div class="shot">
                   <img
+                    src="images/office/slides-dark.png"
                     alt="The Slides demo: the windows of Ana and Ben on one deck, with the caret of Ana on the first slide in the window of Ben"
-                    decoding="async"
+                    width="1248"
                     height="546"
                     loading="lazy"
-                    src="images/office/slides-dark.png"
-                    width="1248"
+                    decoding="async"
                   />
                 </div>
 
@@ -570,15 +570,15 @@
               </article>
             </li>
             <li>
-              <article data-app="board" id="office-board">
+              <article id="office-board" data-app="board">
                 <div class="shot">
                   <img
+                    src="images/office/board-dark.png"
                     alt="The Board demo: the windows of Ana and Ben on one board, with the card that Ana selects in the window of Ben"
-                    decoding="async"
+                    width="1248"
                     height="528"
                     loading="lazy"
-                    src="images/office/board-dark.png"
-                    width="1248"
+                    decoding="async"
                   />
                 </div>
 
@@ -596,15 +596,15 @@
               </article>
             </li>
             <li>
-              <article data-app="whiteboard" id="office-whiteboard">
+              <article id="office-whiteboard" data-app="whiteboard">
                 <div class="shot">
                   <img
+                    src="images/office/whiteboard-dark.png"
                     alt="The Whiteboard demo: the windows of Ana and Ben on one whiteboard, with the cursor of Ana in the window of Ben"
-                    decoding="async"
+                    width="1264"
                     height="624"
                     loading="lazy"
-                    src="images/office/whiteboard-dark.png"
-                    width="1264"
+                    decoding="async"
                   />
                 </div>
 
@@ -623,12 +623,12 @@
             </li>
           </ul>
         </section>
-        <section class="px scn" id="meetings">
+        <section id="meetings" class="px scn">
           <h2>
             Meetings next to the documents<a
-              aria-label="Link to “Meetings next to the documents”"
               class="section-link"
               href="#meetings"
+              aria-label="Link to “Meetings next to the documents”"
               >#</a
             >
           </h2>
@@ -677,12 +677,12 @@
             <a href="guide/kinds/meeting-components.md">meeting components</a> in the guide.
           </p>
         </section>
-        <section class="px scn" id="kinds">
+        <section id="kinds" class="px scn">
           <h2>
             Each demo is live on this page<a
-              aria-label="Link to “Each demo is live on this page”"
               class="section-link"
               href="#kinds"
+              aria-label="Link to “Each demo is live on this page”"
               >#</a
             >
           </h2>
@@ -695,102 +695,102 @@
           <ul aria-label="Demos" class="demo-picker">
             <li>
               <a
-                aria-current="true"
-                data-demo="docs"
-                data-library="Tiptap"
                 href="guide/#demo=docs"
                 target="inlay-demos"
+                data-demo="docs"
+                data-library="Tiptap"
+                aria-current="true"
                 >Docs</a
               >
             </li>
             <li>
               <a
-                data-demo="meeting"
-                data-library="Dovetail"
                 href="guide/#demo=meeting"
                 target="inlay-demos"
+                data-demo="meeting"
+                data-library="Dovetail"
                 >Meeting</a
               >
             </li>
             <li>
               <a
-                data-demo="sheet"
-                data-library="Lattice"
                 href="guide/#demo=sheet"
                 target="inlay-demos"
+                data-demo="sheet"
+                data-library="Lattice"
                 >Sheet</a
               >
             </li>
             <li>
               <a
-                data-demo="slides"
-                data-library="Joinery"
                 href="guide/#demo=slides"
                 target="inlay-demos"
+                data-demo="slides"
+                data-library="Joinery"
                 >Slides</a
               >
             </li>
             <li>
               <a
-                data-demo="board"
-                data-library="Lattice"
                 href="guide/#demo=board"
                 target="inlay-demos"
+                data-demo="board"
+                data-library="Lattice"
                 >Board</a
               >
             </li>
             <li>
               <a
-                data-demo="outline"
-                data-library="Joinery"
                 href="guide/#demo=outline"
                 target="inlay-demos"
+                data-demo="outline"
+                data-library="Joinery"
                 >Outline</a
               >
             </li>
             <li>
               <a
-                data-demo="code"
-                data-library="CodeMirror"
                 href="guide/#demo=code"
                 target="inlay-demos"
+                data-demo="code"
+                data-library="CodeMirror"
                 >Code</a
               >
             </li>
             <li>
               <a
-                data-demo="whiteboard"
-                data-library="Spline"
                 href="guide/#demo=whiteboard"
                 target="inlay-demos"
+                data-demo="whiteboard"
+                data-library="Spline"
                 >Whiteboard</a
               >
             </li>
             <li>
-              <a data-demo="map" data-library="Meridian" href="guide/#demo=map" target="inlay-demos"
+              <a href="guide/#demo=map" target="inlay-demos" data-demo="map" data-library="Meridian"
                 >Map</a
               >
             </li>
             <li>
               <a
-                data-demo="poll"
-                data-library="Joinery"
                 href="guide/#demo=poll"
                 target="inlay-demos"
+                data-demo="poll"
+                data-library="Joinery"
                 >Poll</a
               >
             </li>
             <li>
               <a
-                data-demo="form"
-                data-library="Formwright"
                 href="guide/#demo=form"
                 target="inlay-demos"
+                data-demo="form"
+                data-library="Formwright"
                 >Form</a
               >
             </li>
           </ul>
-          <div aria-live="polite" class="demo-notes">
+          <div class="demo-notes" aria-live="polite">
             <p data-demo-note="docs">
               <strong>Docs</strong>
               <span class="lib">Tiptap</span>
@@ -873,12 +873,12 @@
           </div>
           <div class="demos-frame">
             <iframe
-              allow="camera; microphone; display-capture"
-              data-site-demos
-              loading="lazy"
               name="inlay-demos"
               src="guide/#demo=docs"
               title="The live demo that you chose: the windows of Ana and Ben on one document"
+              loading="lazy"
+              allow="camera; microphone; display-capture"
+              data-site-demos
             ></iframe>
           </div>
           <p>
@@ -913,12 +913,12 @@ Created app/inlay/components/inlay/presence-ring.gts</code></pre>
             </div>
           </div>
         </section>
-        <section class="px scn" id="how-it-works">
+        <section id="how-it-works" class="px scn">
           <h2>
             How a document syncs<a
-              aria-label="Link to “How a document syncs”"
               class="section-link"
               href="#how-it-works"
+              aria-label="Link to “How a document syncs”"
               >#</a
             >
           </h2>
@@ -994,9 +994,9 @@ Created app/inlay/components/inlay/presence-ring.gts</code></pre>
             </table>
           </div>
         </section>
-        <section class="px scn" id="booking">
+        <section id="booking" class="px scn">
           <h2>
-            Booking<a aria-label="Link to “Booking”" class="section-link" href="#booking">#</a>
+            Booking<a class="section-link" href="#booking" aria-label="Link to “Booking”">#</a>
           </h2>
           <p class="sub">
             <code>@inlay-ts/booking</code> is a module that a host app adds. It is not an app. A
@@ -1042,9 +1042,9 @@ Created app/inlay/components/inlay/presence-ring.gts</code></pre>
             second module.
           </p>
         </section>
-        <section class="px scn" id="storage">
+        <section id="storage" class="px scn">
           <h2>
-            Storage<a aria-label="Link to “Storage”" class="section-link" href="#storage">#</a>
+            Storage<a class="section-link" href="#storage" aria-label="Link to “Storage”">#</a>
           </h2>
           <p class="sub">
             <code>@inlay-ts/storage</code> keeps the documents of a host app. Each document has an
@@ -1067,11 +1067,11 @@ Created app/inlay/components/inlay/presence-ring.gts</code></pre>
           <h3 class="label-above">Try it: save a whiteboard, then restore an old version</h3>
           <div class="storage-demo">
             <iframe
-              data-site-demo
-              data-site-fit
-              loading="lazy"
               src="guide/#demo=versions"
               title="The versions demo: a whiteboard, and its versions in @inlay-ts/storage"
+              loading="lazy"
+              data-site-demo
+              data-site-fit
             ></iframe>
           </div>
           <p class="storage-demo-caption">
@@ -1119,9 +1119,9 @@ Created app/inlay/components/inlay/presence-ring.gts</code></pre>
             <a href="guide/storage/targets.md">the targets</a>.
           </p>
         </section>
-        <section class="px scn" id="install">
+        <section id="install" class="px scn">
           <h2>
-            Install<a aria-label="Link to “Install”" class="section-link" href="#install">#</a>
+            Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a>
           </h2>
           <p class="sub">
             Add the core and the Ember components to an Ember app that uses Dovetail. Add the
@@ -1200,12 +1200,12 @@ cards.<i class="f">add</i>({ id: <i class="t">'c1'</i>, title: <i class="t">'Wri
             its first version comes to npm with the next release of Inlay.
           </p>
         </section>
-        <section class="px scn" id="workbench">
+        <section id="workbench" class="px scn">
           <h2>
             The Workbench tools in Inlay<a
-              aria-label="Link to “The Workbench tools in Inlay”"
               class="section-link"
               href="#workbench"
+              aria-label="Link to “The Workbench tools in Inlay”"
               >#</a
             >
           </h2>
@@ -1225,10 +1225,10 @@ cards.<i class="f">add</i>({ id: <i class="t">'c1'</i>, title: <i class="t">'Wri
               <li>
                 <a href="https://ember-workbench.dev/dovetail/"
                   ><img
-                    alt=""
-                    height="40"
                     src="https://ember-workbench.dev/images/logos/dovetail.svg"
+                    alt=""
                     width="40"
+                    height="40"
                   />
                   <div>
                     <h3>Dovetail</h3>
@@ -1239,10 +1239,10 @@ cards.<i class="f">add</i>({ id: <i class="t">'c1'</i>, title: <i class="t">'Wri
               <li>
                 <a href="https://ember-workbench.dev/lattice/"
                   ><img
-                    alt=""
-                    height="40"
                     src="https://ember-workbench.dev/images/logos/ember-lattice.svg"
+                    alt=""
                     width="40"
+                    height="40"
                   />
                   <div>
                     <h3>Lattice</h3>
@@ -1253,10 +1253,10 @@ cards.<i class="f">add</i>({ id: <i class="t">'c1'</i>, title: <i class="t">'Wri
               <li>
                 <a href="https://ember-workbench.dev/spline/"
                   ><img
-                    alt=""
-                    height="40"
                     src="https://ember-workbench.dev/images/logos/spline.svg"
+                    alt=""
                     width="40"
+                    height="40"
                   />
                   <div>
                     <h3>Spline</h3>
@@ -1267,10 +1267,10 @@ cards.<i class="f">add</i>({ id: <i class="t">'c1'</i>, title: <i class="t">'Wri
               <li>
                 <a href="https://ember-workbench.dev/joinery/"
                   ><img
-                    alt=""
-                    height="40"
                     src="https://ember-workbench.dev/images/logos/ember-joinery.svg"
+                    alt=""
                     width="40"
+                    height="40"
                   />
                   <div>
                     <h3>Joinery</h3>

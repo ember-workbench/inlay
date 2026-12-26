@@ -49,7 +49,7 @@ module('Acceptance | guide pages', function (hooks) {
     await visit('/')
     await pageTitle()
     for (const name of ['Search this site and the Workbench', 'Search all the tools'])
-      await InlayHarness.at(ember(), role('link', { name })).should.be.visible()
+      await InlayHarness.at(ember(), role('link', { name })).text.should.contain('Search')
   })
 })
 

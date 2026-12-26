@@ -177,6 +177,11 @@ html {
   }
 }
 
+/* The light scheme, which the tests audit: workbench-guide.css sets a light text on the links. */
+:root.light .guide-sidebar a:not(.active, :hover) {
+  color: var(--g-fg);
+}
+
 /* ---- prose --------------------------------------------------------------------------- */
 
 .guide-prose {
@@ -227,6 +232,7 @@ html {
   border-radius: 5px;
   background: var(--g-accent-soft);
   font: 0.88em var(--g-mono);
+  overflow-wrap: anywhere;
 }
 
 .guide-prose pre:not(.example pre) {
