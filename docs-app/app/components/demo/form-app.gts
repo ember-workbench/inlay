@@ -2,7 +2,7 @@
 // their own: "Fill in" or "Edit questions". An answer goes to the document at each key.
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
-import { registerDestructor } from '@ember/destroyable'
+import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
@@ -108,9 +108,25 @@ export class FormPane extends Component<FormPaneSignature> implements QuestionAc
   answer = (question: Question, answer: Answer | undefined) =>
     this.form.setAnswer(question.id, answer)
 
-  enter = (question: Question) => setSelection(this.args.handle.awareness, { field: question.id })
+  /** The question that has the focus of this person. */
+  #here: string | null = null
 
-  leave = () => setSelection(this.args.handle.awareness, null)
+  enter = (question: Question) => this.#goTo(question.id)
+  leave = () => this.#goTo(null)
+
+  /**
+   * Tells the others which question this person is in. The browser says that the focus left also
+   * when a field with the focus goes away in a render, for example when an other person deletes its
+   * question. The presence must not change in a render, so the write waits for the end of it, and
+   * the last place wins.
+   */
+  #goTo(field: string | null): void {
+    this.#here = field
+    void Promise.resolve().then(() => {
+      if (isDestroying(this)) return
+      setSelection(this.args.handle.awareness, this.#here === null ? null : { field: this.#here })
+    })
+  }
 
   setTitle = (event: Event) => (this.form.title = (event.target as HTMLInputElement).value)
 
