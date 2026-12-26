@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  contrast,
   createDoc,
   DEFAULT_LIVERY,
   KINDS,
   Meeting,
   MemoryMap,
   openDoc,
+  PERSON_COLOURS,
   REACTION_MS,
   REACTIONS,
   CHAT_LIMIT,
@@ -511,5 +513,54 @@ describe('a chat message about a document', () => {
       { ...base, id: 'm1', document: 'd-1' },
       { ...base, id: 'm2' },
     ])
+  })
+})
+
+describe('the colour of a person', () => {
+  it('is one of the palette, in the order in which the people join', () => {
+    const meeting = weekly()
+    expect(meeting.colourOf('ana')).toBeUndefined()
+    for (const user of ['joe', 'ana', 'ray']) meeting.join(user)
+    expect(['joe', 'ana', 'ray'].map(user => meeting.colourOf(user))).toEqual(
+      PERSON_COLOURS.slice(0, 3),
+    )
+  })
+
+  it('stays when the person joins again, and when a different person joins', () => {
+    const meeting = weekly()
+    let changes = 0
+    meeting.onChange(() => changes++)
+    meeting.join('joe')
+    meeting.join('ana')
+    const before = meeting.colourOf('joe')
+    meeting.join('joe')
+    meeting.join('ray')
+    expect(meeting.colourOf('joe')).toBe(before)
+    expect(changes).toBe(3)
+  })
+
+  it('is different for two people who joined at the same time, and the same on each client', () => {
+    const meeting = weekly()
+    meeting.join('joe')
+    // Two clients wrote the same turn before they saw each other.
+    meeting.peopleMap.set('ray', 1)
+    meeting.peopleMap.set('ana', 1)
+    expect(meeting.colourOf('ana')).toBe(PERSON_COLOURS[1])
+    expect(meeting.colourOf('ray')).toBe(PERSON_COLOURS[2])
+  })
+
+  it('starts again after the last one, and ignores a turn that is not a number', () => {
+    const meeting = weekly()
+    meeting.peopleMap.set('bad', 'first')
+    meeting.peopleMap.set('worse', -1)
+    expect(meeting.colourOf('bad')).toBeUndefined()
+    const users = Array.from({ length: PERSON_COLOURS.length + 1 }, (_, index) => `u${index}`)
+    for (const user of users) meeting.join(user)
+    expect(meeting.colourOf(users.at(-1)!)).toBe(PERSON_COLOURS[0])
+  })
+
+  it('has 4.5:1 or more with white text, for each colour', () => {
+    for (const colour of PERSON_COLOURS)
+      expect(contrast('#ffffff', colour), colour).toBeGreaterThanOrEqual(4.5)
   })
 })

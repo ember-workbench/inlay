@@ -6,6 +6,7 @@ import type { Call } from '@dovetail-ts/call'
 import { Connection, PresenceRoom } from '@dovetail-ts/core'
 import type { PresenceUser } from '@dovetail-ts/core'
 import { inPageServer } from '@dovetail-ts/server/browser'
+import type { PeerMedia } from '@inlay-ts/ember'
 import type { InPageServer } from '@dovetail-ts/server/browser'
 import { WebSocketTransport } from '@dovetail-ts/transport-ws'
 
@@ -29,9 +30,21 @@ export interface PaneCall {
   nameOf(peer: string): string
   /** The id of the user of a peer of the call, from the presence of the room. */
   userOf(peer: string): string | undefined
+  /** What a peer says about the camera and the microphone, from the presence of the room. */
+  mediaOf(peer: string): PeerMedia | undefined
+  /** Tells the other people if the camera and the microphone of this person are on. */
+  tell(media: Required<PeerMedia>): void
   /** The id of the user of each other person in the room of the call, from the presence. */
   users(): string[]
   stop(): void
+}
+
+/** The media that a peer sent. A remote value is not trusted: only `true` and `false` count. */
+export function readMedia(value: unknown): PeerMedia | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const fields = value as Record<string, unknown>
+  const flag = (field: unknown) => (typeof field === 'boolean' ? field : undefined)
+  return { camera: flag(fields['camera']), microphone: flag(fields['microphone']) }
 }
 
 /** Starts the connection and the presence of a pane in `place`. Call `call.join()` after it. */
@@ -56,8 +69,16 @@ export function paneCall(place: CallPlace, user: PresenceUser): PaneCall {
         ? fields.peer === peer
         : false
     })
+  let told = ''
   return {
     call,
+    mediaOf: peer => readMedia(peerOf(peer)?.extra['media']),
+    tell: ({ camera, microphone }) => {
+      const key = `${camera} ${microphone}`
+      if (key === told) return
+      told = key
+      presence.set({ media: { camera, microphone } })
+    },
     nameOf: peer => peerOf(peer)?.user.name ?? peer,
     userOf: peer => {
       const person = peerOf(peer)?.extra['person']

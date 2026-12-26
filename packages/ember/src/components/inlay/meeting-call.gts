@@ -115,11 +115,18 @@ export interface MeetingCallSignature {
      */
     fill?: boolean | undefined
     /**
-     * The colour of the initials of an other person, for example the colour of the user in the
-     * presence of the document. Without one, the person gets a colour of `AVATAR_COLOURS` in the
-     * order of the call. The user has the accent of the livery.
+     * The colour of the initials of a person, for example `Meeting.colourOf`. The id is `local`
+     * for the user, else the peer id. Without one, an other person gets a colour of
+     * `AVATAR_COLOURS` in the order of the call, and the user has the accent of the livery.
      */
     colourOf?: ((id: string) => string | undefined) | undefined
+    /**
+     * What an other person says about their camera and their microphone. A received track never
+     * says that it is off, so a camera that is off is a black picture. With this, the tile of the
+     * person has the initials, and the caption has the mark of a microphone that is off. Without
+     * it, or for a person who says nothing, the view shows the track.
+     */
+    mediaOf?: ((peer: string) => PeerMedia | undefined) | undefined
     /**
      * The layout: `grid` (the default) or `speaker`. The view follows each change of it. The
      * layout control of the person wins until the next change.
@@ -221,6 +228,12 @@ export interface MeetingCallControls {
   toggleShare: () => void
   toggleSpeakerView: () => void
   leave: () => void
+}
+
+/** What a person sends about their devices. `false`: off, or not there. */
+export interface PeerMedia {
+  camera?: boolean | undefined
+  microphone?: boolean | undefined
 }
 
 /** A mark of a host on a tile. The symbol is decoration: a screen reader says the label. */
@@ -1181,7 +1194,8 @@ export default class MeetingCall
   /** The tiles of the call that the user sees: not the own tile while it is hidden. */
   get #shown(): CallTile[] {
     void this.changes
-    const tiles = callTiles(this.args.call, { name: this.args.name, nameOf: this.args.nameOf })
+    const { call, name, nameOf, mediaOf } = this.args
+    const tiles = callTiles(call, { name, nameOf, mediaOf })
     return this.selfHidden ? tiles.filter(tile => !tile.local) : tiles
   }
 
@@ -1530,15 +1544,13 @@ export default class MeetingCall
     return this.args.fill && !this.speakerView ? PRESENTING_FILL_TILE_STYLE : PRESENTING_TILE_STYLE
   }
 
-  /** The colour of the initials of `tile`: the accent for the user, else a colour of the person. */
+  /** The colour of the initials of `tile`: of the host app, else the accent or a colour in order. */
   #avatar(tile: CallTile, tiles: readonly CallTile[]): SafeString {
-    if (tile.local) return INITIALS_STYLE
-    const index = tiles.filter(other => !other.local).findIndex(other => other.id === tile.id)
     const own = this.args.colourOf?.(tile.id)
-    const colour =
-      own !== undefined && COLOUR.test(own)
-        ? own
-        : AVATAR_COLOURS[Math.max(0, index) % AVATAR_COLOURS.length]
+    const given = own !== undefined && COLOUR.test(own) ? own : undefined
+    if (tile.local && given === undefined) return INITIALS_STYLE
+    const index = tiles.filter(other => !other.local).findIndex(other => other.id === tile.id)
+    const colour = given ?? AVATAR_COLOURS[Math.max(0, index) % AVATAR_COLOURS.length]
     return htmlSafe(`${AVATAR_BASE}; background: ${colour}; color: #ffffff`)
   }
 
@@ -1574,7 +1586,7 @@ export default class MeetingCall
   #tileMuted(tile: CallTile): boolean {
     const call = this.args.call
     if (tile.local) return call.local('audio') !== undefined && call.muted('audio')
-    return tile.audio?.enabled === false
+    return tile.audio?.enabled === false || this.args.mediaOf?.(tile.id)?.microphone === false
   }
 
   /** 'reconnecting' while the link to the peer of the tile is down. */

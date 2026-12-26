@@ -52,6 +52,7 @@ export type {
 export type {
   MeetingCallControls,
   MeetingCallMark,
+  PeerMedia,
   MeetingCallSignature,
 } from './components/inlay/meeting-call.gts'
 export { default as MeetingPanel } from './components/inlay/meeting-panel.gts'
