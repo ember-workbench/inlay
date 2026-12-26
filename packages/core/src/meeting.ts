@@ -551,6 +551,17 @@ export class Meeting {
     this.infoMap.set('began', at, origin)
   }
 
+  /** The time at which the room of the meeting opened, or undefined for a meeting of before. */
+  openedAt(): number | undefined {
+    const at = this.infoMap.get('opened')
+    return typeof at === 'number' && Number.isFinite(at) ? at : undefined
+  }
+
+  /** The person who makes the room writes the time `at` at which it opened. */
+  markOpened(at: number, origin?: unknown): void {
+    this.infoMap.set('opened', at, origin)
+  }
+
   // Roles: the key is the user id.
 
   roles(): { user: string; role: MeetingRole }[] {

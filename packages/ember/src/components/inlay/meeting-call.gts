@@ -193,8 +193,33 @@ export interface MeetingCallSignature {
   Blocks: {
     /** The controls of the host, in place of the standard controls. */
     controls?: [controls: MeetingCallControls]
+    /** The look of one notice of the call, in place of the standard one. Each notice gets it. */
+    notice?: [notice: MeetingCallNotice]
   }
   Element: HTMLElement
+}
+
+/** What a notice of the call is about. `transcribing` says that the words go into the transcript. */
+export type MeetingCallNoticeKind =
+  | 'joining'
+  | 'reconnecting'
+  | 'left'
+  | 'full'
+  | 'share'
+  | 'device'
+  | 'effect'
+  | 'transcript'
+  | 'transcribing'
+
+/** What the `notice` block gets: one notice of the call. */
+export interface MeetingCallNotice {
+  readonly kind: MeetingCallNoticeKind
+  /** The text of the notice, from `@texts`. */
+  readonly text: string
+  /** True for a fault: the element needs the role `alert`. Else the role is `status`. */
+  readonly alert: boolean
+  /** Tries again, for a notice that has a second try. */
+  readonly retry: (() => void) | undefined
 }
 
 /** What the `controls` block gets: the state of each control, and what changes it. */
@@ -1499,29 +1524,59 @@ export default class MeetingCall
     return this.args.devices?.getDisplayMedia !== undefined
   }
 
+  /** What the message is about, or undefined with no message. */
+  get messageKind(): Exclude<MeetingCallNoticeKind, 'transcribing'> | undefined {
+    const { status } = this
+    if (status === 'lobby') return 'joining'
+    if (status !== 'connected') return status
+    if (this.shareFailed) return 'share'
+    if (this.deviceFailed) return 'device'
+    if (this.effectFailed) return 'effect'
+    return this.transcriptFailed ? 'transcript' : undefined
+  }
+
   get message(): string | null {
-    switch (this.status) {
-      case 'full':
-        return this.texts.full
-      case 'lobby':
+    const { texts } = this
+    switch (this.messageKind) {
       case 'joining':
-        return this.texts.joining
+        return texts.joining
       case 'reconnecting':
-        return this.texts.reconnecting
+        return texts.reconnecting
       case 'left':
-        return this.texts.left
+        return texts.left
+      case 'full':
+        return texts.full
+      case 'share':
+        return texts.shareFailed
+      case 'device':
+        return texts.deviceFailed
+      case 'effect':
+        return texts.effectFailed
+      case 'transcript':
+        return texts.transcriptFailed
       default:
-        if (this.shareFailed) return this.texts.shareFailed
-        if (this.deviceFailed) return this.texts.deviceFailed
-        if (this.effectFailed) return this.texts.effectFailed
-        return this.transcriptFailed ? this.texts.transcriptFailed : null
+        return null
     }
   }
 
   get messageIsAlert(): boolean {
-    const failed =
-      this.shareFailed || this.deviceFailed || this.effectFailed || this.transcriptFailed
-    return this.status === 'full' || (this.status === 'connected' && failed)
+    return this.status === 'full' || this.status === 'connected'
+  }
+
+  /** The message and the note of the transcript, for the `notice` block. */
+  get notices(): MeetingCallNotice[] {
+    const { messageKind: kind, message, transcribingText } = this
+    const notices: MeetingCallNotice[] = []
+    if (kind && message)
+      notices.push({
+        kind,
+        text: message,
+        alert: this.messageIsAlert,
+        retry: kind === 'effect' ? this.retryEffect : undefined,
+      })
+    if (transcribingText)
+      notices.push({ kind: 'transcribing', text: transcribingText, alert: false, retry: undefined })
+    return notices
   }
 
   /** The text that tells the user that the words go into the transcript, or undefined. */
@@ -2269,30 +2324,36 @@ export default class MeetingCall
       ...attributes
     >
       <style>{{TILE_CSS}}{{MENU_CSS}}</style>
-      {{#if this.message}}
-        {{#if this.messageIsAlert}}
-          <Alert role='alert' data-test-inlay-meeting-message as |a|>
-            <a.Description>{{this.message}}</a.Description>
-          </Alert>
-          {{#if this.effectFailed}}
-            <Button
-              @size='sm'
-              @variant='outline'
-              style='justify-self: start'
-              data-test-inlay-meeting-effect-retry
-              {{on 'click' this.retryEffect}}
-            >{{this.texts.tryAgain}}</Button>
-          {{/if}}
-        {{else}}
-          <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
-        {{/if}}
-      {{/if}}
-
       {{this.watchTranscription @transcription @user @meeting}}
-      {{#if this.transcribingText}}
-        <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
-          {{this.transcribingText}}
-        </p>
+      {{#if (has-block 'notice')}}
+        {{#each this.notices key='kind' as |notice|}}
+          {{yield notice to='notice'}}
+        {{/each}}
+      {{else}}
+        {{#if this.message}}
+          {{#if this.messageIsAlert}}
+            <Alert role='alert' data-test-inlay-meeting-message as |a|>
+              <a.Description>{{this.message}}</a.Description>
+            </Alert>
+            {{#if this.effectFailed}}
+              <Button
+                @size='sm'
+                @variant='outline'
+                style='justify-self: start'
+                data-test-inlay-meeting-effect-retry
+                {{on 'click' this.retryEffect}}
+              >{{this.texts.tryAgain}}</Button>
+            {{/if}}
+          {{else}}
+            <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
+          {{/if}}
+        {{/if}}
+
+        {{#if this.transcribingText}}
+          <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
+            {{this.transcribingText}}
+          </p>
+        {{/if}}
       {{/if}}
 
       {{#if this.muteRequest}}

@@ -25,7 +25,6 @@ import {
   AppShell,
   Badge,
   Button,
-  ButtonGroup,
   Empty,
   Icon,
   Input,
@@ -89,6 +88,7 @@ import {
   meetingTexts,
   openRoom,
   roomWhen,
+  startInstant,
 } from '@inlay-ts/ember'
 import type {
   DeviceMenuChoice,
@@ -135,7 +135,7 @@ import {
 import { MeetDevices, MeetMore } from './meet-devices.gts'
 import type { MoreRow } from './meet-devices.gts'
 import { ShareSheet } from './meet-share-sheet.gts'
-import { Trouble } from './meet-trouble.gts'
+import { CallNotice, RECONNECT, Trouble } from './meet-trouble.gts'
 import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
 import { PLUS } from './icons.ts'
@@ -151,6 +151,7 @@ import type { PresentRow, Staged } from './meet-present.gts'
 import { MeetDocument, MeetStart, kindIcon, kindTitle, meetKind } from './meet-document.gts'
 import { meetAgentUrl, MeetSetup, newInterview } from './meet-setup.gts'
 import type { MeetInterview } from './meet-setup.gts'
+import { Left, roomEnd, roomNote } from './meet-left.gts'
 import { meetTranscription } from './meet-transcription.ts'
 import type DemoLocationService from '../../services/demo-location.ts'
 import type DemoMediaService from '../../services/demo-media.ts'
@@ -215,6 +216,7 @@ const ICONS = {
     path('m9 10 3-3 3 3'),
     path('M12 13V7'),
   ],
+  page: [path('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'), path('M14 2v6h6')],
   look: [
     path('M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z'),
     ['circle', { cx: 12, cy: 12, r: 3 }],
@@ -326,7 +328,17 @@ const TRANSCRIPTION = meetTranscription(import.meta.env, window.location.search)
 const MORE_ID = 'meet-more-control'
 
 /** The texts of the call on this page. */
-const CALL_TEXTS = { hideSelf: 'Hide my picture', you: 'You', hostMark: 'host' }
+const CALL_TEXTS = {
+  hideSelf: 'Hide my picture',
+  you: 'You',
+  hostMark: 'host',
+  // Below "Your words go into the transcript": who reads them, and where the voice goes.
+  transcribingDevice: 'Everyone in the call can read it. The audio stays on this device.',
+  transcribingHost:
+    'Everyone in the call can read it. The audio goes to the server of the meeting.',
+  transcribingThirdParty:
+    'Everyone in the call can read it. The audio goes to a service outside the meeting.',
+}
 
 /** The icons of the More menu of a phone. */
 const MORE_ICONS = { present: ICONS.share, react: ICONS.react, devices: ICONS.devices }
@@ -420,6 +432,7 @@ interface Shown {
   handle: DocHandle
 }
 
+const not = (value: unknown) => !value
 const and = (a: unknown, b: unknown) => Boolean(a) && Boolean(b)
 
 /** What the page needs of the app shell: the room for the island while the app captures. */
@@ -444,6 +457,9 @@ function timeOf({ start, minutes, zone }: MeetingInfo): MeetingTime | undefined 
 
 /** The name of the page, and the name that a room of before 2026-12-26 has: the host named no brand. */
 const DEFAULT_BRANDS: readonly string[] = [DEFAULT_LIVERY.brand, 'Meetings']
+
+/** `1 card`, `5 cards`. */
+const counted = (count: number, thing: string) => `${count} ${thing}${count === 1 ? '' : 's'}`
 
 /** The title that a person gave to the meeting, or an empty text. */
 const ownTitle = ({ title }: MeetingInfo) => (title === PLAIN_TITLE ? '' : title)
@@ -580,6 +596,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #clocked = false
   /** The call started, and the page opened the first document of the meeting for it. */
   #started = false
+  /** The document that the person chose to open after the call. It shows when the call starts again. */
+  #asked: string | undefined
   #stopMeeting: (() => void) | undefined
   #stopCall: (() => void) | undefined
 
@@ -912,6 +930,72 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** The call ended by itself: the relay gave no call to this page. */
   get unavailable(): boolean {
     return this.m.matches(Page.Unavailable)
+  }
+
+  /** The name of the meeting that the person left. Empty for a room with no name of its own. */
+  get leftTitle(): string {
+    void this.meetingChanges
+    const info = this.meeting?.info()
+    return this.ready && this.hasLeft && info ? ownTitle(info).trim() : ''
+  }
+
+  /** The time at which the relay closes the room, or undefined when the page cannot know it. */
+  get closesAt(): number | undefined {
+    void this.meetingChanges
+    void this.changes
+    const { meeting } = this
+    const time = meeting && timeOf(meeting.info())
+    const start = time && startInstant(time)
+    // The relay learns the planned end with the short link of the room.
+    const planned = this.m.matches(ShareLink.Ready) && time && start !== undefined
+    return roomEnd(
+      {
+        opened: meeting?.openedAt(),
+        plannedEnd: planned ? start + time.minutes * 60_000 : undefined,
+      },
+      this.now,
+    )
+  }
+
+  /** The relay closed the room: nobody can join it again, and its documents are gone. */
+  get roomClosed(): boolean {
+    return this.closesAt !== undefined && this.now >= this.closesAt
+  }
+
+  /** The documents of the room that the person left, while the room is open. */
+  get leftDocuments(): MeetingDocument[] {
+    return this.unavailable || this.roomClosed ? [] : this.documents
+  }
+
+  get leftNote(): string {
+    return roomNote(this.closesAt, this.roomClosed)
+  }
+
+  /** What is in a document: the cards of a board, and the votes of a poll. */
+  sizeOf = ({ kind, doc: name }: MeetingDocument): string => {
+    void this.pollChanges
+    const doc = this.#docs.get(name)
+    if (!doc) return ''
+    if (kind === 'board') return counted(openDoc(doc.handle, 'board').entries().length, 'card')
+    if (kind === 'poll') return counted(new Poll(doc.handle).turnout([]).voted, 'vote')
+    return ''
+  }
+
+  /** The person joins the room again, and the workspace then shows this document. */
+  openAgain = (document: MeetingDocument) => {
+    this.#asked = document.id
+    this.m.joinAgain()
+  }
+
+  /** A host stops the transcript for each person. A different person has no such control. */
+  get stopTranscript(): (() => void) | undefined {
+    void this.meetingChanges
+    const { meeting, user } = this
+    return meeting?.isHost(user) ? () => meeting.setTranscribing(user, false) : undefined
+  }
+
+  get reconnecting(): boolean {
+    return this.ready && this.m.matches(Page.Reconnecting)
   }
 
   get isFull(): boolean {
@@ -1579,7 +1663,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.on(m.makeRoom, () => this.location.setHash(hashOf(newRoomId(), this.mode))),
       m.on(m.openMeeting, () => void this.#openRoom(this.#room)),
       m.on(m.joinCall, () => this.#joinCall()),
-      m.on(m.leaveCall, () => this.#leaveCall()),
+      m.on(m.leaveCall, () => {
+        this.#leaveCall()
+        // The screen after the call says how many cards a board has.
+        if (this.meeting) void this.#count(this.meeting, 'board')
+      }),
       m.on(m.setMicrophone, ({ muted }) => this.current?.call.mute('audio', muted === true)),
       m.on(m.setCamera, ({ off }) => {
         const controls = this.#callControls
@@ -1761,6 +1849,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const starts = !this.#started
     this.#started = true
     if (!first || m.onStage) return
+    const asked = starts && meeting.documents().find(({ id }) => id === this.#asked)
+    if (starts) this.#asked = undefined
+    if (asked) {
+      if (!m.matches(Mode.Workspace)) m.showWorkspace()
+      if (asked.id !== this.shownId) this.openDocument(asked)
+      return
+    }
     if (starts && this.setUpMeeting && !hasMode(this.location.hash)) m.showWorkspace()
     if (!m.matches(Document.None) || this.shown) return
     if (starts || m.matches(Mode.Workspace)) this.openDocument(first)
@@ -2105,9 +2200,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.#close()
     if (!room) return
     const load = this.#load
+    const opening = Date.now()
     const doc = await this.#open(MEETING_DOC)
     if (load !== this.#load || isDestroying(this)) return
     if (!doc) return this.m.meetingFailed()
+    // The first person in the room: the relay opened the room for this page.
+    const made = !hasSample(doc.handle)
     const { preset } = this.m
     if (!hasSample(doc.handle) && preset) {
       const written = await this.#writeSetup(doc.handle, preset)
@@ -2126,6 +2224,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       doc.handle.awareness.onChange(() => this.hereChanges++),
     ]
     this.#stopMeeting = () => stops.forEach(stop => stop())
+    if (made) meeting.markOpened(opening)
     this.m.meetingOpened()
     // A person who opens the room during a presentation is on the stage.
     this.#meetingChanged(meeting)
@@ -2137,9 +2236,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * Counts each poll of the meeting, also a poll that the person did not open: the tab shows the
    * count, and the poll knows who is in the call and did not vote.
    */
-  async #countPolls(meeting: Meeting): Promise<void> {
+  #countPolls(meeting: Meeting): Promise<void> {
+    return this.#count(meeting, 'poll')
+  }
+
+  /** Opens each document of `kind`, and tells the page when its content changes. */
+  async #count(meeting: Meeting, wanted: 'poll' | 'board'): Promise<void> {
     for (const { doc: name, kind } of meeting.documents()) {
-      if (kind !== 'poll' || this.#polls.has(name)) continue
+      if (kind !== wanted || this.#polls.has(name)) continue
       this.#polls.set(name, () => {})
       const doc = await this.#open(name)
       if (isDestroying(this) || this.meeting !== meeting) return
@@ -2148,7 +2252,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
         continue
       }
       const changed = () => this.pollChanges++
-      const stops = [new Poll(doc.handle).onChange(changed), doc.handle.awareness.onChange(changed)]
+      const stops =
+        wanted === 'poll'
+          ? [new Poll(doc.handle).onChange(changed), doc.handle.awareness.onChange(changed)]
+          : [doc.handle.map('records:board').onChange(changed)]
       this.#polls.set(name, () => stops.forEach(stop => stop()))
       changed()
     }
@@ -2215,9 +2322,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
             {{/if}}
             {{#if this.inCall}}
               <span class='meet-title' data-test-meet-title>{{this.meetingTitle}}</span>
-            {{else if (and this.ready this.meetingWhen)}}
+            {{else if (and this.ready (and this.meetingWhen (not this.hasLeft)))}}
               <span class='meet-title' data-test-meet-title>{{this.meetingTitle}}</span>
               <span class='meet-when' data-test-meet-when>{{this.meetingWhen}}</span>
+            {{else if this.leftTitle}}
+              <span class='meet-title' data-test-meet-title>{{this.leftTitle}}</span>
             {{/if}}
           </h1>
           {{#if this.ready}}
@@ -2297,18 +2406,25 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
           style={{this.roomStyle}}
         >
           {{#if this.ready}}
+            {{#if this.reconnecting}}
+              <Trouble
+                role='status'
+                data-test-meet-reconnecting
+                @icon={{RECONNECT}}
+                @title='Reconnecting'
+                @line='You can still read and type. It syncs when you are back.'
+              />
+            {{/if}}
             {{#if this.offline}}
-              <Alert role='status' data-test-meet-offline as |a|>
-                <a.Description>
-                  The relay did not give the meeting of this room. The call still works, but the
-                  chat and the workspace are locked.
-                  <Button
-                    @size='sm'
-                    @variant='outline'
-                    {{on 'click' (send this.m 'retryMeeting')}}
-                  >Retry</Button>
-                </a.Description>
-              </Alert>
+              <Trouble
+                role='status'
+                data-test-meet-offline
+                @icon={{ICONS.chat}}
+                @title='The chat and the documents did not open'
+                @line='The call still works.'
+              >
+                <Button @variant='outline' {{on 'click' (send this.m 'retryMeeting')}}>Try again</Button>
+              </Trouble>
             {{/if}}
             {{#if this.copyFailed}}
               <div class='meet-link'>
@@ -2317,22 +2433,30 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
               </div>
             {{/if}}
             {{#if this.muteAsked}}
-              <Alert role='alert' data-test-meet-mute-request as |a|>
-                <a.Description>
-                  A host asks you to mute.
-                  <Button @size='sm' {{on 'click' (send this.m 'acceptMuteRequest')}}>Mute now</Button>
-                  <Button
-                    @size='sm'
-                    @variant='outline'
-                    {{on 'click' (send this.m 'dismissMuteRequest')}}
-                  >Dismiss</Button>
-                </a.Description>
-              </Alert>
+              <Trouble
+                role='alert'
+                data-test-meet-mute-request
+                @icon={{ICONS.microphone}}
+                @title='A host asks you to mute'
+                @line='The others hear you until you do.'
+              >
+                <Button {{on 'click' (send this.m 'acceptMuteRequest')}}>Mute now</Button>
+                <Button
+                  @variant='outline'
+                  {{on 'click' (send this.m 'dismissMuteRequest')}}
+                >Dismiss</Button>
+              </Trouble>
             {{/if}}
             {{#if this.shareRefused}}
-              <Alert role='alert' data-test-meet-share-refused as |a|>
-                <a.Description>The screen share did not start.</a.Description>
-              </Alert>
+              <Trouble
+                role='alert'
+                data-test-meet-share-refused
+                @icon={{ICONS.share}}
+                @title='Your screen was not shared'
+                @line='The browser said no, or you closed its window.'
+              >
+                <Button @variant='outline' {{on 'click' this.presentScreen}}>Try again</Button>
+              </Trouble>
             {{/if}}
 
             {{#if (and this.inCall this.looksAround)}}
@@ -2576,6 +2700,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       @onDevice={{this.setDevice}}
                       @texts={{CALL_TEXTS}}
                     >
+                      <:notice as |notice|>
+                        <CallNotice @notice={{notice}} @onStop={{this.stopTranscript}} />
+                      </:notice>
                       <:controls as |controls|>
                         <div class='meet-controls' data-small={{if this.smallBar 'true'}}>
                           <span class='meet-clock' data-test-meet-clock>{{this.runTime}}</span>
@@ -2829,10 +2956,13 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                       />
                     {{else}}
                       {{#if this.documentFailed}}
-                        <Alert role='alert' as |a|>
-                          <a.Description>The relay did not give the document. A room has up to 16
-                            documents.</a.Description>
-                        </Alert>
+                        <Trouble
+                          role='alert'
+                          data-test-meet-document-failed
+                          @icon={{ICONS.page}}
+                          @title='The document did not open'
+                          @line='A room holds up to 16 documents.'
+                        />
                       {{/if}}
                       {{#if this.documents.length}}
                         <div class='meet-doc-bar'>
@@ -2964,24 +3094,18 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                 {{/if}}
 
                 {{#if this.hasLeft}}
-                  <Empty as |e|>
-                    <e.Header>
-                      {{#if this.unavailable}}
-                        <e.Title>The call is not available</e.Title>
-                        <e.Description>The relay gave no call to this page.</e.Description>
-                      {{else}}
-                        <e.Title>You left the meeting</e.Title>
-                        <e.Description>The camera and the microphone are off.</e.Description>
-                      {{/if}}
-                    </e.Header>
-                    <e.Content>
-                      <ButtonGroup aria-label='Next'>
-                        <Button {{on 'click' (send this.m 'joinAgain')}}>Join again</Button>
-                        <Button @variant='outline' {{on 'click' (send this.m 'startRoom')}}>Start a
-                          new room</Button>
-                      </ButtonGroup>
-                    </e.Content>
-                  </Empty>
+                  <Left
+                    @title={{this.leftTitle}}
+                    @people={{this.here}}
+                    @documents={{this.leftDocuments}}
+                    @countOf={{this.sizeOf}}
+                    @unavailable={{this.unavailable}}
+                    @closed={{this.roomClosed}}
+                    @note={{this.leftNote}}
+                    @onJoin={{send this.m 'joinAgain'}}
+                    @onOpen={{this.openAgain}}
+                    @onStart={{send this.m 'startRoom'}}
+                  />
                 {{/if}}
                 {{#if this.isFull}}
                   <Trouble
