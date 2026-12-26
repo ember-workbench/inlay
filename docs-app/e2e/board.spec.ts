@@ -339,7 +339,15 @@ test.describe('the board demo in the light scheme', () => {
   test('the lanes, the cards and the accent have the light colours', async ({ page }) => {
     const [ana] = await demo(page)
     // The guide is dark for each reader. The board has its light colours in a light page.
-    await page.locator('html').evaluate(root => root.setAttribute('data-scheme', 'light'))
+    // A lane goes to its new colour in a transition, so the test waits for the end of it.
+    await page.locator('html').evaluate(async root => {
+      root.setAttribute('data-scheme', 'light')
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const ends = document
+        .getAnimations()
+        .filter(one => Number.isFinite(one.effect?.getComputedTiming().endTime))
+      await Promise.allSettled(ends.map(one => one.finished))
+    })
     await expect(page.locator('html')).not.toHaveClass(/dark/)
     const item = card(ana, 'Ship the demos').locator('[data-test-inlay-board-card]')
     // The design: each colour is a token of Joinery, as the page around the board.

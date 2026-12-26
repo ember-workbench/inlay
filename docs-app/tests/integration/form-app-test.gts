@@ -123,6 +123,32 @@ module('Integration | the Form app', function (hooks) {
     await appOf('Ben').questions.should.contain('How many of us?')
   })
 
+  test('a question that goes away under the focus of a person takes the person out of it', async function (assert) {
+    const merge = await renderOffline()
+    const form = document.querySelector('[aria-label="Form app of Ben"]')
+    const input = form?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])')
+    if (!form || !input) throw new Error('The form of Ben has no text field.')
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await settled()
+    await appOf('Ana').people.should.deep.equal(['Ben'])
+    // A browser sends "focusout" when a field with the focus leaves the page, thus in the render.
+    // A page of the tests does not always have the focus, so the test sends the event at that time.
+    for (let one = input.parentElement; one && form.contains(one); one = one.parentElement) {
+      const parent = one
+      parent.removeChild = <T extends Node>(child: T): T => {
+        if (child.contains(input))
+          input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+        return Node.prototype.removeChild.call(parent, child) as T
+      }
+    }
+    await appOf('Ana').mode('Edit questions')
+    await appOf('Ana').press('Delete question 1')
+    await merge()
+    assert.false(input.isConnected, 'the question is gone')
+    await appOf('Ana').mode('Fill in')
+    await appOf('Ana').people.should.deep.equal([])
+  })
+
   test('a person in a question shows with the first name in the form of the other person', async function () {
     await renderOffline()
     await appOf('Ben').people.should.deep.equal([])
