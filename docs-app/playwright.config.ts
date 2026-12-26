@@ -43,7 +43,12 @@ export default defineConfig({
     launchOptions: {
       ...(chrome ? { executablePath: chrome } : {}),
       // A fake camera and a fake microphone, and no question about them.
-      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+      args: [
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+        // No test asks the real map service. e2e/map-service.ts answers for it.
+        '--host-resolver-rules=MAP tiles.openfreemap.org ~NOTFOUND',
+      ],
     },
   },
   webServer: [

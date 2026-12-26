@@ -3,6 +3,12 @@
 // page has two panes on one document, so one browser shows two people.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { CREDIT, answerForMapService } from './map-service'
+
+let styles: string[] = []
+test.beforeEach(async ({ context }) => {
+  styles = await answerForMapService(context)
+})
 
 const pane = (page: Page, name: string) => page.getByRole('group', { name: `Pane of ${name}` })
 const box = async (locator: Locator) => {
@@ -114,6 +120,45 @@ test.describe('the map', () => {
     expect(tools.y + tools.height).toBeLessThanOrEqual(canvas.y + 1)
     expect(list.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1)
     expect(Math.round(list.width)).toBe(280)
+  })
+
+  test('the streets have the dark style, and the credit of the data shows', async ({ page }) => {
+    const [ana] = await map(page)
+    await expect.poll(() => [...new Set(styles)]).toEqual(['/styles/dark'])
+    const credit = ana.locator('.maplibregl-ctrl-attrib')
+    await expect(credit).toContainText(CREDIT)
+    // Nothing covers it, also not the zoom.
+    await credit.getByText(CREDIT).click({ trial: true })
+    await page.screenshot({ path: test.info().outputPath('map.png') })
+  })
+
+  test('a new scheme of the page changes the streets, and keeps the camera and the features', async ({
+    page,
+  }) => {
+    const [ana] = await map(page)
+    const camera = () => ana.locator('[data-test-inlay-map]').getAttribute('data-camera')
+    await page.getByRole('button', { name: 'Full screen' }).click()
+    await row(ana, 'Lunch').click()
+    await expect.poll(async () => (await camera()) ?? '').toContain('-123.12')
+    const before = await camera()
+    await expect.poll(() => [...new Set(styles)]).toEqual(['/styles/dark'])
+    await page.evaluate(() => (document.documentElement.dataset['scheme'] = 'light'))
+    await expect.poll(() => [...new Set(styles)]).toEqual(['/styles/dark', '/styles/positron'])
+    await expect(ana.locator('.maplibregl-ctrl-attrib')).toContainText(CREDIT)
+    expect(await camera()).toBe(before)
+    await expect(ana.locator('[data-test-inlay-map-feature]')).toHaveCount(3)
+    await expect(ana.getByText('The map did not load')).toHaveCount(0)
+  })
+
+  test('with no answer of the service, the map says so and the features stay', async ({
+    page,
+    context,
+  }) => {
+    await context.unrouteAll()
+    const [ana] = await map(page)
+    await expect(ana.getByText('The map did not load')).toBeVisible()
+    await expect(ana.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(ana.locator('[data-test-inlay-map-feature]')).toHaveCount(3)
   })
 
   test('a row selects its feature and moves the map to it, and Delete has an undo', async ({

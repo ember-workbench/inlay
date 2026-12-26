@@ -108,4 +108,34 @@ module('Integration | the Map app', function (hooks) {
     await listOf(ANA).select('Lunch')
     await listOf(ANA).selected.should.deep.equal(['Lunch'])
   })
+
+  // A change of the scheme is in e2e/doc-and-map.spec.ts: it needs a map that loads, and the browser
+  // of this suite can have no WebGL.
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the map asks its service for the ${scheme} style on a ${scheme} page`, async function () {
+      const page = document.documentElement
+      const wasDark = page.classList.contains('dark')
+      const handle = yjsEngine().create()
+      seedMap(handle)
+      const asked: string[] = []
+      const service = (next: string) => {
+        asked.push(next)
+        return `data:application/json,{"version":8,"name":"${next}","sources":{},"layers":[]}`
+      }
+      try {
+        page.classList.toggle('dark', scheme === 'dark')
+        await render(
+          <template>
+            <div role='group' aria-label='Pane of Ana'>
+              <MapPane @handle={{handle}} @label='Map A' @service={{service}} />
+            </div>
+          </template>,
+        )
+        await waitUntil(() => asked.length > 0 && asked.every(one => one === scheme))
+        await listOf(ANA).total.should.equal('3')
+      } finally {
+        page.classList.toggle('dark', wasDark)
+      }
+    })
+  }
 })
