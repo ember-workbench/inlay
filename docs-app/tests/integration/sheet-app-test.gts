@@ -35,7 +35,7 @@ async function renderOffline(seed: (handle: DocHandle) => void = seedBudget) {
   const ana = engine.create()
   seed(ana)
   const ben = engine.load(ana.snapshot())
-  const [one, two] = [ana, ben] as unknown as SheetHandle[]
+  const [one, two] = [ana, ben] as unknown as [SheetHandle, SheetHandle]
   await render(
     <template>
       <div role='group' aria-label='Pane of Ana'>
