@@ -135,21 +135,23 @@ test.describe('the map', () => {
   })
 })
 
-test('the poll has no colour for an answer, and its row shows the count', async ({ page }) => {
+test('the bar of your own vote is neutral, with a dark ring and the count', async ({ page }) => {
   const [ana] = await open(page, 'poll', one => one.locator('[data-test-inlay-poll]'))
-  // Red, green and blue of a neutral colour are near each other.
-  const spread = await ana
-    .locator('.inlay-poll-bar')
-    .first()
-    .evaluate(element => {
-      const context = document.createElement('canvas').getContext('2d')
-      if (!context) throw new Error('The page has no canvas.')
-      context.fillStyle = getComputedStyle(element).backgroundColor
-      context.fillRect(0, 0, 1, 1)
-      const [r = 0, g = 0, b = 0] = [...context.getImageData(0, 0, 1, 1).data]
-      return Math.max(r, g, b) - Math.min(r, g, b)
-    })
+  await ana.getByRole('radio').first().click()
+  const mine = ana.locator('.inlay-poll-row[data-mine]')
+  await expect(mine).toHaveCount(1)
+  // Red, green and blue of a neutral colour are near each other. A green bar reads as "correct".
+  const spread = await mine.locator('.inlay-poll-bar').evaluate(element => {
+    const context = document.createElement('canvas').getContext('2d')
+    if (!context) throw new Error('The page has no canvas.')
+    context.fillStyle = getComputedStyle(element).backgroundColor
+    context.fillRect(0, 0, 1, 1)
+    const [r = 0, g = 0, b = 0] = [...context.getImageData(0, 0, 1, 1).data]
+    return Math.max(r, g, b) - Math.min(r, g, b)
+  })
   expect(spread).toBeLessThanOrEqual(24)
+  await expect(mine).toHaveCSS('box-shadow', /inset/)
+  await expect(mine.locator('.inlay-poll-count')).toHaveText(/^\d+$/)
 })
 
 test.describe('at the width of a phone', () => {
