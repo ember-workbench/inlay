@@ -1,5 +1,93 @@
 # @inlay-ts/core
 
+## 0.14.0
+
+### Minor Changes
+
+- ff66c78: A code document has files, and an editor has a look.
+
+  - `CodeFiles` of `@inlay-ts/core` lists, adds and renames the files of a code document. A document
+    from an older version opens with its text as `main.js`.
+  - `codeLook` of the new entry `@inlay-ts/codemirror/look` has line numbers, the active line, four
+    colours for JavaScript and TypeScript in the light and the dark scheme, and the first name of a
+    person at the caret, which goes 2 seconds after the last key. The entry adds the dependencies
+    `@codemirror/language`, `@codemirror/lang-javascript` and `@lezer/highlight`.
+  - The styles of `<Inlay::Code>` are in the file of the component, and `CodeFilesHarness` reads the
+    tabs of the files.
+
+- 0cc9b25: `FormQuestions`: people write the questions of a form in the document. A question has a text, a type
+  (short text, long text, number, choice or date) and a mark that says if it needs an answer. The
+  questions and the options of a choice are records, so the changes of two people merge. A form from an
+  older version opens with its two answers, `title` and `place`, as questions.
+- 530e0b5: `Meeting.renameDocument(id, title)` changes the name of an open document of a meeting. The document
+  keeps its place.
+- f6f4704: The join screen and the setup page of a meeting are shorter.
+
+  - `<MeetingPrejoin>` shows the picture beside the name and Join. In a narrow view, the picture is at
+    the top, and one control has the microphone, the camera, the picture quality and the background.
+    The title of `@meeting` is the heading. `@note` is a line below it, and `@colour` is the colour
+    of the initials when the camera is off.
+  - When the browser blocks the camera, the join screen says where to click. The person can try again
+    or join without a camera. A device that does not answer has its own text. The new texts are
+    `seenByOthers`, `blockedHelp`, `blockedHelpPhone`, `noDevices`, `noDevicesHelp`, `joinWithout`, `devices` and
+    `backgroundNow`.
+  - By hand, `<MeetingSetup>` shows the look in one line with Change, and no theme file. `themeFile`
+    of `@inlay-ts/core` still writes it. The `@hostName` argument is gone: the preview does not show
+    the host.
+  - New in `@inlay-ts/core`: `Meeting.colourToBe(user)`, and `hasDefaultLook(livery)`.
+  - `callStatus` is `full` only for a person who has no place. Before, a fifth person ended the call of
+    the four people who were in it.
+
+- 4293391: An app can draw the notices of a call, and a meeting keeps the time at which its room opened.
+
+  - `<MeetingCall>` has a `:notice` block. It gets each notice (`MeetingCallNotice`): the `kind`, the
+    `text`, `alert` and `retry`. Without the block, the notices do not change.
+  - New in `@inlay-ts/core`: `Meeting.markOpened(at)` and `Meeting.openedAt()`.
+
+- b339973: The panel and the menus of a meeting have less in each row.
+
+  - An agenda row of `<MeetingPanel>` has the title and the time. Move and Remove show under the
+    pointer, and on a device with no pointer they are in a menu. The current item has a surface, not a
+    frame.
+  - Send and Add are icon buttons. Their names for a screen reader stay.
+  - `<MeetingPanel @onTab>` says which tab the person opened. With `@handControl={{false}}`, the Hands
+    tab is the list only.
+  - A mark of a tile (`MeetingCallMark`) can have an `icon` and a `text`, for example "Hand up".
+  - `<MeetingDeviceMenu @choice>` adds a choice of the host app, for example the picture quality.
+  - `Meeting.startClock` and `Meeting.startedAt` keep the time at which the call started.
+
+- ec71384: A person has one colour in a meeting, and the call knows if a camera is off.
+
+  - `Meeting.join` gives a person a turn, and `Meeting.colourOf` gives the colour of that turn
+    (`PERSON_COLOURS`).
+  - `<MeetingCall @mediaOf>` takes what a peer says about the camera and the microphone. A camera that
+    is off gives the initials in place of a black picture.
+  - `<MeetingCall @colourOf>` also gives the colour of the user (the id is `local`).
+
+- 86a29a5: The setup page of a meeting starts from the time zone of the browser. Before, it started from
+  Eastern and had four zones only.
+
+  - `browserZone`, `timeZones`, `timeZone`, `zoneShort` and `isTimeZone` are new in `@inlay-ts/core`.
+    The list has each IANA zone of the browser. The time zone field of `<MeetingSetup>` has a search.
+  - `new SetupDraft({ zone })` takes a zone. Without it, the draft has the zone of the browser.
+  - A setup agent can set each IANA zone (`parseSetupOp`).
+  - `setupWhen` and `roomWhen` write one format: `Tue Jan 12, 2:30 to 3:00 PM Mountain`.
+  - `DEFAULT_LIVERY` has the brand `Inlay`, not `Meetings`.
+  - The agenda says `15 of 30 min planned`. Only an agenda that runs over is a warning.
+  - `<MeetingSetup @documentsNote>` is the line beside "Documents".
+
+- cd6c55f: `RecordHistory`: the undo and redo of one person on the records of a document. Give `history.map` to
+  `records` or to `board`, and put each action in `history.step`. An undo takes back only the writes
+  of this person: a value that a different person wrote after them stays. It works on each engine.
+
+### Patch Changes
+
+- e625eb8: - `Records.move` keeps the place of a record that moves before or after itself.
+  - `rankBetween` gives a rank also when a rank has very many digits.
+  - `parseAgentTurn` takes an image of exactly 5 MB.
+  - `roomLivery` gives the whole first character of the brand as the mark, for example an emoji.
+  - `publicSiteAddress` refuses more names that are not public.
+
 ## 0.13.0
 
 ### Minor Changes

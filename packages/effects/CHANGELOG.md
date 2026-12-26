@@ -1,5 +1,12 @@
 # @inlay-ts/effects
 
+## 0.14.0
+
+### Patch Changes
+
+- 08b3a88: A blur run ends when the camera ended while the model loaded, and a blur that fails at its first
+  frame leaves no timer and frees the camera.
+
 ## 0.13.0
 
 No changes in this release.

@@ -1,5 +1,25 @@
 # @inlay-ts/spline
 
+## 0.14.0
+
+### Patch Changes
+
+- df5c1ea: - The selection in the presence loses an element that the person or a peer removes.
+  - `toJsonCanvas` keeps the elements with a type of the app, and leaves out an edge to a node that
+    is not there.
+  - `fromJsonCanvas` refuses a node with a size below 0. Before, it wrote a node that never showed.
+- Updated dependencies [ff66c78]
+- Updated dependencies [e625eb8]
+- Updated dependencies [0cc9b25]
+- Updated dependencies [530e0b5]
+- Updated dependencies [f6f4704]
+- Updated dependencies [4293391]
+- Updated dependencies [b339973]
+- Updated dependencies [ec71384]
+- Updated dependencies [86a29a5]
+- Updated dependencies [cd6c55f]
+  - @inlay-ts/core@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes

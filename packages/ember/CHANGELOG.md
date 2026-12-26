@@ -1,5 +1,145 @@
 # @inlay-ts/ember
 
+## 0.14.0
+
+### Minor Changes
+
+- 9f475f1: The board and the slides:
+
+  - `board()` has `remove(id)`: it removes a card and its field writes.
+  - `<BoardCard>` has `@selected`: a dark ring on the card that this person selects. A card with only a
+    title has no empty row below it.
+  - The lanes of `board.css` run to the bottom of the board, with a hairline between them. Give the
+    element with the class `inlay-board` a height. `<BoardLaneHeader>` shows its dot only with `@color`.
+  - `<Slides>` has a menu on each slide: Duplicate (with `@copyBody`), Move up, Move down and Delete.
+    The Delete key and a drag do the same. `@history` puts each action in one step of the undo,
+    `@onDelete` tells the app, `@onReady` gives the controls of the deck, and `@readOnly` takes the
+    tools away. The block `:thumbnail` draws a small picture of a slide in the list.
+  - The faces of the people show on the slide that they look at.
+
+- ff66c78: A code document has files, and an editor has a look.
+
+  - `CodeFiles` of `@inlay-ts/core` lists, adds and renames the files of a code document. A document
+    from an older version opens with its text as `main.js`.
+  - `codeLook` of the new entry `@inlay-ts/codemirror/look` has line numbers, the active line, four
+    colours for JavaScript and TypeScript in the light and the dark scheme, and the first name of a
+    person at the caret, which goes 2 seconds after the last key. The entry adds the dependencies
+    `@codemirror/language`, `@codemirror/lang-javascript` and `@lezer/highlight`.
+  - The styles of `<Inlay::Code>` are in the file of the component, and `CodeFilesHarness` reads the
+    tabs of the files.
+
+- 22ae5eb: The map has a list that works, and the poll has neutral colours.
+
+  - `<Inlay::MapTools>` shows the tools in a row above the map and the list of the features at its
+    side. With `@onSelect` a row is a button, and with `@onDelete` the selected feature has a button
+    that deletes it.
+  - `<Inlay::MapFollow>` also yields `show`, which moves the map to a feature, and `onError` with
+    `failed`, which tell the user that the map did not load. It writes the pointer of the user one
+    time in each frame, and a chip has no pressed state: its name says what a click does.
+  - `cameraOn` of `@inlay-ts/meridian` gives the camera that shows a feature.
+  - `<Inlay::Poll>` shows the counts of the votes in neutral colours, and says who can close the poll.
+
+- f6f4704: The join screen and the setup page of a meeting are shorter.
+
+  - `<MeetingPrejoin>` shows the picture beside the name and Join. In a narrow view, the picture is at
+    the top, and one control has the microphone, the camera, the picture quality and the background.
+    The title of `@meeting` is the heading. `@note` is a line below it, and `@colour` is the colour
+    of the initials when the camera is off.
+  - When the browser blocks the camera, the join screen says where to click. The person can try again
+    or join without a camera. A device that does not answer has its own text. The new texts are
+    `seenByOthers`, `blockedHelp`, `blockedHelpPhone`, `noDevices`, `noDevicesHelp`, `joinWithout`, `devices` and
+    `backgroundNow`.
+  - By hand, `<MeetingSetup>` shows the look in one line with Change, and no theme file. `themeFile`
+    of `@inlay-ts/core` still writes it. The `@hostName` argument is gone: the preview does not show
+    the host.
+  - New in `@inlay-ts/core`: `Meeting.colourToBe(user)`, and `hasDefaultLook(livery)`.
+  - `callStatus` is `full` only for a person who has no place. Before, a fifth person ended the call of
+    the four people who were in it.
+
+- 4293391: An app can draw the notices of a call, and a meeting keeps the time at which its room opened.
+
+  - `<MeetingCall>` has a `:notice` block. It gets each notice (`MeetingCallNotice`): the `kind`, the
+    `text`, `alert` and `retry`. Without the block, the notices do not change.
+  - New in `@inlay-ts/core`: `Meeting.markOpened(at)` and `Meeting.openedAt()`.
+
+- b339973: The panel and the menus of a meeting have less in each row.
+
+  - An agenda row of `<MeetingPanel>` has the title and the time. Move and Remove show under the
+    pointer, and on a device with no pointer they are in a menu. The current item has a surface, not a
+    frame.
+  - Send and Add are icon buttons. Their names for a screen reader stay.
+  - `<MeetingPanel @onTab>` says which tab the person opened. With `@handControl={{false}}`, the Hands
+    tab is the list only.
+  - A mark of a tile (`MeetingCallMark`) can have an `icon` and a `text`, for example "Hand up".
+  - `<MeetingDeviceMenu @choice>` adds a choice of the host app, for example the picture quality.
+  - `Meeting.startClock` and `Meeting.startedAt` keep the time at which the call started.
+
+- ec71384: A person has one colour in a meeting, and the call knows if a camera is off.
+
+  - `Meeting.join` gives a person a turn, and `Meeting.colourOf` gives the colour of that turn
+    (`PERSON_COLOURS`).
+  - `<MeetingCall @mediaOf>` takes what a peer says about the camera and the microphone. A camera that
+    is off gives the initials in place of a black picture.
+  - `<MeetingCall @colourOf>` also gives the colour of the user (the id is `local`).
+
+- 86a29a5: The setup page of a meeting starts from the time zone of the browser. Before, it started from
+  Eastern and had four zones only.
+
+  - `browserZone`, `timeZones`, `timeZone`, `zoneShort` and `isTimeZone` are new in `@inlay-ts/core`.
+    The list has each IANA zone of the browser. The time zone field of `<MeetingSetup>` has a search.
+  - `new SetupDraft({ zone })` takes a zone. Without it, the draft has the zone of the browser.
+  - A setup agent can set each IANA zone (`parseSetupOp`).
+  - `setupWhen` and `roomWhen` write one format: `Tue Jan 12, 2:30 to 3:00 PM Mountain`.
+  - `DEFAULT_LIVERY` has the brand `Inlay`, not `Meetings`.
+  - The agenda says `15 of 30 min planned`. Only an agenda that runs over is a warning.
+  - `<MeetingSetup @documentsNote>` is the line beside "Documents".
+
+- acb9c1d: `<Inlay::Outline>` edits its items in place: a click, Enter or F2 starts the edit, Enter adds an item
+  below, Tab and Shift+Tab move it, and Delete deletes it with the items in it. An item with children
+  has a button that opens and closes it, and a closed item tells how many items are in it. New
+  arguments: `@history` (a `RecordHistory`) for an undo of one person, `@onDelete` for a message, and
+  `@onReady` for a tool row of your own. The styles are in the package.
+
+### Patch Changes
+
+- 4f1e4f2: - `<BookingPage>` sends the same key when the visitor sends the same booking again, so a booking
+  whose answer was lost is not refused as a taken time.
+  - `<Outline>` removes the selection presence of the person when the outline goes, with no error in
+    the render.
+  - The marks of the people on a map show the whole first character of a name, for example an emoji.
+- 881b3b8: - The scripted setup agent takes no date that the calendar does not have, for example 31 February.
+  - An agenda item of the draft with 0 minutes gets the default minutes, so the room opens.
+  - `RemoteSetupAgent` sends a turn that the server takes, also with a large library, long names and
+    a document with no title.
+  - Talk listens when the meter of the microphone cannot start, and stops a stream with no sound.
+  - Talk continues when the voice of the server and the fallback voice both fail.
+  - The initials of a name and the mark of a brand are whole characters, for example an emoji.
+  - `isCameraQuality` takes only the qualities of the list.
+  - A choice of the view in a store that is full or blocked throws no error.
+  - The `.ics` file escapes a carriage return in a text.
+- 7cc769b: - `<MeetingPrejoin>` stops the camera and the microphone when the browser gives no list of the
+  devices, and the last one of two quick choices of a device wins.
+  - `<MeetingSetup>` takes four images in a message at most, also from two drops at one time, and
+    releases the images that the person did not send.
+  - `<MeetingSetup>` does not send the message at an Enter that ends a word of an input method.
+  - `<MeetingCall>` uses a value of `@colourOf` only when it is one colour.
+- c468b53: The tile of the person who presents says "Presenting" after the name, not in a badge on the
+  picture. Its frame has the colour `--inlay-meeting-presenter`, or the primary colour without it.
+  `initials` is an export now.
+- Updated dependencies [ff66c78]
+- Updated dependencies [e625eb8]
+- Updated dependencies [22ae5eb]
+- Updated dependencies [0cc9b25]
+- Updated dependencies [530e0b5]
+- Updated dependencies [f6f4704]
+- Updated dependencies [4293391]
+- Updated dependencies [b339973]
+- Updated dependencies [ec71384]
+- Updated dependencies [86a29a5]
+- Updated dependencies [cd6c55f]
+  - @inlay-ts/core@0.14.0
+  - @inlay-ts/meridian@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes
