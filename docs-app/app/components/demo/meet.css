@@ -1356,6 +1356,15 @@ body:has(.meet-page) {
   .meet-page .meet-document .demo-window-tools * {
     flex-shrink: 0;
   }
+
+  /* The comments of a doc open from this control only, so it is the first one that shows. */
+  .meet-page .meet-document .doc-app-comments {
+    order: -1;
+  }
+
+  .meet-page .meet-document .doc-app-line {
+    display: none;
+  }
 }
 
 /* No document yet: the start menu is the page. */
