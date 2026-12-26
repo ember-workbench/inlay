@@ -210,7 +210,11 @@ export class FormPane extends Component<FormPaneSignature> implements QuestionAc
           <EmptyState
             @icon={{FORM}}
             @title='No questions yet'
-            @hint='Write one, or paste a list to get a question per line'
+            @hint={{if
+              @readOnly
+              'The first question shows here'
+              'Write one, or paste a list to get a question per line'
+            }}
             @action='Add a question'
             @onStart={{unless @readOnly this.add}}
           />
