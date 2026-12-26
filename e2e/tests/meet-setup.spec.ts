@@ -75,10 +75,10 @@ it('a message on the start screen is the first answer, and a new visit starts ag
     .poll(() => setup.summaryRows())
     .toEqual([
       'Name Q1 planning',
-      'When Thursday, January 14 · 10:00 AM to 10:45 AM Eastern',
-      'Agenda Review of Q4 numbers 10 min Hiring plan 15 min Next steps 5 min 30 of 45 min · 15 min free',
+      'When Thu Jan 14, 10:00 to 10:45 AM Eastern',
+      'Agenda Review of Q4 numbers 10 min Hiring plan 15 min Next steps 5 min 30 of 45 min planned',
       'Documents Board: Next steps New',
-      'Colours Meetings',
+      'Colours Inlay',
     ])
   await test(setup.interview, 'inlay-setup-sample', 'acme').click()
   await expectLine(progress, 'Ready to check')

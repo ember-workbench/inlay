@@ -424,13 +424,26 @@ export class MeetingSetupHarness extends InlayHarness {
     await this.elementBy(testId('inlay-setup-length')).selectOption(label)
   }
 
-  /** The time zone, as the picker shows it: `Eastern (New York)`. */
+  /** The time zone, as the field shows it: `Eastern, New York`. */
   async zone(): Promise<string> {
-    return this.#chosen('inlay-setup-zone')
+    return this.elementBy(testId('inlay-setup-zone')).inputValue()
   }
 
-  async chooseZone(label: string): Promise<void> {
-    await this.elementBy(testId('inlay-setup-zone')).selectOption(label)
+  /** Searches for a time zone, for example `Edmonton`, and chooses the first one. */
+  async chooseZone(search: string): Promise<void> {
+    const field = this.elementBy(testId('inlay-setup-zone'))
+    // The list is in the top layer, so it is not in the host of this harness.
+    const options = InlayHarness.at(this._env, testId('inlay-setup-zone-option')).self
+    await field.click()
+    await field.fill(search)
+    await this.#until(async () => (await options.count()) > 0, 'show the time zones')
+    const names = await options.texts()
+    await options.nth(names.findIndex(name => name.includes(search))).click()
+  }
+
+  /** True when the form says that the time zone comes from this computer. */
+  async zoneComesFromComputer(): Promise<boolean> {
+    return (await this.elementBy(testId('inlay-setup-zone-hint')).count()) > 0
   }
 
   async #chosen(id: string): Promise<string> {
@@ -449,14 +462,14 @@ export class MeetingSetupHarness extends InlayHarness {
     return titles.map((title, index) => `${title}, ${minutes[index] ?? ''}`)
   }
 
-  /** For example `45 of 45 min`. */
+  /** For example `45 of 45 min planned`, or `50 of 45 min, 5 over`. */
   async total(): Promise<string> {
     return this.#text('inlay-setup-total')
   }
 
-  /** The fit of the agenda: `Fits`, `Over by 5 min` or `10 min free`. */
-  async fit(): Promise<string> {
-    return this.#text('inlay-setup-fit')
+  /** The fit of the agenda: `fits`, `over` or `free`. */
+  async fit(): Promise<string | null> {
+    return this.elementBy(testId('inlay-setup-total')).attribute('data-fit')
   }
 
   /** Adds the agenda item `title`, with 5 minutes. */

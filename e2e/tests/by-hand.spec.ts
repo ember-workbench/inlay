@@ -18,7 +18,7 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await expect(setup.field('Name')).toHaveValue('Q1 planning')
   await expectLine(test(setup.preview, 'inlay-setup-room-title'), 'Q1 planning')
   await expectLine(test(setup.root, 'inlay-setup-crumb'), 'Q1 planning')
-  await expectLine(test(setup.root, 'inlay-setup-tab'), 'Browser tab: Q1 planning · Meetings')
+  await expectLine(test(setup.root, 'inlay-setup-tab'), 'Browser tab: Q1 planning · Inlay')
 
   // The time.
   const when = test(setup.preview, 'inlay-setup-when')
@@ -26,17 +26,16 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await setup.field('Date').fill('2027-01-14')
   await setup.field('Start').fill('10:00')
   await expect(setup.field('Length')).toHaveValue('30')
-  await expectLine(when, 'Thursday, January 14 · 10:00 AM to 10:30 AM Eastern')
+  await expectLine(when, 'Thu Jan 14, 10:00 to 10:30 AM Eastern')
   await setup.field('Length').selectOption({ label: '45 minutes' })
-  await setup.field('Time zone').selectOption({ label: 'Pacific (Los Angeles)' })
-  await expectLine(when, 'Thursday, January 14 · 10:00 AM to 10:45 AM Pacific')
+  await setup.chooseZone('Los Angeles')
+  await expectLine(when, 'Thu Jan 14, 10:00 to 10:45 AM Pacific')
 
   // The agenda: Enter in the field adds an item, and so does the button.
   const total = test(setup.form, 'inlay-setup-total')
-  const fit = test(setup.form, 'inlay-setup-fit')
   const previewAgenda = test(setup.preview, 'inlay-setup-room-agenda')
-  await expectLine(total, '0 of 45 min')
-  await expectLine(fit, '45 min free')
+  await expectLine(total, '0 of 45 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
   await expectLine(previewAgenda, '0 items · 0 min')
   const item = setup.field('New agenda item')
   await item.fill('Review of Q4 numbers')
@@ -49,8 +48,8 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await expect
     .poll(() => setup.agenda())
     .toEqual(['Review of Q4 numbers, 5 min', 'Hiring plan, 5 min', 'Next steps, 5 min'])
-  await expectLine(total, '15 of 45 min')
-  await expectLine(fit, '30 min free')
+  await expectLine(total, '15 of 45 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
   await expectLine(previewAgenda, '3 items · 15 min')
   await expectLines(test(setup.preview, 'inlay-setup-room-item'), [
     'Review of Q4 numbers 5 min',
@@ -62,8 +61,8 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
   await expect
     .poll(() => setup.agenda())
     .toEqual(['Review of Q4 numbers, 5 min', 'Next steps, 5 min'])
-  await expectLine(total, '10 of 45 min')
-  await expectLine(fit, '35 min free')
+  await expectLine(total, '10 of 45 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
   await expectLine(previewAgenda, '2 items · 10 min')
 
   // An empty item is not added.
@@ -73,8 +72,8 @@ it('the host fills the form by hand and the preview follows', async ({ page }) =
 
   // A shorter meeting: the total follows the length.
   await setup.field('Length').selectOption({ label: '30 minutes' })
-  await expectLine(total, '10 of 30 min')
-  await expectLine(fit, '20 min free')
+  await expectLine(total, '10 of 30 min planned')
+  await expect(total).toHaveAttribute('data-fit', 'free')
 
   // The documents: new documents of two kinds, and one removed.
   const previewDocuments = test(setup.preview, 'inlay-setup-room-document')

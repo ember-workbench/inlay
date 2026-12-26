@@ -322,7 +322,7 @@ module('Acceptance | the meet page', function (hooks) {
     await setup.fillDate('2027-03-02')
     await setup.fillStart('14:30')
     await setup.chooseLength('60 minutes')
-    await setup.chooseZone('Mountain (Denver)')
+    await setup.chooseZone('Denver')
     for (const item of ['Minutes of the last meeting', 'Budget', 'Questions'])
       await setup.addAgendaItem(item)
     await setup.addDocument('Slides', 'Budget deck')
@@ -335,7 +335,7 @@ module('Acceptance | the meet page', function (hooks) {
     // The host: the join screen of the new room, with the name, the time and the livery.
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await prejoin().meetingTitle.should.equal('Board review')
-    await prejoin().meetingWhen.should.equal('Tuesday 2 March · 2:30 to 3:30 PM Mountain')
+    await prejoin().meetingWhen.should.equal('Tue Mar 2, 2:30 to 3:30 PM Mountain')
     if (!/^#room=[a-z0-9-]{36}$/.test(location.hash))
       throw new Error(`The link has no room of the setup: ${location.hash}`)
     await room().liveryFrom.should.equal('room')
@@ -350,7 +350,7 @@ module('Acceptance | the meet page', function (hooks) {
       'visible',
     )
     await InlayHarness.at(ember(), testId('meet-share-when')).text.should.equal(
-      'Tue 2 Mar · 2:30–3:30 PM MST',
+      'Tue Mar 2, 2:30 to 3:30 PM Mountain',
     )
     const shared = InlayHarness.at(ember(), testId('meet-share-link'))
     for (
@@ -392,7 +392,7 @@ module('Acceptance | the meet page', function (hooks) {
     await visit('/meet')
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await prejoin().meetingTitle.should.equal('Board review')
-    await prejoin().meetingWhen.should.equal('Tuesday 2 March · 2:30 to 3:30 PM Mountain')
+    await prejoin().meetingWhen.should.equal('Tue Mar 2, 2:30 to 3:30 PM Mountain')
     await room().livery('background').should.equal('#fbf8f3')
     await room().livery('font').should.equal("Georgia, 'Times New Roman', serif")
     await brand().text.should.equal('Acme Legal')

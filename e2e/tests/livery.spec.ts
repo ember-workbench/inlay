@@ -30,10 +30,10 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
   await expect
     .poll(() => setup.tokens())
     .toEqual(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
-  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('meetings'))
+  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('inlay'))
   await expectLines(checks, ['Text on accent 5.5:1 passes', 'Text on background 16.5:1 passes'])
   await expect(drops).toHaveCount(0)
-  await expectLine(brand, 'Meetings')
+  await expectLine(brand, 'Inlay')
 
   // The brand name: the preview, the hint of the card and the name of the theme file.
   await setup.field('Brand name').fill('Acme Legal')
@@ -112,10 +112,10 @@ it('the host sets the livery by hand, and the preview and the theme file follow'
   await expect
     .poll(() => setup.tokens())
     .toEqual(['#047857', '#ffffff', '#ffffff', '#172026', '#f4f7f8'])
-  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('meetings'))
+  await expect.poll(() => setup.themeFile()).toEqual(DEFAULT_FILE('inlay'))
   await expectLines(checks, ['Text on accent 5.5:1 passes', 'Text on background 16.5:1 passes'])
   await expect(drops).toHaveCount(0)
-  await expect(setup.field('Brand name')).toHaveValue('Meetings')
+  await expect(setup.field('Brand name')).toHaveValue('Inlay')
   await expect(setup.field('Corners')).toHaveValue('8px')
   await expect(setup.field('Font')).toHaveValue('sans')
   await expect.poll(() => style(setup.preview, 'background-color')).toBe(rgb('#ffffff'))

@@ -57,6 +57,8 @@ async function checkNamesAndFocus(page: Page, setup: SetupPage): Promise<string[
     .map((_, index) => index)
     .filter(index => !reached.includes(index))
     .map(index => described[index])
+    // The arrow of the time zones is for a pointer. The field opens the list with a key (below).
+    .filter(name => name !== 'button Show the time zones')
   expect(missed, 'controls that the Tab key does not reach').toEqual([])
   return described
 }
@@ -127,6 +129,15 @@ it('each control of the setup page has a name and the Tab key reaches it', async
     'button Reset to the default',
   ])
     expect(byHand).toContain(control)
+
+  // The keyboard opens the list of the time zones from its field, and closes it.
+  const zone = setup.root.getByRole('combobox', { name: 'Time zone', exact: true })
+  await zone.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(zone).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('listbox', { name: 'Time zone' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(zone).toHaveAttribute('aria-expanded', 'false')
 })
 
 it('the host sets up and opens a meeting with the keyboard only', async ({ page }) => {
@@ -161,11 +172,11 @@ it('the host sets up and opens a meeting with the keyboard only', async ({ page 
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
   await expect(setup.form.getByRole('button', { name: 'Add, 5 min' })).toBeFocused()
-  await expectLine(test(setup.form, 'inlay-setup-total'), '5 of 45 min')
+  await expectLine(test(setup.form, 'inlay-setup-total'), '5 of 45 min planned')
   const remove = setup.form.getByRole('button', { name: 'Remove the agenda item Welcome' })
   await remove.focus()
   await page.keyboard.press('Space')
-  await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min')
+  await expectLine(test(setup.form, 'inlay-setup-total'), '0 of 45 min planned')
 
   await setup.field('Corners').focus()
   await page.keyboard.type('Slight')

@@ -272,6 +272,9 @@ function readMode(hash: string): string {
   return MODES.find(({ id }) => id === mode)?.id ?? 'grid'
 }
 
+/** True when the link names a mode. */
+const hasMode = (hash: string) => new URLSearchParams(hash.replace(/^#/, '')).has('mode')
+
 const hashOf = (room: string, mode: string): string =>
   mode === 'grid' ? `#room=${room}` : `#room=${room}&mode=${mode}`
 
@@ -387,6 +390,22 @@ function timeOf({ start, minutes, zone }: MeetingInfo): MeetingTime | undefined 
   return start && minutes && zone ? { start, minutes, zone } : undefined
 }
 
+/** The name of the page, and the name that a room of before 2026-12-26 has: the host named no brand. */
+const DEFAULT_BRANDS: readonly string[] = [DEFAULT_LIVERY.brand, 'Meetings']
+
+/** What a host can change in the look of a room. */
+const LOOK = [
+  'accent',
+  'accentForeground',
+  'background',
+  'foreground',
+  'tile',
+  'radius',
+  'font',
+] as const satisfies readonly (keyof Livery)[]
+
+const hasDefaultLook = (livery: Livery) => LOOK.every(part => livery[part] === DEFAULT_LIVERY[part])
+
 /** The title that a person gave to the meeting, or an empty text. */
 const ownTitle = ({ title }: MeetingInfo) => (title === PLAIN_TITLE ? '' : title)
 
@@ -490,6 +509,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #presented = ''
   /** The timer of the page while the presenter is not among the people of the call. */
   #presenterTimer: ReturnType<typeof setTimeout> | undefined
+  /** The call started, and the page opened the first document of the meeting for it. */
+  #started = false
   #stopMeeting: (() => void) | undefined
   #stopCall: (() => void) | undefined
 
@@ -732,12 +753,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** The style of the room in its livery: the meeting tokens and the Joinery tokens. */
   get roomStyle(): SafeString | undefined {
     const livery = this.roomLivery
-    return livery ? htmlSafe(liveryStyle(livery)) : undefined
+    // With the default look, the room follows the light and the dark mode of the page.
+    return livery && !hasDefaultLook(livery) ? htmlSafe(liveryStyle(livery)) : undefined
   }
 
-  /** The brand of the room, in place of the Inlay mark of the header. */
+  /** The brand that the host named, in place of the Inlay mark of the header. Else an empty text. */
   get brand(): string {
-    return this.roomLivery?.brand.trim() ?? ''
+    const brand = this.roomLivery?.brand.trim() ?? ''
+    return DEFAULT_BRANDS.includes(brand) ? '' : brand
   }
 
   /** The meeting of a room with a setup, so the join screen shows its name and its time. */
@@ -1191,7 +1214,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   setMode = (value: string | undefined) => {
     if (value === 'grid') this.m.showGrid()
     else if (value === 'stage') this.m.showStage()
-    else if (value === 'workspace') this.m.showWorkspace()
+    else if (value === 'workspace') {
+      this.m.showWorkspace()
+      this.#openFirst()
+    }
   }
 
   /** The join screen gives the devices and the name. The machine gets the devices first. */
@@ -1474,12 +1500,33 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (status === 'full') return m.callFull()
     // The call ended by itself: the relay gives no call signals to this page.
     if (status === 'left') return m.callEnded()
-    if (status === 'connected' && !m.matches(Page.Connected)) m.callConnected()
+    if (status === 'connected' && !m.matches(Page.Connected)) {
+      m.callConnected()
+      this.#openFirst()
+    }
     if (status === 'reconnecting' && m.matches(Page.Connected)) m.connectionDropped()
     if (!m.matches(Page.Connected) && !m.matches(Page.Reconnecting)) return
     this.#countPeople(call.peers.length + 1)
     this.#followShare(call.remoteTracks.some(({ kind }) => kind === 'screen'))
     this.#watchPresenter()
+  }
+
+  /**
+   * Opens the first document when the call starts, so the workspace is not an empty page. The call
+   * of a meeting that the host set up with documents starts in the workspace, when the link names
+   * no mode. Later, the workspace opens a document that an other person made, when it shows none.
+   */
+  #openFirst(): void {
+    const m = this.m
+    const meeting = this.meeting
+    const first = meeting?.documents()[0]
+    if (!meeting || !m.matches(Page.Connected) || !m.hasMeeting) return
+    const starts = !this.#started
+    this.#started = true
+    if (!first || m.onStage) return
+    if (starts && this.setUpMeeting && !hasMode(this.location.hash)) m.showWorkspace()
+    if (!m.matches(Document.None) || this.shown) return
+    if (starts || m.matches(Mode.Workspace)) this.openDocument(first)
   }
 
   /** Tells the machine each person who came or left. */
@@ -1531,6 +1578,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** Leaves the call and stops each track of this person. */
   #leaveCall(): void {
     this.#callControls = undefined
+    this.#started = false
     this.#stopScreen()
     this.#stopCall?.()
     this.#stopCall = undefined
@@ -1676,6 +1724,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.#readMuteRequest(meeting)
     this.#readPresentation(meeting)
     this.#watchPresenter()
+    this.#openFirst()
     void this.#countPolls(meeting)
   }
 

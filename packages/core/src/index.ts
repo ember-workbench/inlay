@@ -118,6 +118,8 @@ export {
   SETUP_DOCUMENT_KINDS,
   SETUP_ZONES,
 } from './setup-agent'
+export { browserZone, isTimeZone, timeZone, timeZones, zoneShort } from './zones'
+export type { TimeZone } from './zones'
 export type {
   AgentDocument,
   AgentDraft,

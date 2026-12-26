@@ -36,7 +36,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   await setup.answer('at 10 for 45 minutes, Eastern time')
   await expect
     .poll(() => setup.summaryRows())
-    .toContain('When Thursday, January 14 · 10:00 AM to 10:45 AM Eastern')
+    .toContain('When Thu Jan 14, 10:00 to 10:45 AM Eastern')
   await expectLine(progress, 'Still needed: the agenda')
 
   // 3. The agenda: one item on each line (Shift and Enter), with minutes or the default 5.
@@ -49,7 +49,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
     'Budget for the Denver office 15 min',
     'Next steps 5 min',
   ])
-  await expectLine(test(setup.summary, 'inlay-setup-summary-fit'), '45 of 45 min · Fits')
+  await expectLine(test(setup.summary, 'inlay-setup-summary-fit'), '45 of 45 min planned')
 
   // 4. The documents: two linked from the library, and one new.
   await setup.answer(
@@ -77,16 +77,13 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   // A change after the interview.
   await setup.answer('make it an hour')
   await expect(agent.last()).toHaveText('I changed the length. Check the meeting when it is right.')
-  await expectLine(test(setup.summary, 'inlay-setup-summary-fit'), '45 of 60 min · 15 min free')
+  await expectLine(test(setup.summary, 'inlay-setup-summary-fit'), '45 of 60 min planned')
 
   // Check the meeting: the summary and what the guest sees.
   await setup.root.getByRole('button', { name: 'Check the meeting' }).click()
   await expect(setup.root).toHaveAttribute('data-step', 'check')
   await expect(setup.interview).toHaveCount(0)
-  await expectLine(
-    test(setup.preview, 'inlay-setup-when'),
-    'Thursday, January 14 · 10:00 AM to 11:00 AM Eastern',
-  )
+  await expectLine(test(setup.preview, 'inlay-setup-when'), 'Thu Jan 14, 10:00 to 11:00 AM Eastern')
   await expectLines(test(setup.preview, 'inlay-setup-room-document'), [
     'Q4 numbers Sheet',
     'Hiring plan Slides',
@@ -105,7 +102,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   await expect(setup.field('Date')).toHaveValue('2027-01-14')
   await expect(setup.field('Start')).toHaveValue('10:00')
   await expect(setup.field('Length')).toHaveValue('60')
-  await expect(setup.field('Time zone')).toHaveValue('America/New_York')
+  await expect(setup.field('Time zone')).toHaveValue('Eastern, New York')
   await expect(setup.field('Brand name')).toHaveValue('Tidewater Clinic')
   await expect.poll(() => setup.tokens()).toContain('#0e7490')
   await expect
@@ -117,7 +114,7 @@ it('the agent reads the answers, asks only for what is missing, and the host che
   await setup.field('Name').fill('Q1 planning, revised')
   await expectLine(test(setup.preview, 'inlay-setup-room-title'), 'Q1 planning, revised')
   await setup.form.getByRole('button', { name: 'Remove the agenda item Next steps' }).click()
-  await expectLine(test(setup.form, 'inlay-setup-total'), '40 of 60 min')
+  await expectLine(test(setup.form, 'inlay-setup-total'), '40 of 60 min planned')
 
   // Back to the agent: the conversation shows the draft as it is now.
   await setup.mode('With the agent').click()

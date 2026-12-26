@@ -41,7 +41,7 @@ export async function openDesignMeeting(page: Page): Promise<{ codeRequest: () =
   await setup.field('Date').fill('2026-12-21')
   await setup.field('Start').fill('10:00')
   await setup.field('Length').selectOption({ label: '45 minutes' })
-  await setup.field('Time zone').selectOption({ label: 'Pacific (Los Angeles)' })
+  await setup.chooseZone('Los Angeles')
   const item = setup.field('New agenda item')
   for (const title of ['Recap', 'The new start screen', 'Questions']) {
     await item.fill(title)
