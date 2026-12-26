@@ -1355,6 +1355,10 @@ body:has(.meet-page) {
   .meet-page .meet-document .demo-window-tools :is(.demo-format-toolbar, .demo-slides-tools) {
     flex-wrap: nowrap;
   }
+
+  .meet-page .meet-document .demo-window-tools * {
+    flex-shrink: 0;
+  }
 }
 
 /* No document yet: the start menu is the page. */

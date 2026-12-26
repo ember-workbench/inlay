@@ -178,6 +178,16 @@ test.describe('on a phone', () => {
       // The tools are on one row: they scroll at the side.
       const tools = pane(page).locator('.demo-window-tools')
       if (await tools.count()) expect((await box(tools)).height, kind).toBeLessThanOrEqual(52)
+      // No tool is on an other one.
+      const places = await tools.getByRole('button').evaluateAll(all =>
+        all
+          .map(one => one.getBoundingClientRect())
+          .filter(({ width }) => width > 0)
+          .map(({ left, right }) => ({ left, right }))
+          .sort((a, b) => a.left - b.left),
+      )
+      for (const [index, place] of places.entries())
+        if (index > 0) expect(place.left, kind).toBeGreaterThanOrEqual(places[index - 1]!.right - 1)
       await shot(page, `phone-${kind.toLowerCase()}`)
     }
   })
