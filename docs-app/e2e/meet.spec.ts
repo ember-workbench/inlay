@@ -125,9 +125,9 @@ test('a person chooses the picture quality, on the join screen and in the call',
   await startRoom(page)
   const width = (video: Locator) =>
     expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth))
-  const quality = page.getByLabel('Picture quality')
-  await expect(quality).toHaveValue('720')
-  await quality.selectOption('1080p')
+  await page.getByRole('button', { name: /, 720p$/ }).click()
+  await page.getByRole('menuitemradio', { name: '1080p' }).click()
+  await expect(page.getByRole('button', { name: /, 1080p$/ })).toBeVisible()
   await width(page.locator('video').first()).toBe(1920)
   await join(page, 'Ada')
   const tile = tiles(page).first().locator('video')
@@ -801,8 +801,10 @@ test.describe('in a wide and low window', () => {
 async function blocked(browser: Browser): Promise<Page> {
   const context = await browser.newContext()
   await context.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () =>
-      Promise.reject(new DOMException('Denied', 'NotAllowedError'))
+    // The empty first page of a context has no media devices.
+    if (navigator.mediaDevices as MediaDevices | undefined)
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new DOMException('Denied', 'NotAllowedError'))
   })
   return context.newPage()
 }
