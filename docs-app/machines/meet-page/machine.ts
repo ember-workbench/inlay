@@ -78,6 +78,8 @@ export class Menu extends State {
   static More = Menu.of('more')
   /** The documents of the meeting and the screen show at the Present control. */
   static Present = Menu.of('present')
+  /** On a phone, the camera, the microphone and the background show above the controls. */
+  static Devices = Menu.of('devices')
 }
 
 /** The display mode of the page. The page follows the system until the person makes a choice. */
@@ -932,7 +934,10 @@ export class MeetMachine extends Machine<{
    * the grid. Esc never leaves the call, never changes the mode and never leaves the stage. The
    * body is empty, because it runs one time for each region.
    */
-  @transition({ from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present], to: Menu.Closed })
+  @transition({
+    from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present, Menu.Devices],
+    to: Menu.Closed,
+  })
   @transition({
     from: Presentation.TakeOverAsked,
     to: Presentation.Theirs,
@@ -971,7 +976,7 @@ export class MeetMachine extends Machine<{
 
   /** The React control opens the reactions, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Start, Menu.More, Menu.Present],
+    from: [Menu.Closed, Menu.Start, Menu.More, Menu.Present, Menu.Devices],
     to: Menu.Reactions,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
@@ -980,7 +985,7 @@ export class MeetMachine extends Machine<{
 
   /** The New document control opens the kinds of document, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Reactions, Menu.More, Menu.Present],
+    from: [Menu.Closed, Menu.Reactions, Menu.More, Menu.Present, Menu.Devices],
     to: Menu.Start,
     guard: (m: MeetMachine) => m.hasMeeting && m.inCall,
   })
@@ -989,7 +994,7 @@ export class MeetMachine extends Machine<{
 
   /** The More control opens the options of the call, and closes them when they are open. */
   @transition({
-    from: [Menu.Closed, Menu.Reactions, Menu.Start, Menu.Present],
+    from: [Menu.Closed, Menu.Reactions, Menu.Start, Menu.Present, Menu.Devices],
     to: Menu.More,
     guard: (m: MeetMachine) => m.inCall,
   })
@@ -1001,15 +1006,30 @@ export class MeetMachine extends Machine<{
    * screen. It closes the menu when it is open. Only a person in the call can present.
    */
   @transition({
-    from: [Menu.Closed, Menu.Reactions, Menu.Start, Menu.More],
+    from: [Menu.Closed, Menu.Reactions, Menu.Start, Menu.More, Menu.Devices],
     to: Menu.Present,
     guard: (m: MeetMachine) => m.inCall,
   })
   @transition({ from: Menu.Present, to: Menu.Closed })
   togglePresent() {}
 
+  /**
+   * On a phone, "Devices and background" of the More menu opens the devices of the call. A wide
+   * window has them at the arrows of the microphone and of the camera.
+   */
+  @transition({
+    from: [Menu.Closed, Menu.Reactions, Menu.Start, Menu.More, Menu.Present],
+    to: Menu.Devices,
+    guard: (m: MeetMachine) => m.inCall,
+  })
+  @transition({ from: Menu.Devices, to: Menu.Closed })
+  toggleDevices() {}
+
   /** A click out of the open menu closes it. Each menu of the page closes this way. */
-  @transition({ from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present], to: Menu.Closed })
+  @transition({
+    from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present, Menu.Devices],
+    to: Menu.Closed,
+  })
   closeMenu() {}
 
   /**
@@ -1027,7 +1047,7 @@ export class MeetMachine extends Machine<{
 
   /** The person is out of the call, where the page has no menu. */
   @always({
-    from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present],
+    from: [Menu.Reactions, Menu.Start, Menu.More, Menu.Present, Menu.Devices],
     to: Menu.Closed,
     guard: (m: MeetMachine) => !m.inCall,
   })

@@ -145,6 +145,7 @@ export default defineDesign<MeetMachine>({
       react: { say: 'A click on a reaction', args: ['clap'] },
       toggleStart: { say: 'A click on New document' },
       toggleMore: { say: 'A click on More' },
+      toggleDevices: { say: 'A click on Devices and background, in the More menu of a phone' },
       closeMenu: { say: 'A click out of the open menu' },
       toggleHand: { say: 'A click on Hand' },
     },
@@ -293,7 +294,9 @@ export default defineDesign<MeetMachine>({
             ? 'The options of the call, at the More control'
             : m.matches(Menu.Present)
               ? 'Present to the meeting, at the Present control'
-              : 'No menu',
+              : m.matches(Menu.Devices)
+                ? 'The devices and the background, above the controls'
+                : 'No menu',
     Presenter: m =>
       m.matches(Presentation.None)
         ? 'Nobody presents'

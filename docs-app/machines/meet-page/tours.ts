@@ -419,8 +419,13 @@ export const TOURS: Tour[] = [
         expect: { menu: 'more' },
       },
       {
-        say: 'Click More again. The menu closes.',
-        send: 'toggleMore',
+        say: 'Click Devices and background, on a phone. The devices replace the More menu.',
+        send: 'toggleDevices',
+        expect: { menu: 'devices' },
+      },
+      {
+        say: 'Click out of the menu. The menu closes.',
+        send: 'closeMenu',
         expect: { menu: 'closed' },
       },
       { say: 'Click Chat. The panel opens.', send: 'toggleChat', expect: { panel: 'open' } },
