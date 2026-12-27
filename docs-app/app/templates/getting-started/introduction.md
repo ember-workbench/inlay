@@ -4,7 +4,7 @@ Inlay is the Ember Workbench tool for co-edited documents. Each kind of document
 records with a string rank: a board, an outline, code, a whiteboard, slides, a poll, a form, a
 map and a sheet. Inlay syncs the records through a Dovetail CRDT engine: Yjs, Loro or Automerge.
 
-Version 0.1.0 of each package is on npm. The plan is in
+The packages are on npm. The plan is in
 [`docs/plan.md`](https://github.com/ember-workbench/inlay/blob/main/docs/plan.md).
 
 ## The parts
