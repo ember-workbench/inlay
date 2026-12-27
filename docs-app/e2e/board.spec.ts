@@ -104,6 +104,21 @@ async function moveBefore(page: Page, pane: Locator, title: string) {
   await page.mouse.move(to.x + to.width / 2, to.y + 6, { steps: 10 })
 }
 
+/**
+ * Keeps the largest tilt to the right that Lattice gives the preview, and returns a function that
+ * reads it. The tilt goes back to 0 when the pointer is still, so one read can be too late.
+ */
+async function watchTilt(lifted: Locator) {
+  await lifted.evaluate(element => {
+    const read = () => Number(element.style.getPropertyValue('--lt-board-drag-tilt'))
+    new MutationObserver(() => {
+      const largest = Number(element.dataset['testTilt'] ?? 0)
+      if (read() > largest) element.dataset['testTilt'] = String(read())
+    }).observe(element, { attributes: true, attributeFilter: ['style'] })
+  })
+  return async () => Number((await lifted.getAttribute('data-test-tilt')) ?? 0)
+}
+
 test.describe('the board demo', () => {
   test('a drag opens a gap at the drop place, and the lane of the gap is the target', async ({
     page,
@@ -176,11 +191,10 @@ test.describe('the board demo', () => {
     await expect(lane(ana, 'Doing')).toHaveCSS('transition-duration', '0.18s')
 
     // A fast move to the right: the card tilts in the direction of the move.
+    const largest = await watchTilt(preview(ana))
     const at = await box(preview(ana))
     await page.mouse.move(at.x + 260, at.y + 40, { steps: 2 })
-    expect(
-      Number(await preview(ana).evaluate(el => el.style.getPropertyValue('--lt-board-drag-tilt'))),
-    ).toBeGreaterThan(0)
+    await expect.poll(largest).toBeGreaterThan(0)
 
     // The put-down: the preview moves to the slot in 230ms, with no overshoot.
     await moveBefore(page, ana, 'Build the relay')
@@ -421,11 +435,10 @@ test.describe('the board demo with reduced motion', () => {
     await expect(preview(ana)).toHaveAttribute('data-lifted', '')
     expect(await pose()).toEqual([1, 0])
     // A fast move to the right: Lattice gives a tilt, and the card stays level.
+    const largest = await watchTilt(preview(ana))
     const at = await box(preview(ana))
     await page.mouse.move(at.x + 260, at.y + 40, { steps: 2 })
-    expect(
-      Number(await preview(ana).evaluate(el => el.style.getPropertyValue('--lt-board-drag-tilt'))),
-    ).toBeGreaterThan(0)
+    await expect.poll(largest).toBeGreaterThan(0)
     expect(await pose()).toEqual([1, 0])
     // The card still shows that it is lifted: the accent border and the deep shadow.
     await expect(lifted).toHaveCSS('border-top-color', 'rgba(52, 211, 153, 0.45)')

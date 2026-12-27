@@ -23,8 +23,13 @@
   color: var(--card-foreground);
 }
 
-.demo-versions-head h3 {
+/* The guide has larger headings in its text (`.guide-prose h3`). */
+.demo-versions .demo-versions-head h3 {
   margin: 0;
+  font-size: 1rem;
+}
+.demo-versions .demo-pane-name {
+  margin: 0 0 0.5rem;
   font-size: 1rem;
 }
 
