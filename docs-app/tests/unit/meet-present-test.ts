@@ -73,11 +73,12 @@ module('Unit | MeetMachine | a document opens', function () {
   test('a click wins over a document that the person presented before it', function (assert) {
     const { m } = inWorkspace()
     m.openDocument(BOARD)
-    m.present(SLIDES)
-    m.openDocument(BOARD)
-    m.documentOpened(BOARD)
-    assert.true(m.matches(Document.Open), 'the page does not go to Slides')
-    assert.deepEqual(m.shownDocument, BOARD)
+    // Present asks for a third document, and waits for Board.
+    m.present({ id: 'd-notes', title: 'Notes' })
+    m.openDocument(SLIDES)
+    m.documentOpened(SLIDES)
+    assert.true(m.matches(Document.Open), 'the page does not go to Notes')
+    assert.deepEqual(m.shownDocument, SLIDES)
   })
 
   test('a tab does nothing while the page makes a new document', function (assert) {
