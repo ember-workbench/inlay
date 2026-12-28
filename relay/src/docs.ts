@@ -3,12 +3,23 @@
 // `PostgresDocPersistence` limits the size of each document.
 import type { DocPersistence } from '@dovetail-ts/server'
 import type { PgQueryable } from '@dovetail-ts/server/postgres'
+import { roomMark } from './log.ts'
+import { Merger } from './merge.ts'
 import { DOC } from './rooms.ts'
 import type { Rooms } from './rooms.ts'
+
+/** The end of the name of a Loro document of a demo page, for example `board-loro`. */
+const LORO = '-loro'
 
 export class LimitedDocs implements DocPersistence {
   /** The documents of each room that this instance saw. */
   readonly #docs = new Map<string, Set<string>>()
+
+  readonly #merger = new Merger()
+  /** The documents of each room that did not merge. The relay does not try them again. */
+  readonly #unmerged = new Map<string, Set<string>>()
+  /** Gets each merge that stopped, for the log. */
+  onError: (error: unknown) => void = () => {}
 
   readonly store: DocPersistence
   readonly db: PgQueryable
@@ -30,6 +41,7 @@ export class LimitedDocs implements DocPersistence {
   /** Forgets the documents of `room` in memory, when it has no members on this instance. */
   forget(room: string): void {
     this.#docs.delete(room)
+    this.#unmerged.delete(room)
   }
 
   async append(room: string, doc: string, update: string): Promise<void> {
@@ -55,6 +67,22 @@ export class LimitedDocs implements DocPersistence {
   async load(room: string, doc: string): Promise<string[]> {
     if (!DOC.test(doc)) return []
     if (this.rooms && !(await this.rooms.allow(room))) return []
-    return this.store.load(room, doc)
+    const updates = await this.store.load(room, doc)
+    return doc.endsWith(LORO) ? updates : this.#merged(room, doc, updates)
+  }
+
+  /**
+   * The updates as one update, so a person who opens the document gets one message, and not one for
+   * each edit. A document that does not merge, or that comes during a merge, stays as it is.
+   */
+  async #merged(room: string, doc: string, updates: string[]): Promise<string[]> {
+    const unmerged = this.#unmerged.get(room) ?? new Set<string>()
+    if (updates.length < 2 || unmerged.has(doc) || this.#merger.busy) return updates
+    const update = await this.#merger.merge(updates).catch((cause: unknown) => {
+      this.onError(new Error(`A document of the room ${roomMark(room)} did not merge.`, { cause }))
+    })
+    if (update) return [update]
+    this.#unmerged.set(room, unmerged.add(doc))
+    return updates
   }
 }

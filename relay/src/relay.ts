@@ -135,6 +135,7 @@ function relayServer(options: RelayOptions, rooms: Rooms, bus: Bus): DovetailSer
     maxDocsPerRoom,
     rooms,
   )
+  docs.onError = onError
   return createDovetailServer<User>({
     // Each connection is a new anonymous user. The token of the client is not used.
     authenticate: () => ({ id: randomUUID() }),
