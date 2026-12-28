@@ -381,6 +381,15 @@ export interface MeetRoomSignature {
   }
 }
 
+/**
+ * Ends the focus in the document that shows, before its view goes. Else the browser ends it when the
+ * render removes the view: the cursor of the person then changes during the render, which is an error.
+ */
+function leaveDocument(): void {
+  const field = document.activeElement
+  if (field instanceof HTMLElement && field.closest('.meet-document')) field.blur()
+}
+
 export default class MeetRoom extends Component<MeetRoomSignature> {
   @service('demo-location') declare location: DemoLocationService
   @service('demo-media') declare media: DemoMediaService
@@ -2024,6 +2033,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   /** Opens the document `id` of the meeting in the workspace. A closed document has its tab again. */
   async #loadDocument(id: string): Promise<void> {
+    leaveDocument()
     this.#setClosed(id, false)
     const document = this.meeting?.documents().find(found => found.id === id)
     const doc = document ? await this.#open(document.doc) : null
