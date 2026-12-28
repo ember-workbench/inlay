@@ -70,6 +70,7 @@ meeting, which is for each person.
 stateDiagram-v2
   [*] --> None
   None --> Opening: openDocument, newDocument
+  Opening --> Opening: openDocument
   Opening --> Open: documentOpened
   Opening --> Failed: documentFailed
   Open --> Opening: openDocument, newDocument
@@ -80,6 +81,7 @@ stateDiagram-v2
 
 - The page sends `closeTab`, and then `openDocument` for the next tab. With no next tab, the machine
   stays in `None`.
+- `Opening` permits `openDocument` for an other document (added on 2026-12-28): the newer click wins.
 - `Opening` does not permit `closeTab`: a late answer of the relay would show the document in `None`.
 - A stale `shownDocument` must not be possible in `None`. With it, Present of the closed document
   does not open the document, and the end of the stage opens the closed one.

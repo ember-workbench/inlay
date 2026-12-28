@@ -975,7 +975,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     void this.changes
     const presented = this.presents ? this.m.presentedDocument : null
     const rows = this.documents.map(document => {
-      const open = document.id === this.shownId && !this.onStage
+      const open = document.id === this.tabId && !this.onStage
       const mine = document.id === presented
       return {
         document,
@@ -1352,10 +1352,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.documents.filter(({ id }) => this.closed.has(id))
   }
 
-  /** The tab that Close closes: the open document, or the first one that did not open. */
+  /** The tab that Close closes: the selected one, or the first one that did not open. */
   get closable(): MeetingDocument | undefined {
     void this.changes
-    const id = this.shownId || this.m.wantedDocument?.id
+    const id = this.tabId || this.m.wantedDocument?.id
     return this.tabs.find(document => document.id === id)
   }
 
@@ -1539,9 +1539,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** Asks the relay for a document before the person opens it, so it is here at the click. */
   prepareDocument = (id: string) => {
     const document = this.documents.find(found => found.id === id)
-    if (!document || this.#docs.has(document.doc) || this.#opening.has(document.doc)) return
-    this.#early.add(document.doc)
-    void this.#askRelay(document.doc)
+    if (document) void this.#open(document.doc)
   }
 
   /**
@@ -1553,7 +1551,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const { m, tabs } = this
     if (m.onStage || this.isPresented(document.id)) return
     if (document.id !== this.closable?.id) {
-      if (m.makesDocument && m.wantedDocument?.id === document.id) return
+      if (m.makesDocument && document.id === this.shownId) return
       return this.#setClosed(document.id, true)
     }
     if (!m.can.closeTab) return
@@ -1784,7 +1782,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const choice = this.#choice
     if (!this.#room || !choice) return
     keepName(choice.name)
-    for (const [name, doc] of this.#docs) this.#introduce(name, doc)
+    for (const doc of this.#docs.values()) this.#introduce(doc)
     this.meeting?.join(this.user)
     const user = { id: this.user, name: choice.name, color: this.#colour }
     const current = paneCall(
@@ -1931,7 +1929,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     choice?.audio?.stop()
     choice?.video?.stop()
     this.#choice = undefined
-    for (const [name, doc] of this.#docs) this.#introduce(name, doc)
+    for (const doc of this.#docs.values()) this.#introduce(doc)
     this.#shell?.captureStopped()
   }
 
@@ -2111,18 +2109,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     }
   }
 
-  /** The document `name` of the room: the open one, or a new connection. */
+  /** The document `name` of the room: the open one, or the one that the relay gives. */
   #open(name: string): Promise<RoomDoc | null> {
-    const early = this.#early.delete(name)
-    const open = this.#docs.get(name)
-    if (open && early) this.#introduce(name, open)
-    return this.#askRelay(name)
-  }
-
-  /** The documents that loaded before a click. The others do not see the person in them. */
-  readonly #early = new Set<string>()
-
-  #askRelay(name: string): Promise<RoomDoc | null> {
     const open = this.#docs.get(name)
     if (open || !this.#room) return Promise.resolve(open ?? null)
     const waiting = this.#opening.get(name)
@@ -2145,7 +2133,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       // The windows of the apps leave the name, the people and Share to the page.
       showInMeeting(doc.handle)
       this.#docs.set(name, doc)
-      this.#introduce(name, doc)
+      this.#introduce(doc)
+      // The relay puts the id of the connection in the place of the id of the user. So the id
+      // that the person has in the meeting goes in a field of its own: the stage finds the
+      // presenter in the document with it.
+      doc.handle.awareness.setLocalStateField('person', this.user)
     }
     return doc
   }
@@ -2167,7 +2159,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (!this.#choice) return
     meeting.join(this.user)
     if (this.#colour === this.#introduced) return
-    for (const [name, doc] of this.#docs) this.#introduce(name, doc)
+    for (const doc of this.#docs.values()) this.#introduce(doc)
   }
 
   /**
@@ -2175,17 +2167,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * person on the join screen has no name yet, and is not one of the people. The relay refuses
    * `null`.
    */
-  #introduce(name: string, { handle }: RoomDoc): void {
-    if (this.#early.has(name)) return
+  #introduce({ handle }: RoomDoc): void {
     const user: JsonObject = this.#choice
       ? { id: this.user, name: this.name, color: this.#colour }
       : {}
     this.#introduced = this.#colour
     handle.awareness.setLocalStateField('user', user)
-    // The relay puts the id of the connection in the place of the id of the user. So the id
-    // that the person has in the meeting goes in a field of its own: the stage finds the
-    // presenter in the document with it.
-    handle.awareness.setLocalStateField('person', this.user)
   }
 
   /**
@@ -2248,11 +2235,16 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.m.meetingOpened()
     // A person who opens the room during a presentation is on the stage.
     this.#meetingChanged(meeting)
-    // The document that shows first loads during the join screen.
-    const first = meeting.presentation()?.document ?? this.#asked ?? this.tabs[0]?.id
-    if (first) this.prepareDocument(first)
+    this.#prepareFirst(meeting)
     // The room is open: the page asks for its short link, once.
     if (this.m.matches(ShareLink.None) || this.m.matches(ShareLink.Failed)) this.m.makeShareLink()
+  }
+
+  /** The document that shows first loads during the join screen. */
+  #prepareFirst(meeting: Meeting): void {
+    const ids = [meeting.presentation()?.document, this.#asked, this.tabs[0]?.id]
+    const first = ids.find(id => this.documents.some(document => document.id === id))
+    if (first) this.prepareDocument(first)
   }
 
   /**
@@ -2325,7 +2317,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.#opening.clear()
     for (const doc of this.#docs.values()) doc.stop()
     this.#docs.clear()
-    this.#early.clear()
     this.meeting = undefined
     this.shown = null
     this.staged = null
@@ -2571,13 +2562,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @onStop={{send this.m 'stopPresenting'}}
                         />
                       {{/if}}
-                      {{#if this.openingId}}
-                        <p
-                          class='meet-stage-message meet-doc-opening'
-                          role='status'
-                          data-test-meet-document-opening
-                        >The document opens.</p>
-                      {{/if}}
+                      {{! It is always there: a screen reader reads only a change of it. }}
+                      <div role='status' data-test-meet-document-status>
+                        {{~#if this.openingId~}}
+                          <p class='meet-stage-message meet-doc-opening'>The document opens.</p>
+                        {{~/if~}}
+                      </div>
                       {{#each this.shownList key='document.id' as |shown|}}
                         <h3 class='meet-sr'>{{shown.document.title}}</h3>
                         {{#if this.looksAtPresented}}

@@ -518,6 +518,32 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    name: 'A newer click wins while a document opens',
+    steps: [
+      ...IN_THE_WORKSPACE,
+      {
+        say: 'Click the Board tab.',
+        send: 'openDocument',
+        args: [BOARD],
+        expect: { document: 'opening' },
+        emits: ['loadDocument'],
+      },
+      {
+        say: 'Click the Slides tab before the relay gives Board.',
+        send: 'openDocument',
+        args: [SLIDES],
+        expect: { document: 'opening' },
+        emits: ['loadDocument'],
+      },
+      {
+        say: 'The relay gives Slides.',
+        send: 'documentOpened',
+        args: [SLIDES],
+        expect: { document: 'open' },
+      },
+    ],
+  },
+  {
     name: 'A full meeting',
     steps: [
       { say: 'A fifth person opens the link.', send: 'openLink', expect: { page: 'check' } },

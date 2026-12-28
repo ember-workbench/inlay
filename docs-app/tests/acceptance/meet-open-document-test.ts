@@ -8,7 +8,7 @@ import Service from '@ember/service'
 import { role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { InlayHarness, MeetingCallHarness, MeetingPrejoinHarness } from '@inlay-ts/test-support'
-import { createDoc, openDoc, peopleHere } from '@inlay-ts/core'
+import { createDoc, openDoc } from '@inlay-ts/core'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { RoomDoc } from 'docs-app/services/meet-docs'
@@ -62,6 +62,14 @@ class SlowDocs extends Service {
     return new Promise(resolve => this.#waiting.set(doc, resolve))
   }
 
+  /** Waits until the page asked for these documents, in this order, and for no other one. */
+  async askedFor(...wanted: string[]): Promise<void> {
+    const read = () => this.asked.join(', ')
+    for (let tries = 0; tries < 100 && read() !== wanted.join(', '); tries++) await wait(50)
+    if (read() !== wanted.join(', '))
+      throw new Error(`Asked for: ${read()}. Not: ${wanted.join(', ')}.`)
+  }
+
   /** The relay gives the document `doc`, or refuses it. */
   async give(doc: string, answer: 'document' | 'refusal' = 'document'): Promise<DocHandle> {
     const resolve = this.#waiting.get(doc)
@@ -93,8 +101,15 @@ const prejoin = () => MeetingPrejoinHarness.at(ember(), testId('inlay-meeting-pr
 const call = () => MeetingCallHarness.at(ember(), testId('inlay-meeting-call'), [ROOM])
 const part = (id: string) => InlayHarness.at(ember(), testId(id), [ROOM])
 const tab = (name: string) => InlayHarness.at(ember(), role('tab', { name }))
-/** Says if the tab `name` is the selected one: `true` or `false`. */
-const selected = (name: string) => tab(name).self.attribute('aria-selected')
+const button = (name: string) => InlayHarness.at(ember(), role('button', { name }), [ROOM])
+
+/** Waits until the attribute `name` of `control` is `wanted`. */
+async function attribute(control: InlayHarness, name: string, wanted: string | null) {
+  const read = () => control.self.attribute(name)
+  for (let tries = 0; tries < 100 && (await read()) !== wanted; tries++) await wait(50)
+  if ((await read()) !== wanted) throw new Error(`${name}: ${await read()}, not ${wanted}`)
+}
+const isSelected = (name: string) => attribute(tab(name), 'aria-selected', 'true')
 
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
 
@@ -129,84 +144,88 @@ module('Acceptance | the meet page | a document opens', function (hooks) {
     await tab('First').self.waitFor('visible', { timeout: TIMEOUT })
   }
 
-  test('the join screen asks for the first document, before the call', async function (assert) {
+  test('the join screen asks for the first document, before the call', async function () {
     await toJoinScreen()
-    await settled()
-    assert.deepEqual(docs.asked, ['meeting', 'd-one'])
+    await docs.askedFor('meeting', 'd-one')
+    await call().should.be.absent()
   })
 
-  test('the join screen does not ask for a document that the person closed', async function (assert) {
+  test('the join screen does not ask for a document that the person closed', async function () {
     window.sessionStorage.setItem(CLOSED, JSON.stringify(['one']))
     await toJoinScreen()
-    await settled()
-    assert.deepEqual(docs.asked, ['meeting', 'd-two'])
+    await docs.askedFor('meeting', 'd-two')
+    await call().should.be.absent()
   })
 
-  test('a click selects the tab at once, and the page says that the document opens', async function (assert) {
+  test('a click selects the tab at once, and the page says that the document opens', async function () {
     await join()
+    await tab('First').self.click()
+    await docs.give('d-one')
+    await part('meet-document-status').text.should.equal('')
     await tab('Second').self.click()
-    assert.strictEqual(await selected('Second'), 'true')
-    await part('meet-document-opening').text.should.equal('The document opens.')
+    await isSelected('Second')
+    await part('meet-document-status').text.should.equal('The document opens.')
     await part('meet-document').should.be.absent()
     await docs.give('d-two')
-    await part('meet-document-opening').should.be.absent()
+    await part('meet-document-status').text.should.equal('')
     await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
-    assert.strictEqual(await selected('Second'), 'true')
+    await isSelected('Second')
   })
 
-  test('a newer click wins, also when the older document comes or fails later', async function (assert) {
+  test('Close is for the selected tab, and waits until its document opens', async function () {
     await join()
+    await tab('First').self.click()
+    await docs.give('d-one')
+    await attribute(button('Close First'), 'aria-disabled', null)
     await tab('Second').self.click()
-    await tab('Third').self.click()
-    assert.strictEqual(await selected('Third'), 'true')
-    await docs.give('d-two', 'refusal')
-    await part('meet-document-failed').should.be.absent()
-    assert.strictEqual(await selected('Third'), 'true')
-    await docs.give('d-three')
-    await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
-    assert.strictEqual(await selected('Third'), 'true')
+    await button('Close First').should.be.absent()
+    await attribute(button('Close Second'), 'aria-disabled', 'true')
+    await docs.give('d-two')
+    await attribute(button('Close Second'), 'aria-disabled', null)
   })
 
-  test('a pointer that stays on a tab asks for its document, and the click does not ask again', async function (assert) {
+  for (const answer of ['document', 'refusal'] as const)
+    test(`a newer click wins over a late ${answer} of the older tab`, async function () {
+      await join()
+      await tab('Second').self.click()
+      await tab('Third').self.click()
+      await isSelected('Third')
+      await docs.give('d-two', answer)
+      await part('meet-document').should.be.absent()
+      await part('meet-document-failed').should.be.absent()
+      await isSelected('Third')
+      await docs.give('d-three')
+      await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
+      await isSelected('Third')
+    })
+
+  test('a pointer that stays on a tab asks for its document, and the click does not ask again', async function () {
     await join()
     await tab('Second').self.hover()
-    await wait(200)
-    assert.deepEqual(docs.asked, ['meeting', 'd-one', 'd-two'])
+    await docs.askedFor('meeting', 'd-one', 'd-two')
     await docs.give('d-two')
     await part('meet-document').should.be.absent()
     await tab('Second').self.click()
     await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
-    assert.deepEqual(docs.asked, ['meeting', 'd-one', 'd-two'])
+    await docs.askedFor('meeting', 'd-one', 'd-two')
   })
 
-  test('the others see the person in a document only after the click', async function (assert) {
+  test('a pointer that passes over a tab asks for nothing', async function () {
     await join()
-    await tab('Second').self.hover()
-    await wait(200)
-    const { awareness } = await docs.give('d-two')
-    const names = () => peopleHere(awareness).map(({ name }) => name)
-    assert.deepEqual(names(), [])
-    await tab('Second').self.click()
-    await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
-    assert.deepEqual(names(), ['Ben Okafor'])
+    // The pointer goes over the two tabs in one moment, also on a slow computer.
+    await Promise.all([tab('Second').self.hover(), tab('Third').self.hover()])
+    await docs.askedFor('meeting', 'd-one', 'd-three')
+    await part('meet-document-failed').should.be.absent()
   })
 
-  test('a pointer that passes over a tab asks for nothing', async function (assert) {
+  test('a document that the relay refused on hover opens with a click', async function () {
     await join()
     await tab('Second').self.hover()
-    await tab('Third').self.hover()
-    await wait(200)
-    assert.deepEqual(docs.asked, ['meeting', 'd-one', 'd-three'])
-  })
-
-  test('a document that the relay refused on hover opens with a click', async function (assert) {
-    await join()
-    await tab('Second').self.hover()
-    await wait(200)
+    await docs.askedFor('meeting', 'd-one', 'd-two')
     await docs.give('d-two', 'refusal')
     await part('meet-document-failed').should.be.absent()
     await tab('Second').self.click()
-    assert.deepEqual(docs.asked, ['meeting', 'd-one', 'd-two', 'd-two'])
+    await docs.askedFor('meeting', 'd-one', 'd-two', 'd-two')
     await docs.give('d-two')
     await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
   })

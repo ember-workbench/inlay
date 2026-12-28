@@ -24,32 +24,19 @@ const showOpenTab = modifier((bar: HTMLElement, [_open]: [string]) => {
 const INTENT_MS = 100
 
 /**
- * Calls `prepare` when the person is about to open the tab `id`: a pointer or the focus stays on
- * it, or a press starts. A pointer that passes over the tabs loads nothing.
+ * Calls `prepare` when a pointer stays on the tab `id`. A pointer that passes over the tabs, or a
+ * finger that moves them, loads nothing. The focus and a press select a tab, so they open it.
  */
 const onIntent = modifier((tab: HTMLElement, [prepare, id]: [(id: string) => void, string]) => {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const stop = () => clearTimeout(timer)
-  const wait = () => {
-    stop()
-    timer = setTimeout(() => prepare(id), INTENT_MS)
-  }
-  const now = (event: Event) => {
-    stop()
-    // The middle button closes the tab, and the right one opens a menu.
-    if ((event as PointerEvent).button === 0) prepare(id)
-  }
-  const events = [
-    ['pointerenter', wait],
-    ['focus', wait],
-    ['pointerleave', stop],
-    ['blur', stop],
-    ['pointerdown', now],
-  ] as const
-  for (const [name, listener] of events) tab.addEventListener(name, listener)
+  const enter = () => void (timer = setTimeout(() => prepare(id), INTENT_MS))
+  const leave = () => clearTimeout(timer)
+  tab.addEventListener('pointerenter', enter)
+  tab.addEventListener('pointerleave', leave)
   return () => {
-    stop()
-    for (const [name, listener] of events) tab.removeEventListener(name, listener)
+    leave()
+    tab.removeEventListener('pointerenter', enter)
+    tab.removeEventListener('pointerleave', leave)
   }
 })
 
@@ -138,7 +125,7 @@ export const DocumentTabs: TOC<{ Args: { page: MeetRoom } }> = <template>
             @variant='outline'
             @size='icon'
             aria-label='Close {{document.title}}'
-            aria-disabled={{if presented 'true'}}
+            aria-disabled={{if presented 'true' (if @page.openingId 'true')}}
             title={{if
               presented
               'Stop presenting to close this document'

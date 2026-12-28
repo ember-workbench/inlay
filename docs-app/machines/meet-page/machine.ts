@@ -390,7 +390,7 @@ export class MeetMachine extends Machine<{
     return this.panelAuto && this.hasMeeting && !this.narrow && !this.isGrid
   }
 
-  /** The page makes a document now. */
+  /** The page makes a document or opens one now. */
   get makesDocument(): boolean {
     return this.matches(Document.Opening)
   }
@@ -1115,6 +1115,7 @@ export class MeetMachine extends Machine<{
     guard: (m: MeetMachine) => m.canOpenDocument && !m.makesNewDocument,
   })
   openDocument(document: MeetDocumentRef) {
+    this.openRequest = null
     this.wantedDocument = document
     this.emit(this.loadDocument, { document: document.id })
   }

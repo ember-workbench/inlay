@@ -68,6 +68,12 @@ export default defineDesign<MeetMachine>({
       change:
         'A new event, closeTab, closes the document of the workspace for this person only (ADR 0020). The presenter cannot close the presented document.',
     },
+    {
+      date: '2026-12-28',
+      author: 'Inlay',
+      change:
+        'openDocument also starts while a document opens: the newer click wins. A new document still finishes first.',
+    },
   ],
   machine: MeetMachine,
   links: [
@@ -252,7 +258,7 @@ export default defineDesign<MeetMachine>({
     createDocument:
       'The page makes a document of the kind in the meeting and opens it on the relay. It sends documentOpened or documentFailed.',
     loadDocument:
-      'The page opens the document on the relay. It sends documentOpened or documentFailed.',
+      'The page opens the document on the relay. It sends documentOpened or documentFailed. After a newer click, it sends nothing for the older document.',
     writeLink: 'The page writes the link into the clipboard. It sends linkCopied or copyFailed.',
     createCode:
       'The page sends the card of the meeting to the relay. It sends shareLinkMade or shareLinkFailed.',
