@@ -1530,7 +1530,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** Asks the relay for a document before the person opens it, so it is here at the click. */
   prepareDocument = (id: string) => {
     const document = this.documents.find(found => found.id === id)
-    if (document) void this.#open(document.doc)
+    if (!document || this.#docs.has(document.doc) || this.#opening.has(document.doc)) return
+    this.#early.add(document.doc)
+    void this.#askRelay(document.doc)
   }
 
   /**
@@ -1773,7 +1775,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const choice = this.#choice
     if (!this.#room || !choice) return
     keepName(choice.name)
-    for (const doc of this.#docs.values()) this.#introduce(doc)
+    for (const [name, doc] of this.#docs) this.#introduce(name, doc)
     this.meeting?.join(this.user)
     const user = { id: this.user, name: choice.name, color: this.#colour }
     const current = paneCall(
@@ -1920,7 +1922,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     choice?.audio?.stop()
     choice?.video?.stop()
     this.#choice = undefined
-    for (const doc of this.#docs.values()) this.#introduce(doc)
+    for (const [name, doc] of this.#docs) this.#introduce(name, doc)
     this.#shell?.captureStopped()
   }
 
@@ -2101,6 +2103,16 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   /** The document `name` of the room: the open one, or a new connection. */
   #open(name: string): Promise<RoomDoc | null> {
+    const early = this.#early.delete(name)
+    const open = this.#docs.get(name)
+    if (open && early) this.#introduce(name, open)
+    return this.#askRelay(name)
+  }
+
+  /** The documents that loaded before a click. The others do not see the person in them. */
+  readonly #early = new Set<string>()
+
+  #askRelay(name: string): Promise<RoomDoc | null> {
     const open = this.#docs.get(name)
     if (open || !this.#room) return Promise.resolve(open ?? null)
     const waiting = this.#opening.get(name)
@@ -2123,11 +2135,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       // The windows of the apps leave the name, the people and Share to the page.
       showInMeeting(doc.handle)
       this.#docs.set(name, doc)
-      this.#introduce(doc)
-      // The relay puts the id of the connection in the place of the id of the user. So the id
-      // that the person has in the meeting goes in a field of its own: the stage finds the
-      // presenter in the document with it.
-      doc.handle.awareness.setLocalStateField('person', this.user)
+      this.#introduce(name, doc)
     }
     return doc
   }
@@ -2149,7 +2157,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (!this.#choice) return
     meeting.join(this.user)
     if (this.#colour === this.#introduced) return
-    for (const doc of this.#docs.values()) this.#introduce(doc)
+    for (const [name, doc] of this.#docs) this.#introduce(name, doc)
   }
 
   /**
@@ -2157,12 +2165,17 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
    * person on the join screen has no name yet, and is not one of the people. The relay refuses
    * `null`.
    */
-  #introduce({ handle }: RoomDoc): void {
+  #introduce(name: string, { handle }: RoomDoc): void {
+    if (this.#early.has(name)) return
     const user: JsonObject = this.#choice
       ? { id: this.user, name: this.name, color: this.#colour }
       : {}
     this.#introduced = this.#colour
     handle.awareness.setLocalStateField('user', user)
+    // The relay puts the id of the connection in the place of the id of the user. So the id
+    // that the person has in the meeting goes in a field of its own: the stage finds the
+    // presenter in the document with it.
+    handle.awareness.setLocalStateField('person', this.user)
   }
 
   /**
@@ -2302,6 +2315,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.#opening.clear()
     for (const doc of this.#docs.values()) doc.stop()
     this.#docs.clear()
+    this.#early.clear()
     this.meeting = undefined
     this.shown = null
     this.staged = null

@@ -8,7 +8,7 @@ import Service from '@ember/service'
 import { role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { InlayHarness, MeetingCallHarness, MeetingPrejoinHarness } from '@inlay-ts/test-support'
-import { createDoc, openDoc } from '@inlay-ts/core'
+import { createDoc, openDoc, peopleHere } from '@inlay-ts/core'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { RoomDoc } from 'docs-app/services/meet-docs'
@@ -63,13 +63,14 @@ class SlowDocs extends Service {
   }
 
   /** The relay gives the document `doc`, or refuses it. */
-  async give(doc: string, answer: 'document' | 'refusal' = 'document') {
+  async give(doc: string, answer: 'document' | 'refusal' = 'document'): Promise<DocHandle> {
     const resolve = this.#waiting.get(doc)
     if (!resolve) throw new Error(`The page did not ask for "${doc}".`)
     const handle = yjsEngine().create()
     createDoc(handle, 'outline')
     resolve(answer === 'document' ? { handle, stop: () => {} } : null)
     await settled()
+    return handle
   }
 
   #meeting(): DocHandle {
@@ -176,6 +177,18 @@ module('Acceptance | the meet page | a document opens', function (hooks) {
     await tab('Second').self.click()
     await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
     assert.deepEqual(docs.asked, ['meeting', 'd-one', 'd-two'])
+  })
+
+  test('the others see the person in a document only after the click', async function (assert) {
+    await join()
+    await tab('Second').self.hover()
+    await wait(200)
+    const { awareness } = await docs.give('d-two')
+    const names = () => peopleHere(awareness).map(({ name }) => name)
+    assert.deepEqual(names(), [])
+    await tab('Second').self.click()
+    await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
+    assert.deepEqual(names(), ['Ben Okafor'])
   })
 
   test('a pointer that passes over a tab asks for nothing', async function (assert) {
