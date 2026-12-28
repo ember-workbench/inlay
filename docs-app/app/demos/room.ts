@@ -141,10 +141,10 @@ export function whenSample(handle: DocHandle, timeout = RELAY_TIMEOUT_MS): Promi
 }
 
 /** Resolves true at the first open, and false when the first attempt fails or takes too long. */
-function opened(connection: Connection): Promise<boolean> {
+function opened(connection: Connection, timeout: number): Promise<boolean> {
   if (connection.isOpen) return Promise.resolve(true)
   return new Promise(resolve => {
-    const timer = setTimeout(() => done(false), RELAY_TIMEOUT_MS)
+    const timer = setTimeout(() => done(false), timeout)
     const off = connection.onStateChange(state => {
       if (state === ConnectionState.Open) done(true)
       else if (state === ConnectionState.Reconnecting || state === ConnectionState.Closed) {
@@ -160,10 +160,10 @@ function opened(connection: Connection): Promise<boolean> {
 }
 
 /** Resolves true when the session has the state of the room. */
-function synced(session: DocSession): Promise<boolean> {
+function synced(session: DocSession, timeout: number): Promise<boolean> {
   if (session.synced) return Promise.resolve(true)
   return new Promise(resolve => {
-    const timer = setTimeout(() => done(false), RELAY_TIMEOUT_MS)
+    const timer = setTimeout(() => done(false), timeout)
     const off = session.onSyncChange(value => {
       if (value) done(true)
     })
@@ -184,10 +184,16 @@ export function relayConnection(url: string): Connection {
  * Connects one pane to the room of the relay. The pane owns `connection`, which can be open
  * already. Each document needs its own one: a connection has one awareness in a room.
  */
-export function connectPane(connection: Connection, room: string, doc: string, handle: DocHandle) {
+export function connectPane(
+  connection: Connection,
+  room: string,
+  doc: string,
+  handle: DocHandle,
+  timeout = RELAY_TIMEOUT_MS,
+) {
   const session = new DocSession({ connection, room, doc, handle, storage: new MemoryDocStorage() })
-  const isOpen = opened(connection)
-  const isSynced = synced(session)
+  const isOpen = opened(connection, timeout)
+  const isSynced = synced(session, timeout)
   void session.start()
   connection.connect()
   return {

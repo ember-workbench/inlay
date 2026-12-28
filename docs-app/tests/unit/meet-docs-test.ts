@@ -43,6 +43,7 @@ module('Unit | meet-docs', function (hooks) {
     const meeting = await open('meeting')
     assert.strictEqual(made.length, 2, 'the document has one, and one is spare')
     await until('the spare connection opens', () => live() === 2)
+    await made[1]?.join(ROOM)
     assert.strictEqual(joined(ROOM), 2, 'the spare connection is in the room')
 
     const opening = docs.open(URL, ROOM, 'd-one')
@@ -85,10 +86,60 @@ module('Unit | meet-docs', function (hooks) {
     const first = await open('meeting')
     await until('the spare connection opens', () => live() === 2)
     const second = await open('meeting', other)
-    await until('the spare connection of the new room opens', () => live() === 3)
+    await until('the new room has a spare connection too', () => live() === 4)
     assert.strictEqual(joined(other), 2)
     first.stop()
+    assert.strictEqual(live(), 2, 'the new room keeps its spare connection')
     second.stop()
+    assert.strictEqual(live(), 0)
+  })
+
+  test('a document that starts in the old room does not take the spare of the new room', async function (assert) {
+    const other = 'inlay-demo:efgh5678'
+    const connect = docs.connection
+    docs.connection = url => {
+      const connection = connect(url)
+      const start = connection.connect.bind(connection)
+      // The first document is slow, so it comes after the new room is open.
+      if (made.length === 1) connection.connect = () => void setTimeout(start, 200)
+      return connection
+    }
+    const late = open('d-one')
+    const second = await open('meeting', other)
+    ;(await late).stop()
+    await until('only the new room has connections', () => live() === 2)
+    assert.strictEqual(made.filter(c => c.isOpen && c.rooms.includes(other)).length, 2)
+    second.stop()
+    assert.strictEqual(live(), 0)
+  })
+
+  test('a spare connection that is dead does not stop the next document', async function (assert) {
+    const page = inPageServer()
+    let dead = false
+    docs.connection = () => {
+      const spare = made.length === 1
+      const connection = new Connection({
+        transport: () => {
+          const transport = page.connect()
+          if (!spare) return transport
+          // The network went away with no close event: the messages go nowhere.
+          const send = transport.send.bind(transport)
+          transport.send = message => void (dead || send(message))
+          return transport
+        },
+      })
+      made.push(connection)
+      return connection
+    }
+    const meeting = await open('meeting')
+    await until('the spare connection opens', () => live() === 2)
+    dead = true
+    const one = await open('d-one')
+    one.handle.map('notes').set('a', 1)
+    const guest = await open('d-one')
+    await until('the guest reads the note', () => guest.handle.map('notes').get('a') === 1)
+    assert.false(made[1]?.isOpen, 'the dead connection is closed')
+    for (const doc of [meeting, one, guest]) doc.stop()
     assert.strictEqual(live(), 0)
   })
 
