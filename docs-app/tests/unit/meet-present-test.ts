@@ -57,6 +57,40 @@ function inWorkspace(name = 'Ben Okafor') {
   return { m, ...record }
 }
 
+module('Unit | MeetMachine | a document opens', function () {
+  test('a different tab wins while the relay did not give the document', function (assert) {
+    const { m, took } = inWorkspace()
+    took()
+    m.openDocument(BOARD)
+    m.openDocument(SLIDES)
+    assert.true(m.matches(Document.Opening))
+    assert.deepEqual(m.wantedDocument, SLIDES, 'the newer request wins')
+    assert.deepEqual(took(), ['loadDocument', 'loadDocument'])
+    m.documentOpened(SLIDES)
+    assert.deepEqual(m.shownDocument, SLIDES)
+  })
+
+  test('a click wins over a document that the person presented before it', function (assert) {
+    const { m } = inWorkspace()
+    m.openDocument(BOARD)
+    // Present asks for a third document, and waits for Board.
+    m.present({ id: 'd-notes', title: 'Notes' })
+    m.openDocument(SLIDES)
+    m.documentOpened(SLIDES)
+    assert.true(m.matches(Document.Open), 'the page does not go to Notes')
+    assert.deepEqual(m.shownDocument, SLIDES)
+  })
+
+  test('a tab does nothing while the page makes a new document', function (assert) {
+    const { m, took } = inWorkspace()
+    took()
+    m.newDocument('board')
+    m.openDocument(SLIDES)
+    assert.strictEqual(m.wantedDocument, null)
+    assert.deepEqual(took(), [], 'the page opens the new document, and no other one')
+  })
+})
+
 module('Unit | MeetMachine | the Present menu', function () {
   test('the Present control opens and closes the menu, and one menu is open at a time', function (assert) {
     const { m } = inWorkspace()

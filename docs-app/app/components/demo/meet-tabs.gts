@@ -20,6 +20,26 @@ const showOpenTab = modifier((bar: HTMLElement, [_open]: [string]) => {
   return () => cancelAnimationFrame(frame)
 })
 
+/** The time that a pointer stays on a tab before its document loads. */
+const INTENT_MS = 100
+
+/**
+ * Calls `prepare` when a pointer stays on the tab `id`. A pointer that passes over the tabs, or a
+ * finger that moves them, loads nothing. The focus and a press select a tab, so they open it.
+ */
+const onIntent = modifier((tab: HTMLElement, [prepare, id]: [(id: string) => void, string]) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const enter = () => void (timer = setTimeout(() => prepare(id), INTENT_MS))
+  const leave = () => clearTimeout(timer)
+  tab.addEventListener('pointerenter', enter)
+  tab.addEventListener('pointerleave', leave)
+  return () => {
+    leave()
+    tab.removeEventListener('pointerenter', enter)
+    tab.removeEventListener('pointerleave', leave)
+  }
+})
+
 /** Puts the focus in a field, with its text selected. */
 const selectAll = modifier((field: HTMLInputElement) => {
   field.focus()
@@ -50,8 +70,8 @@ export const DocumentTabs: TOC<{ Args: { page: MeetRoom } }> = <template>
   <div class='meet-doc-bar'>
     <Tabs
       class='meet-doc-tabs'
-      {{showOpenTab @page.shownId}}
-      @value={{@page.shownId}}
+      {{showOpenTab @page.tabId}}
+      @value={{@page.tabId}}
       @onValueChange={{@page.chooseDocument}}
       as |t|
     >
@@ -61,6 +81,7 @@ export const DocumentTabs: TOC<{ Args: { page: MeetRoom } }> = <template>
             @value={{document.id}}
             data-document={{document.id}}
             title='Double-click, or press F2, to change the name'
+            {{onIntent @page.prepareDocument document.id}}
             {{on 'dblclick' (fn @page.rename document)}}
             {{on 'keydown' (fn @page.rename document)}}
             {{on 'keydown' (fn @page.closeKey document)}}
@@ -104,7 +125,7 @@ export const DocumentTabs: TOC<{ Args: { page: MeetRoom } }> = <template>
             @variant='outline'
             @size='icon'
             aria-label='Close {{document.title}}'
-            aria-disabled={{if presented 'true'}}
+            aria-disabled={{if presented 'true' (if @page.openingId 'true')}}
             title={{if
               presented
               'Stop presenting to close this document'
