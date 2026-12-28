@@ -120,6 +120,11 @@ test.describe('the map', () => {
     expect(tools.y + tools.height).toBeLessThanOrEqual(canvas.y + 1)
     expect(list.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1)
     expect(Math.round(list.width)).toBe(280)
+    // The headings of the guide do not change the heading of the list.
+    const head = ana.locator('.inlay-map-card-head')
+    await expect(head).toHaveCSS('font-size', '14px')
+    await expect(head).toHaveCSS('margin', '0px')
+    await expect(head).toHaveCSS('padding', '14px 16px')
   })
 
   test('the streets have the dark style, and the credit of the data shows', async ({ page }) => {

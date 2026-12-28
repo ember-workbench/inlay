@@ -43,12 +43,15 @@
   inset: 0;
   overflow-y: auto;
 }
-.inlay-map-card-head {
+/* The class is there two times: a host page often has styles for its `h2`. */
+.inlay-map-card-head.inlay-map-card-head {
   margin: 0;
   padding: 0.875rem 1rem;
+  border: 0;
   border-block-end: 1px solid var(--border);
   font-size: inherit;
   font-weight: 500;
+  letter-spacing: inherit;
   line-height: inherit;
 }
 .inlay-map-card-head > span,
