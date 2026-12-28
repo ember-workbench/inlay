@@ -47,6 +47,17 @@ module('Ember | Lattice sheet on Inlay (I16)', function (hooks) {
     stop()
   })
 
+  test('the text of an open formula shows one time, with the colours of its references', async function () {
+    const { ana, stop } = room()
+    await render(<template><SheetPane @handle={{ana}} @label="Sheet of Ana" /></template>)
+    const sheet = SheetHarness.at(ember(), role('group', { name: 'Sheet of Ana' }))
+    await sheet.waitForCell('Laptops')
+    await sheet.select('Sum')
+    await sheet.typeFormula('=SUM(C2:C4')
+    await sheet.formulaTextLayers.should.equal(1)
+    stop()
+  })
+
   test('a document that the workbook cannot load shows an error, not an empty pane', async function () {
     const { ana, stop } = room()
     const broken = Object.assign(Object.create(ana) as typeof ana, {
