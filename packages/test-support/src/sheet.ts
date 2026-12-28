@@ -72,7 +72,8 @@ export class SheetHarness extends InlayHarness {
 
   /**
    * How many times the text of the formula field shows. Lattice puts a copy with colours over the
-   * input: 2 when the styles do not hide the text of the input below the copy. In-page only.
+   * input: 2 when the styles do not hide the text of the input below the copy. An error when no
+   * reference of the formula has a colour. In-page only.
    */
   async formulaTextLayers(): Promise<number> {
     const { x, y } = await this.elementBy(role('combobox', { name: 'Formula' })).boundingBox()
@@ -82,8 +83,9 @@ export class SheetHarness extends InlayHarness {
     })
     if (!input) throw new Error('The sheet has no formula field.')
     const copy = input.parentElement?.querySelector('.lt-sheet-refs')
+    if (!copy?.querySelector('[data-ref]')) throw new Error('No reference has a colour.')
     const fill = getComputedStyle(input).getPropertyValue('-webkit-text-fill-color')
-    return (fill === 'rgba(0, 0, 0, 0)' ? 0 : 1) + (copy?.textContent ? 1 : 0)
+    return fill === 'rgba(0, 0, 0, 0)' ? 1 : 2
   }
 
   /** The cell element of this sheet with the text `value`. In-page only. */
