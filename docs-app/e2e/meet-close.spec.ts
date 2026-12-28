@@ -1,7 +1,7 @@
 // Close a document tab, and open it again (ADR 0020), with two people in a real call. Close is for
 // one person: the tabs of the other person do not change.
 import { expect, test } from '@playwright/test'
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { failOnPageErrors } from './page-errors'
 
 failOnPageErrors()
@@ -34,6 +34,13 @@ async function start(page: Page, kind: string): Promise<void> {
   await expect(tabs(page).and(page.getByRole('tab', { selected: true }))).toContainText(kind)
 }
 
+/** The browser of Ben. An open one keeps the camera at its size for the next test of the worker. */
+let other: BrowserContext | undefined
+test.afterEach(async () => {
+  await other?.close()
+  other = undefined
+})
+
 /** Ada makes the documents, and Ben is in the same call. */
 async function twoPeople(ada: Page, browser: Browser, kinds: string[]): Promise<Page> {
   await ada.goto(`/meet?relay=${RELAY}`)
@@ -42,7 +49,8 @@ async function twoPeople(ada: Page, browser: Browser, kinds: string[]): Promise<
   const link = ada.url()
   await join(ada, 'Ada')
   for (const kind of kinds) await start(ada, kind)
-  const ben = await (await browser.newContext()).newPage()
+  other = await browser.newContext()
+  const ben = await other.newPage()
   await ben.goto(link)
   await join(ben, 'Ben')
   await expect(tabs(ben)).toHaveCount(kinds.length)
