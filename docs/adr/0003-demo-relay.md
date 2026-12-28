@@ -51,7 +51,8 @@ bus (Lumberyard ADR-0007).
 - **Purge.** Vercel Cron calls `GET /api/cron/purge` one time each day. The route needs the
   header `Authorization: Bearer $CRON_SECRET`. It deletes the documents of each room that is older
   than 24 hours, and the rows of the rooms older than 48 hours.
-- **Content.** The relay keeps CRDT documents only, and it does not read them:
+- **Content.** The relay keeps CRDT documents only, and it does not read them, but it merges their
+  updates for a person who opens one (see "One message for a document"):
   - `handleWrite` refuses each store write with 403.
   - `validateUpdate` and the store refuse a document name that does not match
     `^[a-z0-9-]{1,40}$`.
@@ -243,3 +244,22 @@ The page has three modes, and the hash keeps the mode of each person (`&mode=sta
 - A page that uses a different origin (for example a preview deploy) cannot use the relay. The
   demos then fall back to a sync in the page, and show a note.
 - The deploy is a maintainer step. This repo does not deploy.
+
+## One message for a document (added on 2026-12-28, the maintainer asked for it)
+
+A person who opened a document got one message for each stored edit. The relay now merges the
+updates of a Yjs document when it reads them, and sends one message. The stored rows do not change,
+so the limit of 1 MiB still counts each edit. The snapshot in the store stays in
+[ADR 0010](0010-short-ranks-and-snapshot-store.md), which is a proposal.
+
+An anonymous client writes the updates, and a small document can need a long time to load: 62 KB
+took 5 s. So the merge has limits, and the relay sends the updates as they are when one of them
+applies:
+
+- The merge runs in a worker thread, one at a time. It stops after 1 s or at 128 MB. The thread that
+  serves the rooms does not load a document.
+- The merged update is too large for the message limit of a client, which is 1 MiB.
+- One of the updates is not a Yjs update, or the document is a Loro document.
+- The host is Vercel. Its bundle does not have the file of the worker.
+
+The relay does not try such a document again while the room has a member on the instance.

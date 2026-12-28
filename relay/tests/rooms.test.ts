@@ -213,6 +213,53 @@ describe('LimitedDocs.load', () => {
     assert.deepEqual(await (await stored('d-notes', all)).load(room, 'd-notes'), all)
   })
 
+  /** Loads `updates`, and counts how often the event loop runs in that time. */
+  async function loadAndCount(updates: string[]) {
+    const docs = await stored('d-notes', updates)
+    let ticks = 0
+    const timer = setInterval(() => ticks++, 10)
+    const loaded = await docs.load(room, 'd-notes')
+    clearInterval(timer)
+    return { docs, loaded, ticks }
+  }
+
+  it('does not stop the other rooms for a document that is slow to merge', async () => {
+    // Two clients write each character at the start: the work grows with the square of the text.
+    const updates = [1, 2].map(() => {
+      const handle = yjsEngine().create()
+      for (let n = 0; n < 8000; n++) handle.text('t').insert(0, 'a')
+      const update = text(handle.encodeUpdate())
+      handle.destroy()
+      return update
+    })
+    const { docs, loaded, ticks } = await loadAndCount(updates)
+    assert.deepEqual(loaded, updates)
+    assert.ok(ticks > 10, `the event loop ran ${ticks} times`)
+    // The next open of the document does not try again. A different document still merges.
+    const start = performance.now()
+    assert.deepEqual(await docs.load(room, 'd-notes'), updates)
+    assert.ok(performance.now() - start < 500)
+    for (const update of changes(5)) await docs.store.append(room, 'd-other', update)
+    assert.equal((await docs.load(room, 'd-other')).length, 1)
+  })
+
+  it('gives each update as it is when one of them asks for too much memory', async () => {
+    // One client with 200,000,000 structs, and no struct.
+    const bomb = text(Uint8Array.of(1, 0x80, 0x84, 0xaf, 0x5f, 1, 0))
+    const all = [...changes(2), bomb]
+    assert.deepEqual((await loadAndCount(all)).loaded, all)
+  })
+
+  it('gives each update as it is when the merged one is too large for a client', async () => {
+    const handle = yjsEngine().create()
+    const all: string[] = []
+    handle.onUpdate(update => all.push(text(update)))
+    handle.text('t').insert(0, 'a'.repeat(1024))
+    for (let n = 0; n < 12; n++) handle.map('files').set(`f${n}`, 'x'.repeat(90_000))
+    handle.destroy()
+    assert.deepEqual((await loadAndCount(all)).loaded, all)
+  })
+
   it('does not touch the updates of a Loro document', async () => {
     const all = changes(3)
     assert.deepEqual(await (await stored('board-loro', all)).load(room, 'board-loro'), all)

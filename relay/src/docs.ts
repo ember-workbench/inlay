@@ -1,36 +1,22 @@
 // The store of the documents of the relay. The content of a room is not trusted: the store
 // refuses a document name that does not match `DOC`, and more documents in a room than the limit.
 // `PostgresDocPersistence` limits the size of each document.
-import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { DocPersistence } from '@dovetail-ts/server'
 import type { PgQueryable } from '@dovetail-ts/server/postgres'
+import { Merger } from './merge.ts'
 import { DOC } from './rooms.ts'
 import type { Rooms } from './rooms.ts'
 
 /** The end of the name of a Loro document of a demo page, for example `board-loro`. */
 const LORO = '-loro'
 
-/**
- * The updates of a Yjs document as one update, so a person who opens it gets one message, and not
- * one for each edit. A client writes the updates. When one of them is not valid, the relay gives
- * them as they are, as it did before.
- */
-function merged(updates: string[]): string[] {
-  if (updates.length < 2) return updates
-  const handle = yjsEngine().create()
-  try {
-    for (const update of updates) handle.applyUpdate(Buffer.from(update, 'base64'))
-    return [Buffer.from(handle.encodeUpdate()).toString('base64')]
-  } catch {
-    return updates
-  } finally {
-    handle.destroy()
-  }
-}
-
 export class LimitedDocs implements DocPersistence {
   /** The documents of each room that this instance saw. */
   readonly #docs = new Map<string, Set<string>>()
+
+  readonly #merger = new Merger()
+  /** The documents of each room that did not merge. The relay does not try them again. */
+  readonly #unmerged = new Map<string, Set<string>>()
 
   readonly store: DocPersistence
   readonly db: PgQueryable
@@ -52,6 +38,7 @@ export class LimitedDocs implements DocPersistence {
   /** Forgets the documents of `room` in memory, when it has no members on this instance. */
   forget(room: string): void {
     this.#docs.delete(room)
+    this.#unmerged.delete(room)
   }
 
   async append(room: string, doc: string, update: string): Promise<void> {
@@ -78,6 +65,19 @@ export class LimitedDocs implements DocPersistence {
     if (!DOC.test(doc)) return []
     if (this.rooms && !(await this.rooms.allow(room))) return []
     const updates = await this.store.load(room, doc)
-    return doc.endsWith(LORO) ? updates : merged(updates)
+    return doc.endsWith(LORO) ? updates : this.#merged(room, doc, updates)
+  }
+
+  /**
+   * The updates as one update, so a person who opens the document gets one message, and not one for
+   * each edit. A document that does not merge, or that comes during a merge, stays as it is.
+   */
+  async #merged(room: string, doc: string, updates: string[]): Promise<string[]> {
+    const unmerged = this.#unmerged.get(room) ?? new Set<string>()
+    if (updates.length < 2 || unmerged.has(doc) || this.#merger.busy) return updates
+    const update = await this.#merger.merge(updates)
+    if (update) return [update]
+    this.#unmerged.set(room, unmerged.add(doc))
+    return updates
   }
 }
