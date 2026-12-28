@@ -3170,6 +3170,17 @@ body:has(.meet-page) {
   margin: 0;
 }
 
+/* A document that comes at once shows no message. */
+.meet-doc-opening {
+  animation: meet-doc-opening 0s 200ms both;
+}
+
+@keyframes meet-doc-opening {
+  from {
+    visibility: hidden;
+  }
+}
+
 .meet-page .meet-layout .meet-stage-document {
   flex: 1;
   min-height: 0;

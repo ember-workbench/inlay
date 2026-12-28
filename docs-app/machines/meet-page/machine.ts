@@ -436,6 +436,11 @@ export class MeetMachine extends Machine<{
     return !this.onStage && !(this.presents && document?.id === this.presentedDocument)
   }
 
+  /** The page makes a new document, so a tab waits. A tab that opens makes way for a newer click. */
+  get makesNewDocument(): boolean {
+    return this.matches(Document.Opening) && this.wantedDocument === null
+  }
+
   /** The person can present a document: in the call, with the meeting. */
   get canPresent(): boolean {
     return this.inCall && this.hasMeeting
@@ -1102,12 +1107,12 @@ export class MeetMachine extends Machine<{
 
   /**
    * The person opens a document of the meeting, from its tab or from the Documents tab of the
-   * panel. On the stage the event does nothing.
+   * panel. A newer click wins while a document opens. On the stage the event does nothing.
    */
   @transition({
-    from: [Document.None, Document.Open, Document.Failed],
+    from: [Document.None, Document.Opening, Document.Open, Document.Failed],
     to: Document.Opening,
-    guard: (m: MeetMachine) => m.canOpenDocument,
+    guard: (m: MeetMachine) => m.canOpenDocument && !m.makesNewDocument,
   })
   openDocument(document: MeetDocumentRef) {
     this.wantedDocument = document

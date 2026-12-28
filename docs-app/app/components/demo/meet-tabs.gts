@@ -20,6 +20,39 @@ const showOpenTab = modifier((bar: HTMLElement, [_open]: [string]) => {
   return () => cancelAnimationFrame(frame)
 })
 
+/** The time that a pointer stays on a tab before its document loads. */
+const INTENT_MS = 100
+
+/**
+ * Calls `prepare` when the person is about to open the tab `id`: a pointer or the focus stays on
+ * it, or a press starts. A pointer that passes over the tabs loads nothing.
+ */
+const onIntent = modifier((tab: HTMLElement, [prepare, id]: [(id: string) => void, string]) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stop = () => clearTimeout(timer)
+  const wait = () => {
+    stop()
+    timer = setTimeout(() => prepare(id), INTENT_MS)
+  }
+  const now = (event: Event) => {
+    stop()
+    // The middle button closes the tab, and the right one opens a menu.
+    if ((event as PointerEvent).button === 0) prepare(id)
+  }
+  const events = [
+    ['pointerenter', wait],
+    ['focus', wait],
+    ['pointerleave', stop],
+    ['blur', stop],
+    ['pointerdown', now],
+  ] as const
+  for (const [name, listener] of events) tab.addEventListener(name, listener)
+  return () => {
+    stop()
+    for (const [name, listener] of events) tab.removeEventListener(name, listener)
+  }
+})
+
 /** Puts the focus in a field, with its text selected. */
 const selectAll = modifier((field: HTMLInputElement) => {
   field.focus()
@@ -50,8 +83,8 @@ export const DocumentTabs: TOC<{ Args: { page: MeetRoom } }> = <template>
   <div class='meet-doc-bar'>
     <Tabs
       class='meet-doc-tabs'
-      {{showOpenTab @page.shownId}}
-      @value={{@page.shownId}}
+      {{showOpenTab @page.tabId}}
+      @value={{@page.tabId}}
       @onValueChange={{@page.chooseDocument}}
       as |t|
     >
@@ -61,6 +94,7 @@ export const DocumentTabs: TOC<{ Args: { page: MeetRoom } }> = <template>
             @value={{document.id}}
             data-document={{document.id}}
             title='Double-click, or press F2, to change the name'
+            {{onIntent @page.prepareDocument document.id}}
             {{on 'dblclick' (fn @page.rename document)}}
             {{on 'keydown' (fn @page.rename document)}}
             {{on 'keydown' (fn @page.closeKey document)}}
