@@ -25,3 +25,4 @@ Change a decision only with the maintainer's agreement, and record the change in
 | [0017](0017-people-strip-of-a-presentation.md) | The strip of people on a phone, and Look around            | Accepted |
 | [0018](0018-form-questions.md)                 | The questions of a form are records                        | Accepted |
 | [0019](0019-code-files.md)                     | A code document has files                                  | Accepted |
+| [0020](0020-close-a-document-tab.md)           | Close a document for one person, and open it again         | Accepted |
