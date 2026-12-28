@@ -1,7 +1,6 @@
 // The documents of a room of the meet page, on the relay. The tests register a different one,
 // which keeps the documents in memory.
 import Service from '@ember/service'
-import { ConnectionState } from '@dovetail-ts/core'
 import type { Connection } from '@dovetail-ts/core'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { connectPane, createHandle, relayConnection } from '../demos/room.ts'
@@ -12,16 +11,26 @@ export interface RoomDoc {
   stop(): void
 }
 
+/** The time in ms that the relay has to answer on the spare connection. */
+const ANSWER_MS = 2000
+
 /**
- * The time in ms to wait for a document on the spare connection. The connection can be dead with no
- * sign of it, for example after the computer sleeps. The document then gets a new connection.
+ * Resolves false when the relay does not answer on `connection`, or refuses `room`. The connection
+ * can be dead with no sign of it, for example after the computer sleeps. A relay that answers does
+ * not resolve it: a large document can then use its full time.
  */
-const SPARE_TIMEOUT_MS = 2000
+function noAnswer(connection: Connection, room: string): Promise<false> {
+  return new Promise(resolve => {
+    const lost = () => resolve(false)
+    const timer = setTimeout(lost, ANSWER_MS)
+    Promise.all([connection.ping(), connection.join(room)]).then(() => clearTimeout(timer), lost)
+  })
+}
 
 /** A room with open documents. */
 interface OpenRoom {
   documents: Set<RoomDoc>
-  /** A connection that is in the room, and that no document uses yet. */
+  /** A connection that joins the room, and that no document uses yet. */
   spare: Connection | undefined
 }
 
@@ -33,14 +42,14 @@ export default class MeetDocsService extends Service {
 
   /**
    * Opens the document `doc` of `room` on the relay `url`. Null when the relay gives no room. Each
-   * document needs its own connection, so the page keeps one more in the room: the next document
-   * then waits only for its content. The spare connection closes with the last document of the room.
+   * document needs its own connection, so the page keeps one more in the room: when it is open, the
+   * next document waits only for its content. The spare connection closes with the last document of the room.
    */
   async open(url: string, room: string, doc: string): Promise<RoomDoc | null> {
     const key = `${url} ${room}`
     const spare = this.#takeSpare(key)
     const opened =
-      (spare && (await this.#start(spare, room, doc, SPARE_TIMEOUT_MS))) ??
+      (spare && (await this.#start(spare, room, doc, noAnswer(spare, room)))) ??
       (await this.#start(this.connection(url), room, doc))
     if (!opened) return null
     const open = this.#rooms.get(key) ?? { documents: new Set(), spare: undefined }
@@ -60,29 +69,23 @@ export default class MeetDocsService extends Service {
     return { handle: opened.handle, stop }
   }
 
-  async #start(connection: Connection, room: string, doc: string, timeout?: number) {
+  async #start(connection: Connection, room: string, doc: string, lost?: Promise<false>) {
     const handle = await createHandle('yjs')
-    const pane = connectPane(connection, room, doc, handle, timeout)
+    const pane = connectPane(connection, room, doc, handle)
     const stop = () => {
       pane.stop()
       handle.destroy()
     }
-    if (await pane.ready) return { handle, stop }
+    if (await (lost ? Promise.race([pane.ready, lost]) : pane.ready)) return { handle, stop }
     stop()
     return null
   }
 
-  override willDestroy(): void {
-    super.willDestroy()
-    for (const { spare } of this.#rooms.values()) spare?.close()
-    this.#rooms.clear()
-  }
-
-  /** The spare connection of the room, or undefined when it is not there or lost the relay. */
+  /** The spare connection of the room, or undefined when it is not there or not open. */
   #takeSpare(key: string): Connection | undefined {
     const open = this.#rooms.get(key)
-    const spare = open?.spare
-    if (!spare || !(spare.isOpen || spare.state === ConnectionState.Connecting)) return undefined
+    if (!open?.spare?.isOpen) return undefined
+    const { spare } = open
     open.spare = undefined
     return spare
   }
