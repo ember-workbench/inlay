@@ -183,6 +183,19 @@ module('Acceptance | the meet page | a poll', function (hooks) {
     await a11yAudit()
   })
 
+  test('the card in the chat opens a closed poll again', async function () {
+    await join()
+    await button('New poll').self.click()
+    await writePoll()
+    await poll().press('Start the poll')
+    await panel().messages.should.deep.equal(['You: Which day for lunch?'])
+    await button('Close Poll').self.click()
+    await poll().should.be.absent()
+    await panel().openCard()
+    await poll().self.waitFor('visible', { timeout: TIMEOUT })
+    await badge().text.should.equal('0/1')
+  })
+
   test('a person who did not open the poll sees its count on the tab', async function () {
     await join()
     const other = yjsEngine().create()

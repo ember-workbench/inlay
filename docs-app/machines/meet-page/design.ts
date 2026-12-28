@@ -62,6 +62,12 @@ export default defineDesign<MeetMachine>({
       change:
         'An Unavailable state replaces the unavailable flag of the page: callEnded goes to it when the relay gives no call. Join again and Start a new room leave it.',
     },
+    {
+      date: '2026-12-28',
+      author: 'Inlay',
+      change:
+        'A new event, closeTab, closes the document of the workspace for this person only (ADR 0020). The presenter cannot close the presented document.',
+    },
   ],
   machine: MeetMachine,
   links: [
@@ -155,6 +161,7 @@ export default defineDesign<MeetMachine>({
         say: 'A click on a document tab, or on Open in the Documents tab',
         args: [{ id: 'd-board', title: 'Board' }],
       },
+      closeTab: { say: 'A click on Close, or Delete on the tab of the open document' },
       acceptMuteRequest: { say: 'A click on Mute now, in the request of the host' },
       dismissMuteRequest: { say: 'A click on Dismiss, in the request of the host' },
     },

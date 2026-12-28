@@ -430,6 +430,12 @@ export class MeetMachine extends Machine<{
     return this.hasMeeting && !this.onStage
   }
 
+  /** The person can close the tab of the document: not on the stage, and not while they present it. */
+  get canCloseTab(): boolean {
+    const document = this.shownDocument ?? this.wantedDocument
+    return !this.onStage && !(this.presents && document?.id === this.presentedDocument)
+  }
+
   /** The person can present a document: in the call, with the meeting. */
   get canPresent(): boolean {
     return this.inCall && this.hasMeeting
@@ -1132,6 +1138,21 @@ export class MeetMachine extends Machine<{
   /** The relay did not give the document. The workspace says so. */
   @transition({ from: Document.Opening, to: Document.Failed })
   documentFailed() {}
+
+  /**
+   * The person closes the tab of the document, for this person only (ADR 0020). The meeting keeps
+   * the document: `closeDocument` of the meeting is for each person. The page then opens the next
+   * tab. While a document opens, the event does nothing: the answer of the relay comes later.
+   */
+  @transition({
+    from: [Document.Open, Document.Failed],
+    to: Document.None,
+    guard: (m: MeetMachine) => m.canCloseTab,
+  })
+  closeTab() {
+    this.shownDocument = null
+    this.wantedDocument = null
+  }
 
   // ------------------------------------------------------------------ the presentation
 

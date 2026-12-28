@@ -266,6 +266,14 @@
           </p>
           <p class="mp-muted" data-when="document.opening">The relay opens the document.</p>
           <div class="mp-tile mp-big" data-when="document.open">The document of the meeting</div>
+          <button
+            type="button"
+            class="sd-btn small"
+            data-send="closeTab"
+            data-when="document.open document.failed"
+          >
+            Close
+          </button>
           <p class="mp-note mp-danger" data-when="document.failed">
             <b>The document did not open</b> A room holds up to 16 documents.
           </p>
