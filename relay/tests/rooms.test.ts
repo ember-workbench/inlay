@@ -224,10 +224,10 @@ describe('LimitedDocs.load', () => {
   }
 
   it('does not stop the other rooms for a document that is slow to merge', async () => {
-    // Two clients write each character at the start: the work grows with the square of the text.
+    // Two clients write each item at the start: the work grows with the square of the list.
     const updates = [1, 2].map(() => {
       const handle = yjsEngine().create()
-      for (let n = 0; n < 8000; n++) handle.text('t').insert(0, 'a')
+      for (let n = 0; n < 8000; n++) handle.list('t').insert(0, [n])
       const update = text(handle.encodeUpdate())
       handle.destroy()
       return update
