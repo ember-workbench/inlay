@@ -498,8 +498,7 @@ module('Acceptance | the meet page', function (hooks) {
 
   test('a room keeps the look of the page when its livery is not valid', async function () {
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
-    const docs = this.owner.lookup('service:meet-docs')
-    if (!(docs instanceof FakeDocs)) throw new Error('The test has no documents in memory.')
+    const docs = this.owner.lookup('service:meet-docs') as unknown as FakeDocs
     const { handle } = await docs.open('', '', 'meeting')
     createDoc(handle, 'meeting').setup({ title: 'Board review', tenant: 'acme', host: 'ana' })
     openDoc(handle, 'meeting').infoMap.set('livery', {
