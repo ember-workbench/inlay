@@ -1,6 +1,7 @@
 /* The styles of a Lattice sheet, for the demo and the story: a copy of the tokens, grid,
  * editing, ui and sheet files of `@ember-lattice/theme` 1.7. shortcut: a copy, until the app can install
- * `@ember-lattice/theme`; then import `@ember-lattice/theme` in place of this file. */
+ * `@ember-lattice/theme`; then import `@ember-lattice/theme` in place of this file.
+ * The last rules of this file, after the copy, are from Inlay: keep them in an update. */
 /* The lattice layer comes after the joinery layer, also when the app loads this file first. */
 @layer joinery, lattice;
 /* Lattice grid tokens on top of the Joinery tokens. See docs/prd/2026-12-01-m2-grid-contract/index.html section 4. */
@@ -1534,4 +1535,23 @@
       background: Highlight;
     }
   }
+}
+
+/* The pane of a sheet: the grid needs a height to virtualize. */
+.inlay-sheet-pane {
+  block-size: 22rem;
+}
+
+/* A sheet needs the width of the page: the two sheet panes go one above the other. */
+.demo-room-panes:has(.inlay-sheet-pane) {
+  grid-template-columns: 1fr;
+}
+
+/*
+ * A read-only sheet: the cells show. The row of the sheet tabs does not show, because a
+ * double-click on a tab renames the sheet, and its button adds a sheet. The panel keeps the name
+ * of its sheet (`aria-labelledby` reads a part that does not show).
+ */
+.inlay-sheet-pane[data-read-only='true'] .lt-sheet-tabs {
+  display: none;
 }
