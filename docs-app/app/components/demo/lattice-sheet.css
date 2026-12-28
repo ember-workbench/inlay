@@ -1,4 +1,4 @@
-/* The styles of a Lattice sheet, for the demo and the story: a copy of the tokens, grid,
+/* The styles of a Lattice sheet, for the demo and the guide sample: a copy of the tokens, grid,
  * editing, ui and sheet files of `@ember-lattice/theme` 1.7. shortcut: a copy, until the app can install
  * `@ember-lattice/theme`; then import `@ember-lattice/theme` in place of this file.
  * The last rules of this file, after the copy, are from Inlay: keep them in an update. */

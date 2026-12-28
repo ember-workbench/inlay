@@ -21,7 +21,7 @@ import { readSheet, sheetCollab, writeSheetOps } from '@inlay-ts/lattice/sheet'
 import type { InlaySheetCollab, SheetHandle } from '@inlay-ts/lattice/sheet'
 import { SheetHarness } from '@inlay-ts/test-support'
 // The layout of the sheet. An app loads the styles of `@ember-lattice/theme`.
-import './lattice-sheet.css'
+import '../../app/components/demo/lattice-sheet.css'
 
 // #region component
 class SharedSheet extends Component<{ Args: { handle: SheetHandle; label: string } }> {
