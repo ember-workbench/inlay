@@ -98,25 +98,26 @@ async function pickUp(page: Page, pane: Locator, title: string) {
   return from
 }
 
+/**
+ * Moves the dragged card fast to the right, and waits for a tilt in that direction. Lattice sets the
+ * tilt to 0 at 90 ms after the last move, so the page records it: a read from here can be too late.
+ */
+async function moveFastAndTilt(page: Page, pane: Locator) {
+  const at = await box(preview(pane))
+  await preview(pane).evaluate(element => {
+    new MutationObserver(() => {
+      if (Number(element.style.getPropertyValue('--lt-board-drag-tilt')) > 0)
+        element.dataset['testTilted'] = 'right'
+    }).observe(element, { attributes: true, attributeFilter: ['style'] })
+  })
+  await page.mouse.move(at.x + 260, at.y + 40, { steps: 2 })
+  await expect(preview(pane)).toHaveAttribute('data-test-tilted', 'right')
+}
+
 /** Moves the dragged card so its center is above the middle of the card `title`. */
 async function moveBefore(page: Page, pane: Locator, title: string) {
   const to = await box(card(pane, title))
   await page.mouse.move(to.x + to.width / 2, to.y + 6, { steps: 10 })
-}
-
-/**
- * Keeps the largest tilt to the right that Lattice gives the preview, and returns a function that
- * reads it. The tilt goes back to 0 when the pointer is still, so one read can be too late.
- */
-async function watchTilt(lifted: Locator) {
-  await lifted.evaluate(element => {
-    const read = () => Number(element.style.getPropertyValue('--lt-board-drag-tilt'))
-    new MutationObserver(() => {
-      const largest = Number(element.dataset['testTilt'] ?? 0)
-      if (read() > largest) element.dataset['testTilt'] = String(read())
-    }).observe(element, { attributes: true, attributeFilter: ['style'] })
-  })
-  return async () => Number((await lifted.getAttribute('data-test-tilt')) ?? 0)
 }
 
 test.describe('the board demo', () => {
@@ -191,10 +192,7 @@ test.describe('the board demo', () => {
     await expect(lane(ana, 'Doing')).toHaveCSS('transition-duration', '0.18s')
 
     // A fast move to the right: the card tilts in the direction of the move.
-    const largest = await watchTilt(preview(ana))
-    const at = await box(preview(ana))
-    await page.mouse.move(at.x + 260, at.y + 40, { steps: 2 })
-    await expect.poll(largest).toBeGreaterThan(0)
+    await moveFastAndTilt(page, ana)
 
     // The put-down: the preview moves to the slot in 230ms, with no overshoot.
     await moveBefore(page, ana, 'Build the relay')
@@ -435,10 +433,7 @@ test.describe('the board demo with reduced motion', () => {
     await expect(preview(ana)).toHaveAttribute('data-lifted', '')
     expect(await pose()).toEqual([1, 0])
     // A fast move to the right: Lattice gives a tilt, and the card stays level.
-    const largest = await watchTilt(preview(ana))
-    const at = await box(preview(ana))
-    await page.mouse.move(at.x + 260, at.y + 40, { steps: 2 })
-    await expect.poll(largest).toBeGreaterThan(0)
+    await moveFastAndTilt(page, ana)
     expect(await pose()).toEqual([1, 0])
     // The card still shows that it is lifted: the accent border and the deep shadow.
     await expect(lifted).toHaveCSS('border-top-color', 'rgba(52, 211, 153, 0.45)')

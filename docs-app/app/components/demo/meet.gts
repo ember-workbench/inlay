@@ -119,7 +119,7 @@ import { CallState, HeaderTitle, SchemeControl } from './meet-header.gts'
 import { MeetHome } from './meet-home.gts'
 import { ICONS, MODES } from './meet-icons.ts'
 import { Notices } from './meet-notices.gts'
-import { DocumentTabs } from './meet-tabs.gts'
+import { ClosedDocuments, DocumentTabs } from './meet-tabs.gts'
 import type { MoreRow } from './meet-devices.gts'
 import { ShareSheet } from './meet-share-sheet.gts'
 import { CallNotice, Trouble } from './meet-trouble.gts'
@@ -204,6 +204,26 @@ function personId(): string {
   const id = window.sessionStorage.getItem(USER_KEY) ?? crypto.randomUUID()
   window.sessionStorage.setItem(USER_KEY, id)
   return id
+}
+
+/** The place of the document tabs that the person closed in `room`. A reload keeps them closed. */
+const closedKey = (room: string) => `inlay-meet-closed:${room}`
+
+function keptClosed(room: string): ReadonlySet<string> {
+  try {
+    const ids: unknown = JSON.parse(window.sessionStorage.getItem(closedKey(room)) ?? '[]')
+    return new Set(Array.isArray(ids) ? ids.map(String) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function keepClosed(room: string, closed: ReadonlySet<string>): void {
+  try {
+    window.sessionStorage.setItem(closedKey(room), JSON.stringify([...closed]))
+  } catch {
+    // A browser that blocks its store keeps the tabs closed until the page goes.
+  }
 }
 
 const NAME_KEY = 'inlay-meet-name'
@@ -361,6 +381,15 @@ export interface MeetRoomSignature {
   }
 }
 
+/**
+ * Ends the focus in the document that shows, before its view goes. Else the browser ends it when the
+ * render removes the view: the cursor of the person then changes during the render, which is an error.
+ */
+function leaveDocument(): void {
+  const field = document.activeElement
+  if (field instanceof HTMLElement && field.closest('.meet-document')) field.blur()
+}
+
 export default class MeetRoom extends Component<MeetRoomSignature> {
   @service('demo-location') declare location: DemoLocationService
   @service('demo-media') declare media: DemoMediaService
@@ -379,6 +408,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   @tracked room: string | null = null
   @tracked meeting: Meeting | undefined
   @tracked shown: Shown | null = null
+  /** The documents that this person closed. The meeting does not know them (ADR 0020). */
+  @tracked private closed: ReadonlySet<string> = new Set()
   /** The presented document of the stage, when the relay gave it. */
   @tracked staged: Staged | null = null
   @tracked current: PaneCall | null = null
@@ -944,7 +975,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     void this.changes
     const presented = this.presents ? this.m.presentedDocument : null
     const rows = this.documents.map(document => {
-      const open = document.id === this.shownId && !this.onStage
+      const open = document.id === this.tabId && !this.onStage
       const mine = document.id === presented
       return {
         document,
@@ -1306,14 +1337,41 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.meeting?.hasHand(this.user) ?? false
   }
 
-  /** The documents of the meeting, as the tabs of the workspace. */
+  /** The documents of the meeting, also the ones that this person closed. */
   get documents(): MeetingDocument[] {
     void this.meetingChanges
     return this.meeting?.documents() ?? []
   }
 
+  /** The tabs of the workspace: the documents that this person did not close. */
+  get tabs(): MeetingDocument[] {
+    return this.documents.filter(({ id }) => !this.closed.has(id))
+  }
+
+  get closedDocuments(): MeetingDocument[] {
+    return this.documents.filter(({ id }) => this.closed.has(id))
+  }
+
+  /** The tab that Close closes: the selected one, or the first one that did not open. */
+  get closable(): MeetingDocument | undefined {
+    void this.changes
+    const id = this.tabId || this.m.wantedDocument?.id
+    return this.tabs.find(document => document.id === id)
+  }
+
   get shownId(): string {
     return this.shown?.document.id ?? ''
+  }
+
+  /** The document that the person chose and that the relay did not give yet. */
+  get openingId(): string | undefined {
+    void this.changes
+    return this.m.matches(Document.Opening) ? this.m.wantedDocument?.id : undefined
+  }
+
+  /** The selected tab. It changes at the click, before the document comes. */
+  get tabId(): string {
+    return this.openingId ?? this.shownId
   }
 
   /** The raised hand and the reaction of a person, on their tile. */
@@ -1329,9 +1387,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     ]
   }
 
-  /** The shown document as a list of zero or one item: a different document makes a new view. */
+  /**
+   * The shown document as a list of zero or one item: a different document makes a new view. While
+   * a different document opens, the list is empty, so no person writes in the wrong document.
+   */
   get shownList(): Shown[] {
-    return this.shown ? [this.shown] : []
+    return this.shown && !this.openingId ? [this.shown] : []
   }
 
   /** The call as a list of zero or one item: a new call makes a new view. */
@@ -1472,7 +1533,79 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** A tab of the workspace opens its document. */
   chooseDocument = (id: string) => {
     const document = this.documents.find(found => found.id === id)
-    if (document && id !== this.shownId) this.openDocument(document)
+    if (document && id !== this.tabId) this.openDocument(document)
+  }
+
+  /** Asks the relay for a document before the person opens it, so it is here at the click. */
+  prepareDocument = (id: string) => {
+    const document = this.documents.find(found => found.id === id)
+    if (document) void this.#open(document.doc)
+  }
+
+  /**
+   * Closes the tab of `document` for this person. The open document gives its place to the tab to
+   * the right, or else to the left. The machine refuses it on the stage and while a document opens.
+   * The connection of the document stays until the person leaves the room.
+   */
+  closeTab = (document: MeetingDocument) => {
+    const { m, tabs } = this
+    if (m.onStage || this.isPresented(document.id)) return
+    if (document.id !== this.closable?.id) {
+      if (m.makesDocument && document.id === this.shownId) return
+      return this.#setClosed(document.id, true)
+    }
+    if (!m.can.closeTab) return
+    const index = tabs.findIndex(({ id }) => id === document.id)
+    const next = tabs[index + 1] ?? tabs[index - 1]
+    m.closeTab()
+    this.shown = null
+    this.#setClosed(document.id, true)
+    if (next) this.openDocument(next)
+    this.#focusWorkspace()
+  }
+
+  /** Delete on a tab. */
+  closeKey = (document: MeetingDocument, event: KeyboardEvent) => {
+    if (event.key === 'Delete') this.closeTab(document)
+  }
+
+  /** A middle click on a tab. The press must not start the scroll mode of the browser. */
+  closeMiddle = (document: MeetingDocument, event: MouseEvent) => {
+    if (event.button !== 1) return
+    event.preventDefault()
+    if (event.type === 'auxclick') this.closeTab(document)
+  }
+
+  /** A row of "Closed documents" in the empty workspace. The row goes, so its tab gets the focus. */
+  openClosed = (document: MeetingDocument) => {
+    this.openDocument(document)
+    this.#focusWorkspace()
+  }
+
+  #setClosed(id: string, closed: boolean): void {
+    if (this.closed.has(id) === closed) return
+    const ids = new Set(this.closed)
+    if (closed) ids.add(id)
+    else ids.delete(id)
+    this.closed = ids
+    if (this.#room) keepClosed(this.#room, ids)
+  }
+
+  /**
+   * After the next render, the focus goes to the wanted tab, or to the first closed document. The
+   * person can have gone to a different control: then the focus stays there.
+   */
+  #focusWorkspace(): void {
+    const from = document.activeElement
+    requestAnimationFrame(() => {
+      const now = document.activeElement
+      if (now !== from && now !== document.body) return
+      const id = this.closable?.id
+      const place = id
+        ? `[data-document='${CSS.escape(id)}']`
+        : '.meet-doc-empty .meet-closed button'
+      document.querySelector<HTMLElement>(`.meet-doc ${place}`)?.focus()
+    })
   }
 
   /** The document that has a field for its name in the place of the text of its tab. */
@@ -1701,11 +1834,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #openFirst(): void {
     const m = this.m
     const meeting = this.meeting
-    const first = meeting?.documents()[0]
     if (!meeting || !m.matches(Page.Connected) || !m.hasMeeting) return
     const starts = !this.#started
     this.#started = true
-    if (!first || m.onStage) return
+    if (!meeting.documents().length || m.onStage) return
     const asked = starts && meeting.documents().find(({ id }) => id === this.#asked)
     if (starts) this.#asked = undefined
     if (asked) {
@@ -1714,7 +1846,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       return
     }
     if (starts && this.setUpMeeting && !hasMode(this.location.hash)) m.showWorkspace()
-    if (!m.matches(Document.None) || this.shown) return
+    // A document that this person closed stays closed.
+    const [first] = this.tabs
+    if (!first || !m.matches(Document.None) || this.shown) return
     if (starts || m.matches(Mode.Workspace)) this.openDocument(first)
   }
 
@@ -1895,14 +2029,16 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.m.documentOpened({ id, title })
   }
 
-  /** Opens the document `id` of the meeting in the workspace. */
+  /** Opens the document `id` of the meeting in the workspace. A closed document has its tab again. */
   async #loadDocument(id: string): Promise<void> {
+    leaveDocument()
+    this.#setClosed(id, false)
     const document = this.meeting?.documents().find(found => found.id === id)
     const doc = document ? await this.#open(document.doc) : null
     if (isDestroying(this)) return
+    // A newer request of the person wins, also when this document failed.
+    if (this.m.wantedDocument?.id !== id) return
     if (!document || !doc) return this.m.documentFailed()
-    // A newer request of the person wins.
-    if (this.m.wantedDocument && this.m.wantedDocument.id !== id) return
     this.shown = { document, handle: doc.handle }
     this.m.documentOpened({ id: document.id, title: document.title })
   }
@@ -1973,7 +2109,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     }
   }
 
-  /** The document `name` of the room: the open one, or a new connection. */
+  /** The document `name` of the room: the open one, or the one that the relay gives. */
   #open(name: string): Promise<RoomDoc | null> {
     const open = this.#docs.get(name)
     if (open || !this.#room) return Promise.resolve(open ?? null)
@@ -2086,6 +2222,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       openDoc(doc.handle, 'meeting').setup({ title: PLAIN_TITLE, tenant: 'meet', host: this.user })
     }
     const meeting = openDoc(doc.handle, 'meeting')
+    this.closed = keptClosed(room)
     this.meeting = meeting
     // The id of the person stays after a reload, and the presentation of the page does not.
     meeting.stopPresenting(this.user)
@@ -2098,8 +2235,16 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.m.meetingOpened()
     // A person who opens the room during a presentation is on the stage.
     this.#meetingChanged(meeting)
+    this.#prepareFirst(meeting)
     // The room is open: the page asks for its short link, once.
     if (this.m.matches(ShareLink.None) || this.m.matches(ShareLink.Failed)) this.m.makeShareLink()
+  }
+
+  /** The document that shows first loads during the join screen. */
+  #prepareFirst(meeting: Meeting): void {
+    const ids = [meeting.presentation()?.document, this.#asked, this.tabs[0]?.id]
+    const first = ids.find(id => this.documents.some(document => document.id === id))
+    if (first) this.prepareDocument(first)
   }
 
   /**
@@ -2403,7 +2548,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @line='A room holds up to 16 documents.'
                         />
                       {{/if}}
-                      {{#if this.documents.length}}
+                      {{#if this.tabs.length}}
                         <DocumentTabs @page={{this}} />
                       {{/if}}
                       {{#if this.presents}}
@@ -2417,6 +2562,12 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @onStop={{send this.m 'stopPresenting'}}
                         />
                       {{/if}}
+                      {{! It is always there: a screen reader reads only a change of it. }}
+                      <div role='status' data-test-meet-document-status>
+                        {{~#if this.openingId~}}
+                          <p class='meet-stage-message meet-doc-opening'>The document opens.</p>
+                        {{~/if~}}
+                      </div>
                       {{#each this.shownList key='document.id' as |shown|}}
                         <h3 class='meet-sr'>{{shown.document.title}}</h3>
                         {{#if this.looksAtPresented}}
@@ -2435,8 +2586,16 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           />
                         {{/if}}
                       {{else}}
-                        {{#unless this.documents.length}}
+                        {{#unless this.tabs.length}}
                           <div class='meet-doc-empty'>
+                            {{#if this.closedDocuments.length}}
+                              <h3>Closed documents</h3>
+                              <p>You closed these for yourself. The other people still have them.</p>
+                              <ClosedDocuments
+                                @documents={{this.closedDocuments}}
+                                @onOpen={{this.openClosed}}
+                              />
+                            {{/if}}
                             <h3>Start a document</h3>
                             <p>Each person in the meeting sees it and can change it.</p>
                             <MeetStart @onStart={{this.startDocument}} />

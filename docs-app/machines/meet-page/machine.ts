@@ -390,7 +390,7 @@ export class MeetMachine extends Machine<{
     return this.panelAuto && this.hasMeeting && !this.narrow && !this.isGrid
   }
 
-  /** The page makes a document now. */
+  /** The page makes a document or opens one now. */
   get makesDocument(): boolean {
     return this.matches(Document.Opening)
   }
@@ -428,6 +428,17 @@ export class MeetMachine extends Machine<{
   /** The person can open or make a document: the meeting is there, and the page is not on the stage. */
   get canOpenDocument(): boolean {
     return this.hasMeeting && !this.onStage
+  }
+
+  /** The person can close the tab of the document: not on the stage, and not while they present it. */
+  get canCloseTab(): boolean {
+    const document = this.shownDocument ?? this.wantedDocument
+    return !this.onStage && !(this.presents && document?.id === this.presentedDocument)
+  }
+
+  /** The page makes a new document, so a tab waits. A tab that opens makes way for a newer click. */
+  get makesNewDocument(): boolean {
+    return this.matches(Document.Opening) && this.wantedDocument === null
   }
 
   /** The person can present a document: in the call, with the meeting. */
@@ -1096,14 +1107,15 @@ export class MeetMachine extends Machine<{
 
   /**
    * The person opens a document of the meeting, from its tab or from the Documents tab of the
-   * panel. On the stage the event does nothing.
+   * panel. A newer click wins while a document opens. On the stage the event does nothing.
    */
   @transition({
-    from: [Document.None, Document.Open, Document.Failed],
+    from: [Document.None, Document.Opening, Document.Open, Document.Failed],
     to: Document.Opening,
-    guard: (m: MeetMachine) => m.canOpenDocument,
+    guard: (m: MeetMachine) => m.canOpenDocument && !m.makesNewDocument,
   })
   openDocument(document: MeetDocumentRef) {
+    this.openRequest = null
     this.wantedDocument = document
     this.emit(this.loadDocument, { document: document.id })
   }
@@ -1132,6 +1144,21 @@ export class MeetMachine extends Machine<{
   /** The relay did not give the document. The workspace says so. */
   @transition({ from: Document.Opening, to: Document.Failed })
   documentFailed() {}
+
+  /**
+   * The person closes the tab of the document, for this person only (ADR 0020). The meeting keeps
+   * the document: `closeDocument` of the meeting is for each person. The page then opens the next
+   * tab. While a document opens, the event does nothing: the answer of the relay comes later.
+   */
+  @transition({
+    from: [Document.Open, Document.Failed],
+    to: Document.None,
+    guard: (m: MeetMachine) => m.canCloseTab,
+  })
+  closeTab() {
+    this.shownDocument = null
+    this.wantedDocument = null
+  }
 
   // ------------------------------------------------------------------ the presentation
 

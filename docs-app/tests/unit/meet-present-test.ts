@@ -57,6 +57,40 @@ function inWorkspace(name = 'Ben Okafor') {
   return { m, ...record }
 }
 
+module('Unit | MeetMachine | a document opens', function () {
+  test('a different tab wins while the relay did not give the document', function (assert) {
+    const { m, took } = inWorkspace()
+    took()
+    m.openDocument(BOARD)
+    m.openDocument(SLIDES)
+    assert.true(m.matches(Document.Opening))
+    assert.deepEqual(m.wantedDocument, SLIDES, 'the newer request wins')
+    assert.deepEqual(took(), ['loadDocument', 'loadDocument'])
+    m.documentOpened(SLIDES)
+    assert.deepEqual(m.shownDocument, SLIDES)
+  })
+
+  test('a click wins over a document that the person presented before it', function (assert) {
+    const { m } = inWorkspace()
+    m.openDocument(BOARD)
+    // Present asks for a third document, and waits for Board.
+    m.present({ id: 'd-notes', title: 'Notes' })
+    m.openDocument(SLIDES)
+    m.documentOpened(SLIDES)
+    assert.true(m.matches(Document.Open), 'the page does not go to Notes')
+    assert.deepEqual(m.shownDocument, SLIDES)
+  })
+
+  test('a tab does nothing while the page makes a new document', function (assert) {
+    const { m, took } = inWorkspace()
+    took()
+    m.newDocument('board')
+    m.openDocument(SLIDES)
+    assert.strictEqual(m.wantedDocument, null)
+    assert.deepEqual(took(), [], 'the page opens the new document, and no other one')
+  })
+})
+
 module('Unit | MeetMachine | the Present menu', function () {
   test('the Present control opens and closes the menu, and one menu is open at a time', function (assert) {
     const { m } = inWorkspace()
@@ -468,5 +502,73 @@ module('Unit | MeetMachine | take over', function () {
     m.presentationStarted('Ana Lima', BOARD)
     assert.true(m.matches(Presentation.TakeOverAsked))
     assert.true(m.matches(StageDocument.Opening))
+  })
+})
+
+// Close a document tab (ADR 0020). Close is for one person, so the machine has no emit for it.
+module('Unit | MeetMachine | close a document tab', function () {
+  test('Close of the open document leaves no document, and no request for one', function (assert) {
+    const { m, took } = inWorkspace()
+    m.closeTab()
+    assert.true(m.matches(Document.None))
+    assert.strictEqual(m.shownDocument, null, 'the closed document is not the shown one')
+    assert.strictEqual(m.wantedDocument, null)
+    assert.deepEqual(took(), [], 'the meeting gets nothing')
+    m.present(SLIDES)
+    assert.deepEqual(took(), ['writePresentation', 'loadDocument'], 'Present opens it again')
+  })
+
+  test('Close of a document that did not open', function (assert) {
+    const { m } = inWorkspace()
+    m.openDocument(BOARD)
+    m.documentFailed()
+    m.closeTab()
+    assert.true(m.matches(Document.None))
+    assert.strictEqual(m.wantedDocument, null)
+  })
+
+  test('Close does nothing while a document opens, and with no document', function (assert) {
+    const { m } = inWorkspace()
+    m.openDocument(BOARD)
+    assert.false(m.can.closeTab)
+    m.closeTab()
+    assert.true(m.matches(Document.Opening), 'a late answer of the relay has its place')
+    m.documentOpened(BOARD)
+    m.closeTab()
+    assert.false(m.can.closeTab, 'no document is open')
+  })
+
+  test('the presenter cannot close the presented document, and can close a different one', function (assert) {
+    const { m } = inWorkspace()
+    m.present(SLIDES)
+    assert.false(m.can.closeTab)
+    m.closeTab()
+    assert.true(m.matches(Document.Open))
+    m.openDocument(BOARD)
+    m.documentOpened(BOARD)
+    m.closeTab()
+    assert.true(m.matches(Document.None), 'Board closes')
+    assert.true(m.matches(Presentation.Mine), 'the presentation goes on')
+    m.openDocument(SLIDES)
+    m.documentOpened(SLIDES)
+    m.stopPresenting()
+    m.closeTab()
+    assert.true(m.matches(Document.None), 'Slides closes after Stop presenting')
+  })
+
+  test('the audience cannot close a document on the stage, and can close it while they look around', function (assert) {
+    const { m, took, last } = inWorkspace()
+    m.presentationStarted('Ana Lima', SLIDES)
+    assert.false(m.can.closeTab)
+    m.closeTab()
+    assert.true(m.matches(Document.Open))
+    m.lookAround()
+    m.closeTab()
+    assert.true(m.matches(Document.None))
+    m.comeBack()
+    took()
+    m.presentationEnded()
+    assert.deepEqual(took(), ['restoreView'])
+    assert.strictEqual(last('restoreView')?.['document'], null, 'the closed document stays closed')
   })
 })

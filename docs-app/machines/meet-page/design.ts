@@ -62,6 +62,18 @@ export default defineDesign<MeetMachine>({
       change:
         'An Unavailable state replaces the unavailable flag of the page: callEnded goes to it when the relay gives no call. Join again and Start a new room leave it.',
     },
+    {
+      date: '2026-12-28',
+      author: 'Inlay',
+      change:
+        'A new event, closeTab, closes the document of the workspace for this person only (ADR 0020). The presenter cannot close the presented document.',
+    },
+    {
+      date: '2026-12-28',
+      author: 'Inlay',
+      change:
+        'openDocument also starts while a document opens: the newer click wins. A new document still finishes first.',
+    },
   ],
   machine: MeetMachine,
   links: [
@@ -155,6 +167,7 @@ export default defineDesign<MeetMachine>({
         say: 'A click on a document tab, or on Open in the Documents tab',
         args: [{ id: 'd-board', title: 'Board' }],
       },
+      closeTab: { say: 'A click on Close, or Delete on the tab of the open document' },
       acceptMuteRequest: { say: 'A click on Mute now, in the request of the host' },
       dismissMuteRequest: { say: 'A click on Dismiss, in the request of the host' },
     },
@@ -245,7 +258,7 @@ export default defineDesign<MeetMachine>({
     createDocument:
       'The page makes a document of the kind in the meeting and opens it on the relay. It sends documentOpened or documentFailed.',
     loadDocument:
-      'The page opens the document on the relay. It sends documentOpened or documentFailed.',
+      'The page opens the document on the relay. It sends documentOpened or documentFailed. After a newer click, it sends nothing for the older document.',
     writeLink: 'The page writes the link into the clipboard. It sends linkCopied or copyFailed.',
     createCode:
       'The page sends the card of the meeting to the relay. It sends shareLinkMade or shareLinkFailed.',

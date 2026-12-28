@@ -61,6 +61,23 @@ test.describe('the sheet', () => {
     expect(start).toBeGreaterThanOrEqual(two.x + two.width)
   })
 
+  test('Ana builds a formula with the mouse, and Ben gets its result', async ({ page }) => {
+    const [ana, ben] = await sheet(page)
+    const at = (row: string) => ana.locator(`[data-row-id="${row}"] [data-column-id="c3"]`)
+    await at('r7').click()
+    await ana.getByRole('button', { name: 'Insert a function' }).click()
+    await ana.getByRole('menuitem', { name: 'SUM' }).first().click()
+    await at('r2').hover()
+    await page.mouse.down()
+    await at('r3').hover()
+    await at('r4').hover()
+    await page.mouse.up()
+    await expect(ana.getByRole('combobox', { name: 'Formula' })).toHaveValue('=SUM(C2:C4')
+    await page.keyboard.press('Enter')
+    // 4 laptops, 6 monitors and 4 desks.
+    await expect(ben.locator('[data-row-id="r7"] [data-column-id="c3"]')).toHaveText('14')
+  })
+
   test('the cell of the cursor has a ring of 2px, and a tool changes it for the two people', async ({
     page,
   }) => {
