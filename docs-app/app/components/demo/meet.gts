@@ -119,7 +119,7 @@ import { CallState, HeaderTitle, SchemeControl } from './meet-header.gts'
 import { MeetHome } from './meet-home.gts'
 import { ICONS, MODES } from './meet-icons.ts'
 import { Notices } from './meet-notices.gts'
-import { DocumentTabs } from './meet-tabs.gts'
+import { ClosedDocuments, DocumentTabs } from './meet-tabs.gts'
 import type { MoreRow } from './meet-devices.gts'
 import { ShareSheet } from './meet-share-sheet.gts'
 import { CallNotice, Trouble } from './meet-trouble.gts'
@@ -204,6 +204,26 @@ function personId(): string {
   const id = window.sessionStorage.getItem(USER_KEY) ?? crypto.randomUUID()
   window.sessionStorage.setItem(USER_KEY, id)
   return id
+}
+
+/** The place of the document tabs that the person closed in `room`. A reload keeps them closed. */
+const closedKey = (room: string) => `inlay-meet-closed:${room}`
+
+function keptClosed(room: string): ReadonlySet<string> {
+  try {
+    const ids: unknown = JSON.parse(window.sessionStorage.getItem(closedKey(room)) ?? '[]')
+    return new Set(Array.isArray(ids) ? ids.map(String) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function keepClosed(room: string, closed: ReadonlySet<string>): void {
+  try {
+    window.sessionStorage.setItem(closedKey(room), JSON.stringify([...closed]))
+  } catch {
+    // A browser that blocks its store keeps the tabs closed until the page goes.
+  }
 }
 
 const NAME_KEY = 'inlay-meet-name'
@@ -379,6 +399,8 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   @tracked room: string | null = null
   @tracked meeting: Meeting | undefined
   @tracked shown: Shown | null = null
+  /** The documents that this person closed. The meeting does not know them (ADR 0020). */
+  @tracked private closed: ReadonlySet<string> = new Set()
   /** The presented document of the stage, when the relay gave it. */
   @tracked staged: Staged | null = null
   @tracked current: PaneCall | null = null
@@ -1306,10 +1328,26 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.meeting?.hasHand(this.user) ?? false
   }
 
-  /** The documents of the meeting, as the tabs of the workspace. */
+  /** The documents of the meeting, also the ones that this person closed. */
   get documents(): MeetingDocument[] {
     void this.meetingChanges
     return this.meeting?.documents() ?? []
+  }
+
+  /** The tabs of the workspace: the documents that this person did not close. */
+  get tabs(): MeetingDocument[] {
+    return this.documents.filter(({ id }) => !this.closed.has(id))
+  }
+
+  get closedDocuments(): MeetingDocument[] {
+    return this.documents.filter(({ id }) => this.closed.has(id))
+  }
+
+  /** The tab that Close closes: the open document, or the first one that did not open. */
+  get closable(): MeetingDocument | undefined {
+    void this.changes
+    const id = this.shownId || this.m.wantedDocument?.id
+    return this.tabs.find(document => document.id === id)
   }
 
   get shownId(): string {
@@ -1473,6 +1511,72 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   chooseDocument = (id: string) => {
     const document = this.documents.find(found => found.id === id)
     if (document && id !== this.shownId) this.openDocument(document)
+  }
+
+  /**
+   * Closes the tab of `document` for this person. The open document gives its place to the tab to
+   * the right, or else to the left. The machine refuses it on the stage and while a document opens.
+   * The connection of the document stays until the person leaves the room.
+   */
+  closeTab = (document: MeetingDocument) => {
+    const { m, tabs } = this
+    if (m.onStage || this.isPresented(document.id)) return
+    if (document.id !== this.closable?.id) {
+      if (m.makesDocument && m.wantedDocument?.id === document.id) return
+      return this.#setClosed(document.id, true)
+    }
+    if (!m.can.closeTab) return
+    const index = tabs.findIndex(({ id }) => id === document.id)
+    const next = tabs[index + 1] ?? tabs[index - 1]
+    m.closeTab()
+    this.shown = null
+    this.#setClosed(document.id, true)
+    if (next) this.openDocument(next)
+    this.#focusWorkspace()
+  }
+
+  /** Delete on a tab. */
+  closeKey = (document: MeetingDocument, event: KeyboardEvent) => {
+    if (event.key === 'Delete') this.closeTab(document)
+  }
+
+  /** A middle click on a tab. The press must not start the scroll mode of the browser. */
+  closeMiddle = (document: MeetingDocument, event: MouseEvent) => {
+    if (event.button !== 1) return
+    event.preventDefault()
+    if (event.type === 'auxclick') this.closeTab(document)
+  }
+
+  /** A row of "Closed documents" in the empty workspace. The row goes, so its tab gets the focus. */
+  openClosed = (document: MeetingDocument) => {
+    this.openDocument(document)
+    this.#focusWorkspace()
+  }
+
+  #setClosed(id: string, closed: boolean): void {
+    if (this.closed.has(id) === closed) return
+    const ids = new Set(this.closed)
+    if (closed) ids.add(id)
+    else ids.delete(id)
+    this.closed = ids
+    if (this.#room) keepClosed(this.#room, ids)
+  }
+
+  /**
+   * After the next render, the focus goes to the wanted tab, or to the first closed document. The
+   * person can have gone to a different control: then the focus stays there.
+   */
+  #focusWorkspace(): void {
+    const from = document.activeElement
+    requestAnimationFrame(() => {
+      const now = document.activeElement
+      if (now !== from && now !== document.body) return
+      const id = this.closable?.id
+      const place = id
+        ? `[data-document='${CSS.escape(id)}']`
+        : '.meet-doc-empty .meet-closed button'
+      document.querySelector<HTMLElement>(`.meet-doc ${place}`)?.focus()
+    })
   }
 
   /** The document that has a field for its name in the place of the text of its tab. */
@@ -1701,11 +1805,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #openFirst(): void {
     const m = this.m
     const meeting = this.meeting
-    const first = meeting?.documents()[0]
     if (!meeting || !m.matches(Page.Connected) || !m.hasMeeting) return
     const starts = !this.#started
     this.#started = true
-    if (!first || m.onStage) return
+    if (!meeting.documents().length || m.onStage) return
     const asked = starts && meeting.documents().find(({ id }) => id === this.#asked)
     if (starts) this.#asked = undefined
     if (asked) {
@@ -1714,7 +1817,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       return
     }
     if (starts && this.setUpMeeting && !hasMode(this.location.hash)) m.showWorkspace()
-    if (!m.matches(Document.None) || this.shown) return
+    // A document that this person closed stays closed.
+    const [first] = this.tabs
+    if (!first || !m.matches(Document.None) || this.shown) return
     if (starts || m.matches(Mode.Workspace)) this.openDocument(first)
   }
 
@@ -1895,8 +2000,9 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.m.documentOpened({ id, title })
   }
 
-  /** Opens the document `id` of the meeting in the workspace. */
+  /** Opens the document `id` of the meeting in the workspace. A closed document has its tab again. */
   async #loadDocument(id: string): Promise<void> {
+    this.#setClosed(id, false)
     const document = this.meeting?.documents().find(found => found.id === id)
     const doc = document ? await this.#open(document.doc) : null
     if (isDestroying(this)) return
@@ -2086,6 +2192,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       openDoc(doc.handle, 'meeting').setup({ title: PLAIN_TITLE, tenant: 'meet', host: this.user })
     }
     const meeting = openDoc(doc.handle, 'meeting')
+    this.closed = keptClosed(room)
     this.meeting = meeting
     // The id of the person stays after a reload, and the presentation of the page does not.
     meeting.stopPresenting(this.user)
@@ -2403,7 +2510,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           @line='A room holds up to 16 documents.'
                         />
                       {{/if}}
-                      {{#if this.documents.length}}
+                      {{#if this.tabs.length}}
                         <DocumentTabs @page={{this}} />
                       {{/if}}
                       {{#if this.presents}}
@@ -2435,8 +2542,16 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                           />
                         {{/if}}
                       {{else}}
-                        {{#unless this.documents.length}}
+                        {{#unless this.tabs.length}}
                           <div class='meet-doc-empty'>
+                            {{#if this.closedDocuments.length}}
+                              <h3>Closed documents</h3>
+                              <p>You closed these for yourself. The other people still have them.</p>
+                              <ClosedDocuments
+                                @documents={{this.closedDocuments}}
+                                @onOpen={{this.openClosed}}
+                              />
+                            {{/if}}
                             <h3>Start a document</h3>
                             <p>Each person in the meeting sees it and can change it.</p>
                             <MeetStart @onStart={{this.startDocument}} />

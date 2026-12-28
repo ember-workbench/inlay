@@ -481,6 +481,43 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    name: 'Close a document tab, and open it again',
+    steps: [
+      ...IN_THE_WORKSPACE,
+      {
+        say: 'Click Close. Only this person closes Slides: the meeting keeps it.',
+        send: 'closeTab',
+        expect: { document: 'none' },
+        emits: [],
+      },
+      {
+        say: 'Click Slides in "Closed documents".',
+        send: 'openDocument',
+        args: [SLIDES],
+        expect: { document: 'opening' },
+        emits: ['loadDocument'],
+      },
+      {
+        say: 'The relay gives Slides.',
+        send: 'documentOpened',
+        args: [SLIDES],
+        expect: { document: 'open' },
+      },
+      {
+        say: 'Present Slides. The control Close is disabled now.',
+        send: 'present',
+        args: [SLIDES],
+        expect: { presentation: 'mine', document: 'open' },
+      },
+      {
+        say: 'Click "Stop presenting".',
+        send: 'stopPresenting',
+        expect: { presentation: 'none' },
+      },
+      { say: 'Click Close.', send: 'closeTab', expect: { document: 'none' } },
+    ],
+  },
+  {
     name: 'A full meeting',
     steps: [
       { say: 'A fifth person opens the link.', send: 'openLink', expect: { page: 'check' } },
