@@ -256,10 +256,12 @@ An anonymous client writes the updates, and a small document can need a long tim
 took 5 s. So the merge has limits, and the relay sends the updates as they are when one of them
 applies:
 
-- The merge runs in a worker thread, one at a time. It stops after 1 s or at 128 MB. The thread that
-  serves the rooms does not load a document.
+- The merge runs in a process of its own, one at a time. It stops after 1 s, or when its heap has
+  128 MB. After such a stop, the relay writes a line to its log and merges nothing for 10 s. A thread
+  was not sufficient: a document of 107 KB filled its heap, and Node then stopped the full relay.
 - The merged update is too large for the message limit of a client, which is 1 MiB.
 - One of the updates is not a Yjs update, or the document is a Loro document.
-- The host is Vercel. Its bundle does not have the file of the worker.
+- The host is Vercel. Its bundle does not have the file of the process.
 
-The relay does not try such a document again while the room has a member on the instance.
+The process gets no environment variable, so it has no secret of the relay. The relay does not try
+such a document again while the room has a member on the instance.

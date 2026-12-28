@@ -5,6 +5,8 @@ import { MemoryDocPersistence } from '@dovetail-ts/server'
 import { DOC, ROOM, Rooms } from '../src/rooms.ts'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { LimitedDocs } from '../src/docs.ts'
+import { roomMark } from '../src/log.ts'
+import { Merger, REST_MS } from '../src/merge.ts'
 import { HOUR, clock, database, storeUpdate, updates } from './helpers.ts'
 
 describe('room names', () => {
@@ -216,38 +218,69 @@ describe('LimitedDocs.load', () => {
   /** Loads `updates`, and counts how often the event loop runs in that time. */
   async function loadAndCount(updates: string[]) {
     const docs = await stored('d-notes', updates)
+    const errors: unknown[] = []
+    docs.onError = error => errors.push(error)
     let ticks = 0
     const timer = setInterval(() => ticks++, 10)
     const loaded = await docs.load(room, 'd-notes')
     clearInterval(timer)
-    return { docs, loaded, ticks }
+    return { docs, loaded, ticks, errors }
   }
 
-  it('does not stop the other rooms for a document that is slow to merge', async () => {
-    // Two clients write each item at the start: the work grows with the square of the list.
-    const updates = [1, 2].map(() => {
-      const handle = yjsEngine().create()
-      for (let n = 0; n < 8000; n++) handle.list('t').insert(0, [n])
+  it('does not stop the other rooms for a document that is slow to merge', async t => {
+    // Two clients write each item at the start. When the client with the lower id comes first, the
+    // work grows with the square of the list.
+    const handles = [1, 2].map(() => yjsEngine().create())
+    handles.sort((a, b) => Number(a.awareness.clientId) - Number(b.awareness.clientId))
+    const updates = handles.map(handle => {
+      for (let n = 0; n < 20_000; n++) handle.list('t').insert(0, [n])
       const update = text(handle.encodeUpdate())
       handle.destroy()
       return update
     })
-    const { docs, loaded, ticks } = await loadAndCount(updates)
+    const { docs, loaded, ticks, errors } = await loadAndCount(updates)
     assert.deepEqual(loaded, updates)
     assert.ok(ticks > 10, `the event loop ran ${ticks} times`)
-    // The next open of the document does not try again. A different document still merges.
-    const start = performance.now()
-    assert.deepEqual(await docs.load(room, 'd-notes'), updates)
-    assert.ok(performance.now() - start < 500)
+    assert.match(String(errors[0]), new RegExp(`room ${roomMark(room)} did not merge`))
+    // The relay rests: no document merges, also when the room is empty for a moment.
+    docs.forget(room)
     for (const update of changes(5)) await docs.store.append(room, 'd-other', update)
+    assert.deepEqual(await docs.load(room, 'd-notes'), updates)
+    assert.equal((await docs.load(room, 'd-other')).length, 5)
+    assert.equal(errors.length, 1)
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + REST_MS })
     assert.equal((await docs.load(room, 'd-other')).length, 1)
   })
 
+  it('does not try a document again that did not merge', async t => {
+    const all = [...changes(2), text(new TextEncoder().encode('loro and not Yjs'))]
+    const merge = t.mock.method(Merger.prototype, 'merge')
+    const docs = await stored('d-notes', all)
+    for (let n = 0; n < 2; n++) assert.deepEqual(await docs.load(room, 'd-notes'), all)
+    assert.equal(merge.mock.callCount(), 1)
+  })
+
+  /** One client that says that it has `count` structs, and that has the bytes `structs`. */
+  function client(count: number, structs: number[] = []): string {
+    const length: number[] = []
+    let rest = count
+    for (; rest > 127; rest = Math.floor(rest / 128)) length.push((rest % 128) | 128)
+    length.push(rest)
+    return text(Uint8Array.from([1, ...length, 1, 0, ...structs]))
+  }
+
   it('gives each update as it is when one of them asks for too much memory', async () => {
-    // One client with 200,000,000 structs, and no struct.
-    const bomb = text(Uint8Array.of(1, 0x80, 0x84, 0xaf, 0x5f, 1, 0))
-    const all = [...changes(2), bomb]
+    const all = [...changes(2), client(200_000_000)]
     assert.deepEqual((await loadAndCount(all)).loaded, all)
+  })
+
+  it('goes on when the heap of the merge is full', async () => {
+    // Many documents in a document. In a thread of the relay, this stopped the full process.
+    const inner = Array.from({ length: 40_000 }, () => [9, 1, 1, 97, 1, 48, 118, 0]).flat()
+    const all = [client(40_000, [...inner, 0]), client(24_000_000)]
+    const { loaded, errors } = await loadAndCount(all)
+    assert.deepEqual(loaded, all)
+    assert.equal(errors.length, 1)
   })
 
   it('gives each update as it is when the merged one is too large for a client', async () => {

@@ -3,6 +3,7 @@
 // `PostgresDocPersistence` limits the size of each document.
 import type { DocPersistence } from '@dovetail-ts/server'
 import type { PgQueryable } from '@dovetail-ts/server/postgres'
+import { roomMark } from './log.ts'
 import { Merger } from './merge.ts'
 import { DOC } from './rooms.ts'
 import type { Rooms } from './rooms.ts'
@@ -17,6 +18,8 @@ export class LimitedDocs implements DocPersistence {
   readonly #merger = new Merger()
   /** The documents of each room that did not merge. The relay does not try them again. */
   readonly #unmerged = new Map<string, Set<string>>()
+  /** Gets each merge that stopped, for the log. */
+  onError: (error: unknown) => void = () => {}
 
   readonly store: DocPersistence
   readonly db: PgQueryable
@@ -75,7 +78,9 @@ export class LimitedDocs implements DocPersistence {
   async #merged(room: string, doc: string, updates: string[]): Promise<string[]> {
     const unmerged = this.#unmerged.get(room) ?? new Set<string>()
     if (updates.length < 2 || unmerged.has(doc) || this.#merger.busy) return updates
-    const update = await this.#merger.merge(updates)
+    const update = await this.#merger.merge(updates).catch((cause: unknown) => {
+      this.onError(new Error(`A document of the room ${roomMark(room)} did not merge.`, { cause }))
+    })
     if (update) return [update]
     this.#unmerged.set(room, unmerged.add(doc))
     return updates
