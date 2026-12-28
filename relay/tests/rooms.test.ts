@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { PgQueryable, PgRow } from '@dovetail-ts/server/postgres'
 import { MemoryDocPersistence } from '@dovetail-ts/server'
 import { DOC, ROOM, Rooms } from '../src/rooms.ts'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { LimitedDocs } from '../src/docs.ts'
 import { HOUR, clock, database, storeUpdate, updates } from './helpers.ts'
 
@@ -163,6 +164,58 @@ describe('LimitedDocs', () => {
     assert.equal(docs.size, 1)
     docs.forget('inlay-demo:abcd1234')
     assert.equal(docs.size, 0)
+  })
+})
+
+describe('LimitedDocs.load', () => {
+  const room = 'inlay-demo:abcd1234'
+  const text = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+
+  /** The updates of a Yjs document: one for each of `count` changes. */
+  function changes(count: number): string[] {
+    const handle = yjsEngine().create()
+    const stored: string[] = []
+    handle.onUpdate(update => stored.push(text(update)))
+    for (let n = 0; n < count; n++) handle.map('notes').set(`n${n % 10}`, n)
+    handle.destroy()
+    return stored
+  }
+
+  async function stored(doc: string, updates: string[]) {
+    const store = new MemoryDocPersistence()
+    for (const update of updates) await store.append(room, doc, update)
+    return new LimitedDocs(store, await database(), 4)
+  }
+
+  it('gives a document with many updates as one update, with the same content', async () => {
+    const all = changes(200)
+    const loaded = await (await stored('d-notes', all)).load(room, 'd-notes')
+    assert.equal(loaded.length, 1)
+    assert.ok(loaded[0]!.length < all.join('').length / 2, 'the old values are not sent')
+    const handle = yjsEngine().create()
+    handle.applyUpdate(Buffer.from(loaded[0]!, 'base64'))
+    assert.equal(handle.map('notes').get('n9'), 199)
+    assert.equal([...handle.map('notes').entries()].length, 10)
+    handle.destroy()
+  })
+
+  it('keeps an update that waits for an older one', async () => {
+    const all = changes(3)
+    const loaded = await (await stored('d-notes', [all[0]!, all[2]!])).load(room, 'd-notes')
+    const handle = yjsEngine().create()
+    for (const update of [...loaded, all[1]!]) handle.applyUpdate(Buffer.from(update, 'base64'))
+    assert.equal(handle.map('notes').get('n2'), 2)
+    handle.destroy()
+  })
+
+  it('gives each update as it is when one of them is not Yjs', async () => {
+    const all = [...changes(2), text(new TextEncoder().encode('loro and not Yjs'))]
+    assert.deepEqual(await (await stored('d-notes', all)).load(room, 'd-notes'), all)
+  })
+
+  it('does not touch the updates of a Loro document', async () => {
+    const all = changes(3)
+    assert.deepEqual(await (await stored('board-loro', all)).load(room, 'board-loro'), all)
   })
 })
 

@@ -1,10 +1,32 @@
 // The store of the documents of the relay. The content of a room is not trusted: the store
 // refuses a document name that does not match `DOC`, and more documents in a room than the limit.
 // `PostgresDocPersistence` limits the size of each document.
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { DocPersistence } from '@dovetail-ts/server'
 import type { PgQueryable } from '@dovetail-ts/server/postgres'
 import { DOC } from './rooms.ts'
 import type { Rooms } from './rooms.ts'
+
+/** The end of the name of a Loro document of a demo page, for example `board-loro`. */
+const LORO = '-loro'
+
+/**
+ * The updates of a Yjs document as one update, so a person who opens it gets one message, and not
+ * one for each edit. A client writes the updates. When one of them is not valid, the relay gives
+ * them as they are, as it did before.
+ */
+function merged(updates: string[]): string[] {
+  if (updates.length < 2) return updates
+  const handle = yjsEngine().create()
+  try {
+    for (const update of updates) handle.applyUpdate(Buffer.from(update, 'base64'))
+    return [Buffer.from(handle.encodeUpdate()).toString('base64')]
+  } catch {
+    return updates
+  } finally {
+    handle.destroy()
+  }
+}
 
 export class LimitedDocs implements DocPersistence {
   /** The documents of each room that this instance saw. */
@@ -55,6 +77,7 @@ export class LimitedDocs implements DocPersistence {
   async load(room: string, doc: string): Promise<string[]> {
     if (!DOC.test(doc)) return []
     if (this.rooms && !(await this.rooms.allow(room))) return []
-    return this.store.load(room, doc)
+    const updates = await this.store.load(room, doc)
+    return doc.endsWith(LORO) ? updates : merged(updates)
   }
 }
