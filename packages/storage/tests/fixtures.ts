@@ -2,7 +2,7 @@
 // maps. The engine suites of `@inlay-ts/conformance` run the same catalog on the real engines.
 import { MemoryMap } from '@inlay-ts/core'
 import type { JsonValue } from '@inlay-ts/core'
-import type { StorableHandle } from '../src/index.ts'
+import type { LiveDocuments, StorableHandle } from '../src/index.ts'
 
 export function memoryHandle(engine = 'memory'): StorableHandle {
   const maps = new Map<string, MemoryMap>()
@@ -33,4 +33,20 @@ export function memoryHandle(engine = 'memory'): StorableHandle {
 export function manualClock(start = 1_000): { now: number; clock: () => number } {
   const state = { now: start, clock: () => state.now }
   return state
+}
+
+/** The live documents of a host, in memory. */
+export function memoryLive(): LiveDocuments & { states: Map<string, Uint8Array> } {
+  const states = new Map<string, Uint8Array>()
+  return {
+    states,
+    open: async id => {
+      const handle = memoryHandle()
+      const state = states.get(id)
+      if (state) handle.applyUpdate(state)
+      return handle
+    },
+    start: async (id, update) => void states.set(id, update),
+    delete: async id => void states.delete(id),
+  }
 }

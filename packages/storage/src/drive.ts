@@ -1,8 +1,23 @@
 // The storage of one owner, as a screen uses it (ADR 0009). The owner is bound, so a caller cannot
 // name one. `driveOf` makes it on a storage, and `createDriveClient` makes it over HTTP.
+import { createDoc } from '@inlay-ts/core'
+import type { Kind } from '@inlay-ts/core'
 import { StorageError } from './storage'
-import type { Storage } from './storage'
+import type { StorableHandle, Storage } from './storage'
 import type { DocumentEntry, Entry, FolderEntry } from './entry'
+
+/**
+ * The live documents, which the host keeps: the state that the people in a room edit. A version in
+ * the storage is a copy of it at one time.
+ */
+export interface LiveDocuments {
+  /** The state of the document `id` now, in a new handle. An empty handle when there is none. */
+  open(id: string): Promise<StorableHandle>
+  /** Keeps the first state of a new document. */
+  start(id: string, update: Uint8Array): Promise<void>
+  /** Deletes the state. This has no undo. */
+  delete(id: string): Promise<void>
+}
 
 export interface Drive {
   /** The live documents and folders in one folder. Without a folder, the folders of the root. */
@@ -17,6 +32,10 @@ export interface Drive {
   versions(id: string): Promise<number[]>
   /** The bytes of the newest version, or of the newest one at the time `at` or before. */
   content(id: string, at?: number): Promise<Uint8Array>
+  /** Makes an empty live document with a new id, and its first version. */
+  newDocument(name: string, type: Kind, folder?: string | null): Promise<DocumentEntry>
+  /** Saves the live state of a document as its newest version. */
+  saveVersion(id: string): Promise<DocumentEntry>
   /** Makes a folder with a new id. */
   newFolder(name: string, parent?: string | null): Promise<FolderEntry>
   addToFolder(id: string, folder: string): Promise<DocumentEntry>
@@ -28,12 +47,18 @@ export interface Drive {
   remove(id: string): Promise<Entry>
   /** Takes an entry out of the trash. */
   restore(id: string): Promise<Entry>
-  /** Deletes an entry of the trash. This has no undo. It refuses an entry that is not there. */
+  /** Deletes an entry of the trash, with its live state. This has no undo. It refuses an entry that is not there. */
   purge(id: string): Promise<void>
 }
 
 /** The drive of `owner` on `storage`. The owner comes from the auth of the host. */
-export function driveOf(storage: Storage, owner: string): Drive {
+export function driveOf(storage: Storage, owner: string, live: LiveDocuments): Drive {
+  async function need(id: string): Promise<Entry> {
+    const entry = await storage.entry(owner, id)
+    if (!entry) throw new StorageError('not-found', `The owner has no entry "${id}".`)
+    return entry
+  }
+
   return {
     list: (folder = null) => storage.list(owner, folder),
     unfiled: () => storage.unfiled(owner),
@@ -41,6 +66,28 @@ export function driveOf(storage: Storage, owner: string): Drive {
     foldersOf: id => storage.foldersOf(owner, id),
     versions: async id => (await storage.versions(owner, id)).map(({ at }) => at),
     content: async (id, at) => (await storage.read(owner, id, at)).bytes,
+    newDocument: async (name, type, folder = null) => {
+      const id = crypto.randomUUID()
+      const handle = await live.open(id)
+      createDoc(handle, type)
+      // The live state comes first: nobody must open an entry that has none.
+      await live.start(id, handle.encodeUpdate())
+      try {
+        return await storage.save(owner, handle, {
+          id,
+          name,
+          folders: folder === null ? [] : [folder],
+        })
+      } catch (error) {
+        await live.delete(id)
+        throw error
+      }
+    },
+    saveVersion: async id => {
+      // A save makes an entry that is absent, so look first.
+      await need(id)
+      return storage.save(owner, await live.open(id), { id })
+    },
     newFolder: (name, parent = null) =>
       storage.folder(owner, { id: crypto.randomUUID(), name, parent }),
     addToFolder: (id, folder) => storage.addToFolder(owner, id, folder),
@@ -50,10 +97,11 @@ export function driveOf(storage: Storage, owner: string): Drive {
     remove: id => storage.remove(owner, id),
     restore: id => storage.restore(owner, id),
     purge: async id => {
-      const entry = await storage.entry(owner, id)
-      if (!entry) throw new StorageError('not-found', `The owner has no entry "${id}".`)
+      const entry = await need(id)
       if (entry.deletedAt === undefined)
         throw new StorageError('not-in-trash', `The entry "${id}" is not in the trash.`)
+      // The entry goes last. When a delete fails, it stays in the trash, and a new try finds it.
+      await live.delete(id)
       await storage.purge(owner, id)
     },
   }

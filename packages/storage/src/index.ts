@@ -3,7 +3,7 @@
 export { blobCatalog } from './blob-catalog'
 export type { Catalog, NewFolder, SavedDocument } from './catalog'
 export { driveOf } from './drive'
-export type { Drive } from './drive'
+export type { Drive, LiveDocuments } from './drive'
 export type { DocumentEntry, Entry, FolderEntry } from './entry'
 export { archiveMeeting } from './meeting'
 export type { ArchiveOptions, MeetingArchive } from './meeting'

@@ -6,7 +6,7 @@ import { createStorage, driveOf, MemoryTarget, StorageError } from '../src/index
 import type { Drive } from '../src/index.ts'
 import { createDriveClient, createDriveHandler, DriveClientError } from '../src/http.ts'
 import type { DriveHandlerOptions } from '../src/http.ts'
-import { manualClock, memoryHandle } from './fixtures.ts'
+import { manualClock, memoryHandle, memoryLive } from './fixtures.ts'
 
 const BASE = 'https://files.test/api/drive'
 
@@ -17,7 +17,7 @@ async function setup() {
   createDoc(board, 'board').set('c1', { id: 'c1', rank: 'V' })
   await storage.save('acme', board, { id: 'plan', name: 'The plan' })
   await storage.save('other', board, { id: 'secret', name: 'A secret' })
-  return { time, storage, board }
+  return { time, storage, board, live: memoryLive() }
 }
 
 function overHttp(drive: Drive, options: Partial<DriveHandlerOptions> = {}) {
@@ -50,7 +50,7 @@ const codeOf = (run: Promise<unknown>): Promise<string> =>
 describe.each(['in the process', 'over HTTP'])('a drive %s', place => {
   async function drive() {
     const parts = await setup()
-    const local = driveOf(parts.storage, 'acme')
+    const local = driveOf(parts.storage, 'acme', parts.live)
     return { ...parts, drive: place === 'over HTTP' ? overHttp(local).client : local }
   }
 
@@ -99,6 +99,38 @@ describe.each(['in the process', 'over HTTP'])('a drive %s', place => {
     expect(await codeOf(acme.content('plan'))).toBe('not-found')
   })
 
+  it('makes a live document, and saves a version of it from the live state', async () => {
+    const { drive: acme, live, time } = await drive()
+    const folder = await acme.newFolder('A')
+    const made = await acme.newDocument('Ideas', 'board', folder.id)
+    expect(made).toMatchObject({ name: 'Ideas', type: 'board', folders: [folder.id] })
+    const open = await live.open(made.id)
+    openDoc(open, 'board').set('n1', { id: 'n1', rank: 'V' })
+    await live.start(made.id, open.encodeUpdate())
+    time.now = 3_000
+    expect(await acme.saveVersion(made.id)).toMatchObject({ name: 'Ideas', savedAt: 3_000 })
+    const copy = memoryHandle()
+    copy.applyUpdate(await acme.content(made.id))
+    expect(openDoc(copy, 'board').get('n1')).toEqual({ id: 'n1', rank: 'V' })
+  })
+
+  it('keeps no live document when the entry cannot be made', async () => {
+    const { drive: acme, live } = await drive()
+    expect(await codeOf(acme.newDocument('Ideas', 'board', 'gone'))).toBe('not-found')
+    expect(await codeOf(acme.newDocument(' ', 'board'))).toBe('bad-name')
+    expect(live.states.size).toBe(0)
+  })
+
+  it('makes no entry when it saves a version of a document that is not there', async () => {
+    const { drive: acme, live } = await drive()
+    const made = await acme.newDocument('Ideas', 'board')
+    await acme.remove(made.id)
+    await acme.purge(made.id)
+    expect(live.states.size).toBe(0)
+    expect(await codeOf(acme.saveVersion(made.id))).toBe('not-found')
+    expect(await codeOf(acme.saveVersion('secret'))).toBe('not-found')
+  })
+
   it('gives the bytes of the newest version, and of an old one', async () => {
     const { drive: acme, storage, board, time } = await drive()
     time.now = 2_000
@@ -119,7 +151,7 @@ describe.each(['in the process', 'over HTTP'])('a drive %s', place => {
 describe('the handler', () => {
   it('asks the host for each request, and says if the request writes', async () => {
     const { storage } = await setup()
-    const { calls, client } = overHttp(driveOf(storage, 'acme'))
+    const { calls, client } = overHttp(driveOf(storage, 'acme', memoryLive()))
     await client.unfiled()
     await client.content('plan')
     await client.rename('plan', 'New')
@@ -137,7 +169,7 @@ describe('the handler', () => {
   it('gives the answer of the host, and does nothing more', async () => {
     const { storage } = await setup()
     const no = () => Promise.resolve(new Response('{"errors":[]}', { status: 403 }))
-    const { client, send } = overHttp(driveOf(storage, 'acme'), { drive: no })
+    const { client, send } = overHttp(driveOf(storage, 'acme', memoryLive()), { drive: no })
     expect((await send('/entries/plan', { method: 'DELETE' })).status).toBe(403)
     expect(await codeOf(client.remove('plan'))).toBe('refused')
     expect(await storage.trash('acme')).toEqual([])
@@ -146,7 +178,7 @@ describe('the handler', () => {
   it('refuses a POST that is not JSON, because a page of another site can send it', async () => {
     const { storage } = await setup()
     await storage.remove('acme', 'plan')
-    const { send } = overHttp(driveOf(storage, 'acme'))
+    const { send } = overHttp(driveOf(storage, 'acme', memoryLive()))
     expect((await send('/entries/plan/restore', { method: 'POST' })).status).toBe(415)
     const form = { method: 'POST', body: '{"name":"x"}', headers: { 'content-type': 'text/plain' } }
     expect((await send('/folders', form)).status).toBe(415)
@@ -161,20 +193,23 @@ describe('the handler', () => {
     ['GET', '/entries/%2E%2E%2Fother/versions', undefined, 400],
     ['GET', '/entries/%E0%A4%A/versions', undefined, 404],
     ['POST', '/folders', '{', 400],
+    ['POST', '/documents', '{"name":"A","type":"spaceship"}', 400],
+    ['POST', '/documents', '{"name":"A","type":"board","folder":7}', 400],
+    ['POST', '/entries/plan/versions', '{"bytes":"AAAA"}', 400],
     ['POST', '/folders', '{"name":"A","owner":"other"}', 400],
     ['PATCH', '/entries/plan', '{}', 400],
     ['PATCH', '/entries/plan', '{"name":7}', 400],
     ['POST', '/folders', JSON.stringify({ name: 'x'.repeat(20_000) }), 413],
   ])('answers %s %s with %#', async (method, path, body, status) => {
     const { storage } = await setup()
-    const { send } = overHttp(driveOf(storage, 'acme'))
+    const { send } = overHttp(driveOf(storage, 'acme', memoryLive()))
     const headers = { 'content-type': 'application/json' }
     expect((await send(path, { method, body, headers })).status).toBe(status)
   })
 
   it('gives the bytes as a file that a browser never runs', async () => {
     const { storage } = await setup()
-    const { send } = overHttp(driveOf(storage, 'acme'))
+    const { send } = overHttp(driveOf(storage, 'acme', memoryLive()))
     const { headers } = await send('/entries/plan/content')
     expect(headers.get('content-type')).toBe('application/octet-stream')
     expect(headers.get('x-content-type-options')).toBe('nosniff')
@@ -186,7 +221,7 @@ describe('the handler', () => {
     const { storage } = await setup()
     const errors: unknown[] = []
     const broken: Drive = {
-      ...driveOf(storage, 'acme'),
+      ...driveOf(storage, 'acme', memoryLive()),
       unfiled: () => Promise.reject(new Error('password=1')),
     }
     const { send } = overHttp(broken, { onError: error => errors.push(error) })

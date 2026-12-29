@@ -2,9 +2,9 @@
 // browser. The client has the same `Drive` interface, so a screen works the same on the two.
 //
 // The handler never reads an owner from the request: the host gives the drive of the person. A
-// client cannot write the bytes of a document: the host makes the documents and the versions.
+// client cannot send the bytes of a version: the host copies them from the live document.
 import type { Drive } from './drive'
-import { isFolder, toEntry } from './entry'
+import { isFolder, isKind, toEntry } from './entry'
 import type { DocumentEntry, Entry, Fields, FolderEntry } from './entry'
 import { StorageError } from './storage'
 import type { StorageErrorCode } from './storage'
@@ -124,8 +124,18 @@ function entryRoutes(request: Request, url: URL, id: string, rest: string[]): Ro
   if (rest.length > 1) return []
   if (part === 'folders')
     return [{ method: 'GET', run: async d => json({ entries: await d.foldersOf(id) }) }]
-  if (part === 'versions')
-    return [{ method: 'GET', run: async d => json({ versions: await d.versions(id) }) }]
+  if (part === 'versions') {
+    return [
+      { method: 'GET', run: async drive => json({ versions: await drive.versions(id) }) },
+      {
+        method: 'POST',
+        run: async drive => {
+          await bodyOf(request, [])
+          return json({ entry: await drive.saveVersion(id) }, 201)
+        },
+      },
+    ]
+  }
   if (part === 'content')
     return [{ method: 'GET', run: drive => content(drive, id, url.searchParams.get('at')) }]
   if (part === 'restore') {
@@ -172,6 +182,13 @@ async function list(drive: Drive, query: URLSearchParams): Promise<Response> {
   return json({ entries: await drive.list(query.get('folder')) })
 }
 
+async function newDocument(drive: Drive, request: Request): Promise<Response> {
+  const { name, type, folder = null } = await bodyOf(request, ['name', 'type', 'folder'])
+  if (typeof name !== 'string' || !isKind(type) || !isParent(folder))
+    throw badRequest('Give a name, the kind of the document, and the id of a folder or null.')
+  return json({ entry: await drive.newDocument(name, type, folder) }, 201)
+}
+
 async function newFolder(drive: Drive, request: Request): Promise<Response> {
   const { name, parent = null } = await bodyOf(request, ['name', 'parent'])
   if (typeof name !== 'string' || !isParent(parent))
@@ -185,6 +202,8 @@ function routesOf(request: Request, url: URL, parts: string[]): Route[] {
   if (first === 'entries') return [{ method: 'GET', run: drive => list(drive, url.searchParams) }]
   if (first === 'folders' && id === undefined)
     return [{ method: 'POST', run: drive => newFolder(drive, request) }]
+  if (first === 'documents' && id === undefined)
+    return [{ method: 'POST', run: drive => newDocument(drive, request) }]
   if (first === 'trash' && id !== undefined && rest.length === 0) {
     return [
       {
@@ -217,6 +236,8 @@ function partsOf(url: URL, base: string): string[] {
  *
  * - `GET /entries`, with `?folder=<id>`, `?view=unfiled` or `?view=trash`
  * - `PATCH /entries/<id>` with `{ name }` or `{ parent }`, and `DELETE /entries/<id>` (to the trash)
+ * - `POST /documents` with `{ name, type, folder }`: a new live document
+ * - `POST /entries/<id>/versions` with `{}`: saves the live state as a version
  * - `GET /entries/<id>/versions`, `GET /entries/<id>/content?at=<ms>`, `GET /entries/<id>/folders`
  * - `PUT` and `DELETE /entries/<id>/folders/<folder>`
  * - `POST /entries/<id>/restore` with `{}`
@@ -377,6 +398,9 @@ export function createDriveClient(options: DriveClientOptions): Drive {
       )
       return new Uint8Array(await response.arrayBuffer())
     },
+    newDocument: async (name, type, folder = null) =>
+      documentOf(await field('entry', 'POST', '/documents', { name, type, folder })),
+    saveVersion: async id => documentOf(await field('entry', 'POST', at(id, '/versions'), {})),
     newFolder: async (name, parent = null) =>
       folderOf(await field('entry', 'POST', '/folders', { name, parent })),
     addToFolder: async (id, folder) =>

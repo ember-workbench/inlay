@@ -3,8 +3,7 @@
 `@inlay-ts/storage` keeps Inlay documents for a host app. A document gets an owner, folders
 and versions. So a person can get the documents of a meeting back after the meeting ends.
 
-**This is a preview.** The package is private: it is not on npm, and it is in no release. Its
-API can change.
+**This is a preview.** Its first release comes with the next version of Inlay. Its API can change.
 
 ## A module of the host app
 
