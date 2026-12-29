@@ -2,7 +2,8 @@
 // of `meeting:documents`. It works on handles, so a server and a client use the same function.
 import { openDoc } from '@inlay-ts/core'
 import { checkId, NAME_LIMIT } from './storage'
-import type { Entry, StorableHandle, Storage } from './storage'
+import type { StorableHandle, Storage } from './storage'
+import type { DocumentEntry, FolderEntry } from './entry'
 
 /** A title of a client, as the name of an entry: no outer spaces, and not over the limit. */
 const clip = (title: string): string => title.trim().slice(0, NAME_LIMIT)
@@ -10,7 +11,7 @@ const clip = (title: string): string => title.trim().slice(0, NAME_LIMIT)
 export interface ArchiveOptions {
   /** The id of the meeting document, as the host knows it. It is the id of its entry. */
   id: string
-  /** The folder of the archive folder. The default is the root. */
+  /** The folder that gets the archive folder. The default is the root. */
   parent?: string | null
   /**
    * The handle of the document `doc` of the meeting, or undefined when the host has none. A
@@ -21,9 +22,9 @@ export interface ArchiveOptions {
 
 export interface MeetingArchive {
   /** The folder of the meeting. Its id is the id of the meeting with `-archive`. */
-  folder: Entry
+  folder: FolderEntry
   /** The entries that got a new version: the meeting first, then its documents. */
-  saved: Entry[]
+  saved: DocumentEntry[]
   /** The documents that the archive did not save, with the reason. */
   skipped: { doc: string; reason: string }[]
 }
@@ -51,13 +52,17 @@ export async function archiveMeeting(
 
   /**
    * A new entry gets the title and goes into the folder. An entry that exists keeps the name
-   * and the place that a person gave it: a client writes the titles of a meeting.
+   * and the folders that a person gave it: a client writes the titles of a meeting.
    */
-  const save = async (document: StorableHandle, id: string, title: string): Promise<Entry> => {
+  const save = async (
+    document: StorableHandle,
+    id: string,
+    title: string,
+  ): Promise<DocumentEntry> => {
     const exists = (await storage.entry(owner, id)) !== undefined
     return storage.save(owner, document, {
       id,
-      ...(exists ? {} : { name: clip(title) || id, parent: folder.id }),
+      ...(exists ? {} : { name: clip(title) || id, folders: [folder.id] }),
     })
   }
 

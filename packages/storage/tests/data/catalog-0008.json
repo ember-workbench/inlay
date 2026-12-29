@@ -1,0 +1,21 @@
+{
+  "acme/e/d-board/meta.json": "{\"id\":\"d-board\",\"name\":\"Tasks\",\"parent\":\"weekly-archive\",\"type\":\"board\",\"engine\":\"memory\",\"kindVersion\":1,\"savedAt\":3000}",
+  "acme/e/d-board/v/000000000003000-r8.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"board\"]]],[\"records:board\",[[\"task\",{\"id\":\"task\",\"rank\":\"V\"}]]]]",
+  "acme/e/deep/meta.json": "{\"id\":\"deep\",\"name\":\"Deep\",\"parent\":\"sub\",\"type\":\"board\",\"engine\":\"memory\",\"kindVersion\":1,\"savedAt\":2000}",
+  "acme/e/deep/v/000000000002000-r3.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"board\"]]],[\"records:board\",[[\"c1\",{\"id\":\"c1\",\"rank\":\"V\"}]]]]",
+  "acme/e/gone/meta.json": "{\"id\":\"gone\",\"name\":\"Gone\",\"parent\":\"q1\",\"type\":\"board\",\"engine\":\"memory\",\"kindVersion\":1,\"savedAt\":2000,\"deletedAt\":3000}",
+  "acme/e/gone/v/000000000002000-r6.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"board\"]]],[\"records:board\",[[\"c1\",{\"id\":\"c1\",\"rank\":\"V\"}]]]]",
+  "acme/e/hidden/meta.json": "{\"id\":\"hidden\",\"name\":\"Hidden\",\"parent\":\"old\",\"type\":\"board\",\"engine\":\"memory\",\"kindVersion\":1,\"savedAt\":2000}",
+  "acme/e/hidden/v/000000000002000-r5.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"board\"]]],[\"records:board\",[[\"c1\",{\"id\":\"c1\",\"rank\":\"V\"}]]]]",
+  "acme/e/loose/meta.json": "{\"id\":\"loose\",\"name\":\"Loose\",\"parent\":null,\"type\":\"board\",\"engine\":\"memory\",\"kindVersion\":1,\"savedAt\":2000}",
+  "acme/e/loose/v/000000000002000-r4.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"board\"]]],[\"records:board\",[[\"c1\",{\"id\":\"c1\",\"rank\":\"V\"}]]]]",
+  "acme/e/old/meta.json": "{\"id\":\"old\",\"name\":\"Old\",\"parent\":null,\"type\":\"folder\",\"deletedAt\":3000}",
+  "acme/e/plan/meta.json": "{\"id\":\"plan\",\"name\":\"The plan\",\"parent\":\"q1\",\"type\":\"board\",\"engine\":\"memory\",\"kindVersion\":1,\"savedAt\":2000}",
+  "acme/e/plan/v/000000000001000-r1.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"board\"]]],[\"records:board\",[[\"first\",{\"id\":\"first\",\"rank\":\"V\"}]]]]",
+  "acme/e/plan/v/000000000002000-r2.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"board\"]]],[\"records:board\",[[\"second\",{\"id\":\"second\",\"rank\":\"V\"}]]]]",
+  "acme/e/q1/meta.json": "{\"id\":\"q1\",\"name\":\"Quarter 1\",\"parent\":null,\"type\":\"folder\"}",
+  "acme/e/sub/meta.json": "{\"id\":\"sub\",\"name\":\"Sub\",\"parent\":\"q1\",\"type\":\"folder\"}",
+  "acme/e/weekly-archive/meta.json": "{\"id\":\"weekly-archive\",\"name\":\"Weekly\",\"parent\":null,\"type\":\"folder\"}",
+  "acme/e/weekly/meta.json": "{\"id\":\"weekly\",\"name\":\"Weekly\",\"parent\":\"weekly-archive\",\"type\":\"meeting\",\"engine\":\"memory\",\"kindVersion\":1,\"savedAt\":3000}",
+  "acme/e/weekly/v/000000000003000-r7.bin": "[[\"inlay:meta\",[[\"version\",1],[\"kind\",\"meeting\"]]],[\"meeting:info\",[[\"title\",\"Weekly\"],[\"tenant\",\"acme\"]]],[\"meeting:agenda\",[]],[\"meeting:chat\",[]],[\"meeting:transcript\",[]],[\"meeting:hands\",[]],[\"meeting:reactions\",[]],[\"meeting:documents\",[[\"r1\",{\"id\":\"r1\",\"doc\":\"d-board\",\"kind\":\"board\",\"title\":\"Tasks\",\"rank\":\"V\",\"parent\":null}]]],[\"meeting:roles\",[[\"ana\",\"host\"]]],[\"meeting:requests\",[]],[\"meeting:present\",[]],[\"meeting:people\",[]]]"
+}

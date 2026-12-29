@@ -1,5 +1,5 @@
-// The storage on each engine (ADR 0008): a saved document loads into a new handle of the same
-// engine, for each kind that the engine has, and an archive gives a meeting back.
+// The storage on each engine (ADR 0008, ADR 0021): a saved document loads into a new handle of the
+// same engine, for each kind that the engine has, and an archive gives a meeting back.
 import { afterEach, describe, expect, it } from 'vitest'
 import { CapabilityError, createDoc, KINDS, openDoc } from '@inlay-ts/core'
 import { archiveMeeting, createStorage, MemoryTarget } from '@inlay-ts/storage'
@@ -68,6 +68,35 @@ export function storageSuite(engine: () => DocEngine): void {
           .children(null)
           .map(record => record.id),
       ).toEqual(['first'])
+    })
+
+    it('keeps a document and its versions when its folders go (ADR 0021)', async () => {
+      let now = 1_000
+      const storage = createStorage(new MemoryTarget(), { clock: () => now })
+      await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
+      await storage.folder('acme', { id: 'legal', name: 'Legal' })
+      const handle = make()
+      createDoc(handle, 'outline').put({ id: 'first', title: 'First' })
+      await storage.save('acme', handle, { id: 'doc', folders: ['q1'] })
+      await storage.addToFolder('acme', 'doc', 'legal')
+      now = 2_000
+      openDoc(handle, 'outline').put({ id: 'second', title: 'Second' })
+      const saved = await storage.save('acme', handle, { id: 'doc' })
+      expect(saved.folders).toEqual(['legal', 'q1'])
+
+      await storage.purge('acme', 'q1')
+      expect((await storage.list('acme', 'legal')).map(({ id }) => id)).toEqual(['doc'])
+      await storage.purge('acme', 'legal')
+      expect((await storage.unfiled('acme')).map(({ id }) => id)).toEqual(['doc'])
+      for (const { at, titles } of [
+        { at: 1_000, titles: ['First'] },
+        { at: 2_000, titles: ['First', 'Second'] },
+      ]) {
+        const copy = make()
+        await storage.load('acme', 'doc', copy, at)
+        const items = openDoc(copy, 'outline').children(null)
+        expect(items.map(({ title }) => title)).toEqual(titles)
+      }
     })
 
     it('archives a meeting and its board, and gives them back', async () => {

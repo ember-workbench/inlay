@@ -7,6 +7,10 @@ module, and the rules for the host app.
 
 - **The owner is in each key.** Each operation takes the owner, and each key starts with it. An
   operation of one owner never reads or writes a key of a different owner.
+- **The owner is in each query.** Each statement of `PostgresCatalog` has the owner. The database
+  also refuses to put a document into a folder of a different owner.
+- **A delete of a folder deletes no document.** Only a `purge` with the id of a document deletes its
+  bytes.
 - **Strict ids.** An owner and an id have only `a-z`, `0-9` and `-`. A value with `/`, `.` or
   an upper case letter gets the error `bad-id`, and nothing is written.
 - **Strict keys.** Each target of the package checks the key of each `put`, `get` and
@@ -17,7 +21,7 @@ module, and the rules for the host app.
   The handle then has the bytes, so discard it.
 - **A check of each document id of a meeting.** A client writes the list of documents of a
   meeting. `archiveMeeting` gives only a valid id to your `open` function, and saves each
-  document one time. It does not change the name or the folder of an entry that exists.
+  document one time. It does not change the name or the folders of an entry that exists.
 
 ## What the host must do
 
@@ -31,8 +35,8 @@ module, and the rules for the host app.
   that a client wrote. Give a handle only for a document that the owner can read. If `open`
   gives each document that the server has, a person can copy a document of a different owner
   into an archive.
-- **Do not give a target to a client.** `target.list('')` gives the keys of each owner. Only
-  the catalog limits an operation to one owner.
+- **Do not give a target or a catalog to a client.** `target.list('')` gives the keys of each
+  owner. Only `createStorage` checks an owner and an id.
 - **Keep the target private.** The bytes of a document are not encrypted. Use the encryption of
   your disk, your database or your bucket.
 - **Set a limit.** The storage has no quota. Limit the size of a document on your Dovetail

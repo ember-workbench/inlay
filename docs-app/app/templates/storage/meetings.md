@@ -21,7 +21,7 @@ const entries = await storage.list('acme', archive.folder.id)
 | `meeting` | The handle of the meeting document.                                            |
 | `id`      | The id of the meeting document, as your app knows it.                          |
 | `open`    | A function that gives the handle of a document of the meeting, or `undefined`. |
-| `parent`  | Optional: the folder for the folder of the meeting. The default is the root.   |
+| `parent`  | Optional: the parent folder of the folder of the meeting. Default: the root.   |
 
 The function makes the folder `<id>-archive`, with the title of the meeting as its name. So the
 id of a meeting has 56 characters or fewer. It
@@ -55,7 +55,7 @@ the id of each document, so the app can load each one.
 
 Call `archiveMeeting` as often as you want: at the end of the meeting, and also on a timer
 while the meeting runs. A second archive writes a new version of each entry. It makes no second
-folder. It does not move or rename an entry that exists.
+folder. It does not rename an entry that exists, and does not change its folders.
 
 An archive is the state at one time. A change after the archive is not in it until the next
 archive.

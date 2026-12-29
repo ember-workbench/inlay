@@ -4,6 +4,9 @@ Status: accepted (2026-12-17). Proposed on 2026-12-16. The owner asked for the d
 2026-12-16, and asked for the build on 2026-12-17. The package is private. The owner decides
 when it goes to npm.
 
+[ADR 0021](0021-storage-catalog.md) (proposed on 2026-12-29) changes three rules: the catalog has a
+port, a document can be in many folders, and `purge` of a folder deletes no document.
+
 ## Context
 
 A person wants to get the documents of a meeting back after the meeting ends. The relay deletes
