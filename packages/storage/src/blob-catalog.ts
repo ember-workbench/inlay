@@ -5,7 +5,7 @@
 // A document has its folders in its own file, so each change of one document is one write.
 import { shownFolders } from './catalog'
 import type { Catalog } from './catalog'
-import { folderIds, isDocument, isFolder, isLive, toEntry } from './entry'
+import { compact, folderIds, isDocument, isFolder, isLive, toEntry } from './entry'
 import type { DocumentEntry, Entry, Fields } from './entry'
 import type { BlobTarget } from './target'
 
@@ -146,16 +146,18 @@ export function blobCatalog(target: BlobTarget): Catalog {
       const current = await read(owner, id)
       if (current && (isFolder(current) || current.type !== type)) return undefined
       if (current?.engine !== undefined && current.engine !== engine) return undefined
-      return write(owner, {
+      const added = await known(owner, folders)
+      const entry = {
         id,
         name: name ?? current?.name ?? id,
         type,
-        folders: folderIds([...(current?.folders ?? []), ...(await known(owner, folders))]),
+        folders: folderIds([...(current?.folders ?? []), ...added]),
         engine,
-        ...(kindVersion === undefined ? {} : { kindVersion }),
+        kindVersion,
         savedAt,
-        ...(current?.deletedAt === undefined ? {} : { deletedAt: current.deletedAt }),
-      })
+        deletedAt: current?.deletedAt,
+      }
+      return write(owner, compact(entry))
     },
 
     async folder(owner, { id, name, parent }) {

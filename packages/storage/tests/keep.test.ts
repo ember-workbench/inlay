@@ -1,30 +1,23 @@
 // Nothing deletes a document or a version with no explicit request for that document (ADR 0021).
 // Each test runs on each adapter of the catalog.
-import { PGlite } from '@electric-sql/pglite'
-import { afterAll, describe, expect, it } from 'vitest'
-import { createDoc, openDoc } from '@inlay-ts/core'
-import { archiveMeeting, blobCatalog, createStorage, MemoryTarget } from '../src/index.ts'
+import { describe, expect, it } from 'vitest'
+import { createDoc, META, openDoc } from '@inlay-ts/core'
+import {
+  archiveMeeting,
+  blobCatalog,
+  createStorage,
+  MemoryTarget,
+  StorageError,
+} from '../src/index.ts'
 import type { BlobTarget, Catalog, Entry } from '../src/index.ts'
-import { migrateCatalog, PostgresCatalog } from '../src/postgres.ts'
+import { catalogDatabase } from './catalog-database.ts'
 import { manualClock, memoryHandle } from './fixtures.ts'
 
-const db = new PGlite()
-const migrated = (async () => {
-  await db.exec('create schema host_app; set search_path to host_app')
-  await migrateCatalog(db)
-})()
-afterAll(() => db.close())
+const { emptyTables } = catalogDatabase()
 
 const ADAPTERS: [string, (target: BlobTarget) => Promise<Catalog>][] = [
   ['files', async target => blobCatalog(target)],
-  [
-    'PostgreSQL (PGlite)',
-    async () => {
-      await migrated
-      await db.query('truncate inlay_storage_entries cascade')
-      return new PostgresCatalog(db)
-    },
-  ],
+  ['PostgreSQL (PGlite)', emptyTables],
 ]
 
 const ids = (entries: Entry[]) => entries.map(({ id }) => id)
@@ -45,11 +38,11 @@ function dice(seed: number) {
 }
 
 describe.each(ADAPTERS)('a document stays: %s', (_, make) => {
-  async function setup() {
+  async function setup(options: { keep?: number } = {}) {
     const target = new MemoryTarget()
     const time = manualClock()
     const catalog = await make(target)
-    const storage = createStorage(target, { catalog, clock: time.clock })
+    const storage = createStorage(target, { catalog, clock: time.clock, ...options })
     /** The keys of the versions of all documents. */
     const versions = async () => (await target.list('acme/')).filter(key => key.includes('/v/'))
     return { target, time, catalog, storage, versions }
@@ -192,6 +185,37 @@ describe.each(ADAPTERS)('a document stays: %s', (_, make) => {
     expect(openDoc(copy, 'board').get('c1')).toBeDefined()
   })
 
+  it('with the version of its save, when the catalog refuses a newer version at the same time', async () => {
+    const { target, catalog, storage, versions } = await setup({ keep: 1 })
+    const refused = 'acme/e/plan/v/000000000009000-poll.bin'
+    const save = catalog.save.bind(catalog)
+    // A save of a poll with this id writes its version before the entry of the board is there.
+    catalog.save = async (owner, document) => {
+      await target.put(refused, new Uint8Array([1]))
+      return save(owner, document)
+    }
+    await storage.save('acme', board(), { id: 'plan' })
+    // The catalog refuses the poll, so its save deletes that version.
+    await target.delete(refused)
+    expect(await versions()).toHaveLength(1)
+    const copy = memoryHandle()
+    await storage.load('acme', 'plan', copy)
+    expect(openDoc(copy, 'board').get('c1')).toBeDefined()
+  })
+
+  // A client writes `inlay:meta`, and an update of Yjs can have each of these numbers.
+  it.each([NaN, Infinity])('when a client writes %s as the version of its kind', async version => {
+    const { storage, versions } = await setup()
+    await storage.save('acme', board(), { id: 'plan', name: 'The plan' })
+    const handle = board()
+    handle.map(META).set('version', version)
+    const entry = await storage.save('acme', handle, { id: 'plan' })
+    expect(entry).not.toHaveProperty('kindVersion')
+    expect(entry.name).toBe('The plan')
+    expect(await storage.unfiled('acme')).toEqual([entry])
+    expect(await versions()).toHaveLength(2)
+  })
+
   it('with its version, when the write of the entry fails, and the next save completes it', async () => {
     const { catalog, storage, time, versions } = await setup()
     const save = catalog.save.bind(catalog)
@@ -224,8 +248,9 @@ describe.each(ADAPTERS)('a document stays: %s', (_, make) => {
   })
 
   // Each step is a random operation. After each step, a person can still get to each live entry
-  // from the root or from "Not in a folder", and each version is there.
-  it.each([1, 2, 3, 4, 5, 6])('in a random order of operations (seed %i)', async seed => {
+  // from the root or from "Not in a folder", and each version is there. A seed sends thousands of
+  // statements, so it has more time.
+  it.each([1, 2, 3, 4, 5, 6])('in a random order (seed %i)', { timeout: 60_000 }, async seed => {
     const roll = dice(seed)
     const pick = <T>(values: readonly T[]): T => values[roll(values.length)]!
     const { storage, catalog, time, versions } = await setup()
@@ -262,8 +287,8 @@ describe.each(ADAPTERS)('a document stays: %s', (_, make) => {
         },
       ]
       // The storage refuses some operations, for example a change of an entry that is absent.
-      await pick(operations)().catch((error: { code?: string }) => {
-        if (!error.code) throw error
+      await pick(operations)().catch((error: unknown) => {
+        if (!(error instanceof StorageError)) throw error
       })
 
       const seen = new Set(ids(await storage.unfiled('acme')))

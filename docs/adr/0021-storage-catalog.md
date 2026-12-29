@@ -157,6 +157,9 @@ storage.move(owner, id, parent) // folders only
   two folders never names one of them. The old version drops `folders` when it writes. So when a
   file has `folders`, a new version wrote it, and `folders` is correct. A document in many folders
   that the old version saves goes to "Not in a folder". It is not lost.
+- **The old version can still delete a document that is in one folder only.** The file names that
+  folder, so a `purge` of the folder by the old version deletes the document. Do not purge a folder
+  until each process has the new version. The relay never purges a folder.
 - **`purge` of a folder** deletes the `meta.json` of the folder first. From then, the read rule
   gives the correct result. Then it takes the id of the folder out of the other files. When it
   stops between the two steps, no document is lost, and a second `purge` completes the work.
@@ -165,7 +168,8 @@ storage.move(owner, id, parent) // folders only
 
 - **Two tables.** `inlay_storage_entries` has one row for each entry, with the key
   `(owner, id)`. `inlay_storage_members` has one row for each document in a folder, with the key
-  `(owner, folder, document)`. `migrateCatalog(db)` makes them, and it can run again.
+  `(owner, folder, document)`. `migrateCatalog(db)` makes them, and it can run again. It has a lock,
+  so two processes can start at the same time.
 - **No table for the versions.** They stay the keys of the target, as in ADR 0008.
 - **The names have no schema.** The host puts the tables in its own schema with the
   `search_path` of its connection. Each name starts with `inlay_storage_`. The tests run in a
@@ -197,6 +201,8 @@ The bytes and the entries can be in two systems, so no transaction has both.
 - When the catalog refuses the entry, because a different person made an entry with that id and a
   different kind at the same time, `save` deletes the version that it wrote. In the other case, that
   version would be the newest version of the other document.
+- After the entry, `save` deletes the old versions, and never its own version. A newer version can
+  be of a save that the catalog refuses, and that save deletes it.
 - `purge` of a document deletes the versions first, then the entry. When a delete fails, the
   entry stays, and the person can purge it again.
 

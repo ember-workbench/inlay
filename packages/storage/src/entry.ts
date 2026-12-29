@@ -48,7 +48,7 @@ export const folderIds = (folders: Iterable<string>): string[] => [...new Set(fo
 export const isKind = (value: unknown): value is Kind =>
   (KINDS as readonly unknown[]).includes(value)
 
-const optionalNumber = (value: unknown): value is number | undefined =>
+export const optionalNumber = (value: unknown): value is number | undefined =>
   value === undefined || (typeof value === 'number' && Number.isFinite(value))
 
 const optionalText = (value: unknown): value is string | undefined =>
@@ -56,6 +56,10 @@ const optionalText = (value: unknown): value is string | undefined =>
 
 const isTexts = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(item => typeof item === 'string')
+
+/** The entry with no field that is undefined. */
+export const compact = <E extends Entry>(entry: E): E =>
+  Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined)) as E
 
 /** The fields of a JSON object or of a row. */
 export type Fields = { [field: string]: unknown }
@@ -73,7 +77,7 @@ function foldersOf({ folders, parent }: Fields): string[] | undefined {
 function toFolder({ id, name, parent, deletedAt }: Fields): FolderEntry | undefined {
   if (typeof id !== 'string' || typeof name !== 'string' || !optionalNumber(deletedAt)) return
   if (parent !== null && typeof parent !== 'string') return
-  return { id, name, parent, type: 'folder', ...(deletedAt === undefined ? {} : { deletedAt }) }
+  return compact({ id, name, parent, type: 'folder', deletedAt })
 }
 
 function toDocument(value: Fields): DocumentEntry | undefined {
@@ -82,16 +86,7 @@ function toDocument(value: Fields): DocumentEntry | undefined {
   if (typeof id !== 'string' || typeof name !== 'string' || !isKind(type) || !folders) return
   if (!optionalText(engine) || !optionalNumber(kindVersion)) return
   if (!optionalNumber(savedAt) || !optionalNumber(deletedAt)) return
-  return {
-    id,
-    name,
-    type,
-    folders,
-    ...(engine === undefined ? {} : { engine }),
-    ...(kindVersion === undefined ? {} : { kindVersion }),
-    ...(savedAt === undefined ? {} : { savedAt }),
-    ...(deletedAt === undefined ? {} : { deletedAt }),
-  }
+  return compact({ id, name, type, folders, engine, kindVersion, savedAt, deletedAt })
 }
 
 /** The entry of a JSON object or a row, or undefined when a field has a type that is wrong. */

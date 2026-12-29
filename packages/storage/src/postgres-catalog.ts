@@ -43,9 +43,17 @@ export const catalogSchema: readonly string[] = [
     on inlay_storage_members (owner, document)`,
 ]
 
-/** Makes the tables of the catalog when they are absent. Run it when the host starts. */
+/** The key of the lock of `migrateCatalog`: `inls` in ASCII. */
+const MIGRATE_LOCK = 0x696e6c73
+
+/**
+ * Makes the tables of the catalog when they are absent. Run it when the host starts. Without the
+ * lock, `if not exists` fails for two processes that make one table at the same time.
+ */
 export async function migrateCatalog(db: Queryable): Promise<void> {
-  for (const statement of catalogSchema) await db.query(statement)
+  await db.query(
+    `do $$ begin perform pg_advisory_xact_lock(${MIGRATE_LOCK}); ${catalogSchema.join(';')}; end $$`,
+  )
 }
 
 /** The fields of the entry `e`, with the names of `Entry`. */
@@ -130,9 +138,13 @@ const TAKE_OUT = `with gone as (
   select ${FIELDS} from inlay_storage_entries e
     where e.owner = $1 and e.id = $2 and e.type <> 'folder'`
 
-/** The folders in the folder go to the root. The foreign keys delete the member rows. */
+/**
+ * The folders in the folder go to the root. The foreign keys delete the member rows. Only a folder
+ * has a parent, and the type lets PostgreSQL use the index of the folders.
+ */
 const PURGE = `with inside as (
-    update inlay_storage_entries set parent = null where owner = $1 and parent = $2 and id <> $2
+    update inlay_storage_entries set parent = null
+      where owner = $1 and parent = $2 and type = 'folder' and id <> $2
   )
   delete from inlay_storage_entries where owner = $1 and id = $2`
 
@@ -146,6 +158,8 @@ function rowEntry(row: Row | undefined): Entry | undefined {
   const present = Object.entries(fields).filter(([, value]) => value !== null)
   return toEntry({ ...Object.fromEntries(present), parent })
 }
+
+const unreadable = (id: string): Error => new Error(`The row of the entry "${id}" is not an entry.`)
 
 const document = (entry: Entry | undefined): DocumentEntry | undefined =>
   entry && isDocument(entry) ? entry : undefined
@@ -210,7 +224,10 @@ export class PostgresCatalog implements Catalog {
       savedAt,
       folders,
     ])
-    return withAdded(rows[0])
+    const entry = withAdded(rows[0])
+    // Undefined says that the catalog refused the save, and the storage then deletes its version.
+    if (rows[0] && !entry) throw unreadable(id)
+    return entry
   }
 
   async folder(owner: string, { id, name, parent }: NewFolder): Promise<Entry> {
@@ -222,7 +239,7 @@ export class PostgresCatalog implements Catalog {
        on conflict (owner, id) do update set name = e.name returning ${FIELDS}`,
       [owner, id, text(name), parent],
     )
-    if (!entry) throw new Error(`The row of the entry "${id}" is not an entry.`)
+    if (!entry) throw unreadable(id)
     return entry
   }
 

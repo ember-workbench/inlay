@@ -2,13 +2,15 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
 import { afterAll, describe, expect, it } from 'vitest'
+import { createDoc } from '@inlay-ts/core'
 import { fsTarget } from '../src/fs.ts'
-import { blobCatalog, MemoryTarget } from '../src/index.ts'
+import { blobCatalog, createStorage, MemoryTarget } from '../src/index.ts'
 import type { SavedDocument } from '../src/index.ts'
 import { catalogSchema, migrateCatalog, PostgresCatalog } from '../src/postgres.ts'
+import { catalogDatabase } from './catalog-database.ts'
 import { catalogSuite } from './catalog-suite.ts'
+import { memoryHandle } from './fixtures.ts'
 
 catalogSuite('files in memory', () => blobCatalog(new MemoryTarget()))
 
@@ -23,21 +25,7 @@ catalogSuite('files on a disk', async () => {
   return blobCatalog(fsTarget(dir))
 })
 
-// PostgreSQL, on PGlite. A host puts the tables in its own schema with the `search_path` of its
-// connection, so the tests do not use `public`.
-const db = new PGlite()
-const migrated = (async () => {
-  await db.exec('create schema host_app; set search_path to host_app')
-  await migrateCatalog(db)
-})()
-afterAll(() => db.close())
-
-const emptyTables = async () => {
-  await migrated
-  await db.query('truncate inlay_storage_entries cascade')
-  return new PostgresCatalog(db)
-}
-
+const { db, emptyTables } = catalogDatabase()
 catalogSuite('PostgreSQL (PGlite)', emptyTables)
 
 const board = (id: string, folders: string[] = []): SavedDocument => ({
@@ -50,7 +38,6 @@ const board = (id: string, folders: string[] = []): SavedDocument => ({
 
 describe('migrateCatalog', () => {
   it('makes each table and index in the schema of the connection, and none in public', async () => {
-    await migrated
     const { rows } = await db.query<{ schema: string; name: string }>(
       `select schemaname as schema, tablename as name from pg_tables where tablename like '%inlay%'
        union all select schemaname, indexname from pg_indexes where indexname like '%inlay%'`,
@@ -60,6 +47,18 @@ describe('migrateCatalog', () => {
     )
     expect(new Set(rows.map(({ schema }) => schema))).toEqual(new Set(['host_app']))
     expect(rows.filter(({ name }) => !name.startsWith('inlay_storage_'))).toEqual([])
+  })
+
+  it('takes a lock in its one statement, because two processes can start at the same time', async () => {
+    const statements: string[] = []
+    await migrateCatalog({
+      query: async text => {
+        statements.push(text)
+        return { rows: [] }
+      },
+    })
+    expect(statements).toHaveLength(1)
+    expect(statements[0]).toMatch(/pg_advisory_xact_lock.*create table/s)
   })
 
   it('names no schema in a statement', () => {
@@ -110,6 +109,28 @@ describe('PostgresCatalog', () => {
     }
   })
 
+  it('finds the folders in a folder with an index, for a list and for a purge', async () => {
+    await emptyTables()
+    const plans: string[] = []
+    const catalog = new PostgresCatalog({
+      query: async (text, params) => {
+        const { rows } = await db.query(`explain ${text}`, params)
+        plans.push(JSON.stringify(rows))
+        return { rows: [] }
+      },
+    })
+    // The tables are empty, so PostgreSQL reads all of a table when it can.
+    await db.query('set enable_seqscan = off')
+    try {
+      await catalog.list('acme', 'a')
+      await catalog.purge('acme', 'a')
+    } finally {
+      await db.query('reset enable_seqscan')
+    }
+    expect(plans).toHaveLength(2)
+    for (const plan of plans) expect(plan).toContain('inlay_storage_entries_parent')
+  })
+
   it('writes no entry when the write of its folders fails', async () => {
     const catalog = await emptyTables()
     await catalog.folder('acme', { id: 'a', name: 'A', parent: null })
@@ -145,6 +166,31 @@ describe('PostgresCatalog', () => {
     expect(await catalog.rename('acme', 'plan', 'C\0')).toMatchObject({ name: 'C\uFFFD' })
     const folder = await catalog.folder('acme', { id: 'a', name: '\0', parent: null })
     expect(folder.name).toBe('\uFFFD')
+  })
+
+  it('keeps the time of the newest save when two saves end in the other order', async () => {
+    const catalog = await emptyTables()
+    await catalog.save('acme', { ...board('plan'), savedAt: 2 })
+    expect(await catalog.save('acme', board('plan'))).toMatchObject({ savedAt: 2 })
+  })
+
+  it('gives its engine to a document that has none, as the files do', async () => {
+    const catalog = await emptyTables()
+    await db.query(
+      `insert into inlay_storage_entries (owner, id, name, type) values ('acme', 'plan', 'Plan', 'board')`,
+    )
+    expect(await catalog.save('acme', board('plan'))).toMatchObject({ name: 'Plan', engine: 'yjs' })
+  })
+
+  it('gives an error for a save when it cannot read the row, so the version stays', async () => {
+    const target = new MemoryTarget()
+    const storage = createStorage(target, { catalog: await emptyTables() })
+    const handle = memoryHandle()
+    createDoc(handle, 'board')
+    await storage.save('acme', handle, { id: 'plan' })
+    await db.query(`update inlay_storage_entries set deleted_at = 'NaN'`)
+    await expect(storage.save('acme', handle, { id: 'plan' })).rejects.toThrow('is not an entry')
+    expect(await target.list('acme/e/plan/v/')).toHaveLength(2)
   })
 
   it('leaves out a row with a kind that this version does not know, and does not write it', async () => {

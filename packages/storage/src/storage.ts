@@ -10,7 +10,7 @@ import type { Kind, KindHandle } from '@inlay-ts/core'
 import { blobCatalog } from './blob-catalog'
 import { folderTree } from './catalog'
 import type { Catalog } from './catalog'
-import { isFolder, isKind, isLive } from './entry'
+import { isFolder, isKind, isLive, optionalNumber } from './entry'
 import type { DocumentEntry, Entry, FolderEntry } from './entry'
 import type { BlobTarget } from './target'
 
@@ -167,7 +167,8 @@ function kindOf(handle: StorableHandle): { type: Kind; engine: string; version?:
   return {
     type,
     engine: handle.engine.name,
-    version: typeof version === 'number' ? version : undefined,
+    // A client writes the version, and it can write NaN. No catalog can read an entry with NaN.
+    version: optionalNumber(version) ? version : undefined,
   }
 }
 
@@ -264,9 +265,12 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
     return Math.max(0, Math.floor(clock()), newest ? newest.at + 1 : 0)
   }
 
-  /** Deletes the versions before the last `keep` ones. */
-  async function prune(owner: string, id: string): Promise<void> {
-    const old = (await versions(owner, id)).slice(0, -keep)
+  /**
+   * Deletes the versions before the last `keep` ones, and never the version `saved` of this save. A
+   * newer version can be of a save that the catalog refuses, and that save deletes it.
+   */
+  async function prune(owner: string, id: string, saved: string): Promise<void> {
+    const old = (await versions(owner, id)).slice(0, -keep).filter(({ key }) => key !== saved)
     await Promise.all(old.map(({ key }) => target.delete(key)))
   }
 
@@ -307,7 +311,7 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
         checkSame(await catalog.entry(owner, id), type, engine)
         throw new StorageError('wrong-type', `The catalog refused the entry "${id}".`)
       }
-      await prune(owner, id)
+      await prune(owner, id, key)
       return entry
     },
 
@@ -345,6 +349,7 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
 
     async list(owner, folder = null) {
       checkId('an owner', owner)
+      if (folder !== null) checkId('a folder id', folder)
       return (await catalog.list(owner, folder)).sort(byName)
     },
 
