@@ -36,15 +36,22 @@ export function manualClock(start = 1_000): { now: number; clock: () => number }
 }
 
 /** The live documents of a host, in memory. */
-export function memoryLive(): LiveDocuments & { states: Map<string, Uint8Array> } {
+export function memoryLive(): LiveDocuments & {
+  states: Map<string, Uint8Array>
+  /** The handles that are open now. */
+  count(): number
+} {
   const states = new Map<string, Uint8Array>()
+  let count = 0
   return {
     states,
+    count: () => count,
     open: async id => {
       const handle = memoryHandle()
       const state = states.get(id)
       if (state) handle.applyUpdate(state)
-      return handle
+      count++
+      return { ...handle, destroy: () => void count-- }
     },
     start: async (id, update) => void states.set(id, update),
     delete: async id => void states.delete(id),

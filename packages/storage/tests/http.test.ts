@@ -121,6 +121,16 @@ describe.each(['in the process', 'over HTTP'])('a drive %s', place => {
     expect(live.states.size).toBe(0)
   })
 
+  it('closes each handle that it opens, also after an error', async () => {
+    const { drive: acme, live } = await drive()
+    const made = await acme.newDocument('Ideas', 'board')
+    await acme.saveVersion(made.id)
+    await codeOf(acme.newDocument(' ', 'board'))
+    live.states.delete(made.id)
+    expect(await codeOf(acme.saveVersion(made.id))).toBe('no-kind')
+    expect(live.count()).toBe(0)
+  })
+
   it('makes no entry when it saves a version of a document that is not there', async () => {
     const { drive: acme, live } = await drive()
     const made = await acme.newDocument('Ideas', 'board')

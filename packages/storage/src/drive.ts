@@ -6,13 +6,18 @@ import { StorageError } from './storage'
 import type { StorableHandle, Storage } from './storage'
 import type { DocumentEntry, Entry, FolderEntry } from './entry'
 
+/** A handle of an engine. The drive destroys it after the work: a Yjs handle keeps a timer. */
+export interface LiveHandle extends StorableHandle {
+  destroy?(): void
+}
+
 /**
  * The live documents, which the host keeps: the state that the people in a room edit. A version in
  * the storage is a copy of it at one time.
  */
 export interface LiveDocuments {
   /** The state of the document `id` now, in a new handle. An empty handle when there is none. */
-  open(id: string): Promise<StorableHandle>
+  open(id: string): Promise<LiveHandle>
   /** Keeps the first state of a new document. */
   start(id: string, update: Uint8Array): Promise<void>
   /** Deletes the state. This has no undo. */
@@ -59,6 +64,15 @@ export function driveOf(storage: Storage, owner: string, live: LiveDocuments): D
     return entry
   }
 
+  async function withLive<T>(id: string, work: (handle: LiveHandle) => Promise<T>): Promise<T> {
+    const handle = await live.open(id)
+    try {
+      return await work(handle)
+    } finally {
+      handle.destroy?.()
+    }
+  }
+
   return {
     list: (folder = null) => storage.list(owner, folder),
     unfiled: () => storage.unfiled(owner),
@@ -66,27 +80,25 @@ export function driveOf(storage: Storage, owner: string, live: LiveDocuments): D
     foldersOf: id => storage.foldersOf(owner, id),
     versions: async id => (await storage.versions(owner, id)).map(({ at }) => at),
     content: async (id, at) => (await storage.read(owner, id, at)).bytes,
-    newDocument: async (name, type, folder = null) => {
+    newDocument: (name, type, folder = null) => {
       const id = crypto.randomUUID()
-      const handle = await live.open(id)
-      createDoc(handle, type)
-      // The live state comes first: nobody must open an entry that has none.
-      await live.start(id, handle.encodeUpdate())
-      try {
-        return await storage.save(owner, handle, {
-          id,
-          name,
-          folders: folder === null ? [] : [folder],
-        })
-      } catch (error) {
-        await live.delete(id)
-        throw error
-      }
+      return withLive(id, async handle => {
+        createDoc(handle, type)
+        // The live state comes first: nobody must open an entry that has none.
+        await live.start(id, handle.encodeUpdate())
+        try {
+          const folders = folder === null ? [] : [folder]
+          return await storage.save(owner, handle, { id, name, folders })
+        } catch (error) {
+          await live.delete(id)
+          throw error
+        }
+      })
     },
     saveVersion: async id => {
       // A save makes an entry that is absent, so look first.
       await need(id)
-      return storage.save(owner, await live.open(id), { id })
+      return withLive(id, handle => storage.save(owner, handle, { id }))
     },
     newFolder: (name, parent = null) =>
       storage.folder(owner, { id: crypto.randomUUID(), name, parent }),
