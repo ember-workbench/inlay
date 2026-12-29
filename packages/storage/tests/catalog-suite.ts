@@ -134,6 +134,7 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
       it('keeps a document that leaves its last folder, as a document in no folder', async () => {
         const catalog = await withFolders()
         await catalog.save('acme', board('plan', { folders: ['a', 'b'] }))
+        await catalog.save('acme', board('other', { folders: ['a', 'b'] }))
         expect(await catalog.removeFromFolder('acme', 'plan', 'a')).toMatchObject({
           folders: ['b'],
         })
@@ -142,7 +143,9 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
         expect(last).toMatchObject({ folders: [] })
         expect(await catalog.unfiled('acme')).toStrictEqual([last])
         expect(await catalog.foldersOf('acme', 'plan')).toEqual([])
-        expect(await catalog.list('acme', 'b')).toEqual([])
+        // The other documents stay in the folders.
+        expect(ids(await catalog.list('acme', 'a'))).toEqual(['other'])
+        expect(ids(await catalog.list('acme', 'b'))).toEqual(['other'])
       })
 
       it('changes nothing for a folder that the document is not in', async () => {
@@ -164,10 +167,10 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
         const catalog = await withFolders()
         expect(await catalog.addToFolder('acme', 'a', 'b')).toBeUndefined()
         expect(await catalog.addToFolder('acme', 'none', 'b')).toBeUndefined()
+        expect(await catalog.list('acme', 'b')).toEqual([])
         expect(await catalog.removeFromFolder('acme', 'a', 'b')).toBeUndefined()
         expect(await catalog.removeFromFolder('acme', 'none', 'b')).toBeUndefined()
         expect(await catalog.foldersOf('acme', 'none')).toEqual([])
-        expect(await catalog.list('acme', 'b')).toEqual([])
       })
     })
 
@@ -228,6 +231,16 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
         expect(ids(await catalog.list('acme', 'a'))).toEqual(['b'])
         expect(ids(await catalog.list('acme', 'b'))).toEqual(['c'])
         expect(ids(await catalog.list('acme', 'c'))).toEqual(['below'])
+      })
+
+      it('shows a folder under the root when its parent is absent or is a document', async () => {
+        const catalog = await make()
+        await catalog.save('acme', board('plan'))
+        await catalog.folder('acme', { id: 'lost', name: 'Lost', parent: 'gone' })
+        await catalog.folder('acme', { id: 'wrong', name: 'Wrong', parent: 'plan' })
+        expect(ids(await catalog.list('acme', null))).toEqual(['lost', 'wrong'])
+        expect(await catalog.list('acme', 'gone')).toEqual([])
+        expect(await catalog.list('acme', 'plan')).toEqual([])
       })
 
       it('shows a folder that is in itself under the root', async () => {
@@ -291,6 +304,13 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
         await catalog.remove('acme', 'a', 5)
         expect(ids(await catalog.list('acme', null))).toEqual(['b', 'c'])
         expect(await catalog.list('acme', 'b')).toEqual([])
+        // With three folders (a in b, b in c, c in a), and c in the trash.
+        await catalog.restore('acme', 'a')
+        await catalog.move('acme', 'b', 'c')
+        await catalog.move('acme', 'c', 'a')
+        await catalog.remove('acme', 'c', 5)
+        expect(ids(await catalog.list('acme', null))).toEqual(['b'])
+        expect(ids(await catalog.list('acme', 'b'))).toEqual(['a'])
       })
     })
 
@@ -335,13 +355,15 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
     })
 
     describe('the owner', () => {
+      const OWNERS = [
+        ['acme', 'Ours'],
+        ['acme-2', 'Theirs'],
+      ] as const
+
       /** Two owners with the same ids, in the same folders. */
       const two = async () => {
         const catalog = await make()
-        for (const [owner, name] of [
-          ['acme', 'Ours'],
-          ['acme-2', 'Theirs'],
-        ] as const) {
+        for (const [owner, name] of OWNERS) {
           await catalog.folder(owner, { id: 'a', name, parent: null })
           await catalog.folder(owner, { id: 'b', name, parent: 'a' })
           await catalog.save(owner, board('plan', { name, folders: ['a'] }))
@@ -397,6 +419,49 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
         expect(await all(catalog, 'acme-2')).toStrictEqual(before)
       })
 
+      it('gives the entry of that owner after each change', async () => {
+        const catalog = await two()
+        const changes: ((owner: string) => Promise<Entry | undefined>)[] = [
+          owner => catalog.addToFolder(owner, 'loose', 'b'),
+          owner => catalog.removeFromFolder(owner, 'loose', 'b'),
+          owner => catalog.save(owner, board('plan')),
+          owner => catalog.move(owner, 'b', null),
+          owner => catalog.remove(owner, 'loose', 7),
+          owner => catalog.restore(owner, 'loose'),
+        ]
+        for (const change of changes)
+          for (const [owner, name] of OWNERS) expect((await change(owner))?.name).toBe(name)
+      })
+
+      it('has its own tree when a different owner has the same ids in a different tree', async () => {
+        const catalog = await make()
+        const trees = {
+          acme: {
+            folders: { c: null, b: 'c', a: 'b', old: null, sub: 'old' },
+            documents: { plan: ['a'], loose: [], only: ['old'] },
+          },
+          'acme-2': {
+            folders: { a: null, c: 'a', b: null, old: null, sub: null },
+            documents: { plan: ['b'], loose: ['a'], only: ['a'] },
+          },
+        }
+        for (const [owner, { folders, documents }] of Object.entries(trees)) {
+          for (const [id, parent] of Object.entries(folders))
+            await catalog.folder(owner, { id, name: id, parent })
+          for (const [id, places] of Object.entries(documents))
+            await catalog.save(owner, board(id, { folders: places }))
+        }
+        await catalog.remove('acme', 'old', 5)
+        const shown = async (folder: string | null) => ids(await catalog.list('acme', folder))
+        expect(await shown(null)).toEqual(['c', 'sub'])
+        expect(await shown('c')).toEqual(['b'])
+        expect(await shown('b')).toEqual(['a'])
+        expect(await shown('a')).toEqual(['plan'])
+        expect(await shown('old')).toEqual(['only'])
+        expect(ids(await catalog.unfiled('acme'))).toEqual(['loose', 'only'])
+        expect(await catalog.entry('acme', 'plan')).toMatchObject({ folders: ['a'] })
+      })
+
       it('cannot put a document into a folder of a different owner', async () => {
         const catalog = await make()
         await catalog.folder('acme-2', { id: 'theirs', name: 'Theirs', parent: null })
@@ -406,6 +471,11 @@ export function catalogSuite(name: string, make: () => Promise<Catalog> | Catalo
         expect(await catalog.list('acme', 'theirs')).toEqual([])
         expect(await catalog.foldersOf('acme', 'plan')).toEqual([])
         expect(ids(await catalog.unfiled('acme'))).toEqual(['plan'])
+        // And a document of a different owner does not go into a folder.
+        await catalog.folder('acme', { id: 'ours', name: 'Ours', parent: null })
+        await catalog.save('acme-2', board('their-plan'))
+        expect(await catalog.addToFolder('acme', 'their-plan', 'ours')).toBeUndefined()
+        expect(await catalog.removeFromFolder('acme', 'their-plan', 'ours')).toBeUndefined()
       })
     })
   })
