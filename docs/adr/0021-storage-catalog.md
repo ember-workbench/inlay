@@ -150,10 +150,13 @@ storage.move(owner, id, parent) // folders only
 - **Old data loads with no migration step.** A `meta.json` of a document with a `parent` and no
   `folders` gives `folders: [parent]`, or `[]` for `null`. A read does not write the file. The
   next change of the entry writes the new form.
-- **The new form also has `parent`**: the first folder, or null. An old version of the package
-  refuses a document with no `parent`, and shows nothing. During a deploy, two versions can run on one
-  target, and a host can go back to the old version. The old version drops `folders` when it
-  writes, so a file with `folders` is always from the new version, and `folders` is correct.
+- **The new form also has `parent`**: the folder of a document that is in one folder, and null for
+  each other document. During a deploy, an old version of the package can run on the same target,
+  and a host can go back to the old version. The old version shows no document that has no
+  `parent`, and its `purge` of a folder deletes each document with that `parent`. So a document in
+  two folders never names one of them. The old version drops `folders` when it writes. So when a
+  file has `folders`, a new version wrote it, and `folders` is correct. A document in many folders
+  that the old version saves goes to "Not in a folder". It is not lost.
 - **`purge` of a folder** deletes the `meta.json` of the folder first. From then, the read rule
   gives the correct result. Then it takes the id of the folder out of the other files. When it
   stops between the two steps, no document is lost, and a second `purge` completes the work.
@@ -181,9 +184,9 @@ storage.move(owner, id, parent) // folders only
   a transaction. So an extended type would need an adapter from each host, with no gain here.
 - **`addToFolder` and `save` lock the folder row** (`for key share`). A purge of the folder at the
   same time runs before or after them. The document stays in each case.
-- **The refusal of a loop is not a lock.** `createStorage` reads the folders and then moves one.
-  Two people who move two folders at the same time can make a loop. The read rule opens it, as
-  ADR 0008 has it now.
+- **The refusal of a loop is not a lock.** `createStorage` reads the live folders and then moves
+  one. Two people who move two folders at the same time can make a loop, and a restore can also
+  close one. The read rule opens it, as in ADR 0008.
 
 ### The order of the writes
 

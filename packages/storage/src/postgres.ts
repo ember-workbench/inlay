@@ -1,7 +1,9 @@
-// A `BlobTarget` on one PostgreSQL table (ADR 0008). This entry has no runtime dependency: it
-// types the database structurally, so a `pg` Pool and PGlite fit.
+// PostgreSQL: a `BlobTarget` on one table (ADR 0008), and the catalog on two tables (ADR 0021). This
+// entry has no runtime dependency: it types the database structurally, so a `pg` Pool and PGlite fit.
 import { checkKey, isKey } from './target'
 import type { BlobTarget } from './target'
+
+export { catalogSchema, migrateCatalog, PostgresCatalog } from './postgres-catalog'
 
 /** A row of a query result. */
 export type Row = Record<string, unknown>
@@ -12,7 +14,7 @@ export interface Queryable {
 }
 
 /**
- * The table. The statement can run again. The key has the collation "C", so the order of the
+ * The table of the bytes. The statement can run again. The key has the collation "C", so the order of the
  * rows is the order of the keys in each database, and a prefix search uses the primary key.
  */
 export const storageSchema: readonly string[] = [
@@ -22,7 +24,7 @@ export const storageSchema: readonly string[] = [
   )`,
 ]
 
-/** Makes the table when it is absent. Run it when the host starts. */
+/** Makes the table of the bytes when it is absent. Run it when the host starts. */
 export async function migrateStorage(db: Queryable): Promise<void> {
   for (const statement of storageSchema) await db.query(statement)
 }

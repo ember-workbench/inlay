@@ -1,21 +1,28 @@
 # @inlay-ts/storage
 
-Storage for Inlay documents. A document gets an owner, a folder and versions, on a target that
+Storage for Inlay documents. A document gets an owner, folders and versions, on a target that
 the host app gives: memory, a folder on a disk, a PostgreSQL table, or a bucket of S3, R2 or
 MinIO. `archiveMeeting` saves a meeting and its documents into one folder, so a person can get
 them back after the meeting ends.
 
 This is the first version. It is private: it is not on npm. The decisions are in
-[ADR 0008](../../docs/adr/0008-storage-module.md).
+[ADR 0008](../../docs/adr/0008-storage-module.md) and
+[ADR 0021](../../docs/adr/0021-storage-catalog.md).
 
 ## What exists
 
-- `createStorage(target)`: the catalog. `save`, `load`, `entry`, `list`, `trash`, `versions`,
-  `folder`, `move`, `rename`, `remove`, `restore` and `purge`.
+- `createStorage(target, { catalog })`: the storage. `save`, `load`, `entry`, `list`, `unfiled`,
+  `foldersOf`, `trash`, `versions`, `folder`, `addToFolder`, `removeFromFolder`, `move`, `rename`,
+  `remove`, `restore` and `purge`. A document can be in many folders. To delete a folder keeps its
+  documents.
+- `Catalog`: the port of the entries. `blobCatalog(target)` keeps them as files on the target, and
+  it is the default.
 - `archiveMeeting`: one folder with a meeting document and each document of the meeting.
 - `BlobTarget`: the port of a target. `MemoryTarget` is a target in memory.
 - `@inlay-ts/storage/fs`: `fsTarget(dir)`, a target on a folder of a disk.
 - `@inlay-ts/storage/postgres`: `PostgresTarget` and `migrateStorage`, a target on one table.
+  `PostgresCatalog` and `migrateCatalog`, the catalog on two tables. The names of the tables have no
+  schema: the `search_path` of the connection gives it.
 - `@inlay-ts/storage/s3`: `s3Target({ client, bucket })`, a target on a bucket. The host
   installs `@aws-sdk/client-s3`, an optional peer dependency.
 
@@ -40,12 +47,13 @@ owner (`acme`) comes from the auth of the host, never from a document.
   the auth of the meeting server (WI-B3), because the meet page has no owner that a server can
   trust.
 - Search, a share between owners, a quota and encryption.
-- An index for an owner with thousands of entries.
+- A copy of the entries from the files to the tables. A new `PostgresCatalog` is empty.
 
 ## Tests
 
 `pnpm test` runs the behaviour suite of the targets on memory, on a disk, on PGlite and on an S3
-client in memory, and the tests of the catalog. `pnpm conformance` saves and loads each kind on
+client in memory. It runs the behaviour suite of the catalogs on files in memory, on files on a disk
+and on PGlite. `tests/keep.test.ts` looks for a lost document or a lost version. `pnpm conformance` saves and loads each kind on
 Yjs, Loro and Automerge.
 
 The tests do not run on a PostgreSQL server or on a real bucket.
