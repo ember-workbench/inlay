@@ -1,6 +1,6 @@
 # The Targets
 
-A target keeps bytes at a key. It knows nothing about documents, owners or folders. The catalog
+A target keeps bytes at a key. It knows nothing about documents, owners or folders. The storage
 is the same on each target.
 
 ```ts
@@ -47,6 +47,30 @@ const storage = createStorage(new PostgresTarget(pool))
 - A document is one `bytea` value. PostgreSQL permits 1 GB for one value, and a large value is
   slow. Use a blob service for large documents.
 
+### The catalog in PostgreSQL
+
+The entries can be in PostgreSQL too, with the bytes on each target. For example, the bytes are in a
+bucket:
+
+```ts
+import { migrateCatalog, PostgresCatalog } from '@inlay-ts/storage/postgres'
+
+await migrateCatalog(pool)
+const storage = createStorage(s3Target({ client, bucket: 'acme-documents' }), {
+  catalog: new PostgresCatalog(pool),
+})
+```
+
+- `migrateCatalog` makes the tables `inlay_storage_entries` and `inlay_storage_members` when they
+  are absent. `catalogSchema` has the same statements, for a host with its own migration tool.
+- The names of the tables have no schema. To put them in your own schema, make the schema, and set
+  the `search_path` of the connection, for example with `options: '-c search_path=storage'` of a
+  `pg` `Pool`. Use the same `search_path` for `migrateCatalog` and for the storage.
+- Each operation is one statement, so a change of many rows is atomic. The catalog needs no
+  transaction, and it runs on a `Pool`.
+- Make a backup of the database and of the target. The database has the names and the folders, and the
+  target has the documents.
+
 ## S3, R2 and MinIO
 
 Install `@aws-sdk/client-s3` in your app. It is an optional peer dependency of the package.
@@ -78,10 +102,10 @@ package on it: `tests/target-suite.ts` in the repo has them.
 - `list` gives the keys in the order of their characters.
 - `get` and `put` copy the bytes: a later change of the array of the caller changes nothing.
 
-## The keys of the catalog
+## The keys
 
 ```
-<owner>/e/<id>/meta.json             the entry, as JSON
+<owner>/e/<id>/meta.json             the entry, as JSON (not with `PostgresCatalog`)
 <owner>/e/<id>/v/<time>-<random>.bin one version of a document
 ```
 
