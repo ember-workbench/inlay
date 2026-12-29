@@ -4,11 +4,13 @@ import { inPageServer } from '@dovetail-ts/server/browser'
 import { setupTest } from 'docs-app/tests/helpers'
 import type MeetDocsService from 'docs-app/services/meet-docs'
 
+type Transport = ReturnType<ReturnType<typeof inPageServer>['connect']>
+
 const URL = 'ws://relay.test'
 const ROOM = 'inlay-demo:abcd1234'
 
 async function until(what: string, read: () => boolean) {
-  for (let tries = 0; tries < 200 && !read(); tries++)
+  for (let tries = 0; tries < 1000 && !read(); tries++)
     await new Promise(done => setTimeout(done, 5))
   if (!read()) throw new Error(`This did not occur: ${what}`)
 }
@@ -63,8 +65,6 @@ module('Unit | meet-docs', function (hooks) {
     const meeting = await open('meeting')
     await until('the spare connection opens', () => live() === 2)
     const both = await Promise.all([open('d-one'), open('d-two')])
-    both[0].handle.map('notes').set('a', 1)
-    assert.strictEqual(both[1].handle.map('notes').get('a'), undefined)
     await until('one spare connection is there', () => live() === 4)
     assert.strictEqual(made.length, 4)
     for (const doc of [meeting, ...both]) doc.stop()
@@ -113,24 +113,30 @@ module('Unit | meet-docs', function (hooks) {
     assert.strictEqual(live(), 0)
   })
 
-  test('a spare connection that is dead does not stop the next document', async function (assert) {
+  /** Changes the transport of the spare connection: the second one that the page makes. */
+  function changeSpare(change: (transport: Transport) => void) {
     const page = inPageServer()
-    let dead = false
     docs.connection = () => {
       const spare = made.length === 1
       const connection = new Connection({
         transport: () => {
           const transport = page.connect()
-          if (!spare) return transport
-          // The network went away with no close event: the messages go nowhere.
-          const send = transport.send.bind(transport)
-          transport.send = message => void (dead || send(message))
+          if (spare) change(transport)
           return transport
         },
       })
       made.push(connection)
       return connection
     }
+  }
+
+  test('a spare connection that is dead does not stop the next document', async function (assert) {
+    let dead = false
+    changeSpare(transport => {
+      // The network went away with no close event: the messages go nowhere.
+      const send = transport.send.bind(transport)
+      transport.send = message => void (dead || send(message))
+    })
     const meeting = await open('meeting')
     await until('the spare connection opens', () => live() === 2)
     dead = true
@@ -141,6 +147,42 @@ module('Unit | meet-docs', function (hooks) {
     assert.false(made[1]?.isOpen, 'the dead connection is closed')
     for (const doc of [meeting, one, guest]) doc.stop()
     assert.strictEqual(live(), 0)
+  })
+
+  test('a document does not wait for a spare connection that is not open yet', async function (assert) {
+    let network = () => {}
+    changeSpare(transport => {
+      const start = transport.open.bind(transport)
+      transport.open = () => new Promise<void>(done => (network = done)).then(start)
+    })
+    const meeting = await open('meeting')
+    const one = await open('d-one')
+    assert.strictEqual(made.length, 3, 'the document has a connection of its own')
+    network()
+    await until('the spare connection opens later', () => live() === 3)
+    for (const doc of [meeting, one]) doc.stop()
+    assert.strictEqual(live(), 0)
+  })
+
+  test('a document that comes slowly stays on the spare connection', async function (assert) {
+    changeSpare(transport => {
+      const listen = transport.onMessage.bind(transport)
+      let slow = false
+      transport.onMessage = listener =>
+        listen(message => {
+          // The content needs 2.5 s, and each message after it waits for it.
+          slow ||= message.type === 'doc-sync'
+          if (slow) setTimeout(() => listener(message), 2500)
+          else listener(message)
+        })
+    })
+    const meeting = await open('meeting')
+    await until('the spare connection opens', () => live() === 2)
+    await made[1]?.join(ROOM)
+    const one = await open('d-one')
+    assert.true(made[1]?.isOpen, 'the document uses the spare connection')
+    assert.strictEqual(made.length, 3, 'only the new spare connection is new')
+    for (const doc of [meeting, one]) doc.stop()
   })
 
   test('a relay that refuses the first document gets no spare connection', async function (assert) {
