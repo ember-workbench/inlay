@@ -3,6 +3,7 @@ import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
+import { follow } from '../../attach.ts'
 import { guidFor } from '@ember/object/internals'
 import { htmlSafe } from '@ember/template'
 import type Owner from '@ember/owner'
@@ -66,7 +67,10 @@ export interface MeetingPanelSignature {
      * it writes the presentation. Without it, the panel writes the presentation of the user.
      */
     onPresent?: ((document: MeetingDocument) => void) | undefined
-    /** The tab at the start: `chat` (the default), `hands`, `reactions`, `agenda` or `documents`. */
+    /**
+     * The tab at the start: `chat` (the default), `hands`, `reactions`, `agenda`, `documents` or
+     * `transcript`. When the value changes, the panel shows the new tab.
+     */
     tab?: string | undefined
     /** Called when the person opens a tab, so the host app can open the panel on it again. */
     onTab?: ((tab: string) => void) | undefined
@@ -695,6 +699,15 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
     this.args.onTab?.(value)
   }
 
+  /** The host app changed `@tab`, for example after Back. */
+  followTab = (value: string | undefined) => {
+    if (value === undefined || !isTab(value)) return
+    // The machine reads its state and then changes it, and a modifier does not permit that.
+    void Promise.resolve().then(() => {
+      if (!isDestroying(this) && value !== this.m.tabName) this.m.showTab(value)
+    })
+  }
+
   setDraft = (value: string) => {
     this.draft = value
     if (this.m.can.draftChanged) this.m.draftChanged()
@@ -781,6 +794,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
       data-state={{this.tab}}
       aria-label={{this.texts.panel}}
       style={{STYLE}}
+      {{follow @tab this.followTab}}
       ...attributes
     >
       <style>{{AGENDA_CSS}}</style>

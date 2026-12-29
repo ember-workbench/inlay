@@ -46,8 +46,6 @@ class NoLinks extends Service {
   find() {
     return Promise.resolve(undefined)
   }
-  show() {}
-  forget() {}
 }
 
 /** A room with a meeting of three documents. The relay holds each document until `give`. */

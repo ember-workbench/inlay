@@ -28,7 +28,6 @@ function recorded(m: MeetMachine) {
     'loadDocument',
     'askScreen',
     'stopScreen',
-    'saveMode',
   ] as const)
     m.on(m[name], event => {
       emits.push(name)
@@ -164,7 +163,7 @@ module('Unit | MeetMachine | my presentation', function () {
     assert.true(m.matches(Presentation.Mine))
     assert.true(m.matches(Mode.Workspace), 'the page goes to the workspace')
     assert.true(m.matches(Document.Opening), 'the page opens the document')
-    assert.deepEqual(took(), ['writePresentation', 'saveMode', 'loadDocument'])
+    assert.deepEqual(took(), ['writePresentation', 'loadDocument'])
     assert.strictEqual(last('loadDocument')?.['document'], 'd-board')
     assert.true(m.matches(Presentation.Mine), 'not away while the document opens')
     m.documentOpened(BOARD)
@@ -282,6 +281,17 @@ module('Unit | MeetMachine | the stage of the audience', function () {
     assert.strictEqual(m.announcement, 'Ana Lima presents Slides.')
     m.stageDocumentOpened()
     assert.true(m.matches(StageDocument.Shown))
+  })
+
+  test('Back on the stage changes the mode and the document after the stage', function (assert) {
+    const { m, last } = inWorkspace()
+    m.presentationStarted('Ana Lima', SLIDES)
+    m.changePlace('grid', 'd-board')
+    assert.true(m.matches(Presentation.Theirs), 'the stage stays')
+    assert.true(m.matches(Mode.Workspace))
+    m.presentationEnded()
+    assert.true(m.matches(Mode.Grid))
+    assert.strictEqual(last('restoreView')?.['document'], 'd-board')
   })
 
   test('on the stage, the mode tabs and the open-document events do nothing', function (assert) {

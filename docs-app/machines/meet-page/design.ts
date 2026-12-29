@@ -188,6 +188,10 @@ export default defineDesign<MeetMachine>({
       retryStageDocument: { say: 'A click on Retry, on the stage' },
       lookAround: { say: 'A click on Look around, on the stage' },
       comeBack: { say: 'A click on "Back to the presentation"' },
+      changePlace: {
+        say: 'Back or Forward of the browser, on the stage of a presenter',
+        args: ['grid', null],
+      },
     },
     'The browser': {
       microphoneReady: { say: 'The browser gave the microphone' },
@@ -245,7 +249,6 @@ export default defineDesign<MeetMachine>({
     askScreen:
       'The page asks the browser for a screen and publishes it. It sends screenGranted or screenRefused.',
     stopScreen: 'The page stops the screen track and takes it out of the call.',
-    saveMode: 'The page writes the mode into its link, so the link keeps the mode.',
     sendReaction:
       'The page writes the reaction of the person into the meeting. Each person sees it go up the screen for some seconds.',
     applyQuality:

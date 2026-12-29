@@ -68,13 +68,16 @@ export function relayHttpUrl(url: string): string {
     .replace(/\/+$/, '')
 }
 
+/** True when `id` can be the id of a room. */
+export const isRoomId = (id: string): boolean => /^[a-z0-9-]{8,64}$/.test(id)
+
 /** The room and the engine in the hash of the page (`#room=<id>&engine=loro`). */
 export function readHash(hash: string): { room: string | null; engine: EngineName | null } {
   const params = new URLSearchParams(hash.replace(/^#/, ''))
   const room = params.get('room')
   const engine = params.get('engine')
   return {
-    room: room && /^[a-z0-9-]{8,64}$/.test(room) ? room : null,
+    room: room && isRoomId(room) ? room : null,
     engine: ENGINES.find(name => name === engine) ?? null,
   }
 }

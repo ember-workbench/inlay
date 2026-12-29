@@ -68,8 +68,6 @@ class NoLinks extends Service {
   find() {
     return Promise.resolve(undefined)
   }
-  show() {}
-  forget() {}
 }
 
 const ROOM = role('region', { name: 'Meet room' })

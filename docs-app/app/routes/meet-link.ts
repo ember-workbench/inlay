@@ -3,7 +3,8 @@ import { service } from '@ember/service'
 import type RouterService from '@ember/routing/router-service'
 import type Transition from '@ember/routing/transition'
 import { SHARE_CODE } from '@inlay-ts/ember'
-import type MeetLinksService from '../services/meet-links.ts'
+import { codeOf, documentOf, modeOf } from '../services/meet-url.ts'
+import type MeetUrlService from '../services/meet-url.ts'
 
 /**
  * A short link of the meet page: `/kqz-mwtr-pfa` shows the meet page with the room of the code.
@@ -11,21 +12,15 @@ import type MeetLinksService from '../services/meet-links.ts'
  */
 export default class MeetLinkRoute extends Route {
   @service declare router: RouterService
-  @service('meet-links') declare links: MeetLinksService
+  @service('meet-url') declare url: MeetUrlService
 
-  /**
-   * The open meet page writes the short link of its room into the address bar, with no route
-   * change. A later hash event (a new room, Back, a hash that a person types) makes the router
-   * read the address and come here. The page of that link is open already, with its call, so
-   * the route change stops, and the page reads the hash.
-   */
   beforeModel(transition: Transition) {
-    const code = String((transition.to?.params as { code?: string } | undefined)?.code ?? '')
-    if (code !== '' && code === this.links.written) transition.abort()
-    else if (!SHARE_CODE.test(code)) this.router.replaceWith('page', code)
-  }
-
-  model(params: { code: string }) {
-    return params.code
+    const { to } = transition
+    if (!to) return
+    const code = codeOf(to) ?? ''
+    if (SHARE_CODE.test(code)) return this.url.redirectOldLink(transition)
+    const mode = modeOf(to)
+    const path = [code, mode === 'grid' ? null : mode, documentOf(to)].filter(Boolean).join('/')
+    this.router.replaceWith('page', path)
   }
 }

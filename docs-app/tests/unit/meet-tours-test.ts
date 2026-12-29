@@ -16,7 +16,6 @@ const WORK = [
   'setCamera',
   'askScreen',
   'stopScreen',
-  'saveMode',
   'sendReaction',
   'saveScheme',
   'applyQuality',

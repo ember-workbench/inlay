@@ -200,7 +200,8 @@ and joins a call. One person uses each browser.
 
 ### The modes of the meet page (added on 2026-12-16, the owner asked for it)
 
-The page has three modes, and the hash keeps the mode of each person (`&mode=stage`).
+The page has three modes, and the route keeps the mode of each person (`/<code>/stage`). Before
+[ADR 0022](0022-meet-routes.md), the hash kept it (`&mode=stage`).
 
 - `grid`: the call. `stage`: the call and the meeting panel. `workspace`: a document of the
   meeting, with the call and the panel in a column.

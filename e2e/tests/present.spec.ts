@@ -205,7 +205,7 @@ it('criterion 13: a person who joins during a presentation is on the stage', asy
     navigator.mediaDevices.getUserMedia = () =>
       Promise.reject(new DOMException('No device in this test.', 'NotAllowedError'))
   })
-  await dara.goto(link.replace(/&mode=\w+/u, ''))
+  await dara.goto(link)
   await dara.getByLabel('Your name').fill('Dara Park')
   await dara.getByRole('button', { name: /^Join/ }).click()
   await expect(dara.locator(shown)).toBeVisible()

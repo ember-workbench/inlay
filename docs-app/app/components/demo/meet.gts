@@ -1,5 +1,5 @@
-// The meet page (meet.inlay.ember-workbench.dev): one person in each browser. "Start now" puts
-// a new room in the hash, and the link of the page is then the link to send. A person with the
+// The meet page (meet.inlay.ember-workbench.dev): one person in each browser. "Start now" makes
+// a new room, and the link of the page is then the link to send. A person with the
 // link checks the camera, then joins the call of the room on the relay. "Plan one" shows
 // the setup page first: "Open the room" writes its name, time, agenda, documents and livery into
 // the meeting of the new room, so each guest of the link sees them.
@@ -7,6 +7,9 @@
 // The page runs `MeetMachine` (machines/meet-page): the machine decides which screen shows, the
 // mode, the panel and the state of each control. This component sends it the clicks and the
 // results of the call, the relay and the browser, and does the work of each emit of the machine.
+//
+// The URL has the place of the person: the mode, the document and the panel (services/meet-url.ts).
+// The page writes it after each change of the machine, and the machine follows Back and Forward.
 import Component from '@glimmer/component'
 import { blurEngine, refuseMetrics } from '@inlay-ts/effects'
 import blurModel from '@inlay-ts/effects/models/selfie_segmenter_landscape.tflite?url'
@@ -79,19 +82,11 @@ import type {
   MeetingCallMark,
   MeetingDevices,
   MeetingPreset,
-  MeetingPanelTab,
   TranscriberState,
   PrejoinChoice,
 } from '@inlay-ts/ember'
 import { machine, send } from '@switchyard-ts/ember'
-import {
-  hasSample,
-  newRoomId,
-  readHash,
-  relayHttpUrl,
-  relayUrl,
-  roomName,
-} from '../../demos/room.ts'
+import { hasSample, newRoomId, relayHttpUrl, relayUrl, roomName } from '../../demos/room.ts'
 import { paneCall } from '../../demos/call.ts'
 import { saveScheme } from '../../color-scheme.ts'
 import type { PaneCall } from '../../demos/call.ts'
@@ -114,6 +109,7 @@ import {
   ShareLink,
   ShareSheet as Sheet,
 } from '../../../machines/meet-page/machine.ts'
+import type { ModeName } from '../../../machines/meet-page/machine.ts'
 import { CallBar, MORE_ID, QUALITY_OPTIONS } from './meet-bar.gts'
 import { CallState, HeaderTitle, SchemeControl } from './meet-header.gts'
 import { MeetHome } from './meet-home.gts'
@@ -125,6 +121,9 @@ import { ShareSheet } from './meet-share-sheet.gts'
 import { CallNotice, Trouble } from './meet-trouble.gts'
 import { cardWhen, shareCard } from './meet-share.ts'
 import type MeetLinksService from '../../services/meet-links.ts'
+import { GRID, PANEL_TABS, START } from '../../services/meet-url.ts'
+import type { MeetPlace, MeetUrl, PanelParam } from '../../services/meet-url.ts'
+import type MeetUrlService from '../../services/meet-url.ts'
 import { PresenterBar, Stage, TakeOver, namesOf } from './meet-present.gts'
 import type { PresentRow, Staged } from './meet-present.gts'
 import { MeetDocument, MeetStart, kindTitle, meetKind } from './meet-document.gts'
@@ -147,31 +146,10 @@ const NARROW = window.matchMedia('(max-width: 860px)')
 /** A wide and low window, for example a phone that is open flat (`meet.css`). */
 const LOW = window.matchMedia('(min-width: 861px) and (max-height: 700px)')
 
-/** The mode in the hash of the page (`#room=<id>&mode=stage`). Without one, the grid. */
-function readMode(hash: string): string {
-  const mode = new URLSearchParams(hash.replace(/^#/, '')).get('mode')
-  return MODES.find(({ id }) => id === mode)?.id ?? 'grid'
-}
-
-/** True when the link names a mode. */
-const hasMode = (hash: string) => new URLSearchParams(hash.replace(/^#/, '')).has('mode')
-
-const hashOf = (room: string, mode: string): string =>
-  mode === 'grid' ? `#room=${room}` : `#room=${room}&mode=${mode}`
-
-/** The tabs of the panel. The reactions are a control of the call, in each mode. */
 // The previews of the links of the chat come from the setup agent server (`/unfurl`). Without
 // that server, a link has no preview card.
 const CHAT_AGENT = meetAgentUrl()
 const CHAT_UNFURL = CHAT_AGENT ? remoteUnfurl(CHAT_AGENT) : undefined
-
-const PANEL_TABS: readonly MeetingPanelTab[] = [
-  'chat',
-  'hands',
-  'agenda',
-  'documents',
-  'transcript',
-]
 
 /** The engines of the transcript, from the build variables and the link. */
 registerWhisperTranscriber()
@@ -374,13 +352,6 @@ const RoomLink: TOC<{
   </div>
 </template>
 
-export interface MeetRoomSignature {
-  Args: {
-    /** The code of a short link (`/kqz-mwtr-pfa`): the page opens the room of the code. */
-    code?: string | undefined
-  }
-}
-
 /**
  * Ends the focus in the document that shows, before its view goes. Else the browser ends it when the
  * render removes the view: the cursor of the person then changes during the render, which is an error.
@@ -390,11 +361,12 @@ function leaveDocument(): void {
   if (field instanceof HTMLElement && field.closest('.meet-document')) field.blur()
 }
 
-export default class MeetRoom extends Component<MeetRoomSignature> {
+export default class MeetRoom extends Component {
   @service('demo-location') declare location: DemoLocationService
   @service('demo-media') declare media: DemoMediaService
   @service('meet-docs') declare docs: MeetDocsService
   @service('meet-links') declare links: MeetLinksService
+  @service('meet-url') declare url: MeetUrlService
 
   readonly m = new MeetMachine()
   /** False until the machine runs. The page reads the machine only after that. */
@@ -420,7 +392,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** The time now, for how long the meeting has run. */
   @tracked now = Date.now()
   /** The tab of the panel that the person used last. */
-  @tracked panelTab = 'chat'
+  @tracked panelTab: string = 'chat'
   /** A narrow window (a phone): one column, and the panel is a sheet above the controls. */
   @tracked narrow = NARROW.matches
   /** A wide and low window: the rail has the small controls of a phone. */
@@ -454,24 +426,32 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #clocked = false
   /** The call started, and the page opened the first document of the meeting for it. */
   #started = false
-  /** The document that the person chose to open after the call. It shows when the call starts again. */
+  /** The document of the link, or of the screen after the call. It shows when the call starts. */
   #asked: string | undefined
+  /** The panel of the link, until the relay gives the meeting. */
+  #askedPanel: PanelParam | null | undefined
+  /** The place of the person in the room. Out of the call it does not change. */
+  #place: MeetPlace = GRID
+  /** The person did something, so the next change of the place is a new entry in the history. */
+  #pushes = false
+  /** The page writes its place soon. */
+  #writes = false
+  /** The person closed the setup page. Without it, the start screen shows while a link loads. */
+  #leftSetup = false
+  /** The last entry in the history is the sheet of the panel, on a phone. */
+  #sheetEntry = false
   #stopMeeting: (() => void) | undefined
   #stopCall: (() => void) | undefined
 
-  constructor(owner: Owner, args: MeetRoomSignature['Args']) {
+  constructor(owner: Owner, args: object) {
     super(owner, args)
     // The machine starts after the render of the component. At its start and at each event it
     // reads its state in the guards and then changes it, and Ember permits that only out of a
     // render.
     void Promise.resolve().then(() => this.#start())
-    // The service is ready before the page closes: an owner that closes gives no service.
-    const links = this.links
     registerDestructor(this, () => {
       window.removeEventListener('keydown', this.keydown, true)
       clearTimeout(this.#presenterTimer)
-      // The short link that this page wrote is a link as each other again.
-      links.forget()
       this.dictation?.stop()
       this.#leaveCall()
       this.#close()
@@ -483,12 +463,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     machine(this, this.m)
     this.m.name = keptName()
     this.#work()
-    const code = this.args.code
-    if (code) void this.#resolveCode(code)
-    else this.#read()
+    this.#read(this.url.current)
     registerDestructor(
       this,
-      this.location.onHashChange(() => this.#read()),
+      this.url.onChange(url => this.#read(url)),
+    )
+    registerDestructor(
+      this,
+      this.location.onHashChange(() => this.url.readOldHash()),
     )
     // Esc is for the page, not for one element: the drawer has no focus when the tiles have it.
     // The page gets the key first, so the machine closes the top layer and nothing else.
@@ -521,7 +503,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return this.media.devices
   }
 
-  get mode(): string {
+  get mode(): ModeName {
     if (this.m.matches(Mode.Stage)) return 'stage'
     return this.m.matches(Mode.Workspace) ? 'workspace' : 'grid'
   }
@@ -547,7 +529,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
 
   /** The text of the box of the start screen: the first message to the agent. */
   @tracked homeMessage = ''
-  /** The agent and the draft of the setup page, new for each visit. */
+  /** The agent and the draft of the setup page. "Plan one" makes new ones. */
   @tracked interview: MeetInterview | undefined
 
   setHomeMessage = (event: Event) => {
@@ -661,8 +643,20 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   /** "Plan one": a new interview, from its first question. */
   setUp = async () => {
     this.stopSpeaking()
-    this.interview = await newInterview()
-    this.m.send('setUp')
+    this.#showSetup(await newInterview())
+  }
+
+  closeSetup = () => {
+    this.#leftSetup = true
+    this.m.closeSetup()
+  }
+
+  #showSetup(interview: MeetInterview): void {
+    if (isDestroying(this)) return
+    this.#leftSetup = false
+    this.interview = interview
+    this.url.interview = interview
+    this.m.setUp()
   }
 
   /** The box of the start screen: a new interview, and the agent reads the message first. */
@@ -672,8 +666,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     const message = this.homeMessage.trim()
     if (message === '') return
     this.homeMessage = ''
-    this.interview = await newInterview(message)
-    this.m.send('setUp')
+    this.#showSetup(await newInterview(message))
   }
 
   /** Enter sends the message; Shift and Enter make a new line. */
@@ -1061,7 +1054,10 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
   }
 
-  setPanelTab = (tab: string) => (this.panelTab = tab)
+  setPanelTab = (tab: string) => {
+    this.panelTab = tab
+    this.#writeSoon()
+  }
 
   /** The picture quality, in the menu of the camera. */
   get qualityChoice(): DeviceMenuChoice {
@@ -1085,9 +1081,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     void this.changes
     const code = this.m.code
     if (code) return shareUrl(this.links.origin, code)
-    return this.room
-      ? `${this.location.href.replace(/#.*$/, '')}${hashOf(this.room, this.mode)}`
-      : ''
+    return this.room ? this.url.roomLink(this.room) : ''
   }
 
   /** The link as the fields show it: with no `https://`, so the code at its end shows. */
@@ -1403,6 +1397,11 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   // ------------------------------------------------------------------ the clicks
 
   setMode = (value: string | undefined) => {
+    this.#byPerson()
+    this.#showMode(value)
+  }
+
+  #showMode(value: string | undefined): void {
     if (value === 'grid') this.m.showGrid()
     else if (value === 'stage') this.m.showStage()
     else if (value === 'workspace') {
@@ -1560,7 +1559,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     m.closeTab()
     this.shown = null
     this.#setClosed(document.id, true)
-    if (next) this.openDocument(next)
+    if (next) this.#showDocument(next)
     this.#focusWorkspace()
   }
 
@@ -1641,8 +1640,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   }
 
   /** A tab or the panel opens a document of the meeting. On the stage the machine does nothing. */
-  openDocument = (document: MeetingDocument) =>
-    this.m.openDocument({ id: document.id, title: document.title })
+  openDocument = (document: MeetingDocument) => {
+    this.#byPerson()
+    this.#showDocument(document)
+  }
+
+  #showDocument({ id, title }: MeetingDocument): void {
+    this.m.openDocument({ id, title })
+  }
 
   // ------------------------------------------------------------------ the work of each emit
 
@@ -1650,7 +1655,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #work(): void {
     const m = this.m
     const stops = [
-      m.on(m.makeRoom, () => this.location.setHash(hashOf(newRoomId(), this.mode))),
+      m.on(m.makeRoom, () => void Promise.resolve().then(() => this.#newRoom())),
       m.on(m.openMeeting, () => void this.#openRoom(this.#room)),
       m.on(m.joinCall, () => this.#joinCall()),
       m.on(m.leaveCall, () => {
@@ -1666,16 +1671,6 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       }),
       m.on(m.askScreen, () => void this.#askScreen()),
       m.on(m.stopScreen, () => this.#stopScreen()),
-      m.on(m.saveMode, ({ mode }) => {
-        if (!this.room || typeof mode !== 'string') return
-        // A short link keeps the room in its path: the hash has the mode only. The router does
-        // not know the path of a short link that the page wrote, and a hash change event makes it
-        // open the route of that path, with a new page. So the page writes the mode as it wrote
-        // the short link, with no event.
-        if (this.m.code && this.links.atRoot)
-          this.links.show(this.m.code, mode === 'grid' ? '' : `#mode=${mode}`)
-        else this.location.setHash(hashOf(this.room, mode))
-      }),
       m.on(m.sendReaction, ({ reaction }) => this.#sendReaction(reaction)),
       m.on(m.flipHand, () => this.#flipHand()),
       m.on(m.applyQuality, ({ quality }) => this.#applyQuality(quality)),
@@ -1707,6 +1702,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       m.subscribe(() => {
         this.changes++
         this.#tellMedia()
+        this.#writeSoon()
       }),
     ]
     registerDestructor(this, () => stops.forEach(stop => stop()))
@@ -1730,7 +1726,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (isDestroying(this)) return
     if (!info) return this.m.linkUnknown()
     this.m.linkResolved(code)
-    this.#read(info.room)
+    this.#changeRoom(info.room)
   }
 
   /** Asks the relay for the short link of the room, with the card of its meeting. */
@@ -1746,33 +1742,162 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
       const code = await this.links.create(relay, card, livery.font)
       if (isDestroying(this) || room !== this.#room) return
       this.m.shareLinkMade(code)
-      this.links.show(code, this.mode === 'grid' ? '' : `#mode=${this.mode}`)
     } catch {
       if (!isDestroying(this)) this.m.shareLinkFailed()
     }
   }
 
-  /**
-   * Reads the room and the mode from the hash. A different room opens its meeting. `fromCode`
-   * is the room of a short link: the hash then has the mode only.
-   */
-  #read(fromCode?: string): void {
-    const room = fromCode ?? readHash(this.location.hash).room ?? (this.m.code ? this.#room : null)
-    // A new room of this page (Start a new room) gets a short link of its own.
+  // ------------------------------------------------------------------ the place in the URL
+
+  /** Goes to the place of `url`: the page opened, or the person used Back, Forward or a link. */
+  #read(url: MeetUrl): void {
+    const { m } = this
+    const { screen, code, room, mode, document, panel } = url
+    this.#sheetEntry = false
+    if (screen === 'start') {
+      if (m.matches(Page.Setup)) m.closeSetup()
+      return
+    }
+    if (screen === 'setup') return void this.#readSetup()
+    this.#place = { mode, document, panel }
+    if (!code && room) this.#changeRoom(room)
+    else if (code && code !== m.code) void this.#resolveCode(code)
+    // An entry of before the short link has the id of the room: it gets the short link.
+    this.#writeSoon()
+    // A different person presents: this is then the place after the stage.
+    if (m.onStage) return m.changePlace(mode, document)
+    if (mode !== this.mode) this.#showMode(mode)
+    this.#asked = document ?? undefined
+    if (document) this.#openAsked(document)
+    this.#askedPanel = panel
+    this.#openPanel()
+  }
+
+  /** The setup page of a link, or of Back and Forward: the draft of before, when there is one. */
+  async #readSetup(): Promise<void> {
+    if (this.m.matches(Page.Setup)) return
+    const interview = this.url.interview ?? (await newInterview())
+    // The person can go back while the agent loads.
+    if (this.url.current.screen === 'setup') this.#showSetup(interview)
+  }
+
+  /** Opens the document of the URL. Before the call starts, it waits (`#openFirst`). */
+  #openAsked(id: string): void {
+    if (!this.#started) return
+    this.#asked = undefined
+    const document = this.documents.find(found => found.id === id)
+    if (document && id !== this.tabId) this.#showDocument(document)
+  }
+
+  /** The panel shows beside the call when the URL does not say it. */
+  get #opensPanel(): boolean {
+    return this.mode !== 'grid' && !this.narrow
+  }
+
+  /** Opens or closes the panel as the URL says. It waits for the meeting. */
+  #openPanel(): void {
+    const { m } = this
+    const panel = this.#askedPanel
+    if (panel === undefined || !m.hasMeeting) return
+    this.#askedPanel = undefined
+    if (panel === 'closed' || (panel === null && !this.#opensPanel)) {
+      if (this.panelOpen) m.closePanel()
+      return
+    }
+    this.panelTab = panel ?? 'chat'
+    m.openPanel('chat')
+  }
+
+  /** The panel as the URL has it. */
+  get #panelParam(): PanelParam | null {
+    if (this.#askedPanel !== undefined) return this.#askedPanel
+    if (!this.m.hasMeeting) return this.#place.panel
+    const opens = this.#opensPanel
+    if (!this.panelOpen) return opens ? 'closed' : null
+    const tab = PANEL_TABS.find(name => name === this.panelTab) ?? 'chat'
+    return opens && tab === 'chat' ? null : tab
+  }
+
+  /** The place that the page shows. On the stage of a presenter it is the place after the stage. */
+  #shownPlace(): MeetPlace {
+    const { m, mode } = this
+    if (!m.inCall || m.onStage) return this.#place
+    const document =
+      mode === 'workspace'
+        ? ((m.wantedDocument ?? m.shownDocument)?.id ?? this.#asked ?? null)
+        : null
+    return { mode, document, panel: this.#panelParam }
+  }
+
+  /** The URL of the page. Undefined while the page has no room yet, or does not know its link. */
+  #shownUrl(): MeetUrl | undefined {
+    const { m } = this
+    if (m.matches(Page.Home)) return this.#leftSetup ? START : undefined
+    if (m.matches(Page.Setup)) return { ...START, screen: 'setup' }
+    if (!this.#room) return undefined
+    const code = this.links.atRoot ? m.code : null
+    this.#place = this.#shownPlace()
+    return { screen: 'room', code, room: this.#room, ...this.#place }
+  }
+
+  /** The person did something: when the place changes, Back goes to the place of before. */
+  #byPerson(): void {
+    this.#pushes = true
+    this.#writeSoon()
+  }
+
+  /** Writes the URL after all the changes of this moment, so one click is one entry. */
+  #writeSoon(): void {
+    if (this.#writes) return
+    this.#writes = true
+    void Promise.resolve().then(() => {
+      this.#writes = false
+      if (!isDestroying(this)) this.#write()
+    })
+  }
+
+  #write(): void {
+    const byPerson = this.#pushes
+    this.#pushes = false
+    const now = this.#shownUrl()
+    if (!now) return
+    const before = this.url.current
+    const sheet = this.narrow && now.panel !== null
+    const closes = this.#sheetEntry && !sheet
+    const moves =
+      now.screen !== before.screen ||
+      (byPerson &&
+        ((now.code === null && now.room !== before.room) ||
+          now.mode !== before.mode ||
+          // The first document of an empty workspace takes the place of the empty workspace.
+          (before.document !== null && now.document !== before.document)))
+    if (closes && !moves) {
+      this.#sheetEntry = false
+      return this.url.back(now)
+    }
+    const opens = sheet && before.panel === null && now.screen === before.screen
+    if (moves || opens) this.#sheetEntry = opens && !moves
+    this.url.write(now, moves || opens)
+  }
+
+  /** The person started a room. The page keeps its mode. */
+  #newRoom(): void {
+    if (isDestroying(this)) return
+    this.#place = { ...GRID, mode: this.mode }
+    this.#asked = undefined
+    this.#changeRoom(newRoomId())
+    this.#byPerson()
+  }
+
+  #changeRoom(room: string): void {
+    if (room === this.#room) return
+    // The new room gets a short link of its own.
     const linked = [ShareLink.Making, ShareLink.Ready, ShareLink.Failed].some(state =>
       this.m.matches(state),
     )
-    if (!fromCode && linked && this.#room && room !== this.#room) this.m.forgetShareLink()
-    this.#changeRoom(room)
-    const mode = readMode(this.location.hash)
-    if (mode !== this.mode) this.setMode(mode)
-  }
-
-  #changeRoom(room: string | null): void {
-    if (room === this.#room) return
+    if (this.#room && linked) this.m.forgetShareLink()
     this.#room = room
     this.room = room
-    if (!room) return
     if (this.m.matches(Page.Home)) this.m.openLink()
     this.m.roomChanged()
   }
@@ -1842,14 +1967,14 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (starts) this.#asked = undefined
     if (asked) {
       if (!m.matches(Mode.Workspace)) m.showWorkspace()
-      if (asked.id !== this.shownId) this.openDocument(asked)
+      if (asked.id !== this.shownId) this.#showDocument(asked)
       return
     }
-    if (starts && this.setUpMeeting && !hasMode(this.location.hash)) m.showWorkspace()
+    if (starts && this.setUpMeeting && this.#place.mode === 'grid') m.showWorkspace()
     // A document that this person closed stays closed.
     const [first] = this.tabs
     if (!first || !m.matches(Document.None) || this.shown) return
-    if (starts || m.matches(Mode.Workspace)) this.openDocument(first)
+    if (starts || m.matches(Mode.Workspace)) this.#showDocument(first)
   }
 
   /**
@@ -2026,6 +2151,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     if (kind === 'poll') this.#pollDrafts.set(id, new PollDraft({ writing: true }))
     meeting.openDocument({ id, doc: id, kind, title })
     this.shown = { document: { id, rank: '', doc: id, kind, title }, handle }
+    this.#byPerson()
     this.m.documentOpened({ id, title })
   }
 
@@ -2060,7 +2186,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
   #restoreView(id: unknown): void {
     this.staged = null
     const document = this.documents.find(found => found.id === id)
-    if (document && document.id !== this.shownId) this.openDocument(document)
+    if (document && document.id !== this.shownId) this.#showDocument(document)
   }
 
   /** A person changed the name of the open document. */
@@ -2233,6 +2359,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
     this.#stopMeeting = () => stops.forEach(stop => stop())
     if (made) meeting.markOpened(opening)
     this.m.meetingOpened()
+    this.#openPanel()
     // A person who opens the room during a presentation is on the stage.
     this.#meetingChanged(meeting)
     this.#prepareFirst(meeting)
@@ -2402,7 +2529,7 @@ export default class MeetRoom extends Component<MeetRoomSignature> {
                     @devices={{this.devices}}
                     @microphoneId={{this.microphoneId}}
                     @onChooseMicrophone={{this.rememberMicrophone}}
-                    @onBack={{send this.m 'closeSetup'}}
+                    @onBack={{this.closeSetup}}
                   >
                     <:brand>
                       <span class='meet-mark'>{{if this.brand this.brand 'Inlay'}}</span>

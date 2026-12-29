@@ -7,6 +7,7 @@ import type RouterService from '@ember/routing/router-service'
 import type { Manifest } from 'kolay'
 import { highlighter, LANG_ALIAS, THEMES } from '../highlight.ts'
 import { routeLinks } from '../links.ts'
+import { isMeetRoute } from '../services/meet-url.ts'
 import { BookingDemo } from '../components/demo/booking.gts'
 import { followScheme, GUIDE_ATTRIBUTE } from '../color-scheme.ts'
 import { MeetingDemo } from '../components/demo/meeting.gts'
@@ -49,7 +50,7 @@ export default class ApplicationRoute extends Route {
     const markGuide = () =>
       document.documentElement.toggleAttribute(
         GUIDE_ATTRIBUTE,
-        !['meet', 'meet-link'].includes(this.router.currentRouteName ?? ''),
+        !isMeetRoute(this.router.currentRouteName),
       )
     this.router.on('routeDidChange', markGuide)
     registerDestructor(this, () => {

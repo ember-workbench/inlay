@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
-import { currentRouteName, fillIn, triggerEvent, visit } from '@ember/test-helpers'
+import { currentRouteName, currentURL, fillIn, triggerEvent, visit } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { label, role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -144,6 +144,14 @@ async function linkIs(full: string) {
   }
   throw new Error(`The link is ${await meetingLink().self.inputValue()}, not ${link}.`)
 }
+/** Waits until the URL of the app agrees with `wanted`. */
+async function urlIs(wanted: RegExp) {
+  for (let tries = 0; tries < 100; tries++) {
+    if (wanted.test(currentURL())) return
+    await new Promise(done => setTimeout(done, 50))
+  }
+  throw new Error(`The URL is ${currentURL()}, not ${wanted}.`)
+}
 const button = (name: string) => InlayHarness.at(ember(), role('button', { name }))
 const textbox = (name: string) => InlayHarness.at(ember(), label(name))
 const hint = () => InlayHarness.at(ember(), testId('meet-home-hint'))
@@ -158,9 +166,6 @@ class FakeLinks extends Service {
   failing = false
   codes = new Map<string, string>()
   cards: { room: string; title: string }[] = []
-  shown: string[] = []
-  /** The hash of the last short link that the page showed. */
-  hash = ''
   async create(_relay: string, card: { room: string; title: string }) {
     if (this.failing) throw new Error('The relay made no code.')
     this.cards.push(card)
@@ -173,16 +178,6 @@ class FakeLinks extends Service {
   async find(_relay: string, code: string) {
     const room = this.codes.get(code)
     return room ? { code, room, title: '', brand: '', colours: {}, image: false } : undefined
-  }
-  /** As the real service: the code that the open page wrote into the address bar. */
-  written: string | null = null
-  show(code: string, hash: string) {
-    this.shown.push(code)
-    this.hash = hash
-    this.written = code
-  }
-  forget() {
-    this.written = null
   }
 }
 
@@ -329,7 +324,6 @@ module('Acceptance | the meet page', function (hooks) {
   })
 
   test('"Open the room" writes the setup into a new room, and a guest of the link sees it', async function () {
-    const location = this.owner.lookup('service:demo-location')
     const docs = this.owner.lookup('service:meet-docs')
     if (!(docs instanceof FakeDocs)) throw new Error('The test has no documents in memory.')
     const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
@@ -357,8 +351,8 @@ module('Acceptance | the meet page', function (hooks) {
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await prejoin().meetingTitle.should.equal('Board review')
     await prejoin().meetingWhen.should.equal('Tue Mar 2, 2:30 to 3:30 PM Mountain')
-    if (!/^#room=[a-z0-9-]{36}$/.test(location.hash))
-      throw new Error(`The link has no room of the setup: ${location.hash}`)
+    // The room has its short link, or its id until the relay gives the link.
+    await urlIs(/^\/kqz-mwtr-pfa(\?|$)/)
     await room().liveryFrom.should.equal('room')
     await room().livery('accent').should.equal('#1e3a5f')
     await room().livery('radius').should.equal('14px')
@@ -411,7 +405,7 @@ module('Acceptance | the meet page', function (hooks) {
 
     // A guest opens the link: a new page on the same room.
     await visit('/')
-    await visit('/meet')
+    await visit('/kqz-mwtr-pfa')
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
     await prejoin().meetingTitle.should.equal('Board review')
     await prejoin().meetingWhen.should.equal('Tue Mar 2, 2:30 to 3:30 PM Mountain')
@@ -433,7 +427,7 @@ module('Acceptance | the meet page', function (hooks) {
     await a11yAudit()
   })
 
-  test('a short link opens the room of its code, with the mode in the hash', async function () {
+  test('a short link opens the room of its code, with the mode in the path', async function () {
     const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
     links.codes.set('kqz-mwtr-pfa', '3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c')
     await visit('/kqz-mwtr-pfa')
@@ -441,27 +435,54 @@ module('Acceptance | the meet page', function (hooks) {
     await InlayHarness.at(ember(), role('navigation', { name: 'Guide' })).should.be.absent()
     await join()
     await InlayHarness.at(ember(), role('tab', { name: 'Stage' })).self.click()
-    if (links.hash !== '#mode=stage')
-      throw new Error(`The hash of a short link has more than the mode: ${links.hash}`)
+    await urlIs(/^\/kqz-mwtr-pfa\/stage(\?|$)/)
     await a11yAudit()
   })
 
-  test('the router keeps the page that wrote a short link, with its call (the bug of the Workspace tab)', async function () {
-    this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
-    await visit('/meet')
+  test('the call stays when the room gets its short link and the mode changes', async function () {
+    await visit('/meet?room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c')
     await linkIs(`${MEET}/kqz-mwtr-pfa`)
+    await urlIs(/^\/kqz-mwtr-pfa(\?|$)/)
     await join()
-    // A hash event at the short link makes the router read the address: `/kqz-mwtr-pfa`.
-    await visit('/kqz-mwtr-pfa#mode=workspace').catch(() => undefined)
+    await visit('/kqz-mwtr-pfa/workspace')
+    await layout().state.should.equal('workspace')
     // A new page shows the join screen. The page of the call stays.
     await call().self.waitFor('visible', { timeout: TIMEOUT })
     await prejoin().should.be.absent()
-    if (currentRouteName() !== 'meet') throw new Error(`The route is ${currentRouteName()}.`)
-    // The page that wrote the link closed: the link opens as each other link.
-    await visit('/')
+    // The start has no room, so the call ends, and the link then opens a new page.
+    await visit('/meet')
+    await button('Start now').self.waitFor('visible', { timeout: TIMEOUT })
+    await call().should.be.absent()
     await visit('/kqz-mwtr-pfa')
     await prejoin().self.waitFor('visible', { timeout: TIMEOUT })
-    if (currentRouteName() !== 'meet-link') throw new Error(`The route is ${currentRouteName()}.`)
+  })
+
+  test('Back to the address of the room before its short link keeps the call', async function () {
+    await visit('/meet?room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c')
+    await urlIs(/^\/kqz-mwtr-pfa(\?|$)/)
+    await join()
+    await visit('/meet/stage?room=3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c')
+    await layout().state.should.equal('stage')
+    await call().self.waitFor('visible', { timeout: TIMEOUT })
+    await prejoin().should.be.absent()
+    // The page knows the short link, so the address gets it again.
+    await urlIs(/^\/kqz-mwtr-pfa\/stage(\?|$)/)
+  })
+
+  test('a room id that is not valid, or a path that is not a code, opens no room', async function () {
+    await visit('/meet?room=x')
+    await button('Start now').self.waitFor('visible', { timeout: TIMEOUT })
+    await visit('/kinds/stage')
+    await room().should.be.absent()
+    if (!currentRouteName()?.startsWith('page'))
+      throw new Error(`The route is ${currentRouteName()}.`)
+  })
+
+  test('the setup page has a route', async function () {
+    await visit('/meet/new')
+    await setupPage().self.waitFor('visible', { timeout: TIMEOUT })
+    await urlIs(/^\/meet\/new(\?|$)/)
+    await prejoin().should.be.absent()
   })
 
   test('a short link that the relay does not know says so', async function () {
@@ -477,7 +498,7 @@ module('Acceptance | the meet page', function (hooks) {
     links.failing = true
     this.owner.lookup('service:demo-location').setHash(ROOM_HASH)
     await visit('/meet')
-    await linkIs(`https://meet.inlay.ember-workbench.dev/meet${ROOM_HASH}`)
+    await linkIs(`${MEET}/meet?${ROOM_HASH.slice(1)}`)
     await InlayHarness.at(ember(), testId('meet-share-sheet')).should.be.absent()
   })
 
@@ -568,13 +589,8 @@ module('Acceptance | the meet page', function (hooks) {
     await InlayHarness.at(ember(), role('tab', { name: 'Workspace' })).self.click()
     await layout().state.should.equal('workspace')
     await layout().self.waitFor('visible', { timeout: TIMEOUT })
-    // The room has a short link, so its path keeps the room, and the hash has the mode only.
-    // The page writes it with the short link, and the hash of the location does not change.
-    const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
-    if (links.hash !== '#mode=workspace')
-      throw new Error(`The hash has no workspace mode: ${links.hash}`)
-    if (location.hash !== ROOM_HASH)
-      throw new Error(`The page changed the hash of the location: ${location.hash}`)
+    // The old link had the room in its hash. The room has a short link now, so its path has both.
+    await urlIs(/^\/kqz-mwtr-pfa\/workspace(\?|$)/)
   })
 
   test('before the call, the page has no modes, and the room link has a copy control', async function () {

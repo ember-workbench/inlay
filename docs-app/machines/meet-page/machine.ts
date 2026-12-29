@@ -870,7 +870,6 @@ export class MeetMachine extends Machine<{
   })
   showGrid() {
     this.restorePanel = null
-    this.emit(this.saveMode, { mode: 'grid' })
   }
 
   /** The person chooses the stage mode. The call stays as it is. Not on the stage of a presenter. */
@@ -881,7 +880,6 @@ export class MeetMachine extends Machine<{
   })
   showStage() {
     this.restorePanel = null
-    this.emit(this.saveMode, { mode: 'stage' })
   }
 
   /**
@@ -895,7 +893,6 @@ export class MeetMachine extends Machine<{
   })
   showWorkspace() {
     this.restorePanel = null
-    this.emit(this.saveMode, { mode: 'workspace' })
   }
 
   /** The relay gave no meeting, so the workspace has nothing to show. The page goes to the grid. */
@@ -1335,6 +1332,16 @@ export class MeetMachine extends Machine<{
     this.looksAround = true
   }
 
+  /**
+   * The person uses Back or Forward on the stage. The stage stays, and the page has this mode and
+   * this document after it.
+   */
+  @transition({ from: [Presentation.Theirs, Presentation.TakeOverAsked] })
+  changePlace(mode: ModeName, document: string | null) {
+    this.restoreMode = mode
+    this.restoreDocument = document
+  }
+
   /** The person goes back to the view of the presenter. */
   @transition({ from: Presentation.LookingAround, to: Presentation.Theirs })
   comeBack() {
@@ -1435,7 +1442,6 @@ export class MeetMachine extends Machine<{
   })
   showWorkspaceForPresentation() {
     this.workspaceRequest = false
-    this.emit(this.saveMode, { mode: 'workspace' })
   }
 
   /** The stage ended: the page is in the grid again, as before. */
@@ -1540,7 +1546,6 @@ export class MeetMachine extends Machine<{
   setCamera() {}
   askScreen() {}
   stopScreen() {}
-  saveMode() {}
   sendReaction() {}
   saveScheme() {}
   applyQuality() {}
