@@ -70,6 +70,12 @@ The meet page is on `main` (the pull request 42, merged).
     tells it if the request writes.
   - To restore an old version into a live document is not there yet: a CRDT needs a change that
     takes the document back, and not a copy of the old state.
+- **The screen as built (2026-12-29).** The first `<Inlay::Drive>` has the list, the folders, the
+  trash, and the operations open, new, rename, move to trash, restore and delete forever.
+  - `@kinds` gives the kinds that a person can make, because a host does not open each kind.
+  - The details pane with the versions, the move, the place Meetings, `@onAddToMeeting` and
+    `@pick` are not there yet.
+  - The list does not follow the changes of other people: `Drive` has no feed of them.
 - **A target in the browser.** `@inlay-ts/storage/idb` is a `BlobTarget` on IndexedDB. It is
   "the Drive on this device": it needs no server and no account. The behaviour suite of the
   targets runs on it in the browser tests.

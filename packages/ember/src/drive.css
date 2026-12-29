@@ -1,0 +1,115 @@
+/* The Drive: a path, a list of files, and a menu on each row. The colours are the Joinery tokens. */
+.inlay-drive {
+  box-sizing: border-box;
+  display: grid;
+  gap: 0.75rem;
+  color: var(--foreground);
+}
+
+.inlay-drive__bar,
+.inlay-drive__path,
+.inlay-drive__row {
+  display: flex;
+  align-items: center;
+}
+
+.inlay-drive__bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.inlay-drive__path {
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inlay-drive__path li:not(:first-child)::before {
+  content: '/' / '';
+  color: var(--muted-foreground);
+}
+
+.inlay-drive__path h2 {
+  display: inline-block;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.inlay-drive__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.inlay-drive__row {
+  gap: 0.75rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.inlay-drive__row:hover {
+  background: var(--muted);
+}
+
+.inlay-drive__row + .inlay-drive__row {
+  border-block-start: 1px solid var(--border);
+}
+
+.inlay-drive__name {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.inlay-drive__name {
+  cursor: pointer;
+}
+
+button.inlay-drive__name:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.inlay-drive__details {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.inlay-drive__row:hover .inlay-drive__details {
+  color: var(--foreground);
+}
+
+.inlay-drive__message {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.inlay-drive__form {
+  display: grid;
+  gap: 1rem;
+}
+
+.inlay-drive__problem {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 0.875rem;
+}

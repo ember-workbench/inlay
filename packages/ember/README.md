@@ -11,6 +11,7 @@ Inlay for Ember: the outline, poll, slides and presence components, on Joinery.
 | `<MeetingPrejoin>` | The camera and microphone check before a person joins a meeting         |
 | `<MeetingCall>`    | The call view of a meeting: the tiles, the audio and the controls       |
 | `<MeetingPanel>`   | The chat, the hands, the reactions, the agenda and the documents        |
+| `<Drive>`          | The files of a person or a team: a drive of `@inlay-ts/storage`         |
 | `<BookingPage>`    | The public page of a booking page of `@inlay-ts/booking`                |
 
 `FollowMachine` is the Switchyard statechart of follow mode (ADR 0002). Its states are `idle`
