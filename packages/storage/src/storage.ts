@@ -278,7 +278,8 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
    */
   async function prune(owner: string, id: string, saved: string): Promise<void> {
     const old = (await versions(owner, id)).slice(0, -keep).filter(({ key }) => key !== saved)
-    await Promise.all(old.map(({ key }) => target.delete(key)))
+    // One after the other: the target can be one database connection, in a transaction.
+    for (const { key } of old) await target.delete(key)
   }
 
   /** The bytes of the newest version of the document `id` at the time `at` or before. */
@@ -452,7 +453,7 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
       const entry = await catalog.entry(owner, id)
       if (!entry || !isFolder(entry)) {
         const keys = await target.list(versionsKey(owner, id))
-        await Promise.all(keys.map(key => target.delete(key)))
+        for (const key of keys) await target.delete(key)
       }
       await catalog.purge(owner, id)
     },

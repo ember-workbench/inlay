@@ -341,6 +341,17 @@ function listOf<T>(value: unknown, read: (item: unknown) => T): T[] {
   return value.map(read)
 }
 
+/**
+ * The entries of a list. A newer server can have kinds that this client does not know. The list
+ * leaves out their entries, as the catalog on the server does.
+ */
+function entriesOf<T extends Entry>(value: unknown, read: (item: unknown) => T): T[] {
+  if (!Array.isArray(value)) throw badResponse()
+  const known = (item: unknown) =>
+    !isFields(item) || typeof item.type !== 'string' || item.type === 'folder' || isKind(item.type)
+  return value.filter(known).map(read)
+}
+
 function timeOf(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw badResponse()
   return value
@@ -385,10 +396,11 @@ export function createDriveClient(options: DriveClientOptions): Drive {
   return {
     list: async (folder = null) => {
       const query = folder === null ? '' : `?folder=${encodeURIComponent(folder)}`
-      return listOf(await field('entries', 'GET', `/entries${query}`), entryOf)
+      return entriesOf(await field('entries', 'GET', `/entries${query}`), entryOf)
     },
-    unfiled: async () => listOf(await field('entries', 'GET', '/entries?view=unfiled'), documentOf),
-    trash: async () => listOf(await field('entries', 'GET', '/entries?view=trash'), entryOf),
+    unfiled: async () =>
+      entriesOf(await field('entries', 'GET', '/entries?view=unfiled'), documentOf),
+    trash: async () => entriesOf(await field('entries', 'GET', '/entries?view=trash'), entryOf),
     foldersOf: async id => listOf(await field('entries', 'GET', at(id, '/folders')), folderOf),
     versions: async id => listOf(await field('versions', 'GET', at(id, '/versions')), timeOf),
     content: async (id, time) => {

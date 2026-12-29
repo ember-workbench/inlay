@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import { createStorage, driveOf, MemoryTarget, StorageError } from '../src/index.ts'
-import type { Drive } from '../src/index.ts'
+import type { Drive, Storage } from '../src/index.ts'
 import { createDriveClient, createDriveHandler, DriveClientError } from '../src/http.ts'
 import type { DriveHandlerOptions } from '../src/http.ts'
 import { manualClock, memoryHandle, memoryLive } from './fixtures.ts'
@@ -119,6 +119,38 @@ describe.each(['in the process', 'over HTTP'])('a drive %s', place => {
     expect(await codeOf(acme.newDocument('Ideas', 'board', 'gone'))).toBe('not-found')
     expect(await codeOf(acme.newDocument(' ', 'board'))).toBe('bad-name')
     expect(live.states.size).toBe(0)
+  })
+
+  it('keeps the live document when the work fails after the entry is there', async () => {
+    const { storage, live } = await setup()
+    const failing: Storage = {
+      ...storage,
+      save: async (...args) => {
+        await storage.save(...args)
+        throw new Error('The connection went away.')
+      },
+    }
+    const acme = driveOf(failing, 'acme', live)
+    await expect(acme.newDocument('Ideas', 'board')).rejects.toThrow('The connection went away.')
+    const [made] = (await acme.unfiled()).filter(({ name }) => name === 'Ideas')
+    expect(live.states.has(made!.id)).toBe(true)
+  })
+
+  it('gives the first error when the cleanup fails too', async () => {
+    const { storage, live } = await setup()
+    const acme = driveOf(storage, 'acme', {
+      ...live,
+      delete: () => Promise.reject(new Error('The transaction is aborted.')),
+    })
+    expect(await codeOf(acme.newDocument(' ', 'board'))).toBe('bad-name')
+  })
+
+  it('saves no version of a document in the trash', async () => {
+    const { drive: acme, live } = await drive()
+    const made = await acme.newDocument('Ideas', 'board')
+    await acme.remove(made.id)
+    expect(await codeOf(acme.saveVersion(made.id))).toBe('not-found')
+    expect(live.count()).toBe(0)
   })
 
   it('closes each handle that it opens, also after an error', async () => {
@@ -253,6 +285,12 @@ describe('the client', () => {
     expect(await codeOf(answers({ entries: [{ id: 'a' }] }).list())).toBe('bad-response')
     expect(await codeOf(answers({}).versions('a'))).toBe('bad-response')
     expect(await codeOf(answers('x', 502).list())).toBe('refused')
+  })
+
+  it('leaves out an entry of a kind that it does not know', async () => {
+    const folder = { id: 'a', name: 'A', type: 'folder', parent: null }
+    const later = { id: 'b', name: 'B', type: 'hologram', folders: [] }
+    expect(await answers({ entries: [folder, later] }).trash()).toEqual([folder])
   })
 
   it('says when the server does not answer', async () => {

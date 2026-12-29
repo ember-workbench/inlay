@@ -56,7 +56,14 @@ export interface Drive {
   purge(id: string): Promise<void>
 }
 
-/** The drive of `owner` on `storage`. The owner comes from the auth of the host. */
+/**
+ * The drive of `owner` on `storage`. The owner comes from the auth of the host.
+ *
+ * `newDocument`, `saveVersion` and `purge` write in more than one place. A host that keeps the
+ * entries, the bytes and the live documents in one database runs each of them in one transaction,
+ * with a lock on the entry. Without it, a save at the same time as a purge can bring the
+ * document back, and a purge that fails can leave a document with no live state.
+ */
 export function driveOf(storage: Storage, owner: string, live: LiveDocuments): Drive {
   async function need(id: string): Promise<Entry> {
     const entry = await storage.entry(owner, id)
@@ -90,14 +97,20 @@ export function driveOf(storage: Storage, owner: string, live: LiveDocuments): D
           const folders = folder === null ? [] : [folder]
           return await storage.save(owner, handle, { id, name, folders })
         } catch (error) {
-          await live.delete(id)
+          // The entry can be there: then it keeps its live state. A cleanup that fails, as in a
+          // transaction that is aborted, does not hide the first error.
+          const undo = async () => {
+            if (!(await storage.entry(owner, id))) await live.delete(id)
+          }
+          await undo().catch(() => undefined)
           throw error
         }
       })
     },
     saveVersion: async id => {
       // A save makes an entry that is absent, so look first.
-      await need(id)
+      if ((await need(id)).deletedAt !== undefined)
+        throw new StorageError('not-found', `The entry "${id}" is in the trash.`)
       return withLive(id, handle => storage.save(owner, handle, { id }))
     },
     newFolder: (name, parent = null) =>
