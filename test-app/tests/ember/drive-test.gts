@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render } from '@ember/test-helpers'
+import { find, render, waitUntil } from '@ember/test-helpers'
 import { tracked } from '@glimmer/tracking'
 import { testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -14,6 +14,10 @@ class Host {
   @tracked opened = ''
   open = (entry: DriveDocument) => (this.opened = entry.id)
 }
+
+/** Waits for a request that the test ends by hand: `settled()` does not know it. */
+const until = (shows: (text: string) => boolean) =>
+  waitUntil(() => shows(find('[data-test-inlay-drive]')?.textContent ?? ''))
 
 const opened = () => InlayHarness.at(ember(), testId('opened')).text
 
@@ -127,6 +131,78 @@ module('Ember | <Inlay::Drive>', function (hooks) {
     await page.focused.should.equal('All documents')
   })
 
+  test('keeps the form open until the save ends', async function () {
+    const drive = sampleDrive()
+    const page = await show(drive)
+    let end: () => void = () => undefined
+    const { newFolder } = drive
+    drive.newFolder = async (name, parent) => {
+      await new Promise<void>(resolve => (end = resolve))
+      return newFolder(name, parent)
+    }
+    await page.newFolder('Later')
+    await page.cancelForm()
+    await page.hasForm.should.be.true()
+    end()
+    await until(text => text.includes('Later') && !find('[data-test-inlay-drive-form]'))
+    await page.hasForm.should.be.false()
+    await page.names.should.deep.equal(['Later', 'Offsite', 'Budget', 'The plan 会议'])
+  })
+
+  test('leaves the focus where the person is when a slow change ends', async function () {
+    const drive = sampleDrive()
+    const page = await show(drive)
+    let end: () => void = () => undefined
+    const { remove } = drive
+    drive.remove = async id => {
+      await new Promise<void>(resolve => (end = resolve))
+      return remove(id)
+    }
+    await page.choose('Budget', 'Move to trash')
+    await page.focus('Offsite')
+    end()
+    await until(text => !text.includes('Budget'))
+    await page.names.should.deep.equal(['Offsite', 'The plan 会议'])
+    await page.focused.should.equal('Offsite')
+  })
+
+  test('does a change of an entry one time', async function (assert) {
+    const drive = sampleDrive()
+    const page = await show(drive)
+    const { remove } = drive
+    let end: () => void = () => undefined
+    let calls = 0
+    drive.remove = async id => {
+      calls++
+      await new Promise<void>(resolve => (end = resolve))
+      return remove(id)
+    }
+    await page.choose('Budget', 'Move to trash')
+    await page.choose('Budget', 'Move to trash')
+    end()
+    await until(text => !text.includes('Budget'))
+    await page.names.should.deep.equal(['Offsite', 'The plan 会议'])
+    assert.strictEqual(calls, 1)
+  })
+
+  test('does each change on the drive of its list', async function () {
+    const [first, second] = [sampleDrive(), new MemoryDrive()]
+    class Teams {
+      @tracked drive = first
+    }
+    const teams = new Teams()
+    const open = () => undefined
+    await render(
+      <template><Drive @drive={{teams.drive}} @kinds={{KINDS}} @onOpen={{open}} /></template>,
+    )
+    const page = new DriveHarness(ember())
+    await page.state.should.equal('ready')
+    teams.drive = second
+    await page.choose('Budget', 'Move to trash')
+    await page.problem.should.equal(null)
+    await page.names.should.deep.equal(['Offsite', 'The plan 会议'])
+  })
+
   test('has no control that changes a file for a reader', async function () {
     const page = await show(sampleDrive(), { readOnly: true })
     await page.canChange.should.be.false()
@@ -145,6 +221,7 @@ module('Ember | <Inlay::Drive>', function (hooks) {
     await page.state.should.equal('failed')
     await page.message.should.equal('The files do not load.')
     await page.retry()
+    await page.focused.should.equal('All documents')
     await page.names.should.deep.equal(['Offsite', 'Budget', 'The plan 会议'])
   })
 

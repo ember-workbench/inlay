@@ -53,6 +53,9 @@ await render(
 | `@locale`    | Optional. The locale of the times and of the order. The locale of the browser without it. |
 | `@timeZone`  | Optional. The zone of the times. The zone of the browser without it.                      |
 
+**The screen keeps the drive that it gets first.** When your app goes to a different team, render
+a new `<Drive>`, for example with `{{#each (array drive) key='@identity' as |drive|}}`.
+
 **`@readOnly` is not a check.** It removes the controls. The server must refuse a change of a
 person who can only read. See [Security](security.md).
 

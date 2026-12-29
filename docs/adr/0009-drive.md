@@ -1,7 +1,7 @@
 # 0009: The Drive, a storage overview
 
 Status: proposed (2026-12-17). The owner asked for the design on 2026-12-17. The relay archive
-(DR-8) and the HTTP part (DR-6) exist. The other work items have no code. On 2026-12-29 the owner
+(DR-8), the HTTP part (DR-6) and the first screen (DR-3) exist. The other work items have no code. On 2026-12-29 the owner
 decided that a host app keeps the documents, and that Inlay gives the screens (see "The HTTP part
 as built").
 

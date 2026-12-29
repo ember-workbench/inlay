@@ -65,6 +65,8 @@ const codeOf = (error: unknown): unknown =>
  */
 export default class Drive extends Component<DriveSignature> {
   readonly id = guidFor(this)
+  /** One drive for the life of the screen: a change must not go to the drive of another team. */
+  readonly drive = this.args.drive
 
   @tracked status: Status = 'loading'
   /** The folders from the root to the folder that shows. */
@@ -81,6 +83,8 @@ export default class Drive extends Component<DriveSignature> {
   @tracked doomed: DriveEntry | undefined
   /** The button that gets the focus when the form or the question closes. */
   #opener = ''
+  /** The entries that a change takes out of the list now. */
+  readonly #changing = new Set<string>()
   /** The number of the last request of the list. An older answer has no effect. */
   #request = 0
 
@@ -167,9 +171,8 @@ export default class Drive extends Component<DriveSignature> {
 
   load = async (): Promise<void> => {
     const request = ++this.#request
-    const { drive } = this.args
     try {
-      const entries = await this.#read(drive)
+      const entries = await this.#read()
       if (isDestroying(this) || request !== this.#request) return
       this.entries = entries
       this.status = 'ready'
@@ -178,7 +181,8 @@ export default class Drive extends Component<DriveSignature> {
     }
   }
 
-  async #read(drive: DriveSource): Promise<DriveEntry[]> {
+  async #read(): Promise<DriveEntry[]> {
+    const { drive } = this
     if (this.inTrash) return drive.trash()
     if (this.folder !== null) return drive.list(this.folder)
     // The root has the folders. The documents that are in no folder show next to them.
@@ -213,6 +217,7 @@ export default class Drive extends Component<DriveSignature> {
 
   retry = () => {
     this.status = 'loading'
+    this.#focusTitle()
     void this.load()
   }
 
@@ -233,7 +238,8 @@ export default class Drive extends Component<DriveSignature> {
   setName = (value: string) => (this.name = value)
 
   setFormOpen = (open: boolean) => {
-    if (!open) this.form = undefined
+    // A save in progress owns the form: it closes the form, or shows its error there.
+    if (!open && !this.saving) this.form = undefined
   }
 
   submit = async (event: Event) => {
@@ -261,27 +267,37 @@ export default class Drive extends Component<DriveSignature> {
   }
 
   #save(form: NameForm, name: string): Promise<DriveEntry> {
-    const { drive } = this.args
+    const { drive } = this
     if (form.act === 'rename') return drive.rename(form.entry.id, name)
     if (form.type === 'folder') return drive.newFolder(name, this.folder)
     return drive.newDocument(name, form.type, this.folder)
   }
 
   /** Does a change that takes a row out of the list. */
-  async #takeOut(change: Promise<unknown>) {
+  async #takeOut(entry: DriveEntry, change: (id: string) => Promise<unknown>) {
+    if (this.#changing.has(entry.id)) return
+    this.#changing.add(entry.id)
     this.notSaved = false
     try {
-      await change
+      await change(entry.id)
       if (isDestroying(this)) return
       await this.load()
-      if (!isDestroying(this)) this.#focusTitle()
+      if (isDestroying(this)) return
+      // The focus goes to the title from the row that goes away, its menu and the question, and
+      // not from a different control.
+      const from = document.activeElement
+      const row = document.getElementById(`${this.id}-row-${entry.id}`)
+      if (from === document.body || row?.contains(from) || from?.closest('[role="alertdialog"]'))
+        this.#focusTitle()
     } catch {
       if (!isDestroying(this)) this.notSaved = true
+    } finally {
+      this.#changing.delete(entry.id)
     }
   }
 
-  remove = (entry: DriveEntry) => void this.#takeOut(this.args.drive.remove(entry.id))
-  restore = (entry: DriveEntry) => void this.#takeOut(this.args.drive.restore(entry.id))
+  remove = (entry: DriveEntry) => void this.#takeOut(entry, id => this.drive.remove(id))
+  restore = (entry: DriveEntry) => void this.#takeOut(entry, id => this.drive.restore(id))
   askPurge = (entry: DriveEntry) => {
     this.doomed = entry
     this.#opener = `${this.id}-${entry.id}`
@@ -292,7 +308,7 @@ export default class Drive extends Component<DriveSignature> {
   }
 
   purge = () => {
-    if (this.doomed) void this.#takeOut(this.args.drive.purge(this.doomed.id))
+    if (this.doomed) void this.#takeOut(this.doomed, id => this.drive.purge(id))
   }
 
   <template>
@@ -379,7 +395,11 @@ export default class Drive extends Component<DriveSignature> {
         {{#if this.rows.length}}
           <ul class='inlay-drive__list'>
             {{#each this.rows key='entry.id' as |row|}}
-              <li class='inlay-drive__row' data-test-inlay-drive-row>
+              <li
+                id='{{this.id}}-row-{{row.entry.id}}'
+                class='inlay-drive__row'
+                data-test-inlay-drive-row
+              >
                 {{#if this.inTrash}}
                   <span
                     class='inlay-drive__name'
@@ -459,6 +479,7 @@ export default class Drive extends Component<DriveSignature> {
               @onValueChange={{this.setName}}
               dir='auto'
               autocomplete='off'
+              maxlength='200'
               aria-invalid={{if this.nameProblem 'true'}}
               aria-describedby={{if this.nameProblem (concat this.id '-name-problem')}}
               data-test-inlay-drive-name-field
@@ -473,7 +494,11 @@ export default class Drive extends Component<DriveSignature> {
             {{/if}}
             <d.Footer>
               <Button type='button' @variant='outline' {{d.close}}>{{this.texts.cancel}}</Button>
-              <Button type='submit' disabled={{this.saving}} data-test-inlay-drive-save>
+              <Button
+                type='submit'
+                aria-disabled={{if this.saving 'true'}}
+                data-test-inlay-drive-save
+              >
                 {{this.formButton}}
               </Button>
             </d.Footer>

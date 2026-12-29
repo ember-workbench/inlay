@@ -53,6 +53,16 @@ export class DriveHarness extends InlayHarness {
     await this.#out('name-field').press('Escape')
   }
 
+  /** True when the form that asks for a name is open. */
+  async hasForm(): Promise<boolean> {
+    return (await this.#out('name-field').count()) > 0
+  }
+
+  /** Puts the focus on the row of the entry. */
+  async focus(name: string): Promise<void> {
+    await (await this.#part('name', name)).focus()
+  }
+
   /** The label of the control that has the focus, or null. */
   async focused(): Promise<string | null> {
     const element = document.activeElement
