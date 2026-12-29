@@ -1893,12 +1893,15 @@ export default class MeetRoom extends Component {
     } else if (this.#under && same(this.#under, now)) {
       this.#under = undefined
       this.url.back(now)
-    } else {
-      const opens = this.narrow && now.panel !== null && before.panel === null
-      if (opens) this.#under = before
-      else if (now.panel === null) this.#under = undefined
-      this.url.write(now, opens)
-    }
+    } else this.#replace(before, now)
+  }
+
+  /** Writes the place in the current entry. A sheet that opens gets a new entry, so Back closes it. */
+  #replace(before: MeetUrl, now: MeetUrl): void {
+    const opens = this.narrow && now.panel !== null && before.panel === null
+    if (opens) this.#under = before
+    else if (now.panel === null) this.#under = undefined
+    this.url.write(now, opens)
   }
 
   /**
