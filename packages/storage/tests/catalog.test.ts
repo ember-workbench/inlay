@@ -74,6 +74,16 @@ describe('migrateCatalog', () => {
   })
 })
 
+/** A catalog that puts the plan of each statement into `plans`, and runs none of them. */
+const planned = (plans: string[]) =>
+  new PostgresCatalog({
+    query: async (text, params) => {
+      const { rows } = await db.query(`explain ${text}`, params)
+      plans.push(JSON.stringify(rows))
+      return { rows: [] }
+    },
+  })
+
 describe('PostgresCatalog', () => {
   it('runs one statement for each operation', async () => {
     await emptyTables()
@@ -112,13 +122,7 @@ describe('PostgresCatalog', () => {
   it('finds the folders in a folder with an index, for a list and for a purge', async () => {
     await emptyTables()
     const plans: string[] = []
-    const catalog = new PostgresCatalog({
-      query: async (text, params) => {
-        const { rows } = await db.query(`explain ${text}`, params)
-        plans.push(JSON.stringify(rows))
-        return { rows: [] }
-      },
-    })
+    const catalog = planned(plans)
     // The tables are empty, so PostgreSQL reads all of a table when it can.
     await db.query('set enable_seqscan = off')
     try {
@@ -129,6 +133,15 @@ describe('PostgresCatalog', () => {
     }
     expect(plans).toHaveLength(2)
     for (const plan of plans) expect(plan).toContain('inlay_storage_entries_parent')
+  })
+
+  it('locks the folder of a save and of an add, because a purge can run at the same time', async () => {
+    const plans: string[] = []
+    const catalog = planned(plans)
+    await catalog.save('acme', board('plan', ['a']))
+    // An add also locks the document.
+    await catalog.addToFolder('acme', 'plan', 'a')
+    expect(plans.map(plan => plan.split('LockRows').length - 1)).toEqual([1, 2])
   })
 
   it('writes no entry when the write of its folders fails', async () => {
