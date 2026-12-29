@@ -42,8 +42,8 @@ const storage = createStorage(new PostgresTarget(pool))
 
 - `migrateStorage` makes the table `inlay_storage_blobs` when it is absent. Run it when the host
   starts. `storageSchema` has the same statement, for a host with its own migration tool.
-- The entry has no runtime dependency. It types the database structurally: an object with
-  `query(text, params)` that gives `{ rows }`. A `pg` `Pool` and PGlite have this shape.
+- The entry has no dependency on a database driver. It types the database structurally: an object
+  with `query(text, params)` that gives `{ rows }`. A `pg` `Pool` and PGlite have this shape.
 - A document is one `bytea` value. PostgreSQL permits 1 GB for one value, and a large value is
   slow. Use a blob service for large documents.
 
@@ -62,7 +62,8 @@ const storage = createStorage(s3Target({ client, bucket: 'acme-documents' }), {
 ```
 
 - `migrateCatalog` makes the tables `inlay_storage_entries` and `inlay_storage_members` when they
-  are absent. `catalogSchema` has the same statements, for a host with its own migration tool.
+  are absent. Two processes can run it at the same time. `catalogSchema` has the same statements, for
+  a host with its own migration tool.
 - The names of the tables have no schema. To put them in your own schema, make the schema, and set
   the `search_path` of the connection, for example with `options: '-c search_path=storage'` of a
   `pg` `Pool`. Use the same `search_path` for `migrateCatalog` and for the storage.

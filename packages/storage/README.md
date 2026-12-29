@@ -53,7 +53,7 @@ owner (`acme`) comes from the auth of the host, never from a document.
 
 `pnpm test` runs the behaviour suite of the targets on memory, on a disk, on PGlite and on an S3
 client in memory. It runs the behaviour suite of the catalogs on files in memory, on files on a disk
-and on PGlite. `tests/keep.test.ts` looks for a lost document or a lost version. `pnpm conformance` saves and loads each kind on
-Yjs, Loro and Automerge.
+and on PGlite. `tests/keep.test.ts` looks for a lost document or a lost version. `pnpm conformance`
+saves and loads each kind on Yjs, Loro and Automerge.
 
 The tests do not run on a PostgreSQL server or on a real bucket.

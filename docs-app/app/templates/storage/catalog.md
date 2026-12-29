@@ -1,7 +1,7 @@
 # The Catalog
 
-`createStorage(target)` gives the catalog. An entry of the catalog is a document or a folder.
-Each operation takes the owner first.
+`createStorage(target)` gives the storage, and the catalog of the storage has the entries. An
+entry is a document or a folder. Each operation takes the owner first.
 
 ## The entry
 
@@ -149,6 +149,9 @@ their entries.
 An old `meta.json` of a document has one `parent`, and no `folders`. It loads with no migration
 step: the parent is the one folder of the document. A document that was in the root is now in
 `unfiled`.
+
+**During a deploy, do not purge a folder until each process has the new version.** A `purge` of a
+folder by the old version deletes each document that is in that folder only.
 
 ## Errors
 

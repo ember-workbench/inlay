@@ -1,5 +1,6 @@
 // PostgreSQL: a `BlobTarget` on one table (ADR 0008), and the catalog on two tables (ADR 0021). This
-// entry has no runtime dependency: it types the database structurally, so a `pg` Pool and PGlite fit.
+// entry has no dependency on a database driver: it types the database structurally, so a `pg` Pool
+// and PGlite fit.
 import { checkKey, isKey } from './target'
 import type { BlobTarget } from './target'
 
@@ -14,8 +15,8 @@ export interface Queryable {
 }
 
 /**
- * The table of the bytes. The statement can run again. The key has the collation "C", so the order of the
- * rows is the order of the keys in each database, and a prefix search uses the primary key.
+ * The table of the bytes. The statement can run again. The key has the collation "C", so the order
+ * of the rows is the order of the keys in each database, and a prefix search uses the primary key.
  */
 export const storageSchema: readonly string[] = [
   `create table if not exists inlay_storage_blobs (

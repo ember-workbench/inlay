@@ -1,5 +1,5 @@
-// The storage on each engine (ADR 0008, ADR 0021): a saved document loads into a new handle of the same
-// engine, for each kind that the engine has, and an archive gives a meeting back.
+// The storage on each engine (ADR 0008, ADR 0021): a saved document loads into a new handle of the
+// same engine, for each kind that the engine has, and an archive gives a meeting back.
 import { afterEach, describe, expect, it } from 'vitest'
 import { CapabilityError, createDoc, KINDS, openDoc } from '@inlay-ts/core'
 import { archiveMeeting, createStorage, MemoryTarget } from '@inlay-ts/storage'
