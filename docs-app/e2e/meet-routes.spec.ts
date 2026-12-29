@@ -1,4 +1,4 @@
-// The routes of the meet page in a real browser: each place of the page has a URL, Back and Forward
+// The routes of the meet page in a real browser. Each place of the page has a URL. Back and Forward
 // go through the places, and the call stays connected.
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -45,10 +45,13 @@ async function sameCall(page: Page): Promise<void> {
 
 async function start(page: Page, kind: string): Promise<string> {
   const more = page.getByRole('button', { name: 'New document' })
-  if (await more.isVisible()) await more.click()
+  const menu = await more.isVisible()
+  if (menu) await more.click()
   await page.getByRole('button', { name: `New ${kind.toLowerCase()}`, exact: true }).click()
   await expect(documents(page).getByRole('tab', { selected: true })).toContainText(kind)
   await expect(page).toHaveURL(new RegExp(`/${CODE}/workspace/d-[0-9a-f]+\\?`))
+  // The menu gives the focus back when it is gone, and that closes a menu that opened before.
+  if (menu) await expect(more).toBeFocused()
   return path(page)
 }
 
@@ -166,7 +169,7 @@ test('on a phone, Back closes the sheet of the panel', async ({ page }) => {
   await page.goBack()
   await expect(panel(page)).toHaveCount(0)
   expect(path(page)).toBe(grid)
-  // The control that closes the sheet takes its entry away, so the next Back leaves the grid.
+  // The control that closes the sheet takes its entry away, so the next Back leaves the stage.
   await mode(page, 'Stage').click()
   await expect.poll(() => path(page)).toBe(`${grid}/stage`)
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
@@ -257,3 +260,220 @@ test('a direct load of the setup page adds no history, in a dark browser', async
   await expect.poll(() => path(page)).toBe('/meet/new')
   expect(await page.evaluate(() => history.length)).toBe(before)
 })
+
+const phone = { width: 390, height: 844 }
+const wide = { width: 1280, height: 800 }
+const chat = (page: Page) => page.getByRole('button', { name: 'Chat', exact: true })
+const message = (page: Page) => panel(page).getByPlaceholder('Message')
+const stopPresenting = (page: Page) =>
+  page.getByRole('button', { name: 'Stop presenting' }).first().click()
+
+async function present(page: Page, title = 'Board'): Promise<void> {
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  await page.locator('[data-test-meet-present-row]').filter({ hasText: title }).click()
+}
+
+/** A person in the call, in the grid, with a board in the meeting. */
+async function gridWithBoard(page: Page): Promise<string> {
+  await startRoom(page)
+  await join(page)
+  await mark(page)
+  const grid = path(page)
+  await mode(page, 'Workspace').click()
+  await start(page, 'Board')
+  await mode(page, 'Grid').click()
+  await expect.poll(() => path(page)).toBe(grid)
+  // The panel of the workspace is still open. The grid of the test has none.
+  await page.getByRole('button', { name: 'Panel', exact: true }).click()
+  await expect.poll(() => param(page, 'panel')).toBeNull()
+  return grid
+}
+
+test('Back after Present goes to the place before it, and the call stays', async ({ page }) => {
+  const grid = await gridWithBoard(page)
+  await present(page)
+  await expect.poll(() => path(page)).toContain(`${grid}/workspace/d-`)
+  await page.goBack()
+  await expect(layout(page)).toHaveAttribute('data-state', 'grid')
+  await sameCall(page)
+})
+
+test('on a phone, the presented document shows when the sheet closes', async ({ page }) => {
+  await gridWithBoard(page)
+  await page.setViewportSize(phone)
+  await chat(page).click()
+  await expect.poll(() => param(page, 'panel')).toBe('chat')
+  await panel(page).getByRole('tab', { name: 'Docs' }).click()
+  await panel(page).getByRole('button', { name: 'Present Board' }).click()
+  await expect(layout(page)).toHaveAttribute('data-state', 'workspace')
+  await page.getByRole('button', { name: 'Close the panel' }).click()
+  await expect(panel(page)).toHaveCount(0)
+  await expect.poll(() => param(page, 'panel')).toBeNull()
+  await expect(layout(page)).toHaveAttribute('data-state', 'workspace')
+  await sameCall(page)
+})
+
+test('a wider window keeps the panel and the text of a message', async ({ page }) => {
+  await page.setViewportSize(phone)
+  await startRoom(page)
+  await join(page)
+  await chat(page).click()
+  await expect.poll(() => param(page, 'panel')).toBe('chat')
+  await message(page).fill('Not sent yet')
+  const before = await page.evaluate(() => history.length)
+  await page.setViewportSize(wide)
+  await expect(page.getByRole('button', { name: 'Panel', exact: true })).toBeVisible()
+  // The old page went back in the history here, and that closed the panel some time later.
+  await page.waitForTimeout(500)
+  await expect(message(page)).toHaveValue('Not sent yet')
+  expect(await page.evaluate(() => history.length)).toBe(before)
+})
+
+test('a panel that becomes a sheet gets an entry, so Back closes it', async ({ page }) => {
+  await page.setViewportSize(wide)
+  await startRoom(page)
+  await join(page)
+  await mark(page)
+  const grid = path(page)
+  await page.getByRole('button', { name: 'Panel', exact: true }).click()
+  await expect.poll(() => param(page, 'panel')).toBe('chat')
+  const before = await page.evaluate(() => history.length)
+  await page.setViewportSize(phone)
+  await expect.poll(() => page.evaluate(() => history.length)).toBe(before + 1)
+  await page.goBack()
+  await expect(panel(page)).toHaveCount(0)
+  expect(path(page)).toBe(grid)
+  await sameCall(page)
+})
+
+test('a sheet gets an entry also after the place below an older sheet changed', async ({
+  page,
+  browser,
+}) => {
+  await startRoom(page)
+  await join(page)
+  const ben = await (await browser.newContext({ viewport: phone })).newPage()
+  await ben.goto(page.url())
+  await join(ben, 'Ben')
+  await mark(ben)
+  await mode(ben, 'Workspace').click()
+  await chat(ben).click()
+  await expect.poll(() => param(ben, 'panel')).toBe('chat')
+  // The first document of a different person changes the place below the sheet.
+  await mode(page, 'Workspace').click()
+  const board = await start(page, 'Board')
+  await expect.poll(() => path(ben)).toBe(board)
+  await chat(ben).click()
+  await expect(panel(ben)).toHaveCount(0)
+  await ben.setViewportSize(wide)
+  await ben.getByRole('button', { name: 'Panel', exact: true }).click()
+  await panel(ben).getByRole('tab', { name: 'Agenda' }).click()
+  await expect.poll(() => param(ben, 'panel')).toBe('agenda')
+  const entries = () => ben.evaluate(() => history.length)
+  const before = await entries()
+  await ben.setViewportSize(phone)
+  await expect.poll(entries).toBe(before + 1)
+  await expect(panel(ben)).toBeVisible()
+  await ben.goBack()
+  await expect(panel(ben)).toHaveCount(0)
+  expect(path(ben)).toBe(board)
+  await sameCall(ben)
+})
+
+test('Back on the join screen also forgets the document of Open again', async ({
+  page,
+  browser,
+}) => {
+  const grid = await gridWithBoard(page)
+  const ben = await (await browser.newContext()).newPage()
+  await ben.goto(page.url())
+  await join(ben, 'Ben')
+  await present(page)
+  await expect(ben.locator('[data-test-meet-stage-title]')).toBeVisible()
+  await ben.getByRole('button', { name: 'Leave', exact: true }).click()
+  await ben.getByRole('button', { name: /^Open.*Board/ }).click()
+  await expect(ben).toHaveURL(/\/workspace\/d-/)
+  await ben.goBack()
+  await expect.poll(() => path(ben)).toBe(grid)
+  await stopPresenting(page)
+  await join(ben, 'Ben')
+  await expect(layout(ben)).toHaveAttribute('data-state', 'grid')
+  expect(path(ben)).toBe(grid)
+})
+
+test('on the stage of a presenter, Back closes the sheet of a phone', async ({ page, browser }) => {
+  await gridWithBoard(page)
+  const ben = await (await browser.newContext({ viewport: phone })).newPage()
+  await ben.goto(page.url())
+  await join(ben, 'Ben')
+  await mark(ben)
+  await chat(ben).click()
+  await expect.poll(() => param(ben, 'panel')).toBe('chat')
+  await present(page)
+  await expect(ben.locator('[data-test-meet-stage-title]')).toBeAttached()
+  await ben.goBack()
+  await expect(panel(ben)).toHaveCount(0)
+  await expect(ben.getByText('Ana presents Board.')).toBeAttached()
+  await sameCall(ben)
+})
+
+test('Back on the stage also changes the panel that comes after the stage', async ({
+  page,
+  browser,
+}) => {
+  await gridWithBoard(page)
+  const ben = await (await browser.newContext({ viewport: wide })).newPage()
+  await ben.goto(page.url())
+  await join(ben, 'Ben')
+  await mode(ben, 'Stage').click()
+  await expect(panel(ben)).toBeVisible()
+  await present(page)
+  await expect(ben.locator('[data-test-meet-stage-title]')).toBeVisible()
+  await ben.goBack()
+  await stopPresenting(page)
+  await expect(layout(ben)).toHaveAttribute('data-state', 'grid')
+  await expect(panel(ben)).toHaveCount(0)
+  expect(param(ben, 'panel')).toBeNull()
+})
+
+test('the document of a link opens after the stage of a presenter', async ({ page, browser }) => {
+  await startRoom(page)
+  await join(page)
+  await mode(page, 'Workspace').click()
+  await start(page, 'Board')
+  const outline = await start(page, 'Outline')
+  const link = page.url()
+  await present(page, 'Board')
+  const ben = await (await browser.newContext()).newPage()
+  await ben.goto(link)
+  await join(ben, 'Ben')
+  await expect(ben.locator('[data-test-meet-stage-title]')).toBeVisible()
+  await stopPresenting(page)
+  await expect(documents(ben).getByRole('tab', { selected: true })).toContainText('Outline')
+  expect(path(ben)).toBe(outline)
+})
+
+test('a new room does not have the document of the old room in its URL', async ({ page }) => {
+  await startRoom(page)
+  await join(page)
+  await mode(page, 'Workspace').click()
+  const old = await start(page, 'Board')
+  await page.getByRole('button', { name: 'Leave', exact: true }).click()
+  await page.getByRole('button', { name: 'Start a new meeting' }).click()
+  await join(page)
+  await expect(page).toHaveURL(new RegExp(`/${CODE}/workspace\\?`))
+  expect(path(page).split('/')[1]).not.toBe(old.split('/')[1])
+})
+
+for (const place of ['/meet', '/meet/new', '/abc-defg-hjk/stage', '/abc-defg-hjk/workspace/d-1'])
+  test(`${place} has the light colours before the app starts`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.addInitScript(() =>
+      document.addEventListener(
+        'readystatechange',
+        () => ((window as { first?: string }).first ??= document.documentElement.className),
+      ),
+    )
+    await page.goto(`${place}?relay=${RELAY}`)
+    expect(await page.evaluate(() => (window as { first?: string }).first)).toContain('light')
+  })

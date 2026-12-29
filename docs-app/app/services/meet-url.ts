@@ -92,7 +92,7 @@ function read(to: RouteInfo): MeetUrl {
 }
 
 /** True when the address of `a` and `b` is the same. With a code, the id is not in the address. */
-const same = (a: MeetUrl, b: MeetUrl) =>
+export const same = (a: MeetUrl, b: MeetUrl) =>
   (Object.keys(a) as (keyof MeetUrl)[]).every(
     key => a[key] === b[key] || (key === 'room' && a.code !== null),
   )
@@ -103,10 +103,19 @@ const sameRoom = (a: MeetUrl, b: MeetUrl) =>
     ? b.code === null && b.room === null
     : (a.code !== null && a.code === b.code) || (a.room !== null && a.room === b.room)
 
-/** The mode in the hash of a link of before (`#room=<id>&mode=stage`), or null. */
-function oldMode(hash: string): ModeName | null {
+/**
+ * True when Back must go from `next` to `before`. The short link of the same room is no new place.
+ * The first document of an empty workspace takes the place of the empty workspace.
+ */
+export const isMove = (before: MeetUrl, next: MeetUrl): boolean =>
+  (next.code === null && next.room !== before.room) ||
+  next.mode !== before.mode ||
+  (before.document !== null && next.document !== before.document)
+
+/** The room and the mode in the hash of a link of before (`#room=<id>&mode=stage`). */
+function readOldLink(hash: string): { room: string | null; mode: ModeName | null } {
   const mode = new URLSearchParams(hash.replace(/^#/, '')).get('mode')
-  return MODE_NAMES.find(name => name === mode) ?? null
+  return { room: readHash(hash).room, mode: MODE_NAMES.find(name => name === mode) ?? null }
 }
 
 export default class MeetUrlService extends Service {
@@ -114,8 +123,8 @@ export default class MeetUrlService extends Service {
   @service('demo-location') declare location: DemoLocationService
 
   /**
-   * One item for the open page. Back to the start, or a link of a different room, gives a new item:
-   * the application template then makes a new page, and the old one leaves its call.
+   * One item for the open page. Back to the start, or a link of a different room, gives a new item.
+   * The application template then makes a new page, and the old one leaves its call.
    */
   @tracked pages: readonly object[] = [{}]
   /** The setup of a meeting that the person started, so Back and Forward keep it. */
@@ -165,15 +174,17 @@ export default class MeetUrlService extends Service {
   }
 
   /** Writes the place of the page. `push` makes a new entry in the history. */
-  write(url: MeetUrl, push: boolean): void {
+  write(url: MeetUrl, push: boolean): Transition | undefined {
     if (url.code && url.room) this.#rooms.set(url.code, url.room)
     const before = this.#url
-    if (!before) return
+    if (!before) return undefined
     this.#url = url
-    if (same(before, url)) return
+    if (same(before, url)) return undefined
     // The router drops a transition when a newer one starts. The new entry must not go with it.
     this.#pushes ||= push
-    this.#own.add(this.#go(url, this.#pushes))
+    const transition = this.#go(url, this.#pushes)
+    this.#own.add(transition)
+    return transition
   }
 
   #go(url: MeetUrl, push: boolean, from: RouteInfo | null = this.router.currentRoute): Transition {
@@ -215,8 +226,7 @@ export default class MeetUrlService extends Service {
   redirectOldLink({ to }: Transition): void {
     if (!to) return
     const url = read(to)
-    const { room } = readHash(this.location.hash)
-    const mode = oldMode(this.location.hash)
+    const { room, mode } = readOldLink(this.location.hash)
     if (!url.code && !url.room && room)
       this.#go({ ...START, screen: 'room', room, mode: mode ?? 'grid' }, false, to)
     else if (url.screen === 'room' && url.mode === 'grid' && mode && mode !== 'grid')
@@ -226,8 +236,7 @@ export default class MeetUrlService extends Service {
   /** The hash of the open page changed: a person wrote or clicked a link of before. */
   readOldHash(): void {
     const url = this.current
-    const { room } = readHash(this.location.hash)
-    const mode = oldMode(this.location.hash)
+    const { room, mode } = readOldLink(this.location.hash)
     if (room && room !== url.room)
       this.#go({ ...START, screen: 'room', room, mode: mode ?? 'grid' }, false)
     else if (mode && url.screen === 'room' && mode !== url.mode)
@@ -235,8 +244,8 @@ export default class MeetUrlService extends Service {
   }
 
   /**
-   * Takes the last entry out of the history: the person closed the thing that it opened. `url` is
-   * the place of the entry before it.
+   * Goes back one entry: the person closed the thing that the last entry opened. `url` is the place
+   * of the entry before it.
    */
   back(url: MeetUrl): void {
     this.#url = url

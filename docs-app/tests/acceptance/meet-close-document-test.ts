@@ -32,6 +32,7 @@ class MeetLocation extends Service {
   setHash(hash: string) {
     this.hash = hash
   }
+  back() {}
   onHashChange() {
     return () => {}
   }

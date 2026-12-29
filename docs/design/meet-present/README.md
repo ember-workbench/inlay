@@ -185,7 +185,7 @@ Rules:
 ## The bug
 
 On the live page, in a room that a person opened from a share link (`/<code>`), a click on the
-Workspace tab sends the host back to the join screen. The address then has `/workspace`.
+Workspace tab sends the host back to the join screen. The address then has `#mode=workspace`.
 The guests of the same room stay in the call. It occurred in each of four runs on 2026-12-21.
 Write a test that fails first, then fix the cause.
 

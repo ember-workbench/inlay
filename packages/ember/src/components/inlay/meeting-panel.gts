@@ -703,7 +703,7 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
   followTab = (value: string | undefined) => {
     if (value === undefined || !isTab(value)) return
     // The machine reads its state and then changes it, and a modifier does not permit that.
-    void Promise.resolve().then(() => {
+    queueMicrotask(() => {
       if (!isDestroying(this) && value !== this.m.tabName) this.m.showTab(value)
     })
   }

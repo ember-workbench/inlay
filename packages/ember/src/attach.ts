@@ -1,4 +1,4 @@
-// The modifier that gives an element to a function.
+// The modifiers that give an element, or a changed value, to a function.
 import { capabilities, setModifierManager } from '@ember/modifier'
 
 export type Attach = (element: HTMLElement) => (() => void) | undefined

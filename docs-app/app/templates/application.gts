@@ -17,13 +17,12 @@ const WIDE = typeof matchMedia === 'function' && matchMedia('(min-width: 861px)'
  * The guide's chrome: the contents, between the shared Ember Workbench header and footer. The hero route and the
  * embed route (the live demos of the landing page, in frames) and the meet page have no chrome.
  *
- * The meet page is here and not in the template of a route: a room starts at `/meet` and then has its
- * short link (`/<code>`), and the call must stay when the route changes. The server of
+ * The meet page is here, because the call must stay when the route changes. A room starts at `/meet`
+ * and then has its short link (`/<code>`). The server of
  * meet.inlay.ember-workbench.dev sends `/` to `/meet` (docs-app/meet/Caddyfile).
  */
 export default class Application extends Component {
   @service declare router: RouterService
-
   @service('meet-url') declare url: MeetUrlService
 
   get meet(): boolean {

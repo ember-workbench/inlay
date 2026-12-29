@@ -1,12 +1,12 @@
 # 0022: The meet page has routes
 
-Status: accepted (2026-12-28). The owner asked that Back works between the modes and the documents,
-with Ember routes, and decided that a room with no short link is in `?room=`.
+Status: accepted (2026-12-28). The owner asked for Ember routes, so that Back works between
+the modes and the documents. The owner decided that a room with no short link is in `?room=`.
 
 ## Context
 
-- The page wrote its room and its mode into the hash with `history.replaceState`. So Back left the
-  page, and the router did not know the place of the person.
+- A room with a short link had its mode in the hash, and the page wrote it with
+  `history.replaceState`. So Back left the page, and the router did not know the place of the person.
 - The document and the panel were not in the URL, so a link could not open them.
 - A room starts with an id, and gets its short link from the relay after that. The call must stay
   when the URL changes.
@@ -26,17 +26,23 @@ with Ember routes, and decided that a room with no short link is in `?room=`.
   `transcript` and `closed`. Without it, the panel is as the mode opens it. `panel=transcript` shows
   the tab. It does not start a transcript.
 - **The application template shows the page for each route.** So the page and its call stay when the
-  route changes. A different room, or the start, makes a new page, and the old page leaves its call.
-- **The machine has the state, and the URL follows it.** `services/meet-url.ts` is the only code that
-  reads and writes the URL.
-- **An action of the person makes a history entry.** That is a change of the mode or of the document,
-  a new room, and the setup page. A change that the page makes replaces the entry: the short link,
-  the first document, and a presentation of a different person.
+  route changes. A link of a different room, or Back to the start, makes a new page, and the old page
+  leaves its call.
+- **The machine has the state, and the URL follows it.** Only `services/meet-url.ts` reads and
+  writes the place in the URL.
+- **An action of the person makes a history entry.** That is a change of the mode or of the document
+  (also with Present), a new room, and the setup page. A change that the page makes replaces the
+  entry: the short link, and the first document. The next tab after a closed tab also replaces it, so
+  the next Back does not open the closed document again.
 - **A tab of the panel replaces the entry.** On a phone, the panel is a sheet over the call, so it
-  makes an entry, and Back closes it. On the stage of a presenter, the sheet makes no entry.
-- **The stage of a presenter is not a place.** Back on it changes the place that comes after it.
+  makes an entry, and Back closes it. A panel that becomes a sheet in a narrower window
+  does the same. On the stage of a presenter, the sheet makes no entry.
+- **The stage of a presenter is not a place.** Back on it changes the mode and the document that
+  come after it, and closes the panel when that place has none.
 - **A room is one page with its id or its code.** So Back to an entry from before the short link keeps
   the call, and the entry gets the short link.
+- **Back to the setup page keeps the draft**, also after the room opened. "Plan one" makes a new one.
+- **The link to send has no place.** Copy link gives the room only, with or without a short link.
 - **An old link continues to work.** `#room=<id>&mode=<mode>` goes to its route.
 
 ## Consequences

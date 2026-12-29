@@ -298,6 +298,8 @@ export class MeetMachine extends Machine<{
   panelTab: PanelTab = 'chat'
   /** The stage or the workspace started, and the panel did not open for it yet. */
   panelAuto = false
+  /** The stage mode comes back after a stage, so the panel stays as it was. */
+  keepsPanel = false
   /** The window is narrow (a phone): the panel is a sheet, and it opens only on a click. */
   narrow = false
   /** The name of the person who presents, or null. For this person it is the name of the join screen. */
@@ -552,7 +554,7 @@ export class MeetMachine extends Machine<{
   @transition({ from: Page.Home, to: Page.Setup })
   setUp() {}
 
-  /** The person goes back from the setup page. Nothing of the setup stays. */
+  /** The person goes back from the setup page. The machine keeps nothing of the setup. */
   @transition({ from: Page.Setup, to: Page.Home })
   closeSetup() {}
 
@@ -930,7 +932,8 @@ export class MeetMachine extends Machine<{
   @onEntry(Mode.Stage)
   @onEntry(Mode.Workspace)
   wantPanel() {
-    this.panelAuto = true
+    this.panelAuto = !this.keepsPanel
+    this.keepsPanel = false
   }
 
   /** The stage or the workspace started in a wide window: the panel opens beside the call. */
@@ -1155,6 +1158,14 @@ export class MeetMachine extends Machine<{
   closeTab() {
     this.shownDocument = null
     this.wantedDocument = null
+  }
+
+  /** The room changes, so the documents of the room before go. No guard: the call ended already. */
+  @transition({ from: [Document.Opening, Document.Open, Document.Failed], to: Document.None })
+  forgetDocument() {
+    this.shownDocument = null
+    this.wantedDocument = null
+    this.openRequest = null
   }
 
   // ------------------------------------------------------------------ the presentation
@@ -1434,7 +1445,7 @@ export class MeetMachine extends Machine<{
   })
   goOnStage() {}
 
-  /** This person presents, so the page shows the workspace. The link keeps the mode. */
+  /** This person presents, so the page shows the workspace. */
   @always({
     from: [Mode.Grid, Mode.Stage],
     to: Mode.Workspace,
@@ -1453,6 +1464,7 @@ export class MeetMachine extends Machine<{
   /** The stage ended: the page is in the stage mode again, as before. */
   @always({ from: Mode.Workspace, to: Mode.Stage, guard: (m: MeetMachine) => m.restoresStage })
   restoreStageMode() {
+    this.keepsPanel = true
     this.restoreMode = null
   }
 

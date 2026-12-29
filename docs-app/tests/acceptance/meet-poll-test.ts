@@ -33,6 +33,7 @@ class MeetLocation extends Service {
     this.hash = hash
     for (const listener of this.#listeners) listener()
   }
+  back() {}
   onHashChange(listener: () => void) {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)

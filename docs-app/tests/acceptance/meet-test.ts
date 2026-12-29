@@ -1,6 +1,13 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
-import { currentRouteName, currentURL, fillIn, triggerEvent, visit } from '@ember/test-helpers'
+import {
+  currentRouteName,
+  currentURL,
+  fillIn,
+  settled,
+  triggerEvent,
+  visit,
+} from '@ember/test-helpers'
 import Service from '@ember/service'
 import { label, role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -31,6 +38,7 @@ class MeetLocation extends Service {
     this.hash = hash
     for (const listener of this.#listeners) listener()
   }
+  back() {}
   onHashChange(listener: () => void) {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
@@ -467,6 +475,22 @@ module('Acceptance | the meet page', function (hooks) {
     await prejoin().should.be.absent()
     // The page knows the short link, so the address gets it again.
     await urlIs(/^\/kqz-mwtr-pfa\/stage(\?|$)/)
+  })
+
+  test('a late answer for a short link does not replace the room that the person started', async function (assert) {
+    const links = this.owner.lookup('service:meet-links') as unknown as FakeLinks
+    links.codes.set('kqz-mwtr-pfa', '3f0c2a4e-1b5d-4c6f-8a7b-9d0e1f2a3b4c')
+    const find = links.find.bind(links)
+    let answer = () => {}
+    const asked = new Promise<void>(done => (answer = done))
+    links.find = (relay, code) => asked.then(() => find(relay, code))
+    await visit('/kqz-mwtr-pfa')
+    await button('Start now').self.click()
+    await linkIs(`${MEET}/bcd-fghj-kmn`)
+    answer()
+    await settled()
+    await linkIs(`${MEET}/bcd-fghj-kmn`)
+    assert.true(currentURL().startsWith('/bcd-fghj-kmn'), currentURL())
   })
 
   test('a room id that is not valid, or a path that is not a code, opens no room', async function () {
