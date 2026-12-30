@@ -8,7 +8,8 @@ const REPO = 'ember-workbench/inlay'
 /** A service built from one Dockerfile of the repo, deployed from main when its files change. */
 const dockerService = (name: string, dockerfile: string, watch: string[], rest: object) =>
   service(name, {
-    source: github(REPO, { branch: 'main' }),
+    // `checkSuites` is "Wait for CI": a commit with a failed workflow does not deploy.
+    source: github(REPO, { branch: 'main', checkSuites: true }),
     build: {
       builder: 'DOCKERFILE',
       dockerfilePath: dockerfile,
