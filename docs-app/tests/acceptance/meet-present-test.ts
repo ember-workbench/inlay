@@ -50,6 +50,7 @@ class MeetLocation extends Service {
     this.hash = hash
     for (const listener of this.#listeners) listener()
   }
+  back() {}
   onHashChange(listener: () => void) {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
@@ -88,8 +89,6 @@ class NoLinks extends Service {
   find() {
     return Promise.resolve(undefined)
   }
-  show() {}
-  forget() {}
 }
 
 const ROOM = role('region', { name: 'Meet room' })

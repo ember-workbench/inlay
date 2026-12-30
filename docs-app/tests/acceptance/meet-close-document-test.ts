@@ -32,6 +32,7 @@ class MeetLocation extends Service {
   setHash(hash: string) {
     this.hash = hash
   }
+  back() {}
   onHashChange() {
     return () => {}
   }
@@ -67,8 +68,6 @@ class NoLinks extends Service {
   find() {
     return Promise.resolve(undefined)
   }
-  show() {}
-  forget() {}
 }
 
 const ROOM = role('region', { name: 'Meet room' })

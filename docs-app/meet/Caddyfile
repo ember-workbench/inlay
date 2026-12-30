@@ -15,7 +15,8 @@
 	# A share link (`/kqz-mwtr-pfa`) and its card picture come from the relay, which puts the card
 	# of the meeting into the head of the page (relay/src/share.ts). INLAY_RELAY_HTTP is the
 	# relay on the private network, for example http://inlay-relay.railway.internal:8080.
-	@share path_regexp code ^/([a-hj-km-np-z]{3}-[a-hj-km-np-z]{4}-[a-hj-km-np-z]{3})/?$
+	# A link of a place in the room (`/kqz-mwtr-pfa/workspace/<document>`) has the same card.
+	@share path_regexp code ^/([a-hj-km-np-z]{3}-[a-hj-km-np-z]{4}-[a-hj-km-np-z]{3})(?:/(?:stage|workspace(?:/[^/]+)?))?/?$
 	handle @share {
 		rewrite * /share/{re.code.1}
 		reverse_proxy {$INLAY_RELAY_HTTP:http://inlay-relay.railway.internal:8080}

@@ -19,12 +19,16 @@
 
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <!--
-      The guide is dark. The meet page (`/meet`, or a short link `/kqz-mwtr-pfa`) follows the saved
+      The guide is dark. The meet page (each path of `/meet` or `/kqz-mwtr-pfa`) follows the saved
       Joinery choice, else the system setting, before the page draws. app/color-scheme.ts then
       follows each change.
     -->
     <script>
-      if (/\/(meet|[a-z]{3}-[a-z]{4}-[a-z]{3})\/?$/.test(location.pathname)) {
+      if (
+        /\/(meet|[a-z]{3}-[a-z]{4}-[a-z]{3})(\/(new|stage|workspace(\/[^/]+)?))?\/?$/.test(
+          location.pathname,
+        )
+      ) {
         let saved
         try {
           saved = localStorage.getItem('joinery-color-scheme')

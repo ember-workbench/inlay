@@ -19,6 +19,10 @@ export default class DemoLocationService extends Service {
     window.location.hash = hash
   }
 
+  back(): void {
+    window.history.back()
+  }
+
   onHashChange(listener: () => void): () => void {
     window.addEventListener('hashchange', listener)
     return () => window.removeEventListener('hashchange', listener)

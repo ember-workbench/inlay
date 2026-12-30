@@ -1861,6 +1861,33 @@ module('Ember | <Inlay::MeetingPanel>', function (hooks) {
     return new MeetingPanelHarness(ember())
   }
 
+  test('the panel follows a change of @tab', async function () {
+    const meeting = memoryMeeting()
+    class Host {
+      @tracked tab: string | undefined
+    }
+    const host = new Host()
+    await render(
+      <template>
+        <MeetingPanel @meeting={{meeting}} @user="ana" @name="Ana Lima" @tab={{host.tab}} />
+      </template>,
+    )
+    const panel = new MeetingPanelHarness(ember())
+    await panel.state.should.equal('chat')
+    host.tab = 'transcript'
+    await settled()
+    await panel.state.should.equal('transcript')
+    // The person can open a different tab, and the same value of the host does not change it.
+    await panel.open('Agenda')
+    await panel.state.should.equal('agenda')
+    host.tab = 'no-tab'
+    await settled()
+    await panel.state.should.equal('agenda')
+    host.tab = 'hands'
+    await settled()
+    await panel.state.should.equal('hands')
+  })
+
   test('a message about a document is a card that opens the document', async function () {
     const meeting = memoryMeeting()
     meeting.openDocument({ id: 'd1', doc: 'd-1', kind: 'poll', title: 'Poll' })

@@ -46,7 +46,7 @@ it('"Plan one" shows the interview of the agent, and Back goes to the start scre
   await setup.mode('With the agent').click()
   await expect(setup.interview).toBeVisible()
   // Nothing opened a room: the link has no room.
-  expect(new URL(page.url()).hash).toBe('')
+  expect(new URL(page.url()).searchParams.has('room')).toBe(false)
 
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(setup.root).toHaveCount(0)

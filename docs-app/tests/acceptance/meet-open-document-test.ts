@@ -3,7 +3,7 @@
 // says so.
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
-import { settled, visit } from '@ember/test-helpers'
+import { currentURL, settled, visit } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -24,6 +24,7 @@ class RoomLocation extends Service {
   hash = `#room=${ROOM_ID}&mode=workspace`
   href = `https://meet.inlay.ember-workbench.dev/meet${this.hash}`
   setHash() {}
+  back() {}
   onHashChange() {
     return () => {}
   }
@@ -46,8 +47,6 @@ class NoLinks extends Service {
   find() {
     return Promise.resolve(undefined)
   }
-  show() {}
-  forget() {}
 }
 
 /** A room with a meeting of three documents. The relay holds each document until `give`. */
@@ -198,6 +197,22 @@ module('Acceptance | the meet page | a document opens', function (hooks) {
       await part('meet-document').self.waitFor('visible', { timeout: TIMEOUT })
       await isSelected('Third')
     })
+
+  test('Back goes to the document before a document that the relay refused', async function (assert) {
+    await join()
+    await tab('First').self.click()
+    await docs.give('d-one')
+    await isSelected('First')
+    const first = currentURL()
+    await tab('Second').self.click()
+    await docs.give('d-two', 'refusal')
+    await part('meet-document-failed').self.waitFor('visible', { timeout: TIMEOUT })
+    assert.notStrictEqual(currentURL(), first)
+    // The test has no browser history, so Back is a visit to the URL of the entry.
+    await visit(first)
+    await isSelected('First')
+    assert.strictEqual(currentURL(), first)
+  })
 
   test('a pointer that stays on a tab asks for its document, and the click does not ask again', async function () {
     await join()

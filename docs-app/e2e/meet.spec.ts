@@ -2188,9 +2188,7 @@ test.describe('the transcript', () => {
   })
 })
 
-// The page writes the short link of its room into the address bar. The router does not know
-// that path. So each later hash event made the router open the route of the short link, with a
-// new page at the join screen (docs/design/meet-present, "The bug").
+// The room starts at `/meet` and then has its short link. The page and its call stay.
 test.describe('at a short link that the page wrote', () => {
   test('the Workspace tab keeps the host in the call', async ({ page, browser }) => {
     const link = await startRoom(page)
@@ -2198,7 +2196,7 @@ test.describe('at a short link that the page wrote', () => {
     const ben = await person(browser, link, 'Ben')
     await expect(tiles(page)).toHaveCount(2)
     await mode(page, 'Workspace').click()
-    await expect(page).toHaveURL(/#mode=workspace$/)
+    await expect(page).toHaveURL(/\/workspace\?/)
     await expect(layout(page)).toHaveAttribute('data-state', 'workspace')
     await expect(call(page)).toHaveAttribute('data-state', 'connected')
     await expect(tiles(page)).toHaveCount(2)

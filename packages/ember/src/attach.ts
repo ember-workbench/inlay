@@ -1,4 +1,4 @@
-// The modifier that gives an element to a function.
+// The modifiers that give an element, or a changed value, to a function.
 import { capabilities, setModifierManager } from '@ember/modifier'
 
 export type Attach = (element: HTMLElement) => (() => void) | undefined
@@ -37,4 +37,37 @@ export const attach = setModifierManager(
     },
   }),
   attachTo,
+)
+
+/** The function that gets the new value. */
+type Follow = (value: string | undefined) => void
+const followValue = (_element: HTMLElement, _value: string | undefined, _follow: Follow) => {}
+
+/**
+ * Calls its function when its value changes, after the render, and not for the first value. So a
+ * component with its own state can follow a change of an argument.
+ */
+export const follow = setModifierManager(
+  () => ({
+    capabilities: capabilities('3.22'),
+    createModifier: () => ({ value: undefined as string | undefined }),
+    installModifier(
+      state: { value: string | undefined },
+      _element: HTMLElement,
+      args: { positional: [string | undefined, Follow] },
+    ) {
+      state.value = args.positional[0]
+    },
+    updateModifier(
+      state: { value: string | undefined },
+      args: { positional: [string | undefined, Follow] },
+    ) {
+      const [value, changed] = args.positional
+      if (value === state.value) return
+      state.value = value
+      changed(value)
+    },
+    destroyModifier() {},
+  }),
+  followValue,
 )

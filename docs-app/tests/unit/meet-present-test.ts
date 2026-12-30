@@ -28,7 +28,6 @@ function recorded(m: MeetMachine) {
     'loadDocument',
     'askScreen',
     'stopScreen',
-    'saveMode',
   ] as const)
     m.on(m[name], event => {
       emits.push(name)
@@ -164,7 +163,7 @@ module('Unit | MeetMachine | my presentation', function () {
     assert.true(m.matches(Presentation.Mine))
     assert.true(m.matches(Mode.Workspace), 'the page goes to the workspace')
     assert.true(m.matches(Document.Opening), 'the page opens the document')
-    assert.deepEqual(took(), ['writePresentation', 'saveMode', 'loadDocument'])
+    assert.deepEqual(took(), ['writePresentation', 'loadDocument'])
     assert.strictEqual(last('loadDocument')?.['document'], 'd-board')
     assert.true(m.matches(Presentation.Mine), 'not away while the document opens')
     m.documentOpened(BOARD)
@@ -275,13 +274,58 @@ module('Unit | MeetMachine | the stage of the audience', function () {
     assert.true(m.matches(Presentation.Theirs))
     assert.true(m.matches(Mode.Workspace), 'the stage is in the place of the workspace')
     assert.true(m.matches(StageDocument.Opening))
-    assert.deepEqual(took(), ['openStageDocument'], 'the link keeps the mode of the person')
+    assert.deepEqual(took(), ['openStageDocument'])
     assert.strictEqual(last('openStageDocument')?.['document'], 'd-slides')
     assert.strictEqual(m.presenterName, 'Ana Lima')
     assert.strictEqual(m.presentedTitle, 'Slides')
     assert.strictEqual(m.announcement, 'Ana Lima presents Slides.')
     m.stageDocumentOpened()
     assert.true(m.matches(StageDocument.Shown))
+  })
+
+  test('Back on the stage changes the mode and the document after the stage', function (assert) {
+    const { m, last } = inWorkspace()
+    m.presentationStarted('Ana Lima', SLIDES)
+    m.changePlace('grid', 'd-board')
+    assert.true(m.matches(Presentation.Theirs), 'the stage stays')
+    assert.true(m.matches(Mode.Workspace))
+    m.presentationEnded()
+    assert.true(m.matches(Mode.Grid))
+    assert.strictEqual(last('restoreView')?.['document'], 'd-board')
+  })
+
+  test('a different room has no document of the room before, also from the stage', function (assert) {
+    const { m } = inWorkspace()
+    m.presentationStarted('Ana Lima', BOARD)
+    m.leave()
+    m.forgetDocument()
+    assert.true(m.matches(Document.None))
+    assert.strictEqual(m.shownDocument, null)
+    m.openDocument(BOARD)
+    m.forgetDocument()
+    assert.true(m.matches(Document.None), 'also while a document opens')
+    assert.strictEqual(m.wantedDocument, null)
+  })
+
+  test('a panel that was closed in the stage mode stays closed after the stage', function (assert) {
+    const { m } = inWorkspace()
+    m.windowResized(false)
+    m.showStage()
+    m.closePanel()
+    m.presentationStarted('Ana Lima', BOARD)
+    m.presentationEnded()
+    assert.true(m.matches(Mode.Stage))
+    assert.true(m.matches(Panel.Closed))
+    // Back on the stage closes the panel, and the stage mode comes after it.
+    m.showWorkspace()
+    m.presentationStarted('Ana Lima', BOARD)
+    m.changePlace('stage', null)
+    m.closePanel()
+    m.presentationEnded()
+    assert.true(m.matches(Mode.Stage))
+    assert.true(m.matches(Panel.Closed))
+    m.showWorkspace()
+    assert.true(m.matches(Panel.Open), 'a click on a mode opens the panel as before')
   })
 
   test('on the stage, the mode tabs and the open-document events do nothing', function (assert) {

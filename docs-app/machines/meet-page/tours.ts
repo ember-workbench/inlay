@@ -179,13 +179,11 @@ export const TOURS: Tour[] = [
         say: 'Click the Stage mode. The call, the microphone and the panel stay as they are.',
         send: 'showStage',
         expect: { mode: 'stage', page: 'connected', microphone: 'muted', panel: 'open' },
-        emits: ['saveMode'],
       },
       {
         say: 'Click the Workspace mode.',
         send: 'showWorkspace',
         expect: { mode: 'workspace', page: 'connected', document: 'none' },
-        emits: ['saveMode'],
       },
       {
         say: 'Click Board in the start menu. The page makes the board in the meeting.',
@@ -382,7 +380,6 @@ export const TOURS: Tour[] = [
         say: 'Click the Stage mode. In a wide window the panel opens beside the call.',
         send: 'showStage',
         expect: { mode: 'stage', panel: 'open' },
-        emits: ['saveMode'],
       },
       {
         say: 'Click Chat. The panel closes, and the stage has all the room.',

@@ -74,6 +74,12 @@ export default defineDesign<MeetMachine>({
       change:
         'openDocument also starts while a document opens: the newer click wins. A new document still finishes first.',
     },
+    {
+      date: '2026-12-28',
+      author: 'Inlay',
+      change:
+        'The routes of the page (ADR 0022): changePlace is Back on the stage, forgetDocument starts a different room with no document, and the emit saveMode goes. A closed panel stays closed when the stage mode comes back.',
+    },
   ],
   machine: MeetMachine,
   links: [
@@ -188,6 +194,10 @@ export default defineDesign<MeetMachine>({
       retryStageDocument: { say: 'A click on Retry, on the stage' },
       lookAround: { say: 'A click on Look around, on the stage' },
       comeBack: { say: 'A click on "Back to the presentation"' },
+      changePlace: {
+        say: 'Back or Forward of the browser, on the stage of a presenter',
+        args: ['grid', null],
+      },
     },
     'The browser': {
       microphoneReady: { say: 'The browser gave the microphone' },
@@ -211,6 +221,7 @@ export default defineDesign<MeetMachine>({
     },
     'The relay and the meeting': {
       roomChanged: { say: 'The link of the page has a new room' },
+      forgetDocument: { say: 'The room changed, so the documents of the room before go' },
       meetingOpened: { say: 'The relay gave the meeting of the room' },
       meetingFailed: { say: 'The relay did not give the meeting' },
       retryMeeting: { say: 'A click on Retry, in the notice of the relay' },
@@ -231,7 +242,7 @@ export default defineDesign<MeetMachine>({
     },
   },
   actions: {
-    makeRoom: 'The page puts a new room id in its link. Then it sends roomChanged.',
+    makeRoom: 'The page makes a new room id and sends roomChanged. Then it writes its link.',
     askDevices:
       'The page asks the browser for the camera and the microphone. It sends microphoneReady or microphoneBlocked, and cameraReady or cameraBlocked.',
     openMeeting:
@@ -245,7 +256,6 @@ export default defineDesign<MeetMachine>({
     askScreen:
       'The page asks the browser for a screen and publishes it. It sends screenGranted or screenRefused.',
     stopScreen: 'The page stops the screen track and takes it out of the call.',
-    saveMode: 'The page writes the mode into its link, so the link keeps the mode.',
     sendReaction:
       'The page writes the reaction of the person into the meeting. Each person sees it go up the screen for some seconds.',
     applyQuality:

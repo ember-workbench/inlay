@@ -1,5 +1,5 @@
-// The setup page of the meet page. The meet page makes a new interview (`newInterview`) each
-// time it shows the setup page, so each visit has a new agent and a new draft. A message from the
+// The setup page of the meet page. "Plan one" makes a new interview
+// (`newInterview`), with a new agent and a new draft. Back and Forward keep the draft. A message from the
 // start screen goes to the agent before the setup page shows.
 //
 // With the build variable `VITE_MEET_AGENT` (the address of the setup agent server,

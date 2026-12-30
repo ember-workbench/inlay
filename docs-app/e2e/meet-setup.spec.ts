@@ -319,5 +319,6 @@ test('Back on the setup page goes to the start screen, with no room in the link'
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(setup(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Start now' })).toBeVisible()
-  expect(new URL(page.url()).hash).toBe('')
+  expect(new URL(page.url()).pathname).toBe('/meet')
+  expect(new URL(page.url()).searchParams.has('room')).toBe(false)
 })

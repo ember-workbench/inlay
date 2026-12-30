@@ -156,7 +156,7 @@ export async function meeting(
   await start.goto(MEET)
   await start.getByRole('button', { name: 'Start now' }).click()
   await start.getByLabel('Meeting link').waitFor()
-  await start.waitForURL(/#room=/u)
+  await start.waitForURL(/[?&]room=/u)
   const link = start.url()
   await joinCall(start, first!, scene.pictured === first)
   await mode(start, 'Workspace').click()
@@ -174,7 +174,7 @@ export async function meeting(
   const joins: Name[] = scene.pictured === 'ben' ? ['ben', second!] : [second!, 'ben']
   for (const name of joins) {
     const page = await person(browser, name, scene)
-    await page.goto(link.replace(/&mode=\w+/u, ''))
+    await page.goto(link)
     await joinCall(page, name, scene.pictured === name)
     pages[name] = page
     // The next person joins when this person has a tile for each person in the call.
