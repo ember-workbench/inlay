@@ -9,6 +9,11 @@ failOnPageErrors()
 test.beforeEach(async ({ context }) => {
   await answerForMapService(context)
 })
+// The tests of a worker share one browser, and its camera has one size. A second person who stays
+// in a call keeps that size for the next test. So each test closes the other contexts.
+test.afterEach(async ({ browser, context }) => {
+  for (const other of browser.contexts()) if (other !== context) await other.close()
+})
 
 const RELAY = `ws://localhost:${process.env['MEET_RELAY_PORT'] ?? 5196}`
 const CODE = '[a-z]{3}-[a-z]{4}-[a-z]{3}'
