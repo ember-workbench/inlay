@@ -26,4 +26,5 @@ Change a decision only with the maintainer's agreement, and record the change in
 | [0018](0018-form-questions.md)                 | The questions of a form are records                        | Accepted |
 | [0019](0019-code-files.md)                     | A code document has files                                  | Accepted |
 | [0020](0020-close-a-document-tab.md)           | Close a document for one person, and open it again         | Accepted |
+| [0021](0021-storage-catalog.md)                | A catalog port, and many folders for a document            | Proposed |
 | [0022](0022-meet-routes.md)                    | The meet page has routes                                   | Accepted |

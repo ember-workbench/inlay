@@ -77,15 +77,13 @@ describe('archiveMeeting', () => {
     const options = { id: 'weekly-12', open: (doc: string) => documents.get(doc) }
     await archiveMeeting(storage, 'acme', meeting, options)
     // A person moves the board out of the folder. A second archive does not move it back.
-    await storage.move('acme', 'd-board', null)
+    await storage.removeFromFolder('acme', 'd-board', 'weekly-12-archive')
     time.now = 2_000
     model.say({ id: 'm2', user: 'ben', name: 'Ben', text: 'Bye', at: 2 })
     await archiveMeeting(storage, 'acme', meeting, options)
 
-    expect((await storage.list('acme')).map(entry => entry.id)).toEqual([
-      'd-board',
-      'weekly-12-archive',
-    ])
+    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['weekly-12-archive'])
+    expect((await storage.unfiled('acme')).map(entry => entry.id)).toEqual(['d-board'])
     expect(await storage.versions('acme', 'weekly-12')).toHaveLength(2)
     const copy = memoryHandle()
     await storage.load('acme', 'weekly-12', copy)

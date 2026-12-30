@@ -1,10 +1,9 @@
 # Storage
 
-`@inlay-ts/storage` keeps Inlay documents for a host app. A document gets an owner, a folder
+`@inlay-ts/storage` keeps Inlay documents for a host app. A document gets an owner, folders
 and versions. So a person can get the documents of a meeting back after the meeting ends.
 
-**This is a preview.** The package is private: it is not on npm, and it is in no release. Its
-API can change.
+**This is a preview.** Its first release comes with the next version of Inlay. Its API can change.
 
 ## A module of the host app
 
@@ -21,12 +20,13 @@ meeting.
 
 | Part                         | What it is                                                         |
 | ---------------------------- | ------------------------------------------------------------------ |
-| `createStorage`              | The catalog: an owner, folders, versions and a trash.              |
+| `createStorage`              | The storage: an owner, folders, versions and a trash.              |
+| `Catalog`                    | The port of the entries: files on the target, or two tables.       |
 | `archiveMeeting`             | Saves a meeting and its documents into one folder.                 |
 | `BlobTarget`                 | The port of a target: `put`, `get`, `delete` and `list`.           |
 | `MemoryTarget`               | A target in memory, for tests, stories and samples.                |
 | `@inlay-ts/storage/fs`       | A target on a folder of a disk.                                    |
-| `@inlay-ts/storage/postgres` | A target on one PostgreSQL table.                                  |
+| `@inlay-ts/storage/postgres` | A target on one PostgreSQL table, and the catalog on two tables.   |
 | `@inlay-ts/storage/s3`       | A target on a bucket of an S3-compatible service: S3, R2 or MinIO. |
 
 ## Save and load

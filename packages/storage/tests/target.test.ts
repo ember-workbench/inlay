@@ -9,7 +9,7 @@ import {
   ListObjectsV2Command,
   PutObjectCommand,
 } from '@aws-sdk/client-s3'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fsTarget } from '../src/fs.ts'
 import { MemoryTarget } from '../src/index.ts'
 import { migrateStorage, PostgresTarget, storageSchema } from '../src/postgres.ts'
@@ -63,6 +63,9 @@ describe('fsTarget', () => {
 // PostgreSQL, on PGlite.
 const db = new PGlite()
 const migrated = migrateStorage(db)
+// The start of PGlite blocks this process, for many seconds on a busy computer. It ends before the
+// first test, so no test has it in its time.
+beforeAll(() => migrated, 60_000)
 afterAll(() => db.close())
 
 blobTargetSuite('PostgreSQL (PGlite)', async () => {

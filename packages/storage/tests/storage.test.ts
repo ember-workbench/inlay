@@ -1,4 +1,4 @@
-// The catalog on the memory target: the owner, the folders, the versions and the trash.
+// The storage on the memory target: the owner, the folders, the versions and the trash.
 import { describe, expect, it } from 'vitest'
 import { createDoc, openDoc } from '@inlay-ts/core'
 import { createStorage, MemoryTarget, StorageError } from '../src/index.ts'
@@ -37,7 +37,7 @@ describe('save and load', () => {
     expect(entry).toEqual({
       id: 'plan',
       name: 'The plan',
-      parent: null,
+      folders: [],
       type: 'board',
       engine: 'memory',
       kindVersion: 1,
@@ -57,12 +57,12 @@ describe('save and load', () => {
     expect((await storage.save('acme', board(), { id: 'plan' })).name).toBe('plan')
   })
 
-  it('keeps the name and the folder of an entry when a later save gives none', async () => {
+  it('keeps the name and the folders of an entry when a later save gives none', async () => {
     const { storage } = setup()
     await storage.folder('acme', { id: 'f1', name: 'Folder' })
-    await storage.save('acme', board(), { id: 'plan', name: 'The plan', parent: 'f1' })
+    await storage.save('acme', board(), { id: 'plan', name: 'The plan', folders: ['f1'] })
     const again = await storage.save('acme', board(), { id: 'plan' })
-    expect(again).toMatchObject({ name: 'The plan', parent: 'f1' })
+    expect(again).toMatchObject({ name: 'The plan', folders: ['f1'] })
   })
 
   it('refuses a document with no kind', async () => {
@@ -71,13 +71,32 @@ describe('save and load', () => {
   })
 
   it.each(['', 'Acme', 'a/b', '..', 'a.b', 'a'.repeat(65)])(
-    'refuses the owner or the id %j',
+    'refuses the owner or the id %j in each operation',
     async bad => {
       const { storage, target } = setup()
-      expect(await code(storage.save(bad, board(), { id: 'plan' }))).toBe('bad-id')
-      expect(await code(storage.save('acme', board(), { id: bad }))).toBe('bad-id')
+      const operations: ((owner: string, id: string) => Promise<unknown>)[] = [
+        (owner, id) => storage.save(owner, board(), { id }),
+        (owner, id) => storage.load(owner, id, memoryHandle()),
+        (owner, id) => storage.entry(owner, id),
+        (owner, id) => storage.list(owner, id),
+        (owner, id) => storage.foldersOf(owner, id),
+        (owner, id) => storage.versions(owner, id),
+        (owner, id) => storage.folder(owner, { id, name: 'Folder' }),
+        (owner, id) => storage.addToFolder(owner, id, 'q1'),
+        (owner, id) => storage.removeFromFolder(owner, id, 'q1'),
+        (owner, id) => storage.move(owner, id, null),
+        (owner, id) => storage.rename(owner, id, 'New'),
+        (owner, id) => storage.remove(owner, id),
+        (owner, id) => storage.restore(owner, id),
+        (owner, id) => storage.purge(owner, id),
+      ]
+      for (const run of operations) {
+        expect(await code(run(bad, 'plan'))).toBe('bad-id')
+        expect(await code(run('acme', bad))).toBe('bad-id')
+      }
       expect(await code(storage.list(bad))).toBe('bad-id')
-      expect(await code(storage.load('acme', bad, memoryHandle()))).toBe('bad-id')
+      expect(await code(storage.unfiled(bad))).toBe('bad-id')
+      expect(await code(storage.trash(bad))).toBe('bad-id')
       expect(await target.list('')).toEqual([])
     },
   )
@@ -90,7 +109,8 @@ describe('save and load', () => {
       expect(await code(storage.save('acme', board(), { id: 'new', name: bad }))).toBe('bad-name')
       expect(await code(storage.folder('acme', { id: 'f1', name: bad }))).toBe('bad-name')
       expect(await code(storage.rename('acme', 'plan', bad))).toBe('bad-name')
-      expect((await storage.list('acme')).map(entry => entry.name)).toEqual(['The plan'])
+      expect((await storage.unfiled('acme')).map(entry => entry.name)).toEqual(['The plan'])
+      expect(await storage.list('acme')).toEqual([])
     },
   )
 
@@ -98,8 +118,8 @@ describe('save and load', () => {
     const { storage } = setup()
     await storage.save('acme', board(), { id: 'plan' })
     await storage.save('acme-2', board('other'), { id: 'plan' })
-    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['plan'])
-    expect(await storage.list('zeta')).toEqual([])
+    expect((await storage.unfiled('acme')).map(entry => entry.id)).toEqual(['plan'])
+    expect(await storage.unfiled('zeta')).toEqual([])
     expect(await code(storage.load('zeta', 'plan', memoryHandle()))).toBe('not-found')
     const copy = memoryHandle()
     await storage.load('acme', 'plan', copy)
@@ -219,20 +239,52 @@ describe('versions', () => {
 })
 
 describe('folders', () => {
-  it('lists the entries of one folder by name, and moves and renames an entry', async () => {
+  it('lists the entries of one folder by name, and renames an entry', async () => {
     // #region folders
     const { storage } = setup()
     await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
-    await storage.save('acme', board(), { id: 'plan', name: 'The plan', parent: 'q1' })
+    await storage.save('acme', board(), { id: 'plan', name: 'The plan', folders: ['q1'] })
     await storage.save('acme', board(), { id: 'ideas', name: 'Ideas' })
-    await storage.move('acme', 'ideas', 'q1')
+    await storage.addToFolder('acme', 'ideas', 'q1')
     await storage.rename('acme', 'ideas', 'All ideas')
     const names = (await storage.list('acme', 'q1')).map(entry => entry.name)
     // #endregion
     expect(names).toEqual(['All ideas', 'The plan'])
     expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['q1'])
-    await storage.move('acme', 'ideas', null)
-    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['ideas', 'q1'])
+  })
+
+  it('has a document in many folders, and keeps it when it leaves the last one', async () => {
+    const { storage } = setup()
+    // #region many
+    await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
+    await storage.folder('acme', { id: 'legal', name: 'Legal' })
+    await storage.save('acme', board(), { id: 'plan', name: 'The plan', folders: ['q1'] })
+    await storage.addToFolder('acme', 'plan', 'legal')
+    const folders = await storage.foldersOf('acme', 'plan')
+
+    await storage.removeFromFolder('acme', 'plan', 'q1')
+    await storage.removeFromFolder('acme', 'plan', 'legal')
+    const loose = await storage.unfiled('acme')
+    // #endregion
+    expect(folders.map(({ name }) => name)).toEqual(['Legal', 'Quarter 1'])
+    expect(loose.map(({ id }) => id)).toEqual(['plan'])
+    expect(await storage.versions('acme', 'plan')).toHaveLength(1)
+  })
+
+  it('refuses a document where a folder must be, and a folder where a document must be', async () => {
+    const { storage } = setup()
+    await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
+    await storage.save('acme', board(), { id: 'plan' })
+    expect(await code(storage.move('acme', 'plan', 'q1'))).toBe('wrong-type')
+    expect(await code(storage.addToFolder('acme', 'q1', 'q1'))).toBe('wrong-type')
+    expect(await code(storage.removeFromFolder('acme', 'q1', 'q1'))).toBe('wrong-type')
+    expect(await code(storage.foldersOf('acme', 'q1'))).toBe('wrong-type')
+    expect(await code(storage.addToFolder('acme', 'plan', 'plan'))).toBe('wrong-type')
+    expect(await code(storage.addToFolder('acme', 'plan', 'missing'))).toBe('not-found')
+    expect(await code(storage.addToFolder('acme', 'missing', 'q1'))).toBe('not-found')
+    expect(await code(storage.addToFolder('acme', 'plan', 'Bad Id'))).toBe('bad-id')
+    expect(await code(storage.removeFromFolder('acme', 'plan', 'Bad Id'))).toBe('bad-id')
+    expect(await code(storage.foldersOf('acme', 'missing'))).toBe('not-found')
   })
 
   it('gives the folder that exists, and changes nothing in it', async () => {
@@ -248,11 +300,18 @@ describe('folders', () => {
     const { storage } = setup()
     await storage.save('acme', board(), { id: 'plan' })
     await storage.folder('other', { id: 'theirs', name: 'Theirs' })
-    expect(await code(storage.move('acme', 'plan', 'missing'))).toBe('not-found')
-    expect(await code(storage.move('acme', 'plan', 'theirs'))).toBe('not-found')
-    expect(await code(storage.save('acme', board(), { id: 'p2', parent: 'plan' }))).toBe(
+    await storage.folder('acme', { id: 'ours', name: 'Ours' })
+    expect(await code(storage.move('acme', 'ours', 'missing'))).toBe('not-found')
+    expect(await code(storage.move('acme', 'ours', 'theirs'))).toBe('not-found')
+    expect(await code(storage.move('acme', 'ours', 'plan'))).toBe('wrong-type')
+    expect(await code(storage.addToFolder('acme', 'plan', 'theirs'))).toBe('not-found')
+    expect(await code(storage.save('acme', board(), { id: 'p2', folders: ['plan'] }))).toBe(
       'wrong-type',
     )
+    expect(await code(storage.save('acme', board(), { id: 'p2', folders: ['theirs'] }))).toBe(
+      'not-found',
+    )
+    expect(await storage.entry('acme', 'p2')).toBeUndefined()
     expect(await code(storage.folder('acme', { id: 'f', name: 'F', parent: 'missing' }))).toBe(
       'not-found',
     )
@@ -269,12 +328,29 @@ describe('folders', () => {
     expect((await storage.list('acme', 'a')).map(entry => entry.id)).toEqual(['b', 'c'])
   })
 
-  it('shows an entry under the root when its folder is absent (ADR 0001)', async () => {
+  it('looks for a loop in the folders that a person sees, and in the folder of the move', async () => {
+    const { storage } = setup()
+    await storage.folder('acme', { id: 'a', name: 'A' })
+    await storage.folder('acme', { id: 'b', name: 'B', parent: 'a' })
+    await storage.folder('acme', { id: 'c', name: 'C', parent: 'b' })
+    // The folder b is in the trash, so c shows in the root and is not below a.
+    await storage.remove('acme', 'b')
+    await storage.move('acme', 'a', 'c')
+    expect((await storage.list('acme', 'c')).map(entry => entry.id)).toEqual(['a'])
+    // The folder c is in the trash. After a restore, a is in it again.
+    await storage.remove('acme', 'c')
+    expect(await code(storage.move('acme', 'c', 'a'))).toBe('loop')
+  })
+
+  it('shows a document in no folder, and a folder in the root, when their folder is absent', async () => {
     const { storage, target } = setup()
     await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
-    await storage.save('acme', board(), { id: 'plan', parent: 'q1' })
+    await storage.folder('acme', { id: 'sub', name: 'Sub', parent: 'q1' })
+    await storage.save('acme', board(), { id: 'plan', folders: ['q1'] })
     await target.delete('acme/e/q1/meta.json')
-    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['plan'])
+    expect((await storage.unfiled('acme')).map(entry => entry.id)).toEqual(['plan'])
+    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['sub'])
+    expect(await storage.list('acme', 'q1')).toEqual([])
   })
 
   it('breaks a parent loop at the smallest id (ADR 0001)', async () => {
@@ -293,7 +369,7 @@ describe('folders', () => {
     await storage.save('acme', board(), { id: 'plan' })
     await target.put('acme/e/bad/meta.json', new TextEncoder().encode('{"id":"other"}'))
     await target.put('acme/e/worse/meta.json', new TextEncoder().encode('not json'))
-    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['plan'])
+    expect((await storage.unfiled('acme')).map(entry => entry.id)).toEqual(['plan'])
     expect(await storage.entry('acme', 'bad')).toBeUndefined()
   })
 })
@@ -305,13 +381,13 @@ describe('the trash', () => {
     await storage.save('acme', board(), { id: 'plan' })
     time.now = 5_000
     await storage.remove('acme', 'plan')
-    const hidden = await storage.list('acme')
+    const hidden = await storage.unfiled('acme')
     const trash = await storage.trash('acme')
     await storage.restore('acme', 'plan')
     // #endregion
     expect(hidden).toEqual([])
     expect(trash).toMatchObject([{ id: 'plan', deletedAt: 5_000 }])
-    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['plan'])
+    expect((await storage.unfiled('acme')).map(entry => entry.id)).toEqual(['plan'])
     expect(await storage.trash('acme')).toEqual([])
     expect((await storage.entry('acme', 'plan'))!.deletedAt).toBeUndefined()
   })
@@ -325,51 +401,30 @@ describe('the trash', () => {
     expect(openDoc(copy, 'board').get('c1')).toBeDefined()
   })
 
-  it('purges an entry and each entry below it, and no other entry', async () => {
+  it('purges a document and its versions, and no other entry', async () => {
     const { storage, target } = setup()
-    await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
-    await storage.folder('acme', { id: 'sub', name: 'Sub', parent: 'q1' })
-    await storage.save('acme', board(), { id: 'plan', parent: 'sub' })
-    await storage.save('acme', board(), { id: 'keep' })
-    await storage.save('acme', board(), { id: 'q10' })
-    await storage.purge('acme', 'q1')
-    expect((await target.list('acme/')).map(key => key.split('/')[2])).toEqual([
-      'keep',
-      'keep',
-      'q10',
-      'q10',
-    ])
-    await storage.purge('acme', 'missing')
+    await storage.save('acme', board(), { id: 'plan' })
+    await storage.save('acme', board(), { id: 'plan-2' })
+    // A save that stopped before the write of the entry: a version, and no entry.
+    await target.put('acme/e/stopped/v/000000000001000-a.bin', new Uint8Array([1]))
+    for (const id of ['plan', 'stopped', 'missing']) await storage.purge('acme', id)
+    expect(new Set((await target.list('acme/')).map(key => key.split('/')[2]))).toEqual(
+      new Set(['plan-2']),
+    )
   })
 
-  it('purges the deepest entry first, and the entry of each one after its versions', async () => {
+  it('purges the versions of a document before its entry', async () => {
     const { storage, target } = setup()
-    await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
-    await storage.save('acme', board(), { id: 'plan', parent: 'q1' })
+    await storage.save('acme', board(), { id: 'plan' })
     const deleted: string[] = []
     const remove = target.delete.bind(target)
     target.delete = async key => {
       deleted.push(key.split('/').slice(2).join('/'))
       await remove(key)
     }
-    await storage.purge('acme', 'q1')
-    // When a delete fails, each entry that stays still has its folder and its versions.
-    expect(deleted.map(key => key.replace(/v\/.*/, 'v'))).toEqual([
-      'plan/v',
-      'plan/meta.json',
-      'q1/meta.json',
-    ])
-  })
-
-  it('keeps the entries of a folder in the trash with the folder', async () => {
-    const { storage } = setup()
-    await storage.folder('acme', { id: 'q1', name: 'Quarter 1' })
-    await storage.remove('acme', 'q1')
-    await storage.save('acme', board(), { id: 'plan', parent: 'q1' })
-    expect(await storage.list('acme')).toEqual([])
-    expect((await storage.list('acme', 'q1')).map(entry => entry.id)).toEqual(['plan'])
-    await storage.restore('acme', 'q1')
-    expect((await storage.list('acme')).map(entry => entry.id)).toEqual(['q1'])
+    await storage.purge('acme', 'plan')
+    // When a delete fails, the entry stays, and the person can purge it again.
+    expect(deleted.map(key => key.replace(/v\/.*/, 'v'))).toEqual(['plan/v', 'plan/meta.json'])
   })
 
   it('refuses each change of an entry that is absent', async () => {
@@ -377,6 +432,8 @@ describe('the trash', () => {
     for (const run of [
       storage.rename('acme', 'x', 'X'),
       storage.move('acme', 'x', null),
+      storage.addToFolder('acme', 'x', 'x'),
+      storage.removeFromFolder('acme', 'x', 'x'),
       storage.remove('acme', 'x'),
       storage.restore('acme', 'x'),
       storage.versions('acme', 'x'),

@@ -65,6 +65,9 @@ function setup(options: { maxBytes?: number; maxRoomBytes?: number } = {}) {
   })
 }
 
+/** The keys of the archive of `room`: its folder, its documents and their versions. */
+const keys = (db: PGlite, room: string) => new PostgresTarget(db).list(`${ownerOf(room)}/`)
+
 /** Checks that a line of `logs` has the mark of `room`, and that no line has its name. */
 function marked(logs: string[], room: string) {
   assert.ok(
@@ -102,14 +105,14 @@ describe('the archive before the purge', () => {
   })
 
   it('saves nothing for a room with no meeting', async () => {
-    const { db, rooms, storage } = await setup()
+    const { db, rooms } = await setup()
     await rooms.allow(ROOM)
     const board = engine.create()
     await store(db, ROOM, 'board-yjs', board.encodeUpdate())
     board.destroy()
     await rooms.purge(ROOM)
     assert.equal(await updates(db, ROOM), 0)
-    assert.deepEqual(await storage.list(ownerOf(ROOM)), [])
+    assert.deepEqual(await keys(db, ROOM), [])
   })
 
   it('skips a document over the limit of the room, and logs it', async () => {
@@ -130,13 +133,13 @@ describe('the archive before the purge', () => {
   })
 
   it('archives nothing when all archives are at the limit, and still purges', async () => {
-    const { db, rooms, storage, logs } = await setup({ maxBytes: 1 })
+    const { db, rooms, logs } = await setup({ maxBytes: 1 })
     await new PostgresTarget(db).put('other/e/x/meta.json', new Uint8Array(10))
     await rooms.allow(ROOM)
     await meetingRoom(db)
     await rooms.purge(ROOM)
     assert.equal(await updates(db, ROOM), 0)
-    assert.deepEqual(await storage.list(ownerOf(ROOM)), [])
+    assert.deepEqual(await keys(db, ROOM), [])
     assert.ok(
       logs.some(line => line.includes('limit')),
       logs.join('\n'),
@@ -145,7 +148,7 @@ describe('the archive before the purge', () => {
   })
 
   it('purges a meeting document that is not a Yjs meeting, keeps nothing, and logs it', async () => {
-    const { db, rooms, storage, logs } = await setup()
+    const { db, rooms, logs } = await setup()
     // A client writes these bytes: a garbage update, and a Yjs board named `meeting`.
     const board = engine.create()
     createDoc(board, 'board')
@@ -159,7 +162,7 @@ describe('the archive before the purge', () => {
       await store(db, room, 'meeting', bytes)
       await rooms.purge(room)
       assert.equal(await updates(db, room), 0, room)
-      assert.deepEqual(await storage.list(ownerOf(room)), [], room)
+      assert.deepEqual(await keys(db, room), [], room)
       marked(logs, room)
     }
   })
@@ -230,7 +233,7 @@ describe('the retention time', () => {
 
     time.advance(HOUR + HOUR / 2)
     await rooms.purgeOld()
-    assert.deepEqual(await storage.list(owner), [])
+    assert.deepEqual(await keys(db, ROOM), [])
     assert.equal((await storage.list(ownerOf(LATER))).length, 1)
     const { rows } = await db.query('select room from inlay_relay_rooms where room = $1', [ROOM])
     assert.equal(rows.length, 0)

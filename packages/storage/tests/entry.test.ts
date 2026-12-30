@@ -21,7 +21,7 @@ describe('an entry from the bytes of a meta.json', () => {
   const entry = {
     id: 'plan',
     name: 'The plan',
-    parent: 'q1',
+    folders: ['legal', 'q1'],
     type: 'board',
     engine: 'memory',
     kindVersion: 1,
@@ -36,9 +36,24 @@ describe('an entry from the bytes of a meta.json', () => {
   }
 
   it('has only the fields of an entry', async () => {
-    expect(await read({ ...entry, extra: true })).toStrictEqual(entry)
+    expect(await read({ ...entry, parent: null, extra: true })).toStrictEqual(entry)
     const folder = { id: 'plan', name: '', parent: null, type: 'folder' }
     expect(await read(folder)).toStrictEqual(folder)
+  })
+
+  it('has the parent of an old file as its one folder', async () => {
+    const { folders: _folders, ...old } = entry
+    expect(await read({ ...old, parent: 'q1' })).toStrictEqual({ ...old, folders: ['q1'] })
+    expect(await read({ ...old, parent: null })).toStrictEqual({ ...old, folders: [] })
+    // A list that is not a list of texts is not a reason to hide a document.
+    expect(await read({ ...entry, folders: [5], parent: 'q1' })).toStrictEqual({
+      ...old,
+      folders: ['q1'],
+    })
+  })
+
+  it('has each folder one time, in the order of the ids', async () => {
+    expect(await read({ ...entry, folders: ['q1', 'legal', 'q1'] })).toStrictEqual(entry)
   })
 
   it.each([
@@ -48,8 +63,13 @@ describe('an entry from the bytes of a meta.json', () => {
     ['a list', []],
     ['the id of a different entry', { ...entry, id: 'other' }],
     ['a name that is not text', { ...entry, name: 5 }],
-    ['no parent', { ...entry, parent: undefined }],
-    ['a parent that is a number', { ...entry, parent: 5 }],
+    ['no folders and no parent', { ...entry, folders: undefined }],
+    ['no folders and a parent that is a number', { ...entry, folders: undefined, parent: 5 }],
+    ['a folder with no parent', { id: 'plan', name: 'Plan', type: 'folder' }],
+    [
+      'a folder with a name that is not text',
+      { id: 'plan', name: 5, type: 'folder', parent: null },
+    ],
     ['a type that is not a kind', { ...entry, type: 'toString' }],
     ['no type', { ...entry, type: undefined }],
     ['an engine that is not text', { ...entry, engine: null }],
@@ -83,12 +103,12 @@ describe('a save', () => {
     expect(again.deletedAt).toBe(2_000)
   })
 
-  it('takes an entry with no engine, and moves an entry to the root', async () => {
+  it('takes an entry with no engine, and keeps its folder', async () => {
     const { target, storage } = setup()
     const meta = JSON.stringify({ id: 'plan', name: 'The plan', parent: 'q1', type: 'board' })
     await target.put('acme/e/plan/meta.json', new TextEncoder().encode(meta))
-    const entry = await storage.save('acme', board(), { id: 'plan', parent: null })
-    expect(entry).toMatchObject({ engine: 'memory', parent: null, name: 'The plan' })
+    const entry = await storage.save('acme', board(), { id: 'plan' })
+    expect(entry).toMatchObject({ engine: 'memory', folders: ['q1'], name: 'The plan' })
   })
 
   it('says which rule refused it', async () => {
@@ -132,6 +152,7 @@ describe('a save', () => {
       'get meta.json',
       'list v',
       'put v',
+      'get meta.json',
       'put meta.json',
       'list v',
       'delete v',
@@ -150,7 +171,7 @@ describe('the order of a list', () => {
       ['e', 'Ant'],
     ] as const)
       await storage.save('acme', board(), { id, name })
-    expect((await storage.list('acme')).map(({ id }) => id)).toEqual(['e', 'a', 'b', 'c', 'd'])
+    expect((await storage.unfiled('acme')).map(({ id }) => id)).toEqual(['e', 'a', 'b', 'c', 'd'])
   })
 })
 
