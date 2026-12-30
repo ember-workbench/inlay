@@ -1,5 +1,43 @@
 # @inlay-ts/lattice
 
+## 0.14.0
+
+### Minor Changes
+
+- 9f475f1: The board and the slides:
+
+  - `board()` has `remove(id)`: it removes a card and its field writes.
+  - `<BoardCard>` has `@selected`: a dark ring on the card that this person selects. A card with only a
+    title has no empty row below it.
+  - The lanes of `board.css` run to the bottom of the board, with a hairline between them. Give the
+    element with the class `inlay-board` a height. `<BoardLaneHeader>` shows its dot only with `@color`.
+  - `<Slides>` has a menu on each slide: Duplicate (with `@copyBody`), Move up, Move down and Delete.
+    The Delete key and a drag do the same. `@history` puts each action in one step of the undo,
+    `@onDelete` tells the app, `@onReady` gives the controls of the deck, and `@readOnly` takes the
+    tools away. The block `:thumbnail` draws a small picture of a slide in the list.
+  - The faces of the people show on the slide that they look at.
+
+### Patch Changes
+
+- 8490e28: Fixes of `sheetCollab`:
+
+  - When a workbook refuses an op of an apply, the ops before it have an undo step.
+  - The undo of a new name such as `constructor` removes the name. Before, it threw.
+  - When the peers remove the last sheet again, the document gets a new empty sheet. Before, the
+    workbook kept the removed sheet.
+
+- Updated dependencies [ff66c78]
+- Updated dependencies [e625eb8]
+- Updated dependencies [0cc9b25]
+- Updated dependencies [530e0b5]
+- Updated dependencies [f6f4704]
+- Updated dependencies [4293391]
+- Updated dependencies [b339973]
+- Updated dependencies [ec71384]
+- Updated dependencies [86a29a5]
+- Updated dependencies [cd6c55f]
+  - @inlay-ts/core@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes
