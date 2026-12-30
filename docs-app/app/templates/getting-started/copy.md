@@ -38,6 +38,7 @@ Import a copy from your app by its path, for example
 | `meeting-header`    | `<MeetingHeader>`, the top of a room ([Meeting Setup](../kinds/meeting-setup.md)).                   |
 | `meeting-setup`     | `<MeetingSetup>`, the setup page of a meeting ([Meeting Setup](../kinds/meeting-setup.md)).          |
 | `booking-page`      | `<BookingPage>`, the public booking page ([The public page](../booking/public-page.md)).             |
+| `drive`             | `<Drive>`, the screen of the files, with `drive.css` ([The Drive](../storage/drive.md)).             |
 | `code`              | `<Code>`, the frame of the code editor ([Code](../kinds/code.md)).                                   |
 | `board-card`        | `<BoardCard>`, the content of a card of a board, with `board.css` ([Board](../kinds/board.md)).      |
 | `board-lane-header` | `<BoardLaneHeader>`, the title of a lane of a board ([Board](../kinds/board.md)).                    |

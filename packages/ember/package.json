@@ -24,6 +24,7 @@
       "default": "./dist/index.js"
     },
     "./board.css": "./dist/board.css",
+    "./drive.css": "./dist/drive.css",
     "./poll.css": "./dist/poll.css",
     "./*": {
       "types": "./declarations/*.d.ts",
@@ -108,6 +109,7 @@
       "./components/inlay/board-lane-header.js": "./dist/_app_/components/inlay/board-lane-header.js",
       "./components/inlay/booking-page.js": "./dist/_app_/components/inlay/booking-page.js",
       "./components/inlay/code.js": "./dist/_app_/components/inlay/code.js",
+      "./components/inlay/drive.js": "./dist/_app_/components/inlay/drive.js",
       "./components/inlay/map-follow.js": "./dist/_app_/components/inlay/map-follow.js",
       "./components/inlay/map-tools.js": "./dist/_app_/components/inlay/map-tools.js",
       "./components/inlay/meeting-call.js": "./dist/_app_/components/inlay/meeting-call.js",

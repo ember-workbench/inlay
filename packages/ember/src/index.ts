@@ -31,6 +31,17 @@ export type {
   MapFollowSignature,
   MapMoveEvent,
 } from './components/inlay/map-follow.gts'
+export { default as Drive } from './components/inlay/drive.gts'
+export type { DriveSignature } from './components/inlay/drive.gts'
+export { DEFAULT_DRIVE_KINDS, DEFAULT_DRIVE_TEXTS } from './drive.ts'
+export type {
+  DriveDocument,
+  DriveEntry,
+  DriveFolder,
+  DriveKindTexts,
+  DriveSource,
+  DriveTexts,
+} from './drive.ts'
 export { default as BookingPage } from './components/inlay/booking-page.gts'
 export type { BookingPageSignature } from './components/inlay/booking-page.gts'
 export { DEFAULT_BOOKING_TEXTS, bookingTexts } from './booking.ts'
