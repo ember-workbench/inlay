@@ -59,11 +59,11 @@ export class PostgresTarget implements BlobTarget {
   }
 
   async list(prefix: string): Promise<string[]> {
-    // The prefix is text, so its "%", "_" and "\" must not be patterns.
-    const pattern = `${prefix.replace(/[\\%_]/g, '\\$&')}%`
+    // A range, not a pattern: with row-level security, Postgres uses the primary key for a range
+    // only. Each key that starts with the prefix is before the prefix with the last code point.
     const { rows } = await this.db.query<{ key: string }>(
-      String.raw`select key from inlay_storage_blobs where key like $1 escape '\' order by key`,
-      [pattern],
+      'select key from inlay_storage_blobs where key >= $1 and key < $2 order by key',
+      [prefix, `${prefix}\u{10ffff}`],
     )
     // A row that the target did not write can have a key that `get` refuses.
     return rows.map(row => row.key).filter(isKey)

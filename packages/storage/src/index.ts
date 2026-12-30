@@ -2,6 +2,8 @@
 // versions and a trash (ADR 0008, ADR 0021).
 export { blobCatalog } from './blob-catalog'
 export type { Catalog, NewFolder, SavedDocument } from './catalog'
+export { driveOf } from './drive'
+export type { Drive, LiveDocuments, LiveHandle } from './drive'
 export type { DocumentEntry, Entry, FolderEntry } from './entry'
 export { archiveMeeting } from './meeting'
 export type { ArchiveOptions, MeetingArchive } from './meeting'

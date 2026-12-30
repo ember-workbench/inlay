@@ -44,6 +44,8 @@ export type StorageErrorCode =
   | 'no-kind'
   /** The move puts a folder into itself or into a folder below it. */
   | 'loop'
+  /** A delete with no undo of an entry that is not in the trash (`driveOf`). */
+  | 'not-in-trash'
 
 /** The error of a storage operation. `code` says which rule refused it. */
 export class StorageError extends Error {
@@ -86,6 +88,11 @@ export interface Storage {
    * Give a new handle of the engine of the entry, because an update merges into a document.
    */
   load(owner: string, id: string, handle: StorableHandle, at?: number): Promise<DocumentEntry>
+  /**
+   * The bytes of a version, as `load` finds it, with no engine. They are an update of the engine of
+   * the entry.
+   */
+  read(owner: string, id: string, at?: number): Promise<{ entry: DocumentEntry; bytes: Uint8Array }>
   /** The entry `id`, in the trash or not, or undefined. */
   entry(owner: string, id: string): Promise<Entry | undefined>
   /**
@@ -271,7 +278,21 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
    */
   async function prune(owner: string, id: string, saved: string): Promise<void> {
     const old = (await versions(owner, id)).slice(0, -keep).filter(({ key }) => key !== saved)
-    await Promise.all(old.map(({ key }) => target.delete(key)))
+    // One after the other: the target can be one database connection, in a transaction.
+    for (const { key } of old) await target.delete(key)
+  }
+
+  /** The bytes of the newest version of the document `id` at the time `at` or before. */
+  async function bytesOf(owner: string, id: string, at?: number): Promise<Uint8Array> {
+    const found = (await versions(owner, id)).filter(
+      version => at === undefined || version.at <= at,
+    )
+    const version = found.at(-1)
+    const bytes = version && (await target.get(version.key))
+    if (!bytes) {
+      throw new StorageError('not-found', `The entry "${id}" has no version to load.`)
+    }
+    return bytes
   }
 
   /** The entry of a change, or an error when a different person purged it before the change. */
@@ -323,15 +344,7 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
           `The entry "${id}" is a "${entry.engine}" document. The handle is "${handle.engine.name}".`,
         )
       }
-      const found = (await versions(owner, id)).filter(
-        version => at === undefined || version.at <= at,
-      )
-      const version = found.at(-1)
-      const bytes = version && (await target.get(version.key))
-      if (!bytes) {
-        throw new StorageError('not-found', `The entry "${id}" has no version to load.`)
-      }
-      handle.applyUpdate(bytes)
+      handle.applyUpdate(await bytesOf(owner, id, at))
       const kind = handle.map(META).get('kind')
       if (kind !== entry.type) {
         throw new StorageError(
@@ -340,6 +353,11 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
         )
       }
       return entry
+    },
+
+    async read(owner, id, at) {
+      const entry = await needDocument(owner, id)
+      return { entry, bytes: await bytesOf(owner, id, at) }
     },
 
     async entry(owner, id) {
@@ -435,7 +453,7 @@ export function createStorage(target: BlobTarget, options: StorageOptions = {}):
       const entry = await catalog.entry(owner, id)
       if (!entry || !isFolder(entry)) {
         const keys = await target.list(versionsKey(owner, id))
-        await Promise.all(keys.map(key => target.delete(key)))
+        for (const key of keys) await target.delete(key)
       }
       await catalog.purge(owner, id)
     },

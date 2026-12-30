@@ -1,7 +1,9 @@
 # 0009: The Drive, a storage overview
 
-Status: proposed (2026-12-17). The owner asked for the design on 2026-12-17. No code exists. The
-maintainer accepts or changes this ADR before the first work item starts.
+Status: proposed (2026-12-17). The owner asked for the design on 2026-12-17. The relay archive
+(DR-8) and the HTTP part (DR-6) exist. The other work items have no code. On 2026-12-29 the owner
+decided that a host app keeps the documents, and that Inlay gives the screens (see "The HTTP part
+as built").
 
 ## Context
 
@@ -54,6 +56,20 @@ The meet page is on `main` (the pull request 42, merged).
   a client for the browser, as `@inlay-ts/booking` has. The client has the `Storage` interface,
   so the Drive works the same on a client and on a storage in memory. The handler takes the owner
   from a function of the host that reads its auth. It never reads the owner from the request.
+- **The HTTP part as built (2026-12-29).** It changes the two decisions above.
+  - `Drive` is the storage of one owner. `driveOf(storage, owner, live)` binds the owner, so no
+    operation of a screen names one. The client and `driveOf` have the same interface. `Drive`
+    takes the place of `DriveStorage`, so `<Inlay::Drive>` has no `@owner`.
+  - `LiveDocuments` is a port of the host: the state that the people in a room edit. It is the
+    current state of a document. A version is a copy of it, which the server makes. So the handler
+    has no route that takes the bytes of a document, and `Storage` gets `read` in place of
+    `put` and `get`.
+  - `purge` of a `Drive` refuses an entry that is not in the trash, and it also deletes the live
+    state.
+  - The host gives the drive for each request, or the answer that refuses the person. The handler
+    tells it if the request writes.
+  - To restore an old version into a live document is not there yet: a CRDT needs a change that
+    takes the document back, and not a copy of the old state.
 - **A target in the browser.** `@inlay-ts/storage/idb` is a `BlobTarget` on IndexedDB. It is
   "the Drive on this device": it needs no server and no account. The behaviour suite of the
   targets runs on it in the browser tests.
@@ -139,7 +155,8 @@ The meet page is on `main` (the pull request 42, merged).
 | DR-7 | The site section and a Drive demo                                                                                          | DR-3         |
 | DR-8 | The relay: `migrateStorage` at the start, the archive before the purge, the limits and the retention time, then the deploy | DR-1, D6, D7 |
 
-The relay archive of DR-8 is on `main` (the pull requests 52 and 58). The deploy is not part of
+DR-6 has the handler and the client, and no security page in the guide. The relay archive of DR-8
+is on `main` (the pull requests 52 and 58). The deploy is not part of
 that work.
 
 ## Alternatives

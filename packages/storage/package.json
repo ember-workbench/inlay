@@ -1,7 +1,6 @@
 {
   "name": "@inlay-ts/storage",
   "version": "0.1.0",
-  "private": true,
   "description": "Storage for Inlay documents: targets for the bytes, folders, an owner and versions.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -28,6 +27,10 @@
     "./fs": {
       "types": "./dist/fs.d.ts",
       "default": "./dist/fs.js"
+    },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "default": "./dist/http.js"
     },
     "./postgres": {
       "types": "./dist/postgres.d.ts",
