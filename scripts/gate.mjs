@@ -16,6 +16,8 @@ export const STEPS = [
   ['lint', 'pnpm lint'],
   ['typecheck', 'pnpm typecheck'],
   ['unit', 'pnpm test'],
+  // The relay, the transcript server and the setup agent of the meetings (`node --test`).
+  ['servers', 'pnpm test:servers'],
   ['ember', 'pnpm test:ember'],
   ['guide', 'pnpm test:guide'],
   // The Playwright tests of the meet page run on the app that the `guide` step builds (docs-app/e2e).

@@ -48,7 +48,8 @@ through the proxy too.
 pnpm --filter inlay-meet-agent test
 ```
 
-The tests use a fake model and need no network. The inspector test needs a Chromium.
+The tests use a fake model and need no network. The tests of the inspector need a
+browser: `CHROME_BIN`, or the Google Chrome of the machine. The gate runs the tests (step `servers`).
 
 ```bash
 ANTHROPIC_API_KEY=… pnpm --filter inlay-meet-agent evals
