@@ -241,8 +241,9 @@ describe('reactions', () => {
   it('let the user clear the own reaction only', () => {
     const meeting = weekly()
     meeting.react({ user: 'ana', name: 'Ana', reaction: 'clap', at: 1000 })
+    meeting.react({ user: 'ben', name: 'Ben', reaction: 'heart', at: 1000 })
     meeting.clearReaction('ana')
-    expect(meeting.reactions(1000)).toEqual([])
+    expect(meeting.reactions(1000).map(reaction => reaction.user)).toEqual(['ben'])
   })
 })
 
