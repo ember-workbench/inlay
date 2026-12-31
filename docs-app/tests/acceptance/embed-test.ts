@@ -4,7 +4,12 @@ import { visit } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
-import { AppWindowHarness, InlayHarness, OutlineHarness } from '@inlay-ts/test-support'
+import {
+  AppWindowHarness,
+  BoardHarness,
+  InlayHarness,
+  OutlineHarness,
+} from '@inlay-ts/test-support'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
 
 /** The room loads its engine after the route. */
@@ -51,7 +56,7 @@ module('Acceptance | embed', function (hooks) {
     await a11yAudit()
   })
 
-  test('guide/#demo=showcase shows a meeting in progress: Ben presents the plan to Ana', async function () {
+  test('guide/#demo=showcase shows a meeting in progress: Ana presents the plan, and a card that she moves stays', async function () {
     this.owner.lookup('service:demo-location').setHash('#demo=showcase')
     await visit('/')
     const panes = InlayHarness.at(ember(), testId('demo-panes'))
@@ -62,6 +67,14 @@ module('Acceptance | embed', function (hooks) {
     const call = InlayHarness.at(ember(), testId('inlay-meeting-call'), ANA)
     await call.self.waitFor('visible', { timeout: TIMEOUT })
     await InlayHarness.at(ember(), testId('inlay-meeting-prejoin'), ANA).should.be.absent()
+
+    // The frame shows the window of Ana only, so the visitor is Ana.
+    const board = BoardHarness.at(ember(), role('region', { name: 'The plan of Ana' }))
+    await board.lane('Next').waitForCard('Book the venue', TIMEOUT)
+    await board.drag('Book the venue', 'Done', 0)
+    await board.lane('Done').cards.should.deep.equal(['Book the venue', 'Choose the date'])
+    const other = BoardHarness.at(ember(), role('region', { name: 'The plan of Ben' }))
+    await other.lane('Done').cards.should.deep.equal(['Book the venue', 'Choose the date'])
   })
 
   test('a demo that does not exist goes to the introduction', async function () {
