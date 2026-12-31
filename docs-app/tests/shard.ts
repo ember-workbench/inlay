@@ -6,11 +6,27 @@ export interface TestInfo {
   module: string
 }
 
+/** A module of QUnit with its tests. */
+export interface Module {
+  name: string
+  tests: readonly { name: string; testId: string }[]
+}
+
 declare global {
-  // The types of QUnit do not have this option yet.
+  // The types of QUnit do not have these two fields.
   interface Config {
     testFilter?: (test: TestInfo) => boolean
+    modules: readonly Module[]
   }
+}
+
+/** The tests of `modules` that are not in `asked`. A test that loads before the filter runs in each shard. */
+export function missed(modules: readonly Module[], asked: ReadonlySet<string>): string[] {
+  return modules.flatMap(module =>
+    module.tests
+      .filter(({ testId }) => !asked.has(testId))
+      .map(({ name }) => `${module.name}: ${name}`),
+  )
 }
 
 /** A number from the text of a name. The same name gives the same number in each browser. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { inShard, shards } from '../docs-app/tests/shard.ts'
+import { inShard, missed, shards } from '../docs-app/tests/shard.ts'
 import { PARTS, STEPS, stepsFrom, stepsOf } from './gate.mjs'
 
 test('the gate runs each check of CI, format first, then the site build and the e2e tests on it', () => {
@@ -114,6 +114,22 @@ test('each guide test is in exactly one shard, in each order of the modules', ()
   for (const one of [...turned, ...tests]) assert.equal(other(one), before.get(one.testId))
   for (const wrong of ['', '0/3', '4/3', '1', 'x/3', '1/3/2'])
     assert.throws(() => inShard(wrong), /is not a part/, wrong)
+})
+
+test('a guide test that loads before the shard filter is an error', () => {
+  const modules = [
+    {
+      name: 'a',
+      tests: [
+        { name: 'one', testId: '1' },
+        { name: 'two', testId: '2' },
+      ],
+    },
+  ]
+  assert.deepEqual(missed(modules, new Set(['1', '2'])), [])
+  assert.deepEqual(missed(modules, new Set(['1'])), ['a: two'])
+  const page = readFileSync(new URL('../docs-app/tests/index.html', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /eager/)
 })
 
 test('stepsFrom starts at a step, and refuses a step that does not exist', () => {
