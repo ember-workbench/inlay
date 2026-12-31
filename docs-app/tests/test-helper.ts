@@ -32,8 +32,12 @@ export function start() {
   setupEmberOnerrorValidation()
   if (shard !== null) {
     const wrong = missed(QUnit.config.modules, asked)
-    if (wrong.length > 0)
-      QUnit.onUncaughtException(new Error(`${wrong.length} tests are in no shard: ${wrong[0]}`))
+    // A failed test, because testem does not report a global error of QUnit.
+    if (wrong.length > 0) {
+      QUnit.config.testFilter = null
+      QUnit.module('the shards of the guide tests')
+      QUnit.test('each test is in one shard', assert => assert.deepEqual(wrong, []))
+    }
   }
   qunitStart()
 }

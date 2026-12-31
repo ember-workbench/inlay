@@ -15,7 +15,7 @@ export interface Module {
 declare global {
   // The types of QUnit do not have these two fields.
   interface Config {
-    testFilter?: (test: TestInfo) => boolean
+    testFilter: ((test: TestInfo) => boolean) | null
     modules: readonly Module[]
   }
 }
