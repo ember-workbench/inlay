@@ -99,6 +99,16 @@ describe('Codes', () => {
     assert.equal(await new Rooms(db, time.now).allow(ROOM), false)
   })
 
+  it('the purge deletes the code of a room that is gone, and no other code', async () => {
+    const gone = await codes.create(CARD)
+    const stays = await codes.create({ ...CARD, room: 'a-different-room' })
+    assert.ok(gone.ok && stays.ok)
+    await db.query('delete from inlay_relay_rooms where room = $1', [ROOM])
+    await codes.purge()
+    assert.equal(await codes.find(gone.code), undefined)
+    assert.equal((await codes.find(stays.code))?.room, 'a-different-room')
+  })
+
   it('makes the row of the room when the code comes before the first join', async () => {
     await codes.create(CARD)
     assert.equal(await rooms.allow(ROOM), true)

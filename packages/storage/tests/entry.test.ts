@@ -11,9 +11,11 @@ function setup() {
   return { target, time, storage: createStorage(target, { clock: time.clock }) }
 }
 
-function board() {
+/** A board with the cards `ids`. */
+function board(...ids: string[]) {
   const handle = memoryHandle()
-  createDoc(handle, 'board')
+  const cards = createDoc(handle, 'board')
+  for (const id of ids) cards.set(id, { id, rank: 'V' })
   return handle
 }
 
@@ -178,12 +180,12 @@ describe('the order of a list', () => {
 describe('a load at a time', () => {
   it('takes the version at that time', async () => {
     const { storage, time } = setup()
-    await storage.save('acme', board(), { id: 'plan' })
+    await storage.save('acme', board('old'), { id: 'plan' })
     time.now = 2_000
-    await storage.save('acme', board(), { id: 'plan' })
+    await storage.save('acme', board('new'), { id: 'plan' })
     const copy = memoryHandle()
     await storage.load('acme', 'plan', copy, 1_000)
-    expect(openDoc(copy, 'board').entries()).toEqual([])
+    expect([...openDoc(copy, 'board').entries()].map(([id]) => id)).toEqual(['old'])
   })
 })
 

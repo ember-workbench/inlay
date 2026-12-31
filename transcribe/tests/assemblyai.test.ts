@@ -9,7 +9,7 @@ import { assemblyLive } from '../src/assemblyai.ts'
 async function fakeService() {
   const server = new WebSocketServer({ port: 0 })
   await once(server, 'listening')
-  const seen = { key: '', model: '', bytes: 0, terminated: false }
+  const seen = { key: '', model: '', audio: Buffer.alloc(0), terminated: false }
   server.on('connection', (socket, request) => {
     seen.key = String(request.headers.authorization)
     seen.model = new URL(request.url!, 'http://x').searchParams.get('speech_model') ?? ''
@@ -18,7 +18,7 @@ async function fakeService() {
         seen.terminated = String(data).includes('Terminate')
         return
       }
-      seen.bytes += (data as Buffer).length
+      seen.audio = Buffer.concat([seen.audio, data as Buffer])
       socket.send(JSON.stringify({ type: 'Turn', transcript: 'It is', end_of_turn: false }))
       socket.send(JSON.stringify({ type: 'Turn', transcript: 'It is Monday.', end_of_turn: true }))
     })
@@ -41,7 +41,9 @@ test('sends the audio as PCM with the key, and gives the words and the end of th
       () => said.push(['failed', false]),
     )
     // Audio before the session opens is kept, and sent when it opens.
-    live.push(new Float32Array(1600).fill(0.5))
+    const audio = new Float32Array(1600).fill(0.5)
+    audio.set([0, 1, -1, 2])
+    live.push(audio)
     await until(() => said.length === 2)
     assert.deepEqual(said, [
       ['It is', false],
@@ -49,7 +51,10 @@ test('sends the audio as PCM with the key, and gives the words and the end of th
     ])
     assert.equal(seen.key, 'secret')
     assert.equal(seen.model, 'assemblyai-stt-3-7-realtime-agent')
-    assert.equal(seen.bytes, 3200)
+    assert.equal(seen.audio.length, 3200)
+    // 16-bit samples, the low byte first. A sample past 1 stays at the edge.
+    const samples = [0, 1, 2, 3, 4, 1599].map(at => seen.audio.readInt16LE(at * 2))
+    assert.deepEqual(samples, [0, 32_767, -32_767, 32_767, 16_384, 16_384])
     live.end()
     await until(() => seen.terminated)
     assert.equal(seen.terminated, true)

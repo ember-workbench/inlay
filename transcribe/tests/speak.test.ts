@@ -164,12 +164,16 @@ test('renders the short words of the page when it starts', async () => {
 })
 
 test('a request that ends before its body does not reach the voice', async () => {
+  const said: string[] = []
   const server = createTranscribeServer({
     decode: () => ({ write: () => undefined, end: () => undefined }),
     recognizer: () => () => Promise.resolve(''),
     speaker: {
       voices: ['af_heart'],
-      speak: () => Promise.resolve({ samples: new Float32Array(1), rate: 24_000 }),
+      speak: text => {
+        said.push(text)
+        return Promise.resolve({ samples: new Float32Array(1), rate: 24_000 })
+      },
     },
   })
   const rejected: unknown[] = []
@@ -191,6 +195,7 @@ test('a request that ends before its body does not reach the voice', async () =>
     await ended
     await new Promise(resolve => setTimeout(resolve, 20))
     assert.deepEqual(rejected, [])
+    assert.deepEqual(said, [])
     assert.equal((await fetch(`http://localhost:${port}/health`)).status, 200)
   } finally {
     process.off('unhandledRejection', reject)
