@@ -19,6 +19,8 @@ export const STEPS = [
   ['lint', 'pnpm lint'],
   ['typecheck', 'pnpm typecheck'],
   ['unit', 'pnpm test'],
+  // The relay, the transcript server and the setup agent of the meetings (`node --test`).
+  ['servers', 'pnpm test:servers'],
   ['ember', 'pnpm test:ember'],
   // The app of the guide tests. The `meet` step uses it too.
   ['guide-app', 'pnpm guide:app'],

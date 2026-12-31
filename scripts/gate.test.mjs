@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { inShard, missed, shards } from '../docs-app/tests/shard.ts'
 import { PARTS, STEPS, stepsFrom, stepsOf } from './gate.mjs'
@@ -13,6 +13,7 @@ test('the gate runs each check of CI, format first, then the site build and the 
       'lint',
       'typecheck',
       'unit',
+      'servers',
       'ember',
       'guide-app',
       'guide',
@@ -138,4 +139,20 @@ test('stepsFrom starts at a step, and refuses a step that does not exist', () =>
     ['guide', 'meet', 'conformance', 'site', 'e2e'],
   )
   assert.throws(() => stepsFrom('nope'), /no step nope/)
+})
+
+test('the servers step runs the tests of each server of the workspace', () => {
+  const root = new URL('../', import.meta.url)
+  const read = path => JSON.parse(readFileSync(new URL(path, root), 'utf8')).scripts
+  // A server is a folder of the root with a Dockerfile and tests.
+  const servers = readdirSync(root).filter(
+    name =>
+      existsSync(new URL(`${name}/Dockerfile`, root)) && existsSync(new URL(`${name}/tests`, root)),
+  )
+  assert.deepEqual(servers, ['meet-agent', 'relay', 'transcribe'])
+  const command = read('package.json')['test:servers']
+  for (const name of servers) {
+    assert.ok(command.includes(`--filter ./${name} `), name)
+    assert.match(read(`${name}/package.json`).test, /^node --test .*"tests\/\*\.test\.ts"$/, name)
+  }
 })

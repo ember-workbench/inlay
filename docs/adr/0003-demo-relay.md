@@ -104,8 +104,10 @@ bus (Lumberyard ADR-0007).
   room only when the room has no documents. Before, an archive that failed until the row went left
   documents that no purge found, and a client could open the room again.
 - **Tests.** The tests use PGlite for Postgres, and a real HTTP server on a free port. They run
-  with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
-  gate script is a shared file. `pnpm gate` type-checks the relay.
+  with `node --test` (`pnpm --filter inlay-relay test`). They were not in `pnpm gate`, because the
+  gate script is a shared file. `pnpm gate` type-checked the relay only. Since 2026-12-31 the step
+  `servers` of the gate runs them (the owner asked for it), with the tests of `transcribe` and
+  `meet-agent`.
 
 ## Railway (added on 2026-12-15, the owner asked for it)
 

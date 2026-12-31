@@ -39,9 +39,9 @@ test('a name with one private address is refused', async () => {
 
 /** A local site. `brand.test` and `inside.test` resolve to it; only `inside.test` is blocked. */
 async function localSite() {
-  const hosts: string[] = []
+  const asked: string[] = []
   const site = createServer((req, res) => {
-    hosts.push(req.headers.host ?? '')
+    asked.push(`${req.headers.host?.split(':')[0]}${req.url}`)
     if (req.headers.host?.startsWith('inside.test')) return res.writeHead(200).end('secret')
     if (req.url === '/away')
       return res.writeHead(302, { location: `http://inside.test:${port}/` }).end()
@@ -53,7 +53,9 @@ header { height: 80px; background: #1e40af; color: #ffffff }
 a.button { display: inline-block; padding: 12px; background: #f97316; color: #ffffff }</style>
 </head><body><header>Brand</header><a class="button" href="#">Start</a></body></html>`)
   })
-  site.listen(0, '127.0.0.1')
+  // Also on 127.0.0.2, the address of `inside.test`: a browser that gets past the guard gets the
+  // secret, and not a closed port.
+  site.listen(0, '0.0.0.0')
   await once(site, 'listening')
   const { port } = site.address() as AddressInfo
   const resolve = async (host: string) =>
@@ -62,7 +64,7 @@ a.button { display: inline-block; padding: 12px; background: #f97316; color: #ff
   const insideResolve = async (host: string) =>
     host === 'inside.test' ? ['127.0.0.2'] : resolve(host)
   const blocked = (address: string) => address !== '127.0.0.1'
-  return { site, port, resolve: insideResolve, blocked, hosts }
+  return { site, port, resolve: insideResolve, blocked, asked }
 }
 
 test('the guard proxy forwards to a public address and refuses a blocked one', async () => {
@@ -97,15 +99,18 @@ test('the guard proxy forwards to a public address and refuses a blocked one', a
   }
 })
 
-const CHROMIUM = process.env['MEET_AGENT_CHROMIUM'] ?? '/opt/pw-browsers/chromium'
+// The browser, as the other tests of the repo choose it: CHROME_BIN names a Chrome or a Chromium.
+// Without it, the Google Chrome of the machine.
+const chrome = process.env['CHROME_BIN']
+const CHROME = chrome ? { executablePath: chrome } : { channel: 'chrome' }
 
 test('the inspector reads the colours of a site, and a redirect cannot reach a blocked address', async () => {
-  const { site, port, resolve, blocked, hosts } = await localSite()
+  const { site, port, resolve, blocked, asked } = await localSite()
   const inspector = browserInspector({
     resolve,
     blocked,
     ports: [port],
-    launch: args => chromium.launch({ executablePath: CHROMIUM, args }),
+    launch: args => chromium.launch({ ...CHROME, args }),
   })
   const signal = new AbortController().signal
   try {
@@ -124,9 +129,11 @@ test('the inspector reads the colours of a site, and a redirect cannot reach a b
     await inspector
       .inspect(new URL(`http://brand.test:${port}/away`), signal)
       .catch(() => undefined)
-    assert.equal(
-      hosts.some(host => host.startsWith('inside.test')),
-      false,
+    // The browser got the redirect, and the site of the blocked address got no request.
+    assert.ok(asked.includes('brand.test/away'))
+    assert.deepEqual(
+      asked.filter(address => address.startsWith('inside.test')),
+      [],
     )
   } finally {
     site.close()
@@ -162,7 +169,7 @@ test('the calls of a page, of its frames and of its popups send nothing past the
     resolve: async () => ['127.0.0.1'],
     blocked: () => false,
     ports: [port],
-    launch: args => chromium.launch({ executablePath: CHROMIUM, args }),
+    launch: args => chromium.launch({ ...CHROME, args }),
   })
   try {
     const url = new URL(`http://brand.test:${port}/`)

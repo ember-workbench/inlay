@@ -45,7 +45,9 @@ describe('the relay of the settings', () => {
     assert.equal(response.status, 500)
     assert.equal(written.mock.callCount(), 1)
     const line = inspect(written.mock.calls[0]?.arguments[0], { depth: null })
-    assert.match(line, /^TypeError: fetch failed\n +at /)
+    // Node 24.24 gives an error of `fetch` no frames, and then the name is in brackets. log.test.ts
+    // checks the frames.
+    assert.match(line, /^(TypeError: fetch failed\n +at |\[TypeError: fetch failed\] \{)/)
     assert.match(line, /\[cause\]: SocketError: other side closed\n +at [^]*code: 'UND_ERR_SOCKET'/)
   })
 })

@@ -115,6 +115,16 @@ describe('share codes on the relay', () => {
     assert.equal((await send('GET', '/api/codes/abc-defg-hjk', { Origin: MEET })).status, 404)
   })
 
+  it('gives the room of a code only to a page on the list', async () => {
+    const { code } = JSON.parse((await post(CARD)).body.toString()) as { code: string }
+    const others: Record<string, string>[] = [{ Origin: 'https://evil.example' }, {}]
+    for (const headers of others) {
+      const refused = await send('GET', `/api/codes/${code}`, headers)
+      assert.equal(refused.status, 403)
+      assert.equal(refused.body.toString(), '')
+    }
+  })
+
   it('serves the card picture', async () => {
     const { code } = JSON.parse((await post(CARD)).body.toString()) as { code: string }
     const image = await send('GET', `/og/${code}.png`)

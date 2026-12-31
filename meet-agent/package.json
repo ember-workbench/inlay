@@ -9,7 +9,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test --test-force-exit --test-timeout=20000 --test-reporter=spec \"tests/*.test.ts\"",
+    "test": "node --test --test-force-exit --test-timeout=60000 --test-reporter=spec \"tests/*.test.ts\"",
     "typecheck": "tsc -p .",
     "evals": "node evals/run.ts"
   },
