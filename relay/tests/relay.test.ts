@@ -158,6 +158,20 @@ describe('the relay', { timeout: 20000 }, () => {
     assert.equal((await get('/api/cron/purge', { Authorization: wrong })).status, 401)
   })
 
+  it('answers 401 to each purge when the relay has no cron secret', async () => {
+    const db = await database()
+    const open = await createRelay({ db, listener: db })
+    try {
+      await new Promise<void>(done => open.http.listen(0, '127.0.0.1', done))
+      const url = `http://127.0.0.1:${(open.http.address() as AddressInfo).port}/api/cron/purge`
+      assert.equal((await fetch(url)).status, 401)
+      for (const Authorization of ['Bearer', 'Bearer undefined'])
+        assert.equal((await fetch(url, { headers: { Authorization } })).status, 401, Authorization)
+    } finally {
+      await open.close()
+    }
+  })
+
   it('answers 500 when the purge fails, and purges the codes after the rooms', async () => {
     const db = await database()
     const errors: unknown[] = []
@@ -311,6 +325,22 @@ describe('the relay', { timeout: 20000 }, () => {
     assert.equal((await ana.next())['code'], 'forbidden')
     ana.send({ type: 'join', id: 'j2', room })
     assert.equal((await ana.next())['code'], 'forbidden')
+    ana.socket.close()
+  })
+
+  it('gives no content of a document after 24 hours, also on an open connection', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:old-content'
+    ana.send({ type: 'join', id: 'j1', room })
+    assert.equal((await ana.next())['type'], 'ack')
+    ana.send({ type: 'doc-update', room, doc: 'poll-yjs', update: 'AAAA' })
+    const sync = async () => {
+      ana.send({ type: 'doc-sync', room, doc: 'poll-yjs', step: 1, stateVector: '' })
+      return (await ana.next())['update']
+    }
+    assert.equal(await sync(), 'AAAA')
+    time.advance(24 * HOUR)
+    assert.equal(await sync(), '')
     ana.socket.close()
   })
 
