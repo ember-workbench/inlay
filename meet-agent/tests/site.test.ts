@@ -97,7 +97,10 @@ test('the guard proxy forwards to a public address and refuses a blocked one', a
   }
 })
 
-const CHROMIUM = process.env['MEET_AGENT_CHROMIUM'] ?? '/opt/pw-browsers/chromium'
+// The browser, as the other tests of the repo choose it: CHROME_BIN names a Chrome or a Chromium.
+// Without it, the Google Chrome of the machine.
+const chrome = process.env['CHROME_BIN']
+const CHROME = chrome ? { executablePath: chrome } : { channel: 'chrome' }
 
 test('the inspector reads the colours of a site, and a redirect cannot reach a blocked address', async () => {
   const { site, port, resolve, blocked, hosts } = await localSite()
@@ -105,7 +108,7 @@ test('the inspector reads the colours of a site, and a redirect cannot reach a b
     resolve,
     blocked,
     ports: [port],
-    launch: args => chromium.launch({ executablePath: CHROMIUM, args }),
+    launch: args => chromium.launch({ ...CHROME, args }),
   })
   const signal = new AbortController().signal
   try {
@@ -162,7 +165,7 @@ test('the calls of a page, of its frames and of its popups send nothing past the
     resolve: async () => ['127.0.0.1'],
     blocked: () => false,
     ports: [port],
-    launch: args => chromium.launch({ executablePath: CHROMIUM, args }),
+    launch: args => chromium.launch({ ...CHROME, args }),
   })
   try {
     const url = new URL(`http://brand.test:${port}/`)

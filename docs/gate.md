@@ -31,6 +31,7 @@ shows a summary with `pass` or `FAIL` for each step.
 | `lint`        | `pnpm lint`         | ESLint.                                                                          |
 | `typecheck`   | `pnpm typecheck`    | `tsc --build`, the tools project, and `ember-tsc` in each app and addon.         |
 | `unit`        | `pnpm test`         | Vitest (`packages/*/tests`), the script tests and the CLI tests (`node --test`). |
+| `servers`     | `pnpm test:servers` | The tests of `relay`, `transcribe` and `meet-agent` (`node --test`).             |
 | `ember`       | `pnpm test:ember`   | The render tests and the story tests of `test-app`, in Chrome.                   |
 | `guide`       | `pnpm test:guide`   | The guide tests of `docs-app`, in Chrome.                                        |
 | `meet`        | `pnpm test:meet`    | The Playwright tests of the meet page and of the demos (`docs-app/e2e`).         |
@@ -73,6 +74,21 @@ pnpm --filter docs-app test:e2e
 
 A second checkout on the same machine sets its own ports: `MEET_APP_PORT`, `MEET_RELAY_PORT` and
 `MEET_TRANSCRIBE_PORT`.
+
+## The tests of the servers
+
+The `servers` step runs the tests of the relay, of the transcript server and of the setup agent. They
+guard the rooms, the archives and the voice of a meeting. They use a database in memory (PGlite) and
+fake models, so they need no network. The relay imports `@inlay-ts/storage` from its build, so run
+`pnpm build` before you run only this step:
+
+```bash
+pnpm build
+pnpm test:servers
+```
+
+Two tests of `meet-agent` load a page in a real browser. They take the browser as the other tests do:
+`CHROME_BIN`, or the Google Chrome of the machine.
 
 ## The pictures of the end-to-end tests
 

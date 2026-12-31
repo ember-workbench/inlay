@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run && node --test scripts/*.test.mjs packages/cli/tests/*.test.mjs",
+    "test:servers": "pnpm --fail-if-no-match --workspace-concurrency=1 --filter ./relay --filter ./transcribe --filter ./meet-agent run test",
     "test:ember": "pnpm --filter test-app test",
     "test:guide": "pnpm --filter docs-app test",
     "test:meet": "pnpm --filter docs-app test:meet",
