@@ -184,12 +184,15 @@ class Presented extends Component<{ Args: { handle: DocHandle; name: string } }>
   </template>
 }
 
-/** The sample, with Ben as the presenter of the plan. */
+/**
+ * The sample, with Ana as the presenter of the plan. The landing page shows the window of Ana
+ * only, and only the presenter can move a card.
+ */
 function seedShowcase(handle: DocHandle): void {
   seedMeeting(handle)
   openDoc(handle, 'meeting').present({
-    user: userOf('Ben'),
-    name: 'Ben',
+    user: userOf('Ana'),
+    name: 'Ana',
     document: 'plan',
     at: Date.now(),
   })
@@ -197,7 +200,7 @@ function seedShowcase(handle: DocHandle): void {
 
 /**
  * A meeting in progress, for the top of the landing page (`guide/#demo=showcase`): the two people
- * are in the call with test patterns, so the page asks for no camera, and Ben presents the plan.
+ * are in the call with test patterns, so the page asks for no camera, and Ana presents the plan.
  */
 export const ShowcaseMeetingDemo = <template>
   <DemoRoom @kind='meeting' @seed={{seedShowcase}} as |handle name place|>
