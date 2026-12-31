@@ -2,8 +2,8 @@
 // Chromium with the fake camera of the browser, and a relay in memory, so two browsers are in one
 // real call. The Ember tests (`pnpm test`) do not start a real call.
 //
-// The gate runs them as `pnpm test:meet` (`MEET_GATE=1`). Then the page is the app that the `guide`
-// step of the gate built (`dist/`), and `transcript-engines.spec.ts` does not run: it needs a real
+// The gate runs them as `pnpm test:meet` (`MEET_GATE=1`). Then the page is the app that the
+// `guide-app` step of the gate built (`dist/`), and `transcript-engines.spec.ts` does not run: it needs a real
 // speech model from the network.
 import { existsSync } from 'node:fs'
 import { defineConfig } from '@playwright/test'
@@ -22,7 +22,7 @@ const gate = Boolean(process.env['MEET_GATE'])
 // Playwright runs from this folder (`pnpm --filter docs-app`), and so do its servers.
 if (gate && !existsSync('dist/index.html'))
   throw new Error(
-    'test:meet: docs-app/dist is not there. Run `pnpm test:guide` first: it builds it.',
+    'test:meet: docs-app/dist is not there. Run `pnpm test:guide:app` first: it builds it.',
   )
 
 export default defineConfig({

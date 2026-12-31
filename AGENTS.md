@@ -21,7 +21,7 @@ volta run --node 24.11.1 pnpm gate
 unit tests, Ember tests (headless Chrome), guide tests, the tests of the meet page (`docs-app/e2e`,
 Playwright, two people in a real call), conformance, the site build (the guide, the stories and the
 site, as `pages.yml` builds them) and the end-to-end tests on that site (`e2e/`, Playwright). CI runs `pnpm gate` and nothing
-else. [docs/gate.md](docs/gate.md) has the details.
+else, as parts in jobs at the same time. [docs/gate.md](docs/gate.md) has the details.
 
 ## Shared files: do not edit them
 

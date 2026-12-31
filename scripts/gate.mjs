@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-// `pnpm gate`: every check that CI runs, in the order that CI runs them. CI (ci.yml) runs this
-// script and nothing else, so the local gate and CI are the same. docs/gate.md explains it.
+// `pnpm gate`: every check that CI runs. CI (ci.yml) runs this script and nothing else, so the
+// local gate and CI are the same. CI runs the parts of the gate at the same time, one in each job.
+// docs/gate.md explains it.
 //
 //   volta run --node 24.11.1 pnpm gate      # all the steps
 //   pnpm gate --from lint                   # from one step to the end
+//   pnpm gate --part 'meet 1/3'             # one part, as a job of CI runs it
 //
 // Each step must pass. The script stops at the first step that fails and prints a summary.
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 
 export const STEPS = [
   ['format', 'pnpm format:check'],
@@ -17,8 +20,10 @@ export const STEPS = [
   ['typecheck', 'pnpm typecheck'],
   ['unit', 'pnpm test'],
   ['ember', 'pnpm test:ember'],
-  ['guide', 'pnpm test:guide'],
-  // The Playwright tests of the meet page run on the app that the `guide` step builds (docs-app/e2e).
+  // The app of the guide tests. The `meet` step uses it too.
+  ['guide-app', 'pnpm test:guide:app'],
+  ['guide', 'pnpm test:guide:run'],
+  // The Playwright tests of the meet page run on the app of the `guide-app` step (docs-app/e2e).
   ['meet', 'pnpm test:meet'],
   ['conformance', 'pnpm conformance'],
   ['site', 'pnpm site:gate'],
@@ -35,6 +40,63 @@ export function stepsFrom(from) {
   return STEPS.slice(index)
 }
 
+/**
+ * The slow steps. In CI, each one has its own jobs: `shards` jobs, with a part of the tests in each.
+ * `needs` are the steps that make its files. `shard` gives the command of one part.
+ */
+const SLOW = [
+  { step: 'ember', needs: ['build'], shards: 1 },
+  {
+    step: 'guide',
+    needs: ['build', 'guide-app'],
+    shards: 3,
+    shard: (command, part) => `GUIDE_SHARD=${part} ${command}`,
+  },
+  {
+    step: 'meet',
+    needs: ['build', 'guide-app'],
+    shards: 3,
+    shard: (command, part) => `${command} --shard=${part}`,
+  },
+  {
+    step: 'e2e',
+    needs: ['build', 'site'],
+    shards: 3,
+    shard: (command, part) => `${command} --shard=${part}`,
+  },
+]
+
+/** The steps of the slow parts of CI only. All the other steps are in the part `checks`. */
+const ONLY_SLOW = new Set(SLOW.flatMap(({ step, needs }) => [step, ...needs]))
+ONLY_SLOW.delete('build')
+
+/**
+ * The parts of the gate, by name: the steps of each job of CI. A new step goes into `checks` by
+ * itself, so no step can be outside CI.
+ */
+export const PARTS = new Map([
+  ['checks', STEPS.filter(([name]) => !ONLY_SLOW.has(name))],
+  ...SLOW.flatMap(({ step, needs, shards, shard }) =>
+    Array.from({ length: shards }, (_, index) => {
+      const part = `${index + 1}/${shards}`
+      const steps = STEPS.filter(([name]) => name === step || needs.includes(name))
+      if (shards === 1) return [step, steps]
+      return [
+        `${step} ${part}`,
+        steps.map(([name, command]) => [name, name === step ? shard(command, part) : command]),
+      ]
+    }),
+  ),
+])
+
+/** The steps of the part `name`. */
+export function stepsOf(name) {
+  const steps = PARTS.get(name)
+  if (!steps)
+    throw new Error(`gate: no part ${name}; the parts are ${[...PARTS.keys()].join(', ')}`)
+  return steps
+}
+
 /** ESLint and the Ember builds need Node 24 (AGENTS.md). */
 export const NODE_MAJOR = 24
 
@@ -46,8 +108,8 @@ function main() {
     )
     process.exit(1)
   }
-  const fromArg = process.argv.indexOf('--from')
-  const steps = stepsFrom(fromArg === -1 ? undefined : process.argv[fromArg + 1])
+  const { values } = parseArgs({ options: { from: { type: 'string' }, part: { type: 'string' } } })
+  const steps = values.part === undefined ? stepsFrom(values.from) : stepsOf(values.part)
   const results = []
   for (const [name, command] of steps) {
     console.log(`\n== gate: ${name} (${command})`)
