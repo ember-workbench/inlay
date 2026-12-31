@@ -22,7 +22,7 @@ const gate = Boolean(process.env['MEET_GATE'])
 // Playwright runs from this folder (`pnpm --filter docs-app`), and so do its servers.
 if (gate && !existsSync('dist/index.html'))
   throw new Error(
-    'test:meet: docs-app/dist is not there. Run `pnpm test:guide:app` first: it builds it.',
+    'test:meet: docs-app/dist is not there. Run `pnpm guide:app` first: it builds it.',
   )
 
 export default defineConfig({

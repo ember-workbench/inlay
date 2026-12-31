@@ -21,8 +21,8 @@ export const STEPS = [
   ['unit', 'pnpm test'],
   ['ember', 'pnpm test:ember'],
   // The app of the guide tests. The `meet` step uses it too.
-  ['guide-app', 'pnpm test:guide:app'],
-  ['guide', 'pnpm test:guide:run'],
+  ['guide-app', 'pnpm guide:app'],
+  ['guide', 'pnpm guide:tests'],
   // The Playwright tests of the meet page run on the app of the `guide-app` step (docs-app/e2e).
   ['meet', 'pnpm test:meet'],
   ['conformance', 'pnpm conformance'],

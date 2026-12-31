@@ -26,20 +26,20 @@ time: see [The parts of CI](#the-parts-of-ci).
 The gate runs the steps in this order and stops at the first step that fails. At the end, it
 shows a summary with `pass` or `FAIL` for each step.
 
-| Step          | Command               | What it checks                                                                   |
-| ------------- | --------------------- | -------------------------------------------------------------------------------- |
-| `format`      | `pnpm format:check`   | Prettier.                                                                        |
-| `build`       | `pnpm build`          | `tsc --build` writes all declarations. Then each package builds.                 |
-| `lint`        | `pnpm lint`           | ESLint.                                                                          |
-| `typecheck`   | `pnpm typecheck`      | `tsc --build`, the tools project, and `ember-tsc` in each app and addon.         |
-| `unit`        | `pnpm test`           | Vitest (`packages/*/tests`), the script tests and the CLI tests (`node --test`). |
-| `ember`       | `pnpm test:ember`     | The render tests and the story tests of `test-app`, in Chrome.                   |
-| `guide-app`   | `pnpm test:guide:app` | The build of `docs-app` that the next two steps use.                             |
-| `guide`       | `pnpm test:guide:run` | The guide tests of `docs-app`, in Chrome.                                        |
-| `meet`        | `pnpm test:meet`      | The Playwright tests of the meet page and of the demos (`docs-app/e2e`).         |
-| `conformance` | `pnpm conformance`    | The record convergence suite (`packages/conformance/suite`), from I3.            |
-| `site`        | `pnpm site:gate`      | The guide, the stories and the site, as `pages.yml` builds.                      |
-| `e2e`         | `pnpm test:e2e`       | The Playwright tests of `e2e/`, on the site that the `site` step built.          |
+| Step          | Command             | What it checks                                                                   |
+| ------------- | ------------------- | -------------------------------------------------------------------------------- |
+| `format`      | `pnpm format:check` | Prettier.                                                                        |
+| `build`       | `pnpm build`        | `tsc --build` writes all declarations. Then each package builds.                 |
+| `lint`        | `pnpm lint`         | ESLint.                                                                          |
+| `typecheck`   | `pnpm typecheck`    | `tsc --build`, the tools project, and `ember-tsc` in each app and addon.         |
+| `unit`        | `pnpm test`         | Vitest (`packages/*/tests`), the script tests and the CLI tests (`node --test`). |
+| `ember`       | `pnpm test:ember`   | The render tests and the story tests of `test-app`, in Chrome.                   |
+| `guide-app`   | `pnpm guide:app`    | The build of `docs-app` that the next two steps use.                             |
+| `guide`       | `pnpm guide:tests`  | The guide tests of `docs-app`, in Chrome.                                        |
+| `meet`        | `pnpm test:meet`    | The Playwright tests of the meet page and of the demos (`docs-app/e2e`).         |
+| `conformance` | `pnpm conformance`  | The record convergence suite (`packages/conformance/suite`), from I3.            |
+| `site`        | `pnpm site:gate`    | The guide, the stories and the site, as `pages.yml` builds.                      |
+| `e2e`         | `pnpm test:e2e`     | The Playwright tests of `e2e/`, on the site that the `site` step built.          |
 
 To run the gate from one step to the end, use `--from`:
 
@@ -77,7 +77,7 @@ that the `guide-app` step built in `docs-app/dist`. When you change the app and 
 build first:
 
 ```bash
-pnpm test:guide:app
+pnpm guide:app
 pnpm test:meet
 ```
 
