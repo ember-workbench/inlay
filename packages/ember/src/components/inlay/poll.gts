@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
@@ -490,236 +491,291 @@ export default class Poll extends Component<PollSignature> {
     >
       {{#if this.isForm}}
         {{#if this.draft.isAsking}}
-          <div
-            class='inlay-poll-ask'
-            role='alertdialog'
-            aria-labelledby='{{this.id}}-ask'
-            aria-describedby='{{this.id}}-ask-text'
-          >
-            <p class='inlay-poll-ask-title' id='{{this.id}}-ask'>Edit a poll that has votes?</p>
-            <p id='{{this.id}}-ask-text'>{{this.askText}}</p>
-            <div class='inlay-poll-actions'>
-              <Button class='inlay-poll-warn' {{on 'click' this.deleteVotes}}>Delete the votes and
-                edit</Button>
-              {{#unless this.draft.isInterrupted}}
-                <Button @variant='outline' {{on 'click' this.relabel}}>Edit the labels only</Button>
-              {{/unless}}
-              <Button @variant='ghost' {{attach focus}} {{on 'click' this.cancel}}>Cancel</Button>
-            </div>
-          </div>
+          <PollAsk @poll={{this}} />
         {{else}}
-          <form
-            class='inlay-poll-form'
-            aria-label={{if this.draft.isWriting 'Write the poll' 'Edit the labels'}}
-            novalidate
-            {{attach focusFirst}}
-            {{on 'submit' (if this.draft.isWriting this.start this.saveLabels)}}
-          >
-            <p class='inlay-poll-pill' data-quiet data-test-inlay-poll-note>
-              {{if this.draft.isWriting this.draftNote 'Labels only · the votes stay'}}
-            </p>
-            {{#if this.draft.isWriting}}
-              <div class='inlay-poll-field'>
-                <Label for='{{this.id}}-question-input'>Question</Label>
-                <Input
-                  class='inlay-poll-question-input'
-                  id='{{this.id}}-question-input'
-                  placeholder='Ask a question'
-                  autocomplete='off'
-                  @value={{this.draft.question}}
-                  @onValueChange={{this.setQuestion}}
-                />
-              </div>
-            {{else}}
-              <p class='inlay-poll-question'>{{this.poll.question}}</p>
-            {{/if}}
-            <fieldset class='inlay-poll-options'>
-              <legend>Options</legend>
-              {{#each this.draftRows key='id' as |row|}}
-                <div class='inlay-poll-draft-row'>
-                  <span class='inlay-poll-ring' aria-hidden='true'></span>
-                  <Label class='inlay-poll-hidden' for={{row.inputId}}>Option {{row.number}}</Label>
-                  <Input
-                    id={{row.inputId}}
-                    data-test-inlay-poll-draft-option
-                    placeholder={{row.hint}}
-                    autocomplete='off'
-                    @value={{row.label}}
-                    @onValueChange={{fn this.setOption row.id}}
-                  />
-                  {{#if this.hasRowTools}}
-                    <Button
-                      type='button'
-                      class='inlay-poll-remove'
-                      @variant='ghost'
-                      @size='icon'
-                      aria-label='Remove option {{row.number}}'
-                      {{on 'click' (fn this.removeOption row.id)}}
-                    ><Icon @icon={{CROSS}} @size={{18}} /></Button>
-                  {{/if}}
-                </div>
-              {{/each}}
-              {{#if this.hasRowTools}}
-                <Button
-                  type='button'
-                  class='inlay-poll-add'
-                  @variant='outline'
-                  {{on 'click' this.addOption}}
-                >+ Add an option</Button>
-              {{/if}}
-            </fieldset>
-            {{#if this.draft.isWriting}}
-              <div class='inlay-poll-check'>
-                <Checkbox
-                  id='{{this.id}}-hide'
-                  @checked={{this.draft.hideResults}}
-                  @onCheckedChange={{this.setHideResults}}
-                />
-                <Label for='{{this.id}}-hide'>Hide the results until a person votes</Label>
-              </div>
-              {{#if @onAnnounce}}
-                <div class='inlay-poll-check'>
-                  <Checkbox
-                    id='{{this.id}}-announce'
-                    @checked={{this.draft.announce}}
-                    @onCheckedChange={{this.setAnnounce}}
-                  />
-                  <Label for='{{this.id}}-announce'>Post in Chat when it starts</Label>
-                </div>
-              {{/if}}
-            {{/if}}
-            <div class='inlay-poll-actions inlay-poll-foot'>
-              <Button type='submit' class='inlay-poll-main'>
-                {{if this.draft.isWriting 'Start the poll' 'Save the labels'}}
-              </Button>
-              <Button type='button' @variant='ghost' {{on 'click' this.leaveForm}}>
-                {{if this.draft.isWriting 'Discard' 'Cancel'}}
-              </Button>
-              {{#if this.problem}}
-                <p class='inlay-poll-problem' role='alert'>{{this.problem}}</p>
-              {{else if this.hasRowTools}}
-                <p class='inlay-poll-tip'>Type in the last option to add one more. Two options at
-                  least.</p>
-              {{/if}}
-            </div>
-          </form>
+          <PollForm @poll={{this}} />
         {{/if}}
       {{else if this.isEmpty}}
-        <div class='inlay-poll-empty'>
-          <span class='inlay-poll-icon' aria-hidden='true'><Icon
-              @icon={{POLL}}
-              @size={{32}}
-            /></span>
-          <p class='inlay-poll-empty-text'>
-            <strong>Ask the room something</strong>
-            <span>Yes or no, or answers of your own</span>
-          </p>
-          {{#if this.canWrite}}
-            <Button class='inlay-poll-main' {{on 'click' this.write}}>Write a question</Button>
-          {{/if}}
-        </div>
-        {{#if this.emptyNote}}
-          <p
-            class='inlay-poll-tip inlay-poll-empty-note'
-            role='status'
-            data-test-inlay-poll-note
-          >{{this.emptyNote}}</p>
-        {{/if}}
+        <PollEmpty @poll={{this}} />
       {{else}}
-        <div class='inlay-poll-status'>
-          {{#if this.poll.closed}}
-            <span class='inlay-poll-pill' data-quiet><Icon
-                @icon={{LOCK}}
-                @size={{13}}
-                @strokeWidth={{2.4}}
-              />Closed</span>
-          {{/if}}
-          <span class='inlay-poll-turnout' data-test-inlay-poll-turnout>{{this.turnout}}</span>
-          {{#if this.canEdit}}
-            <Button
-              class='inlay-poll-edit'
-              @variant='ghost'
-              data-test-inlay-poll-edit
-              {{on 'click' this.edit}}
-            >Edit</Button>
-          {{/if}}
-        </div>
-        <p
-          class='inlay-poll-question'
-          id='{{this.id}}-question'
-          data-test-inlay-poll-question
-        >{{this.poll.question}}</p>
-        {{#if this.help}}
-          <p class='inlay-poll-help' data-test-inlay-poll-help>{{this.help}}</p>
-        {{/if}}
-        <RadioGroup
-          class='inlay-poll-rows'
-          @value={{this.mine}}
-          @onValueChange={{this.vote}}
-          @disabled={{this.disabled}}
-          aria-labelledby='{{this.id}}-question'
-          {{on 'click' this.takeBack capture=true}}
-          {{on 'keydown' this.keyDown capture=true}}
-          {{on 'keyup' this.keyUp}}
-          {{on 'pointerdown' this.keyUp}}
-          as |group|
-        >
-          {{#each this.rows key='id' as |row|}}
-            <div class='inlay-poll-row' data-mine={{if row.mine 'true'}}>
-              {{#if this.revealed}}
-                <span class='inlay-poll-bar' style={{row.bar}} aria-hidden='true'></span>
-              {{/if}}
-              <group.Item
-                class='inlay-poll-radio'
-                @value={{row.id}}
-                id={{row.inputId}}
-                aria-describedby={{if this.revealed row.votesId}}
-              />
-              <Label
-                class='inlay-poll-label'
-                for={{row.inputId}}
-                data-test-inlay-poll-option
-              >{{row.label}}</Label>
-              {{#if this.revealed}}
-                <span
-                  class='inlay-poll-hidden'
-                  id={{row.votesId}}
-                  data-test-inlay-poll-votes
-                >{{row.votes}}</span>
-                {{#if @showVoters}}
-                  <span class='inlay-poll-faces' aria-hidden='true'>
-                    {{#each row.faces key='key' as |face|}}
-                      <span
-                        class='inlay-poll-face'
-                        style={{face.style}}
-                        data-test-inlay-poll-face
-                      >{{face.initials}}</span>
-                    {{/each}}
-                  </span>
-                {{/if}}
-                <span class='inlay-poll-count' aria-hidden='true'>{{row.count}}</span>
-              {{/if}}
-            </div>
-          {{/each}}
-        </RadioGroup>
-        {{#if this.result}}
-          <p class='inlay-poll-result' role='status' data-test-inlay-poll-result>
-            <Icon @icon={{CHECK}} @size={{18}} @strokeWidth={{2.4}} />{{this.result}}
-          </p>
-        {{/if}}
-        <div class='inlay-poll-foot'>
-          <span class='inlay-poll-tip' data-test-inlay-poll-owner>{{this.owner}}</span>
-          {{#if this.canClose}}
-            <Button @variant='outline' data-test-inlay-poll-toggle {{on 'click' this.toggle}}>
-              {{if this.poll.closed 'Reopen the poll' 'Close the poll'}}
-            </Button>
-          {{/if}}
-        </div>
-        {{#if this.hasHint}}
-          <p class='inlay-poll-tip'>Click an option to vote or change your vote. Click it again to
-            take it back.</p>
-        {{/if}}
+        <PollVote @poll={{this}} />
       {{/if}}
     </section>
   </template>
 }
+
+/** The question before a person edits a poll that has votes. */
+const PollAsk: TOC<{ Args: { poll: Poll } }> = <template>
+  <div
+    class='inlay-poll-ask'
+    role='alertdialog'
+    aria-labelledby='{{@poll.id}}-ask'
+    aria-describedby='{{@poll.id}}-ask-text'
+  >
+    <p class='inlay-poll-ask-title' id='{{@poll.id}}-ask'>Edit a poll that has votes?</p>
+    <p id='{{@poll.id}}-ask-text'>{{@poll.askText}}</p>
+    <div class='inlay-poll-actions'>
+      <Button class='inlay-poll-warn' {{on 'click' @poll.deleteVotes}}>Delete the votes and edit</Button>
+      {{#unless @poll.draft.isInterrupted}}
+        <Button @variant='outline' {{on 'click' @poll.relabel}}>Edit the labels only</Button>
+      {{/unless}}
+      <Button @variant='ghost' {{attach focus}} {{on 'click' @poll.cancel}}>Cancel</Button>
+    </div>
+  </div>
+</template>
+
+/** The form that writes a poll, or that edits its labels. */
+const PollForm: TOC<{ Args: { poll: Poll } }> = <template>
+  <form
+    class='inlay-poll-form'
+    aria-label={{if @poll.draft.isWriting 'Write the poll' 'Edit the labels'}}
+    novalidate
+    {{attach focusFirst}}
+    {{on 'submit' (if @poll.draft.isWriting @poll.start @poll.saveLabels)}}
+  >
+    <p class='inlay-poll-pill' data-quiet data-test-inlay-poll-note>
+      {{if @poll.draft.isWriting @poll.draftNote 'Labels only · the votes stay'}}
+    </p>
+    <PollQuestion @poll={{@poll}} />
+    <PollOptions @poll={{@poll}} />
+    <PollChoices @poll={{@poll}} />
+    <PollFormFoot @poll={{@poll}} />
+  </form>
+</template>
+
+/** A room with no poll. */
+const PollEmpty: TOC<{ Args: { poll: Poll } }> = <template>
+  <div class='inlay-poll-empty'>
+    <span class='inlay-poll-icon' aria-hidden='true'><Icon @icon={{POLL}} @size={{32}} /></span>
+    <p class='inlay-poll-empty-text'>
+      <strong>Ask the room something</strong>
+      <span>Yes or no, or answers of your own</span>
+    </p>
+    {{#if @poll.canWrite}}
+      <Button class='inlay-poll-main' {{on 'click' @poll.write}}>Write a question</Button>
+    {{/if}}
+  </div>
+  {{#if @poll.emptyNote}}
+    <p
+      class='inlay-poll-tip inlay-poll-empty-note'
+      role='status'
+      data-test-inlay-poll-note
+    >{{@poll.emptyNote}}</p>
+  {{/if}}
+</template>
+
+/** The poll: its question, its options and its votes. */
+const PollVote: TOC<{ Args: { poll: Poll } }> = <template>
+  <PollStatus @poll={{@poll}} />
+  <p
+    class='inlay-poll-question'
+    id='{{@poll.id}}-question'
+    data-test-inlay-poll-question
+  >{{@poll.poll.question}}</p>
+  {{#if @poll.help}}
+    <p class='inlay-poll-help' data-test-inlay-poll-help>{{@poll.help}}</p>
+  {{/if}}
+  <PollRows @poll={{@poll}} />
+  {{#if @poll.result}}
+    <p class='inlay-poll-result' role='status' data-test-inlay-poll-result>
+      <Icon @icon={{CHECK}} @size={{18}} @strokeWidth={{2.4}} />{{@poll.result}}
+    </p>
+  {{/if}}
+  <PollFoot @poll={{@poll}} />
+  {{#if @poll.hasHint}}
+    <p class='inlay-poll-tip'>Click an option to vote or change your vote. Click it again to take it
+      back.</p>
+  {{/if}}
+</template>
+
+/** The question of the poll: a field, or the words when only the labels change. */
+const PollQuestion: TOC<{ Args: { poll: Poll } }> = <template>
+  {{#if @poll.draft.isWriting}}
+    <div class='inlay-poll-field'>
+      <Label for='{{@poll.id}}-question-input'>Question</Label>
+      <Input
+        class='inlay-poll-question-input'
+        id='{{@poll.id}}-question-input'
+        placeholder='Ask a question'
+        autocomplete='off'
+        @value={{@poll.draft.question}}
+        @onValueChange={{@poll.setQuestion}}
+      />
+    </div>
+  {{else}}
+    <p class='inlay-poll-question'>{{@poll.poll.question}}</p>
+  {{/if}}
+</template>
+
+/** The options of the poll that the person writes. */
+const PollOptions: TOC<{ Args: { poll: Poll } }> = <template>
+  <fieldset class='inlay-poll-options'>
+    <legend>Options</legend>
+    {{#each @poll.draftRows key='id' as |row|}}
+      <div class='inlay-poll-draft-row'>
+        <span class='inlay-poll-ring' aria-hidden='true'></span>
+        <Label class='inlay-poll-hidden' for={{row.inputId}}>Option {{row.number}}</Label>
+        <Input
+          id={{row.inputId}}
+          data-test-inlay-poll-draft-option
+          placeholder={{row.hint}}
+          autocomplete='off'
+          @value={{row.label}}
+          @onValueChange={{fn @poll.setOption row.id}}
+        />
+        {{#if @poll.hasRowTools}}
+          <Button
+            type='button'
+            class='inlay-poll-remove'
+            @variant='ghost'
+            @size='icon'
+            aria-label='Remove option {{row.number}}'
+            {{on 'click' (fn @poll.removeOption row.id)}}
+          ><Icon @icon={{CROSS}} @size={{18}} /></Button>
+        {{/if}}
+      </div>
+    {{/each}}
+    {{#if @poll.hasRowTools}}
+      <Button
+        type='button'
+        class='inlay-poll-add'
+        @variant='outline'
+        {{on 'click' @poll.addOption}}
+      >+ Add an option</Button>
+    {{/if}}
+  </fieldset>
+</template>
+
+/** The choices of a new poll. */
+const PollChoices: TOC<{ Args: { poll: Poll } }> = <template>
+  {{#if @poll.draft.isWriting}}
+    <div class='inlay-poll-check'>
+      <Checkbox
+        id='{{@poll.id}}-hide'
+        @checked={{@poll.draft.hideResults}}
+        @onCheckedChange={{@poll.setHideResults}}
+      />
+      <Label for='{{@poll.id}}-hide'>Hide the results until a person votes</Label>
+    </div>
+    {{#if @poll.args.onAnnounce}}
+      <div class='inlay-poll-check'>
+        <Checkbox
+          id='{{@poll.id}}-announce'
+          @checked={{@poll.draft.announce}}
+          @onCheckedChange={{@poll.setAnnounce}}
+        />
+        <Label for='{{@poll.id}}-announce'>Post in Chat when it starts</Label>
+      </div>
+    {{/if}}
+  {{/if}}
+</template>
+
+/** The buttons of the form, and a problem or a tip. */
+const PollFormFoot: TOC<{ Args: { poll: Poll } }> = <template>
+  <div class='inlay-poll-actions inlay-poll-foot'>
+    <Button type='submit' class='inlay-poll-main'>
+      {{if @poll.draft.isWriting 'Start the poll' 'Save the labels'}}
+    </Button>
+    <Button type='button' @variant='ghost' {{on 'click' @poll.leaveForm}}>
+      {{if @poll.draft.isWriting 'Discard' 'Cancel'}}
+    </Button>
+    {{#if @poll.problem}}
+      <p class='inlay-poll-problem' role='alert'>{{@poll.problem}}</p>
+    {{else if @poll.hasRowTools}}
+      <p class='inlay-poll-tip'>Type in the last option to add one more. Two options at least.</p>
+    {{/if}}
+  </div>
+</template>
+
+/** The state of the poll: closed or not, and how many people voted. */
+const PollStatus: TOC<{ Args: { poll: Poll } }> = <template>
+  <div class='inlay-poll-status'>
+    {{#if @poll.poll.closed}}
+      <span class='inlay-poll-pill' data-quiet><Icon
+          @icon={{LOCK}}
+          @size={{13}}
+          @strokeWidth={{2.4}}
+        />Closed</span>
+    {{/if}}
+    <span class='inlay-poll-turnout' data-test-inlay-poll-turnout>{{@poll.turnout}}</span>
+    {{#if @poll.canEdit}}
+      <Button
+        class='inlay-poll-edit'
+        @variant='ghost'
+        data-test-inlay-poll-edit
+        {{on 'click' @poll.edit}}
+      >Edit</Button>
+    {{/if}}
+  </div>
+</template>
+
+/** The options. A person selects one to vote. */
+const PollRows: TOC<{ Args: { poll: Poll } }> = <template>
+  <RadioGroup
+    class='inlay-poll-rows'
+    @value={{@poll.mine}}
+    @onValueChange={{@poll.vote}}
+    @disabled={{@poll.disabled}}
+    aria-labelledby='{{@poll.id}}-question'
+    {{on 'click' @poll.takeBack capture=true}}
+    {{on 'keydown' @poll.keyDown capture=true}}
+    {{on 'keyup' @poll.keyUp}}
+    {{on 'pointerdown' @poll.keyUp}}
+    as |group|
+  >
+    {{#each @poll.rows key='id' as |row|}}
+      <div class='inlay-poll-row' data-mine={{if row.mine 'true'}}>
+        {{#if @poll.revealed}}
+          <span class='inlay-poll-bar' style={{row.bar}} aria-hidden='true'></span>
+        {{/if}}
+        <group.Item
+          class='inlay-poll-radio'
+          @value={{row.id}}
+          id={{row.inputId}}
+          aria-describedby={{if @poll.revealed row.votesId}}
+        />
+        <Label
+          class='inlay-poll-label'
+          for={{row.inputId}}
+          data-test-inlay-poll-option
+        >{{row.label}}</Label>
+        <PollVotes @poll={{@poll}} @row={{row}} />
+      </div>
+    {{/each}}
+  </RadioGroup>
+</template>
+
+/** The votes of one option, and the people who gave them. */
+const PollVotes: TOC<{ Args: { poll: Poll; row: Poll['rows'][number] } }> = <template>
+  {{#if @poll.revealed}}
+    <span
+      class='inlay-poll-hidden'
+      id={{@row.votesId}}
+      data-test-inlay-poll-votes
+    >{{@row.votes}}</span>
+    {{#if @poll.args.showVoters}}
+      <span class='inlay-poll-faces' aria-hidden='true'>
+        {{#each @row.faces key='key' as |face|}}
+          <span
+            class='inlay-poll-face'
+            style={{face.style}}
+            data-test-inlay-poll-face
+          >{{face.initials}}</span>
+        {{/each}}
+      </span>
+    {{/if}}
+    <span class='inlay-poll-count' aria-hidden='true'>{{@row.count}}</span>
+  {{/if}}
+</template>
+
+/** Who made the poll, and the button that closes it. */
+const PollFoot: TOC<{ Args: { poll: Poll } }> = <template>
+  <div class='inlay-poll-foot'>
+    <span class='inlay-poll-tip' data-test-inlay-poll-owner>{{@poll.owner}}</span>
+    {{#if @poll.canClose}}
+      <Button @variant='outline' data-test-inlay-poll-toggle {{on 'click' @poll.toggle}}>
+        {{if @poll.poll.closed 'Reopen the poll' 'Close the poll'}}
+      </Button>
+    {{/if}}
+  </div>
+</template>

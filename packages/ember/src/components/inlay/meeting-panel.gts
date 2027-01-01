@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
@@ -820,422 +821,27 @@ export default class MeetingPanel extends Component<MeetingPanelSignature> {
         </div>
 
         <t.Content @value='chat' style={{CONTENT_STYLE}}>
-          {{#if this.messages.length}}
-            <div role='log' aria-label={{this.texts.chatLog}} style={{SCROLL_STYLE}} tabindex='0'>
-              <ol style={{MESSAGES_STYLE}}>
-                {{#each this.messages key='id' as |message|}}
-                  <li
-                    data-test-inlay-meeting-chat-message
-                    data-mine={{if message.mine 'true' 'false'}}
-                    style={{MESSAGE_STYLE}}
-                  >
-                    {{#if message.card}}
-                      <div style={{CARD_STYLE}}>
-                        <span style={{CARD_HEAD_STYLE}}>{{message.card.before}}<span
-                            data-test-inlay-meeting-chat-name
-                          >{{message.card.name}}</span>{{message.card.after}}</span>
-                        <span
-                          data-test-inlay-meeting-chat-text
-                          style={{CARD_TEXT_STYLE}}
-                        >{{message.text}}</span>
-                        {{#if this.canOpen}}
-                          {{#if message.card.document}}
-                            <Button
-                              @variant='link'
-                              data-test-inlay-meeting-chat-document
-                              style={{CARD_OPEN_STYLE}}
-                              disabled={{@openDisabled}}
-                              {{on 'click' (fn this.openDocument message.card.document)}}
-                            >{{message.card.openLabel}}</Button>
-                          {{/if}}
-                        {{/if}}
-                      </div>
-                    {{else}}
-                      <span
-                        data-test-inlay-meeting-chat-name
-                        style={{if message.mine OWN_NAME_STYLE NAME_STYLE}}
-                      >{{message.name}}</span>
-                      <span data-test-inlay-meeting-chat-text style={{TEXT_STYLE}}>
-                        {{~#each message.parts as |part|~}}
-                          {{~#if part.url~}}
-                            <a
-                              data-test-inlay-meeting-chat-link
-                              href={{part.url}}
-                              target='_blank'
-                              rel='noopener noreferrer'
-                              style={{LINK_STYLE}}
-                            >{{part.text}}</a>
-                          {{~else~}}
-                            {{part.text}}
-                          {{~/if~}}
-                        {{~/each~}}
-                      </span>
-                      {{#if message.preview}}
-                        <a
-                          data-test-inlay-meeting-chat-preview
-                          href={{message.preview.url}}
-                          target='_blank'
-                          rel='noopener noreferrer'
-                          style={{PREVIEW_STYLE}}
-                        >
-                          {{#if message.preview.image}}
-                            <img
-                              src={{message.preview.image}}
-                              alt=''
-                              loading='lazy'
-                              referrerpolicy='no-referrer'
-                              style={{PREVIEW_IMAGE_STYLE}}
-                            />
-                          {{/if}}
-                          <span style={{PREVIEW_BODY_STYLE}}>
-                            <span
-                              data-test-inlay-meeting-chat-preview-site
-                              style={{PREVIEW_SITE_STYLE}}
-                            >{{message.preview.site}}</span>
-                            <span
-                              data-test-inlay-meeting-chat-preview-title
-                              style={{PREVIEW_TITLE_STYLE}}
-                            >{{message.preview.title}}</span>
-                            {{#if message.preview.description}}
-                              <span
-                                style={{PREVIEW_TEXT_STYLE}}
-                              >{{message.preview.description}}</span>
-                            {{/if}}
-                          </span>
-                        </a>
-                      {{/if}}
-                    {{/if}}
-                  </li>
-                {{/each}}
-              </ol>
-            </div>
-          {{else}}
-            <p
-              data-test-inlay-meeting-empty
-              style={{EMPTY_FILL_STYLE}}
-            >{{this.texts.noMessages}}</p>
-          {{/if}}
-          <form style='display: grid; gap: 0.375rem' {{on 'submit' this.send}}>
-            <Label
-              for={{this.fieldId 'message'}}
-              style={{VISUALLY_HIDDEN}}
-            >{{this.texts.message}}</Label>
-            <div style='display: flex; gap: 0.5rem'>
-              <Input
-                id={{this.fieldId 'message'}}
-                data-test-inlay-meeting-chat-input
-                style={{COMPOSER_FIELD_STYLE}}
-                autocomplete='off'
-                placeholder={{this.texts.writeMessage}}
-                aria-invalid={{if this.draftProblem 'true'}}
-                aria-describedby={{this.draftProblemId}}
-                @value={{this.draft}}
-                @onValueChange={{this.setDraft}}
-              />
-              <Button
-                type='submit'
-                @size='icon'
-                aria-label={{this.texts.send}}
-                title={{this.texts.send}}
-                data-test-inlay-meeting-chat-send
-                style={{SEND_STYLE}}
-              >
-                <Icon @icon={{ARROW_UP}} @size={{20}} />
-              </Button>
-            </div>
-            {{#if this.draftProblem}}
-              <p
-                id={{this.draftProblemId}}
-                data-test-inlay-meeting-chat-problem
-                style='margin: 0; font-size: 0.875rem; color: var(--destructive)'
-              >
-                {{this.texts.messageProblem}}
-              </p>
-            {{/if}}
-          </form>
+          <PanelChat @panel={{this}} />
         </t.Content>
 
         <t.Content @value='hands' style={{CONTENT_STYLE}}>
-          {{#if this.hasHandControl}}
-            <div>
-              <Toggle
-                @variant='outline'
-                @pressed={{this.handRaised}}
-                @onPressedChange={{this.setHand}}
-                data-test-inlay-meeting-raise-hand
-              >
-                <Icon @icon={{HAND}} @size={{16}} />
-                {{this.texts.raiseHand}}
-              </Toggle>
-            </div>
-          {{/if}}
-          {{#if this.hands.length}}
-            <ol aria-label={{this.texts.handsList}} style={{LIST_STYLE}} tabindex='0'>
-              {{#each this.hands key='user' as |hand|}}
-                <li data-test-inlay-meeting-hand>{{hand.name}}</li>
-              {{/each}}
-            </ol>
-          {{else}}
-            <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noHands}}</p>
-          {{/if}}
+          <PanelHands @panel={{this}} />
         </t.Content>
 
         <t.Content @value='reactions' style={{CONTENT_STYLE}}>
-          <div style='display: flex; flex-wrap: wrap; gap: 0.375rem'>
-            {{#each this.reactionButtons key='id' as |reaction|}}
-              <Button
-                @variant='outline'
-                @size='icon'
-                aria-label={{reaction.label}}
-                title={{reaction.label}}
-                data-test-inlay-meeting-react
-                {{on 'click' (fn this.react reaction.id)}}
-              >
-                <span aria-hidden='true'>{{reaction.symbol}}</span>
-              </Button>
-            {{/each}}
-          </div>
-          {{#if this.reactions.length}}
-            <ul aria-label={{this.texts.reactionsList}} style={{LIST_STYLE}} tabindex='0'>
-              {{#each this.reactions key='user' as |reaction|}}
-                <li data-test-inlay-meeting-reaction aria-label={{reaction.label}}>
-                  <span aria-hidden='true'>{{reaction.symbol}} {{reaction.label}}</span>
-                </li>
-              {{/each}}
-            </ul>
-          {{else}}
-            <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noReactions}}</p>
-          {{/if}}
+          <PanelReactions @panel={{this}} />
         </t.Content>
 
         <t.Content @value='agenda' style={{CONTENT_STYLE}}>
-          {{#if this.agendaSummary}}
-            <p data-test-inlay-meeting-agenda-summary style={{SUMMARY_STYLE}}>
-              {{this.agendaSummary}}
-            </p>
-          {{/if}}
-          {{#if this.agenda.length}}
-            <ol aria-label={{this.texts.agendaList}} style={{LIST_STYLE}}>
-              {{#each this.agenda key='id' as |item|}}
-                <li
-                  data-test-inlay-meeting-agenda-item
-                  data-done={{if item.done 'true' 'false'}}
-                  data-current={{if item.current 'true' 'false'}}
-                  data-inlay-agenda-row
-                  style={{item.rowStyle}}
-                >
-                  <Checkbox
-                    id={{item.inputId}}
-                    @checked={{item.done}}
-                    @onCheckedChange={{fn this.setDone item.id}}
-                  />
-                  <Label
-                    for={{item.inputId}}
-                    data-test-inlay-meeting-agenda-title
-                    style={{item.titleStyle}}
-                  >{{item.title}}</Label>
-                  {{#if item.current}}
-                    <span data-test-inlay-meeting-agenda-current style={{TIME_STYLE}}>
-                      {{this.texts.current}}
-                    </span>
-                  {{/if}}
-                  {{#if item.minutesLabel}}
-                    <span
-                      data-test-inlay-meeting-agenda-minutes
-                      style={{TIME_STYLE}}
-                    >{{item.minutesLabel}}</span>
-                  {{/if}}
-                  <DropdownMenu @placement='bottom-end' as |m|>
-                    <Button
-                      @variant='ghost'
-                      @size='icon'
-                      aria-label={{item.menuLabel}}
-                      data-inlay-agenda-menu
-                      data-test-inlay-meeting-agenda-menu
-                      {{m.trigger}}
-                    >
-                      <Icon @icon={{MORE_VERTICAL}} @size={{20}} />
-                    </Button>
-                    <m.Content data-inlay-meeting-menu='choices'>
-                      <m.Item
-                        @disabled={{item.first}}
-                        @onSelect={{fn this.moveBefore item.id item.before}}
-                      >{{item.upLabel}}</m.Item>
-                      <m.Item
-                        @disabled={{item.last}}
-                        @onSelect={{fn this.moveAfter item.id item.after}}
-                      >{{item.downLabel}}</m.Item>
-                      <m.Item @onSelect={{fn this.removeItem item.id}}>{{item.removeLabel}}</m.Item>
-                    </m.Content>
-                  </DropdownMenu>
-                  <span data-inlay-agenda-actions>
-                    <Button
-                      @variant='ghost'
-                      @size='icon-sm'
-                      aria-label={{item.upLabel}}
-                      disabled={{item.first}}
-                      {{on 'click' (fn this.moveBefore item.id item.before)}}
-                    ><span aria-hidden='true'>↑</span></Button>
-                    <Button
-                      @variant='ghost'
-                      @size='icon-sm'
-                      aria-label={{item.downLabel}}
-                      disabled={{item.last}}
-                      {{on 'click' (fn this.moveAfter item.id item.after)}}
-                    ><span aria-hidden='true'>↓</span></Button>
-                    <Button
-                      @variant='ghost'
-                      @size='icon-sm'
-                      aria-label={{item.removeLabel}}
-                      {{on 'click' (fn this.removeItem item.id)}}
-                    ><span aria-hidden='true'>×</span></Button>
-                  </span>
-                </li>
-              {{/each}}
-            </ol>
-          {{else}}
-            <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noAgenda}}</p>
-          {{/if}}
-          {{! The form is at the bottom of the panel, under the items. }}
-          <form style={{BOTTOM_FORM_STYLE}} {{on 'submit' this.addItem}}>
-            <Label
-              for={{this.fieldId 'item'}}
-              style={{VISUALLY_HIDDEN}}
-            >{{this.texts.newItem}}</Label>
-            <div style='display: flex; gap: 0.5rem'>
-              <Input
-                id={{this.fieldId 'item'}}
-                data-test-inlay-meeting-agenda-input
-                style={{COMPOSER_FIELD_STYLE}}
-                autocomplete='off'
-                placeholder={{this.texts.newItemHint}}
-                @value={{this.itemDraft}}
-                @onValueChange={{this.setItemDraft}}
-              />
-              <Button
-                type='submit'
-                @size='icon'
-                aria-label={{this.texts.addItem}}
-                title={{this.texts.addItem}}
-                data-test-inlay-meeting-agenda-add
-                style={{SEND_STYLE}}
-              >
-                <Icon @icon={{PLUS}} @size={{18}} />
-              </Button>
-            </div>
-          </form>
+          <PanelAgenda @panel={{this}} />
         </t.Content>
 
         <t.Content @value='documents' style={{CONTENT_STYLE}}>
-          {{#if this.documents.length}}
-            <ul aria-label={{this.texts.documentsList}} style={{LIST_STYLE}}>
-              {{#each this.documents key='document.id' as |item|}}
-                <li
-                  data-test-inlay-meeting-document
-                  data-presenting={{if item.presenting 'true' 'false'}}
-                  style='display: flex; align-items: center; gap: 0.5rem'
-                >
-                  <span data-test-inlay-meeting-document-title style='flex: 1; min-width: 0'>
-                    {{item.document.title}}
-                  </span>
-                  {{#if this.canOpen}}
-                    <Button
-                      @variant='outline'
-                      @size='sm'
-                      aria-label={{item.openLabel}}
-                      disabled={{@openDisabled}}
-                      {{on 'click' (fn this.openDocument item.document)}}
-                    >{{this.texts.open}}</Button>
-                  {{/if}}
-                  <Button
-                    @variant='outline'
-                    @size='sm'
-                    aria-label={{item.presentLabel}}
-                    disabled={{item.presenting}}
-                    {{on 'click' (fn this.present item.document)}}
-                  >{{this.texts.present}}</Button>
-                </li>
-              {{/each}}
-            </ul>
-          {{else}}
-            <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{this.texts.noDocuments}}</p>
-          {{/if}}
+          <PanelDocuments @panel={{this}} />
         </t.Content>
 
         <t.Content @value='transcript' style={{CONTENT_STYLE}}>
-          {{#if this.lines.length}}
-            <div
-              role='log'
-              aria-label={{this.texts.transcriptLog}}
-              style={{SCROLL_STYLE}}
-              tabindex='0'
-            >
-              <ol style={{MESSAGES_STYLE}}>
-                {{#each this.lines key='id' as |line|}}
-                  <li
-                    data-test-inlay-meeting-transcript-line
-                    data-mine={{if line.mine 'true' 'false'}}
-                    style={{MESSAGE_STYLE}}
-                  >
-                    <span
-                      data-test-inlay-meeting-transcript-name
-                      style={{if line.mine OWN_NAME_STYLE NAME_STYLE}}
-                    >{{line.name}}</span>
-                    <span
-                      data-test-inlay-meeting-transcript-text
-                      style={{TEXT_STYLE}}
-                    >{{line.text}}</span>
-                  </li>
-                {{/each}}
-              </ol>
-            </div>
-          {{else if this.hearing}}
-            <span style='flex: 1'></span>
-          {{else}}
-            <p
-              data-test-inlay-meeting-empty
-              style={{EMPTY_FILL_STYLE}}
-            >{{this.texts.noTranscript}}</p>
-          {{/if}}
-          {{#if this.hearing}}
-            <p data-test-inlay-meeting-transcript-hearing style={{HEARING_STYLE}}>
-              <span style={{OWN_NAME_STYLE}}>{{this.ownName}}</span>
-              <span style={{TEXT_STYLE}}>{{this.hearing}}</span>
-            </p>
-          {{/if}}
-          {{#if this.transcriptFailed}}
-            <p
-              role='alert'
-              data-test-inlay-meeting-transcript-problem
-              style={{PROBLEM_STYLE}}
-            >{{this.texts.transcriptFailed}}</p>
-          {{/if}}
-          <div style='display: flex; flex-wrap: wrap; gap: 0.5rem'>
-            {{#if this.canSetTranscript}}
-              <Toggle
-                @variant='outline'
-                @pressed={{this.transcribing}}
-                @onPressedChange={{this.setTranscribing}}
-                style={{TRANSCRIPT_CONTROL_STYLE}}
-                data-test-inlay-meeting-transcript-switch
-              >
-                {{#if this.transcribing}}
-                  <span aria-hidden='true' style={{RECORD_DOT_STYLE}}></span>
-                  {{this.texts.stopTranscript}}
-                {{else}}
-                  {{this.texts.writeTranscript}}
-                {{/if}}
-              </Toggle>
-            {{/if}}
-            {{#if this.lines.length}}
-              <Button
-                @variant='outline'
-                style={{TRANSCRIPT_CONTROL_STYLE}}
-                data-test-inlay-meeting-transcript-copy
-                {{on 'click' this.copyTranscript}}
-              >{{this.texts.copyTranscript}}</Button>
-            {{/if}}
-          </div>
+          <PanelTranscript @panel={{this}} />
         </t.Content>
       </Tabs>
     </section>
@@ -1248,3 +854,475 @@ function presentationKey(meeting: Meeting): string | undefined {
   if (!presentation) return undefined
   return `${presentation.user} ${presentation.document} ${presentation.at}`
 }
+
+/** The tab "Chat": the messages and the field for a new one. */
+const PanelChat: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  {{#if @panel.messages.length}}
+    <div role='log' aria-label={{@panel.texts.chatLog}} style={{SCROLL_STYLE}} tabindex='0'>
+      <ol style={{MESSAGES_STYLE}}>
+        {{#each @panel.messages key='id' as |message|}}
+          <PanelMessage @panel={{@panel}} @message={{message}} />
+        {{/each}}
+      </ol>
+    </div>
+  {{else}}
+    <p data-test-inlay-meeting-empty style={{EMPTY_FILL_STYLE}}>{{@panel.texts.noMessages}}</p>
+  {{/if}}
+  <PanelComposer @panel={{@panel}} />
+</template>
+
+/** The tab "Hands": the hand of this person, and the list of the raised hands. */
+const PanelHands: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  {{#if @panel.hasHandControl}}
+    <div>
+      <Toggle
+        @variant='outline'
+        @pressed={{@panel.handRaised}}
+        @onPressedChange={{@panel.setHand}}
+        data-test-inlay-meeting-raise-hand
+      >
+        <Icon @icon={{HAND}} @size={{16}} />
+        {{@panel.texts.raiseHand}}
+      </Toggle>
+    </div>
+  {{/if}}
+  {{#if @panel.hands.length}}
+    <ol aria-label={{@panel.texts.handsList}} style={{LIST_STYLE}} tabindex='0'>
+      {{#each @panel.hands key='user' as |hand|}}
+        <li data-test-inlay-meeting-hand>{{hand.name}}</li>
+      {{/each}}
+    </ol>
+  {{else}}
+    <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{@panel.texts.noHands}}</p>
+  {{/if}}
+</template>
+
+/** The tab "Reactions": the buttons, and the reactions of the people. */
+const PanelReactions: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  <div style='display: flex; flex-wrap: wrap; gap: 0.375rem'>
+    {{#each @panel.reactionButtons key='id' as |reaction|}}
+      <Button
+        @variant='outline'
+        @size='icon'
+        aria-label={{reaction.label}}
+        title={{reaction.label}}
+        data-test-inlay-meeting-react
+        {{on 'click' (fn @panel.react reaction.id)}}
+      >
+        <span aria-hidden='true'>{{reaction.symbol}}</span>
+      </Button>
+    {{/each}}
+  </div>
+  {{#if @panel.reactions.length}}
+    <ul aria-label={{@panel.texts.reactionsList}} style={{LIST_STYLE}} tabindex='0'>
+      {{#each @panel.reactions key='user' as |reaction|}}
+        <li data-test-inlay-meeting-reaction aria-label={{reaction.label}}>
+          <span aria-hidden='true'>{{reaction.symbol}} {{reaction.label}}</span>
+        </li>
+      {{/each}}
+    </ul>
+  {{else}}
+    <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{@panel.texts.noReactions}}</p>
+  {{/if}}
+</template>
+
+/** The tab "Agenda": the items, and the field for a new one. */
+const PanelAgenda: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  {{#if @panel.agendaSummary}}
+    <p data-test-inlay-meeting-agenda-summary style={{SUMMARY_STYLE}}>
+      {{@panel.agendaSummary}}
+    </p>
+  {{/if}}
+  {{#if @panel.agenda.length}}
+    <ol aria-label={{@panel.texts.agendaList}} style={{LIST_STYLE}}>
+      {{#each @panel.agenda key='id' as |item|}}
+        <PanelAgendaItem @panel={{@panel}} @item={{item}} />
+      {{/each}}
+    </ol>
+  {{else}}
+    <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{@panel.texts.noAgenda}}</p>
+  {{/if}}
+  {{! The form is at the bottom of the panel, under the items. }}
+  <PanelAgendaForm @panel={{@panel}} />
+</template>
+
+/** The tab "Documents": open a document, or present it. */
+const PanelDocuments: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  {{#if @panel.documents.length}}
+    <ul aria-label={{@panel.texts.documentsList}} style={{LIST_STYLE}}>
+      {{#each @panel.documents key='document.id' as |item|}}
+        <li
+          data-test-inlay-meeting-document
+          data-presenting={{if item.presenting 'true' 'false'}}
+          style='display: flex; align-items: center; gap: 0.5rem'
+        >
+          <span data-test-inlay-meeting-document-title style='flex: 1; min-width: 0'>
+            {{item.document.title}}
+          </span>
+          {{#if @panel.canOpen}}
+            <Button
+              @variant='outline'
+              @size='sm'
+              aria-label={{item.openLabel}}
+              disabled={{@panel.args.openDisabled}}
+              {{on 'click' (fn @panel.openDocument item.document)}}
+            >{{@panel.texts.open}}</Button>
+          {{/if}}
+          <Button
+            @variant='outline'
+            @size='sm'
+            aria-label={{item.presentLabel}}
+            disabled={{item.presenting}}
+            {{on 'click' (fn @panel.present item.document)}}
+          >{{@panel.texts.present}}</Button>
+        </li>
+      {{/each}}
+    </ul>
+  {{else}}
+    <p data-test-inlay-meeting-empty style={{EMPTY_STYLE}}>{{@panel.texts.noDocuments}}</p>
+  {{/if}}
+</template>
+
+/** The tab "Transcript": the lines, and the buttons of the transcript. */
+const PanelTranscript: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  <PanelLines @panel={{@panel}} />
+  {{#if @panel.hearing}}
+    <p data-test-inlay-meeting-transcript-hearing style={{HEARING_STYLE}}>
+      <span style={{OWN_NAME_STYLE}}>{{@panel.ownName}}</span>
+      <span style={{TEXT_STYLE}}>{{@panel.hearing}}</span>
+    </p>
+  {{/if}}
+  {{#if @panel.transcriptFailed}}
+    <p
+      role='alert'
+      data-test-inlay-meeting-transcript-problem
+      style={{PROBLEM_STYLE}}
+    >{{@panel.texts.transcriptFailed}}</p>
+  {{/if}}
+  <PanelTranscriptActions @panel={{@panel}} />
+</template>
+
+/** One message of the chat: a card, or the words of a person. */
+const PanelMessage: TOC<{
+  Args: { panel: MeetingPanel; message: MeetingPanel['messages'][number] }
+}> = <template>
+  <li
+    data-test-inlay-meeting-chat-message
+    data-mine={{if @message.mine 'true' 'false'}}
+    style={{MESSAGE_STYLE}}
+  >
+    {{#if @message.card}}
+      <PanelCard @panel={{@panel}} @message={{@message}} />
+    {{else}}
+      <PanelMessageText @message={{@message}} />
+      <PanelPreview @message={{@message}} />
+    {{/if}}
+  </li>
+</template>
+
+/** The field for a new message. */
+const PanelComposer: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  <form style='display: grid; gap: 0.375rem' {{on 'submit' @panel.send}}>
+    <Label
+      for={{@panel.fieldId 'message'}}
+      style={{VISUALLY_HIDDEN}}
+    >{{@panel.texts.message}}</Label>
+    <div style='display: flex; gap: 0.5rem'>
+      <Input
+        id={{@panel.fieldId 'message'}}
+        data-test-inlay-meeting-chat-input
+        style={{COMPOSER_FIELD_STYLE}}
+        autocomplete='off'
+        placeholder={{@panel.texts.writeMessage}}
+        aria-invalid={{if @panel.draftProblem 'true'}}
+        aria-describedby={{@panel.draftProblemId}}
+        @value={{@panel.draft}}
+        @onValueChange={{@panel.setDraft}}
+      />
+      <Button
+        type='submit'
+        @size='icon'
+        aria-label={{@panel.texts.send}}
+        title={{@panel.texts.send}}
+        data-test-inlay-meeting-chat-send
+        style={{SEND_STYLE}}
+      >
+        <Icon @icon={{ARROW_UP}} @size={{20}} />
+      </Button>
+    </div>
+    {{#if @panel.draftProblem}}
+      <p
+        id={{@panel.draftProblemId}}
+        data-test-inlay-meeting-chat-problem
+        style='margin: 0; font-size: 0.875rem; color: var(--destructive)'
+      >
+        {{@panel.texts.messageProblem}}
+      </p>
+    {{/if}}
+  </form>
+</template>
+
+/** The words of a person, with the links in them. */
+const PanelMessageText: TOC<{ Args: { message: MeetingPanel['messages'][number] } }> = <template>
+  <span
+    data-test-inlay-meeting-chat-name
+    style={{if @message.mine OWN_NAME_STYLE NAME_STYLE}}
+  >{{@message.name}}</span>
+  <span data-test-inlay-meeting-chat-text style={{TEXT_STYLE}}>
+    {{~#each @message.parts as |part|~}}
+      {{~#if part.url~}}
+        <a
+          data-test-inlay-meeting-chat-link
+          href={{part.url}}
+          target='_blank'
+          rel='noopener noreferrer'
+          style={{LINK_STYLE}}
+        >{{part.text}}</a>
+      {{~else~}}
+        {{part.text}}
+      {{~/if~}}
+    {{~/each~}}
+  </span>
+</template>
+
+/** A message about a document, with the button that opens it. */
+const PanelCard: TOC<{ Args: { panel: MeetingPanel; message: MeetingPanel['messages'][number] } }> =
+  <template>
+    <div style={{CARD_STYLE}}>
+      <span style={{CARD_HEAD_STYLE}}>{{@message.card.before}}<span
+          data-test-inlay-meeting-chat-name
+        >{{@message.card.name}}</span>{{@message.card.after}}</span>
+      <span data-test-inlay-meeting-chat-text style={{CARD_TEXT_STYLE}}>{{@message.text}}</span>
+      {{#if @panel.canOpen}}
+        {{#if @message.card.document}}
+          <Button
+            @variant='link'
+            data-test-inlay-meeting-chat-document
+            style={{CARD_OPEN_STYLE}}
+            disabled={{@panel.args.openDisabled}}
+            {{on 'click' (fn @panel.openDocument @message.card.document)}}
+          >{{@message.card.openLabel}}</Button>
+        {{/if}}
+      {{/if}}
+    </div>
+  </template>
+
+/** The preview of a link. */
+const PanelPreview: TOC<{ Args: { message: MeetingPanel['messages'][number] } }> = <template>
+  {{#if @message.preview}}
+    <a
+      data-test-inlay-meeting-chat-preview
+      href={{@message.preview.url}}
+      target='_blank'
+      rel='noopener noreferrer'
+      style={{PREVIEW_STYLE}}
+    >
+      {{#if @message.preview.image}}
+        <img
+          src={{@message.preview.image}}
+          alt=''
+          loading='lazy'
+          referrerpolicy='no-referrer'
+          style={{PREVIEW_IMAGE_STYLE}}
+        />
+      {{/if}}
+      <span style={{PREVIEW_BODY_STYLE}}>
+        <span
+          data-test-inlay-meeting-chat-preview-site
+          style={{PREVIEW_SITE_STYLE}}
+        >{{@message.preview.site}}</span>
+        <span
+          data-test-inlay-meeting-chat-preview-title
+          style={{PREVIEW_TITLE_STYLE}}
+        >{{@message.preview.title}}</span>
+        {{#if @message.preview.description}}
+          <span style={{PREVIEW_TEXT_STYLE}}>{{@message.preview.description}}</span>
+        {{/if}}
+      </span>
+    </a>
+  {{/if}}
+</template>
+
+/** One item of the agenda. */
+const PanelAgendaItem: TOC<{
+  Args: { panel: MeetingPanel; item: MeetingPanel['agenda'][number] }
+}> = <template>
+  <li
+    data-test-inlay-meeting-agenda-item
+    data-done={{if @item.done 'true' 'false'}}
+    data-current={{if @item.current 'true' 'false'}}
+    data-inlay-agenda-row
+    style={{@item.rowStyle}}
+  >
+    <Checkbox
+      id={{@item.inputId}}
+      @checked={{@item.done}}
+      @onCheckedChange={{fn @panel.setDone @item.id}}
+    />
+    <Label
+      for={{@item.inputId}}
+      data-test-inlay-meeting-agenda-title
+      style={{@item.titleStyle}}
+    >{{@item.title}}</Label>
+    {{#if @item.current}}
+      <span data-test-inlay-meeting-agenda-current style={{TIME_STYLE}}>
+        {{@panel.texts.current}}
+      </span>
+    {{/if}}
+    {{#if @item.minutesLabel}}
+      <span
+        data-test-inlay-meeting-agenda-minutes
+        style={{TIME_STYLE}}
+      >{{@item.minutesLabel}}</span>
+    {{/if}}
+    <PanelAgendaMenu @panel={{@panel}} @item={{@item}} />
+    <PanelAgendaActions @panel={{@panel}} @item={{@item}} />
+  </li>
+</template>
+
+/** The form for a new item. It is at the bottom of the panel, under the items. */
+const PanelAgendaForm: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  <form style={{BOTTOM_FORM_STYLE}} {{on 'submit' @panel.addItem}}>
+    <Label for={{@panel.fieldId 'item'}} style={{VISUALLY_HIDDEN}}>{{@panel.texts.newItem}}</Label>
+    <div style='display: flex; gap: 0.5rem'>
+      <Input
+        id={{@panel.fieldId 'item'}}
+        data-test-inlay-meeting-agenda-input
+        style={{COMPOSER_FIELD_STYLE}}
+        autocomplete='off'
+        placeholder={{@panel.texts.newItemHint}}
+        @value={{@panel.itemDraft}}
+        @onValueChange={{@panel.setItemDraft}}
+      />
+      <Button
+        type='submit'
+        @size='icon'
+        aria-label={{@panel.texts.addItem}}
+        title={{@panel.texts.addItem}}
+        data-test-inlay-meeting-agenda-add
+        style={{SEND_STYLE}}
+      >
+        <Icon @icon={{PLUS}} @size={{18}} />
+      </Button>
+    </div>
+  </form>
+</template>
+
+/** The actions of an item as a menu, for a touch screen. */
+const PanelAgendaMenu: TOC<{
+  Args: { panel: MeetingPanel; item: MeetingPanel['agenda'][number] }
+}> = <template>
+  <DropdownMenu @placement='bottom-end' as |m|>
+    <Button
+      @variant='ghost'
+      @size='icon'
+      aria-label={{@item.menuLabel}}
+      data-inlay-agenda-menu
+      data-test-inlay-meeting-agenda-menu
+      {{m.trigger}}
+    >
+      <Icon @icon={{MORE_VERTICAL}} @size={{20}} />
+    </Button>
+    <m.Content data-inlay-meeting-menu='choices'>
+      <m.Item
+        @disabled={{@item.first}}
+        @onSelect={{fn @panel.moveBefore @item.id @item.before}}
+      >{{@item.upLabel}}</m.Item>
+      <m.Item
+        @disabled={{@item.last}}
+        @onSelect={{fn @panel.moveAfter @item.id @item.after}}
+      >{{@item.downLabel}}</m.Item>
+      <m.Item @onSelect={{fn @panel.removeItem @item.id}}>{{@item.removeLabel}}</m.Item>
+    </m.Content>
+  </DropdownMenu>
+</template>
+
+/** The actions of an item as buttons. */
+const PanelAgendaActions: TOC<{
+  Args: { panel: MeetingPanel; item: MeetingPanel['agenda'][number] }
+}> = <template>
+  <span data-inlay-agenda-actions>
+    <Button
+      @variant='ghost'
+      @size='icon-sm'
+      aria-label={{@item.upLabel}}
+      disabled={{@item.first}}
+      {{on 'click' (fn @panel.moveBefore @item.id @item.before)}}
+    ><span aria-hidden='true'>↑</span></Button>
+    <Button
+      @variant='ghost'
+      @size='icon-sm'
+      aria-label={{@item.downLabel}}
+      disabled={{@item.last}}
+      {{on 'click' (fn @panel.moveAfter @item.id @item.after)}}
+    ><span aria-hidden='true'>↓</span></Button>
+    <Button
+      @variant='ghost'
+      @size='icon-sm'
+      aria-label={{@item.removeLabel}}
+      {{on 'click' (fn @panel.removeItem @item.id)}}
+    ><span aria-hidden='true'>×</span></Button>
+  </span>
+</template>
+
+/** The lines of the transcript. */
+const PanelLines: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  {{#if @panel.lines.length}}
+    <div role='log' aria-label={{@panel.texts.transcriptLog}} style={{SCROLL_STYLE}} tabindex='0'>
+      <ol style={{MESSAGES_STYLE}}>
+        {{#each @panel.lines key='id' as |line|}}
+          <PanelLine @line={{line}} />
+        {{/each}}
+      </ol>
+    </div>
+  {{else if @panel.hearing}}
+    <span style='flex: 1'></span>
+  {{else}}
+    <p data-test-inlay-meeting-empty style={{EMPTY_FILL_STYLE}}>{{@panel.texts.noTranscript}}</p>
+  {{/if}}
+</template>
+
+/** One line of the transcript. */
+const PanelLine: TOC<{ Args: { line: MeetingPanel['lines'][number] } }> = <template>
+  <li
+    data-test-inlay-meeting-transcript-line
+    data-mine={{if @line.mine 'true' 'false'}}
+    style={{MESSAGE_STYLE}}
+  >
+    <span
+      data-test-inlay-meeting-transcript-name
+      style={{if @line.mine OWN_NAME_STYLE NAME_STYLE}}
+    >{{@line.name}}</span>
+    <span data-test-inlay-meeting-transcript-text style={{TEXT_STYLE}}>{{@line.text}}</span>
+  </li>
+</template>
+
+/** The buttons of the transcript: write it or stop it, and copy it. */
+const PanelTranscriptActions: TOC<{ Args: { panel: MeetingPanel } }> = <template>
+  <div style='display: flex; flex-wrap: wrap; gap: 0.5rem'>
+    {{#if @panel.canSetTranscript}}
+      <Toggle
+        @variant='outline'
+        @pressed={{@panel.transcribing}}
+        @onPressedChange={{@panel.setTranscribing}}
+        style={{TRANSCRIPT_CONTROL_STYLE}}
+        data-test-inlay-meeting-transcript-switch
+      >
+        {{#if @panel.transcribing}}
+          <span aria-hidden='true' style={{RECORD_DOT_STYLE}}></span>
+          {{@panel.texts.stopTranscript}}
+        {{else}}
+          {{@panel.texts.writeTranscript}}
+        {{/if}}
+      </Toggle>
+    {{/if}}
+    {{#if @panel.lines.length}}
+      <Button
+        @variant='outline'
+        style={{TRANSCRIPT_CONTROL_STYLE}}
+        data-test-inlay-meeting-transcript-copy
+        {{on 'click' @panel.copyTranscript}}
+      >{{@panel.texts.copyTranscript}}</Button>
+    {{/if}}
+  </div>
+</template>

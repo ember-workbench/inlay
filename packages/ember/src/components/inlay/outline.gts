@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { cached, tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
@@ -538,95 +539,120 @@ export default class Outline extends Component<OutlineSignature> {
       {{on 'focusout' this.focusout}}
     >
       {{#each this.rows key='record.id' as |row|}}
-        <li
-          class='inlay-outline-item'
-          role='treeitem'
-          aria-level={{row.level}}
-          aria-setsize={{row.size}}
-          aria-posinset={{row.position}}
-          aria-expanded={{if row.count (if row.expanded 'true' 'false')}}
-          aria-selected={{if (this.isTabStop row) 'true' 'false'}}
-          tabindex={{if (this.isTabStop row) '0' '-1'}}
-          data-id={{row.record.id}}
-          data-ring={{this.ringOf row}}
-          data-editing={{if (this.isEditing row) 'true'}}
-          data-test-inlay-outline-item
-          style={{this.styleOf row}}
-          {{on 'focus' (fn this.focused row.record.id)}}
-          {{on 'keydown' (fn this.keydown row.record.id)}}
-        >
-          {{#if row.count}}
-            {{#if @readOnly}}
-              {{! A tree that a person only reads has no buttons. The arrow keys open an item. }}
-              <span class='inlay-outline-mark' aria-hidden='true'><Icon
-                  @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}}
-                  @size={{14}}
-                /></span>
-            {{else}}
-              <button
-                type='button'
-                class='inlay-outline-mark'
-                tabindex='-1'
-                aria-label='{{if row.expanded "Close" "Open"}} {{row.title}}'
-                data-test-inlay-outline-toggle
-                {{on 'click' (fn this.toggle row)}}
-              >
-                <Icon @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}} @size={{14}} />
-              </button>
-            {{/if}}
-          {{else}}
-            <span class='inlay-outline-mark' aria-hidden='true'>
-              <svg width='5' height='5' viewBox='0 0 5 5' fill='currentColor'><circle
-                  cx='2.5'
-                  cy='2.5'
-                  r='2.5'
-                ></circle></svg>
-            </span>
-          {{/if}}
-          {{#if (this.isEditing row)}}
-            <input
-              class='inlay-outline-field'
-              aria-label='Text of the item'
-              placeholder='New item'
-              autocomplete='off'
-              value={{row.title}}
-              data-test-inlay-outline-field
-              {{attach startEdit}}
-              {{on 'input' (fn this.type row.record.id)}}
-              {{on 'blur' (fn this.leave row.record.id)}}
-            />
-          {{else}}
-            {{! Enter on the item does the same as the click. }}
-            <span
-              class='inlay-outline-title'
-              data-empty='New item'
-              data-test-inlay-outline-title
-              {{on 'click' (fn this.edit row.record.id)}}
-            >{{row.title}}</span>
-          {{/if}}
-          {{#if row.count}}
-            {{#unless row.expanded}}
-              <span
-                class='inlay-outline-count'
-                data-count={{row.count}}
-                data-test-inlay-outline-count
-              >{{itemsText row.count}}</span>
-            {{/unless}}
-          {{/if}}
-          {{#if (this.ringOf row)}}
-            <span class='inlay-outline-people'>
-              {{#each (this.peopleOn row) key='id' as |person|}}
-                <span
-                  class='inlay-outline-person'
-                  style={{tagStyle person}}
-                  title={{person.name}}
-                  data-test-inlay-outline-person
-                >{{firstName person}}</span>
-              {{/each}}
-            </span>
-          {{/if}}
-        </li>
+        <OutlineItem @outline={{this}} @row={{row}} />
       {{/each}}
     </ul>
   </template>
 }
+
+/** One item of the outline. */
+const OutlineItem: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  <li
+    class='inlay-outline-item'
+    role='treeitem'
+    aria-level={{@row.level}}
+    aria-setsize={{@row.size}}
+    aria-posinset={{@row.position}}
+    aria-expanded={{if @row.count (if @row.expanded 'true' 'false')}}
+    aria-selected={{if (@outline.isTabStop @row) 'true' 'false'}}
+    tabindex={{if (@outline.isTabStop @row) '0' '-1'}}
+    data-id={{@row.record.id}}
+    data-ring={{@outline.ringOf @row}}
+    data-editing={{if (@outline.isEditing @row) 'true'}}
+    data-test-inlay-outline-item
+    style={{@outline.styleOf @row}}
+    {{on 'focus' (fn @outline.focused @row.record.id)}}
+    {{on 'keydown' (fn @outline.keydown @row.record.id)}}
+  >
+    <OutlineMark @outline={{@outline}} @row={{@row}} />
+    <OutlineText @outline={{@outline}} @row={{@row}} />
+    <OutlineCount @row={{@row}} />
+    <OutlinePeople @outline={{@outline}} @row={{@row}} />
+  </li>
+</template>
+
+/** The mark of an item: a button that opens it, or a dot. */
+const OutlineMark: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  {{#if @row.count}}
+    {{#if @outline.args.readOnly}}
+      {{! A tree that a person only reads has no buttons. The arrow keys open an item. }}
+      <span class='inlay-outline-mark' aria-hidden='true'><Icon
+          @icon={{if @row.expanded CHEVRON_DOWN CHEVRON_RIGHT}}
+          @size={{14}}
+        /></span>
+    {{else}}
+      <button
+        type='button'
+        class='inlay-outline-mark'
+        tabindex='-1'
+        aria-label='{{if @row.expanded "Close" "Open"}} {{@row.title}}'
+        data-test-inlay-outline-toggle
+        {{on 'click' (fn @outline.toggle @row)}}
+      >
+        <Icon @icon={{if @row.expanded CHEVRON_DOWN CHEVRON_RIGHT}} @size={{14}} />
+      </button>
+    {{/if}}
+  {{else}}
+    <span class='inlay-outline-mark' aria-hidden='true'>
+      <svg width='5' height='5' viewBox='0 0 5 5' fill='currentColor'><circle
+          cx='2.5'
+          cy='2.5'
+          r='2.5'
+        ></circle></svg>
+    </span>
+  {{/if}}
+</template>
+
+/** The text of an item, or the field that edits it. */
+const OutlineText: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  {{#if (@outline.isEditing @row)}}
+    <input
+      class='inlay-outline-field'
+      aria-label='Text of the item'
+      placeholder='New item'
+      autocomplete='off'
+      value={{@row.title}}
+      data-test-inlay-outline-field
+      {{attach startEdit}}
+      {{on 'input' (fn @outline.type @row.record.id)}}
+      {{on 'blur' (fn @outline.leave @row.record.id)}}
+    />
+  {{else}}
+    {{! Enter on the item does the same as the click. }}
+    <span
+      class='inlay-outline-title'
+      data-empty='New item'
+      data-test-inlay-outline-title
+      {{on 'click' (fn @outline.edit @row.record.id)}}
+    >{{@row.title}}</span>
+  {{/if}}
+</template>
+
+/** The number of the items in a closed item. */
+const OutlineCount: TOC<{ Args: { row: Row } }> = <template>
+  {{#if @row.count}}
+    {{#unless @row.expanded}}
+      <span
+        class='inlay-outline-count'
+        data-count={{@row.count}}
+        data-test-inlay-outline-count
+      >{{itemsText @row.count}}</span>
+    {{/unless}}
+  {{/if}}
+</template>
+
+/** The people who are on an item. */
+const OutlinePeople: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  {{#if (@outline.ringOf @row)}}
+    <span class='inlay-outline-people'>
+      {{#each (@outline.peopleOn @row) key='id' as |person|}}
+        <span
+          class='inlay-outline-person'
+          style={{tagStyle person}}
+          title={{person.name}}
+          data-test-inlay-outline-person
+        >{{firstName person}}</span>
+      {{/each}}
+    </span>
+  {{/if}}
+</template>

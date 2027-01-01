@@ -150,19 +150,7 @@ export default class MapTools extends Component<MapToolsSignature> {
 
   <template>
     <div class='inlay-map-tools' data-test-inlay-map-tools data-state={{@mode}} ...attributes>
-      {{#unless @readOnly}}
-        <div role='toolbar' aria-label='Draw mode' class='inlay-map-toolbar'>
-          {{#each TOOLS as |tool|}}
-            <Button
-              class='inlay-map-tool'
-              @variant='ghost'
-              aria-pressed={{if (this.isMode tool.mode) 'true' 'false'}}
-              data-test-inlay-map-tool
-              {{on 'click' (fn @onMode tool.mode)}}
-            ><Icon @icon={{tool.icon}} @size={{16}} />{{tool.label}}</Button>
-          {{/each}}
-        </div>
-      {{/unless}}
+      <MapToolbar @tools={{this}} />
       <div class='inlay-map-card' data-open={{if this.open 'true' 'false'}}>
         {{! A list with no buttons takes the focus, so the keys can scroll it. }}
         <div
@@ -185,25 +173,7 @@ export default class MapTools extends Component<MapToolsSignature> {
             <span>On the map <span class='inlay-map-count'>{{@features.length}}</span></span>
             <Icon @icon={{CHEVRON}} @size={{16}} class='inlay-map-chevron' />
           </Button>
-          <ul aria-label='On the map'>
-            {{#each this.rows key='id' as |row|}}
-              <li data-test-inlay-map-feature data-mine={{if row.mine 'true' 'false'}}>
-                {{#if @onSelect}}
-                  <button
-                    type='button'
-                    class='inlay-map-row'
-                    aria-pressed={{if row.mine 'true' 'false'}}
-                    data-test-inlay-map-row
-                    {{on 'click' (fn this.select row.feature)}}
-                  ><MapRow @row={{row}} /></button>
-                {{else}}
-                  <span class='inlay-map-row'><MapRow @row={{row}} /></span>
-                {{/if}}
-              </li>
-            {{else}}
-              <li class='inlay-map-feature-none'>Nothing yet</li>
-            {{/each}}
-          </ul>
+          <MapFeatures @tools={{this}} />
           {{#if this.deletable}}
             <Button
               class='inlay-map-delete'
@@ -218,3 +188,43 @@ export default class MapTools extends Component<MapToolsSignature> {
     </div>
   </template>
 }
+
+/** The draw tools. */
+const MapToolbar: TOC<{ Args: { tools: MapTools } }> = <template>
+  {{#unless @tools.args.readOnly}}
+    <div role='toolbar' aria-label='Draw mode' class='inlay-map-toolbar'>
+      {{#each TOOLS as |tool|}}
+        <Button
+          class='inlay-map-tool'
+          @variant='ghost'
+          aria-pressed={{if (@tools.isMode tool.mode) 'true' 'false'}}
+          data-test-inlay-map-tool
+          {{on 'click' (fn @tools.args.onMode tool.mode)}}
+        ><Icon @icon={{tool.icon}} @size={{16}} />{{tool.label}}</Button>
+      {{/each}}
+    </div>
+  {{/unless}}
+</template>
+
+/** The features of the map. */
+const MapFeatures: TOC<{ Args: { tools: MapTools } }> = <template>
+  <ul aria-label='On the map'>
+    {{#each @tools.rows key='id' as |row|}}
+      <li data-test-inlay-map-feature data-mine={{if row.mine 'true' 'false'}}>
+        {{#if @tools.args.onSelect}}
+          <button
+            type='button'
+            class='inlay-map-row'
+            aria-pressed={{if row.mine 'true' 'false'}}
+            data-test-inlay-map-row
+            {{on 'click' (fn @tools.select row.feature)}}
+          ><MapRow @row={{row}} /></button>
+        {{else}}
+          <span class='inlay-map-row'><MapRow @row={{row}} /></span>
+        {{/if}}
+      </li>
+    {{else}}
+      <li class='inlay-map-feature-none'>Nothing yet</li>
+    {{/each}}
+  </ul>
+</template>

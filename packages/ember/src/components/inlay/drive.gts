@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying } from '@ember/destroyable'
@@ -320,54 +321,7 @@ export default class Drive extends Component<DriveSignature> {
       data-test-inlay-drive
       ...attributes
     >
-      <div class='inlay-drive__bar'>
-        <nav aria-label={{this.texts.path}}>
-          <ol class='inlay-drive__path'>
-            {{#each this.above key='depth' as |place|}}
-              <li>
-                <Button
-                  @variant='ghost'
-                  @size='sm'
-                  dir='auto'
-                  data-test-inlay-drive-place
-                  {{on 'click' (fn this.goUp place.depth)}}
-                >{{place.name}}</Button>
-              </li>
-            {{/each}}
-            <li>
-              <h2
-                id='{{this.id}}-title'
-                tabindex='-1'
-                dir='auto'
-                data-test-inlay-drive-place
-              >{{this.here}}</h2>
-            </li>
-          </ol>
-        </nav>
-        <div class='inlay-drive__bar'>
-          {{#unless this.inTrash}}
-            <Button @variant='ghost' data-test-inlay-drive-trash {{on 'click' this.showTrash}}>
-              {{this.texts.trash}}
-            </Button>
-          {{/unless}}
-          {{#if this.canCreate}}
-            <DropdownMenu as |m|>
-              <Button
-                id='{{this.id}}-new'
-                data-test-inlay-drive-new
-                {{m.trigger}}
-              >{{this.texts.new}}</Button>
-              <m.Content @align='end'>
-                {{#each this.newTypes as |type|}}
-                  <m.Item @onSelect={{fn this.create type}} data-test-inlay-drive-choice>
-                    {{get this.kindTexts type}}
-                  </m.Item>
-                {{/each}}
-              </m.Content>
-            </DropdownMenu>
-          {{/if}}
-        </div>
-      </div>
+      <DriveBar @drive={{this}} />
 
       {{#if this.notSaved}}
         <Alert @variant='destructive' data-test-inlay-drive-problem as |a|>
@@ -376,155 +330,248 @@ export default class Drive extends Component<DriveSignature> {
       {{/if}}
 
       {{#if this.hasFailed}}
-        <Alert @variant='destructive' data-test-inlay-drive-message as |a|>
-          <a.Description>{{this.texts.failed}}</a.Description>
-        </Alert>
-        <div>
-          <Button @variant='outline' data-test-inlay-drive-retry {{on 'click' this.retry}}>
-            {{this.texts.retry}}
-          </Button>
-        </div>
+        <DriveFailed @drive={{this}} />
       {{else}}
-        <div role='status'>
-          {{#if this.isLoading}}
-            <p class='inlay-drive__message'>{{this.texts.loading}}</p>
-          {{else if this.emptyText}}
-            <p class='inlay-drive__message' data-test-inlay-drive-message>{{this.emptyText}}</p>
-          {{/if}}
-        </div>
-        {{#if this.rows.length}}
-          <ul class='inlay-drive__list'>
-            {{#each this.rows key='entry.id' as |row|}}
-              <li
-                id='{{this.id}}-row-{{row.entry.id}}'
-                class='inlay-drive__row'
-                data-test-inlay-drive-row
-              >
-                {{#if this.inTrash}}
-                  <span
-                    class='inlay-drive__name'
-                    dir='auto'
-                    data-test-inlay-drive-name
-                  >{{row.entry.name}}</span>
-                {{else}}
-                  <button
-                    type='button'
-                    class='inlay-drive__name'
-                    dir='auto'
-                    data-test-inlay-drive-name
-                    {{on 'click' (fn this.open row.entry)}}
-                  >{{row.entry.name}}</button>
-                {{/if}}
-                <span class='inlay-drive__details' data-test-inlay-drive-details>
-                  <span>{{row.kind}}</span>
-                  {{#if row.saved}}
-                    <span>{{row.saved}}</span>
-                  {{/if}}
-                </span>
-                {{#unless @readOnly}}
-                  <DropdownMenu as |m|>
-                    <Button
-                      @variant='ghost'
-                      @size='icon'
-                      id='{{this.id}}-{{row.entry.id}}'
-                      aria-label={{row.actions}}
-                      data-test-inlay-drive-actions
-                      {{m.trigger}}
-                    ><Icon @icon={{MORE}} @size={{16}} /></Button>
-                    <m.Content @align='end'>
-                      {{#if this.inTrash}}
-                        <m.Item
-                          @onSelect={{fn this.restore row.entry}}
-                          data-test-inlay-drive-choice
-                        >{{this.texts.restore}}</m.Item>
-                        <m.Item
-                          @variant='destructive'
-                          @onSelect={{fn this.askPurge row.entry}}
-                          data-test-inlay-drive-choice
-                        >{{this.texts.purge}}</m.Item>
-                      {{else}}
-                        <m.Item
-                          @onSelect={{fn this.rename row.entry}}
-                          data-test-inlay-drive-choice
-                        >{{this.texts.rename}}</m.Item>
-                        <m.Item
-                          @onSelect={{fn this.remove row.entry}}
-                          data-test-inlay-drive-choice
-                        >{{this.texts.remove}}</m.Item>
-                      {{/if}}
-                    </m.Content>
-                  </DropdownMenu>
-                {{/unless}}
-              </li>
-            {{/each}}
-          </ul>
-        {{/if}}
+        <DriveRows @drive={{this}} />
       {{/if}}
 
-      <Dialog @open={{if this.form true false}} @onOpenChange={{this.setFormOpen}} as |d|>
-        <d.Content @onCloseAutoFocus={{this.returnFocus}}>
-          <d.Header>
-            <d.Title>{{this.formTitle}}</d.Title>
-          </d.Header>
-          <form
-            novalidate
-            class='inlay-drive__form'
-            data-test-inlay-drive-form
-            {{on 'submit' this.submit}}
-          >
-            <Label for='{{this.id}}-name'>{{this.texts.name}}</Label>
-            <Input
-              id='{{this.id}}-name'
-              @value={{this.name}}
-              @onValueChange={{this.setName}}
-              dir='auto'
-              autocomplete='off'
-              maxlength='200'
-              aria-invalid={{if this.nameProblem 'true'}}
-              aria-describedby={{if this.nameProblem (concat this.id '-name-problem')}}
-              data-test-inlay-drive-name-field
-            />
-            {{#if this.nameProblem}}
-              <p
-                id='{{this.id}}-name-problem'
-                role='alert'
-                class='inlay-drive__problem'
-                data-test-inlay-drive-problem
-              >{{this.nameProblem}}</p>
-            {{/if}}
-            <d.Footer>
-              <Button type='button' @variant='outline' {{d.close}}>{{this.texts.cancel}}</Button>
-              <Button
-                type='submit'
-                aria-disabled={{if this.saving 'true'}}
-                data-test-inlay-drive-save
-              >
-                {{this.formButton}}
-              </Button>
-            </d.Footer>
-          </form>
-        </d.Content>
-      </Dialog>
+      <DriveForm @drive={{this}} />
 
-      <AlertDialog
-        @open={{if this.doomed true false}}
-        @onOpenChange={{this.setQuestionOpen}}
-        as |d|
-      >
-        <d.Content @onCloseAutoFocus={{this.returnFocus}} data-test-inlay-drive-question>
-          <d.Header>
-            <d.Title>{{this.question}}</d.Title>
-            <d.Description>{{this.texts.purgeWarning}}</d.Description>
-          </d.Header>
-          <d.Footer>
-            <d.Cancel data-test-inlay-drive-answer>{{this.texts.cancel}}</d.Cancel>
-            <d.Action
-              data-test-inlay-drive-answer
-              {{on 'click' this.purge}}
-            >{{this.texts.purge}}</d.Action>
-          </d.Footer>
-        </d.Content>
-      </AlertDialog>
+      <DrivePurge @drive={{this}} />
     </section>
   </template>
 }
+
+/** The path of the folder, and the buttons of the drive. */
+const DriveBar: TOC<{ Args: { drive: Drive } }> = <template>
+  <div class='inlay-drive__bar'>
+    <DrivePath @drive={{@drive}} />
+    <div class='inlay-drive__bar'>
+      {{#unless @drive.inTrash}}
+        <Button @variant='ghost' data-test-inlay-drive-trash {{on 'click' @drive.showTrash}}>
+          {{@drive.texts.trash}}
+        </Button>
+      {{/unless}}
+      {{#if @drive.canCreate}}
+        <DriveNew @drive={{@drive}} />
+      {{/if}}
+    </div>
+  </div>
+</template>
+
+/** The message when the drive does not load. */
+const DriveFailed: TOC<{ Args: { drive: Drive } }> = <template>
+  <Alert @variant='destructive' data-test-inlay-drive-message as |a|>
+    <a.Description>{{@drive.texts.failed}}</a.Description>
+  </Alert>
+  <div>
+    <Button @variant='outline' data-test-inlay-drive-retry {{on 'click' @drive.retry}}>
+      {{@drive.texts.retry}}
+    </Button>
+  </div>
+</template>
+
+/** The files and the folders, or the state of the list. */
+const DriveRows: TOC<{ Args: { drive: Drive } }> = <template>
+  <div role='status'>
+    {{#if @drive.isLoading}}
+      <p class='inlay-drive__message'>{{@drive.texts.loading}}</p>
+    {{else if @drive.emptyText}}
+      <p class='inlay-drive__message' data-test-inlay-drive-message>{{@drive.emptyText}}</p>
+    {{/if}}
+  </div>
+  {{#if @drive.rows.length}}
+    <ul class='inlay-drive__list'>
+      {{#each @drive.rows key='entry.id' as |row|}}
+        <DriveRow @drive={{@drive}} @row={{row}} />
+      {{/each}}
+    </ul>
+  {{/if}}
+</template>
+
+/** The dialog that gives a name. */
+const DriveForm: TOC<{ Args: { drive: Drive } }> = <template>
+  <Dialog @open={{if @drive.form true false}} @onOpenChange={{@drive.setFormOpen}} as |d|>
+    <d.Content @onCloseAutoFocus={{@drive.returnFocus}}>
+      <d.Header>
+        <d.Title>{{@drive.formTitle}}</d.Title>
+      </d.Header>
+      <form
+        novalidate
+        class='inlay-drive__form'
+        data-test-inlay-drive-form
+        {{on 'submit' @drive.submit}}
+      >
+        <DriveName @drive={{@drive}} />
+        <d.Footer>
+          <Button type='button' @variant='outline' {{d.close}}>{{@drive.texts.cancel}}</Button>
+          <Button
+            type='submit'
+            aria-disabled={{if @drive.saving 'true'}}
+            data-test-inlay-drive-save
+          >
+            {{@drive.formButton}}
+          </Button>
+        </d.Footer>
+      </form>
+    </d.Content>
+  </Dialog>
+</template>
+
+/** The question before a file goes away for ever. */
+const DrivePurge: TOC<{ Args: { drive: Drive } }> = <template>
+  <AlertDialog
+    @open={{if @drive.doomed true false}}
+    @onOpenChange={{@drive.setQuestionOpen}}
+    as |d|
+  >
+    <d.Content @onCloseAutoFocus={{@drive.returnFocus}} data-test-inlay-drive-question>
+      <d.Header>
+        <d.Title>{{@drive.question}}</d.Title>
+        <d.Description>{{@drive.texts.purgeWarning}}</d.Description>
+      </d.Header>
+      <d.Footer>
+        <d.Cancel data-test-inlay-drive-answer>{{@drive.texts.cancel}}</d.Cancel>
+        <d.Action
+          data-test-inlay-drive-answer
+          {{on 'click' @drive.purge}}
+        >{{@drive.texts.purge}}</d.Action>
+      </d.Footer>
+    </d.Content>
+  </AlertDialog>
+</template>
+
+/** One file or one folder. */
+const DriveRow: TOC<{ Args: { drive: Drive; row: Drive['rows'][number] } }> = <template>
+  <li id='{{@drive.id}}-row-{{@row.entry.id}}' class='inlay-drive__row' data-test-inlay-drive-row>
+    {{#if @drive.inTrash}}
+      <span
+        class='inlay-drive__name'
+        dir='auto'
+        data-test-inlay-drive-name
+      >{{@row.entry.name}}</span>
+    {{else}}
+      <button
+        type='button'
+        class='inlay-drive__name'
+        dir='auto'
+        data-test-inlay-drive-name
+        {{on 'click' (fn @drive.open @row.entry)}}
+      >{{@row.entry.name}}</button>
+    {{/if}}
+    <span class='inlay-drive__details' data-test-inlay-drive-details>
+      <span>{{@row.kind}}</span>
+      {{#if @row.saved}}
+        <span>{{@row.saved}}</span>
+      {{/if}}
+    </span>
+    {{#unless @drive.args.readOnly}}
+      <DriveRowMenu @drive={{@drive}} @row={{@row}} />
+    {{/unless}}
+  </li>
+</template>
+
+/** The actions of one file or one folder. */
+const DriveRowMenu: TOC<{ Args: { drive: Drive; row: Drive['rows'][number] } }> = <template>
+  <DropdownMenu as |m|>
+    <Button
+      @variant='ghost'
+      @size='icon'
+      id='{{@drive.id}}-{{@row.entry.id}}'
+      aria-label={{@row.actions}}
+      data-test-inlay-drive-actions
+      {{m.trigger}}
+    ><Icon @icon={{MORE}} @size={{16}} /></Button>
+    <m.Content @align='end'>
+      {{#if @drive.inTrash}}
+        <m.Item
+          @onSelect={{fn @drive.restore @row.entry}}
+          data-test-inlay-drive-choice
+        >{{@drive.texts.restore}}</m.Item>
+        <m.Item
+          @variant='destructive'
+          @onSelect={{fn @drive.askPurge @row.entry}}
+          data-test-inlay-drive-choice
+        >{{@drive.texts.purge}}</m.Item>
+      {{else}}
+        <m.Item
+          @onSelect={{fn @drive.rename @row.entry}}
+          data-test-inlay-drive-choice
+        >{{@drive.texts.rename}}</m.Item>
+        <m.Item
+          @onSelect={{fn @drive.remove @row.entry}}
+          data-test-inlay-drive-choice
+        >{{@drive.texts.remove}}</m.Item>
+      {{/if}}
+    </m.Content>
+  </DropdownMenu>
+</template>
+
+/** The folders above, and the folder that is open. */
+const DrivePath: TOC<{ Args: { drive: Drive } }> = <template>
+  <nav aria-label={{@drive.texts.path}}>
+    <ol class='inlay-drive__path'>
+      {{#each @drive.above key='depth' as |place|}}
+        <li>
+          <Button
+            @variant='ghost'
+            @size='sm'
+            dir='auto'
+            data-test-inlay-drive-place
+            {{on 'click' (fn @drive.goUp place.depth)}}
+          >{{place.name}}</Button>
+        </li>
+      {{/each}}
+      <li>
+        <h2
+          id='{{@drive.id}}-title'
+          tabindex='-1'
+          dir='auto'
+          data-test-inlay-drive-place
+        >{{@drive.here}}</h2>
+      </li>
+    </ol>
+  </nav>
+</template>
+
+/** The menu that makes a new file or a new folder. */
+const DriveNew: TOC<{ Args: { drive: Drive } }> = <template>
+  <DropdownMenu as |m|>
+    <Button
+      id='{{@drive.id}}-new'
+      data-test-inlay-drive-new
+      {{m.trigger}}
+    >{{@drive.texts.new}}</Button>
+    <m.Content @align='end'>
+      {{#each @drive.newTypes as |type|}}
+        <m.Item @onSelect={{fn @drive.create type}} data-test-inlay-drive-choice>
+          {{get @drive.kindTexts type}}
+        </m.Item>
+      {{/each}}
+    </m.Content>
+  </DropdownMenu>
+</template>
+
+/** The field for the name, and what is wrong with it. */
+const DriveName: TOC<{ Args: { drive: Drive } }> = <template>
+  <Label for='{{@drive.id}}-name'>{{@drive.texts.name}}</Label>
+  <Input
+    id='{{@drive.id}}-name'
+    @value={{@drive.name}}
+    @onValueChange={{@drive.setName}}
+    dir='auto'
+    autocomplete='off'
+    maxlength='200'
+    aria-invalid={{if @drive.nameProblem 'true'}}
+    aria-describedby={{if @drive.nameProblem (concat @drive.id '-name-problem')}}
+    data-test-inlay-drive-name-field
+  />
+  {{#if @drive.nameProblem}}
+    <p
+      id='{{@drive.id}}-name-problem'
+      role='alert'
+      class='inlay-drive__problem'
+      data-test-inlay-drive-problem
+    >{{@drive.nameProblem}}</p>
+  {{/if}}
+</template>

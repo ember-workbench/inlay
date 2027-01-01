@@ -717,87 +717,7 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
         data-quality={{this.chosen.quality}}
         data-background={{this.chosen.background}}
       >
-        <figure data-inlay-prejoin-picture data-test-inlay-meeting-prejoin-preview>
-          {{#if this.asking}}
-            <Spinner @label={{this.texts.asking}} />
-            <p
-              data-test-inlay-meeting-message
-              data-inlay-prejoin-caption
-              role='status'
-            >{{this.texts.asking}}</p>
-          {{else if this.blocked}}
-            <div data-inlay-prejoin-trouble data-test-inlay-meeting-message role='status'>
-              <Icon @icon={{CAMERA_OFF}} @size={{32}} />
-              <p style='margin: 0'>
-                <strong>{{this.trouble.title}}</strong>
-                <span>{{this.trouble.help}}</span>
-              </p>
-            </div>
-          {{else if this.preview}}
-            <video
-              data-test-inlay-meeting-preview
-              data-track={{this.preview.id}}
-              data-mirrored='true'
-              aria-label={{this.texts.preview}}
-              autoplay
-              muted
-              playsinline
-              style={{VIDEO_STYLE}}
-              {{playTrack this.preview}}
-            ></video>
-          {{else}}
-            {{! What the others see of a person with no picture: the initials. }}
-            <span
-              data-inlay-prejoin-face
-              data-test-inlay-meeting-prejoin-face
-              style={{this.faceStyle}}
-              aria-hidden='true'
-            >
-              {{#if this.face}}
-                {{this.face}}
-              {{else}}
-                <Icon @icon={{CAMERA_OFF}} @size={{44}} />
-              {{/if}}
-            </span>
-            <figcaption data-inlay-prejoin-caption>
-              <span style={{HIDDEN_STYLE}}>{{this.texts.cameraIsOff}}</span>
-              {{this.texts.seenByOthers}}
-            </figcaption>
-          {{/if}}
-          {{#unless (or this.asking this.blocked)}}
-            <div data-inlay-prejoin-switches>
-              {{#if this.audio}}
-                <Toggle
-                  @variant='outline'
-                  @pressed={{if this.microphoneOn false true}}
-                  @onPressedChange={{this.setMicrophoneMuted}}
-                  aria-label={{this.texts.mute}}
-                  data-test-inlay-meeting-mute
-                  style={{if this.microphoneOn SWITCH_ON SWITCH_OFF}}
-                >
-                  <Icon @icon={{if this.microphoneOn MICROPHONE MICROPHONE_OFF}} @size={{22}} />
-                </Toggle>
-              {{/if}}
-              {{#if this.video}}
-                <Toggle
-                  @variant='outline'
-                  @pressed={{if this.cameraOn false true}}
-                  @onPressedChange={{this.setCameraOff}}
-                  aria-label={{this.texts.cameraOff}}
-                  data-test-inlay-meeting-camera-off
-                  style={{if this.cameraOn SWITCH_ON SWITCH_OFF}}
-                >
-                  <Icon @icon={{if this.cameraOn CAMERA CAMERA_OFF}} @size={{22}} />
-                </Toggle>
-              {{/if}}
-              {{#if this.narrow}}
-                {{#each this.controls key='id' as |control|}}
-                  <DeviceMenu @control={{control}} @round={{true}} />
-                {{/each}}
-              {{/if}}
-            </div>
-          {{/unless}}
-        </figure>
+        <PrejoinPicture @prejoin={{this}} />
         {{#if (hasMore this.narrow this.controls)}}
           <div data-inlay-prejoin-devices>
             {{#each this.controls key='id' as |control|}}
@@ -816,50 +736,9 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       </div>
 
       <form {{on 'submit' this.join}}>
-        <div data-inlay-prejoin-head>
-          <h2 id='{{this.id}}-title'>
-            {{#if this.meetingInfo}}
-              <span data-test-inlay-meeting-prejoin-title>{{this.meetingInfo.title}}</span>
-            {{else}}
-              {{this.texts.prejoinTitle}}
-            {{/if}}
-          </h2>
-          {{#if this.meetingInfo.when}}
-            <p
-              data-inlay-prejoin-line
-              data-test-inlay-meeting-prejoin-when
-            >{{this.meetingInfo.when}}</p>
-          {{/if}}
-          {{#if @note}}
-            <p
-              data-inlay-prejoin-line
-              data-test-inlay-meeting-prejoin-note
-              role='status'
-            >{{@note}}</p>
-          {{/if}}
-        </div>
+        <PrejoinHead @prejoin={{this}} />
 
-        <div style={{FIELD_STYLE}}>
-          <Label for={{this.fieldId 'name'}}>{{this.texts.yourName}}</Label>
-          <Input
-            id={{this.fieldId 'name'}}
-            data-test-inlay-meeting-name
-            autocomplete='name'
-            aria-invalid={{if this.nameMissing 'true'}}
-            aria-describedby={{this.nameProblemId}}
-            @value={{this.name}}
-            @onValueChange={{this.setName}}
-          />
-          {{#if this.nameMissing}}
-            <p
-              id={{this.nameProblemId}}
-              data-test-inlay-meeting-name-problem
-              style='margin: 0; font-size: 0.875rem; color: var(--destructive)'
-            >
-              {{this.texts.nameProblem}}
-            </p>
-          {{/if}}
-        </div>
+        <PrejoinName @prejoin={{this}} />
 
         <Button
           type='submit'
@@ -870,22 +749,193 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
         >
           {{this.joinText}}
         </Button>
-        {{#if this.blocked}}
-          <Button
-            @variant='outline'
-            type='button'
-            data-inlay-prejoin-action
-            data-test-inlay-meeting-ask-again
-            aria-busy={{if this.waiting 'true'}}
-            style={{AGAIN_STYLE}}
-            {{on 'click' this.askAgain}}
-          >
-            {{#if this.waiting}}<Spinner @label={{this.texts.asking}} />{{/if}}
-            {{this.texts.askAgain}}
-          </Button>
-        {{/if}}
+        <PrejoinAskAgain @prejoin={{this}} />
         {{yield}}
       </form>
     </section>
   </template>
 }
+
+/** The picture of the person, and the switches on it. */
+const PrejoinPicture: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  <figure data-inlay-prejoin-picture data-test-inlay-meeting-prejoin-preview>
+    {{#if @prejoin.asking}}
+      <Spinner @label={{@prejoin.texts.asking}} />
+      <p
+        data-test-inlay-meeting-message
+        data-inlay-prejoin-caption
+        role='status'
+      >{{@prejoin.texts.asking}}</p>
+    {{else if @prejoin.blocked}}
+      <PrejoinTrouble @prejoin={{@prejoin}} />
+    {{else if @prejoin.preview}}
+      <PrejoinPreview @prejoin={{@prejoin}} />
+    {{else}}
+      {{! What the others see of a person with no picture: the initials. }}
+      <PrejoinFace @prejoin={{@prejoin}} />
+    {{/if}}
+    {{#unless (or @prejoin.asking @prejoin.blocked)}}
+      <PrejoinSwitches @prejoin={{@prejoin}} />
+    {{/unless}}
+  </figure>
+</template>
+
+/** The title of the meeting, its time and a note. */
+const PrejoinHead: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  <div data-inlay-prejoin-head>
+    <h2 id='{{@prejoin.id}}-title'>
+      {{#if @prejoin.meetingInfo}}
+        <span data-test-inlay-meeting-prejoin-title>{{@prejoin.meetingInfo.title}}</span>
+      {{else}}
+        {{@prejoin.texts.prejoinTitle}}
+      {{/if}}
+    </h2>
+    {{#if @prejoin.meetingInfo.when}}
+      <p
+        data-inlay-prejoin-line
+        data-test-inlay-meeting-prejoin-when
+      >{{@prejoin.meetingInfo.when}}</p>
+    {{/if}}
+    {{#if @prejoin.args.note}}
+      <p
+        data-inlay-prejoin-line
+        data-test-inlay-meeting-prejoin-note
+        role='status'
+      >{{@prejoin.args.note}}</p>
+    {{/if}}
+  </div>
+</template>
+
+/** The name of the person. */
+const PrejoinName: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  <div style={{FIELD_STYLE}}>
+    <Label for={{@prejoin.fieldId 'name'}}>{{@prejoin.texts.yourName}}</Label>
+    <Input
+      id={{@prejoin.fieldId 'name'}}
+      data-test-inlay-meeting-name
+      autocomplete='name'
+      aria-invalid={{if @prejoin.nameMissing 'true'}}
+      aria-describedby={{@prejoin.nameProblemId}}
+      @value={{@prejoin.name}}
+      @onValueChange={{@prejoin.setName}}
+    />
+    {{#if @prejoin.nameMissing}}
+      <p
+        id={{@prejoin.nameProblemId}}
+        data-test-inlay-meeting-name-problem
+        style='margin: 0; font-size: 0.875rem; color: var(--destructive)'
+      >
+        {{@prejoin.texts.nameProblem}}
+      </p>
+    {{/if}}
+  </div>
+</template>
+
+/** The button that asks for the camera and the microphone again. */
+const PrejoinAskAgain: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  {{#if @prejoin.blocked}}
+    <Button
+      @variant='outline'
+      type='button'
+      data-inlay-prejoin-action
+      data-test-inlay-meeting-ask-again
+      aria-busy={{if @prejoin.waiting 'true'}}
+      style={{AGAIN_STYLE}}
+      {{on 'click' @prejoin.askAgain}}
+    >
+      {{#if @prejoin.waiting}}<Spinner @label={{@prejoin.texts.asking}} />{{/if}}
+      {{@prejoin.texts.askAgain}}
+    </Button>
+  {{/if}}
+</template>
+
+/** The browser gives no camera: the reason, and what to do. */
+const PrejoinTrouble: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  <div data-inlay-prejoin-trouble data-test-inlay-meeting-message role='status'>
+    <Icon @icon={{CAMERA_OFF}} @size={{32}} />
+    <p style='margin: 0'>
+      <strong>{{@prejoin.trouble.title}}</strong>
+      <span>{{@prejoin.trouble.help}}</span>
+    </p>
+  </div>
+</template>
+
+/** The camera of the person. */
+const PrejoinPreview: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  <video
+    data-test-inlay-meeting-preview
+    data-track={{@prejoin.preview.id}}
+    data-mirrored='true'
+    aria-label={{@prejoin.texts.preview}}
+    autoplay
+    muted
+    playsinline
+    style={{VIDEO_STYLE}}
+    {{playTrack @prejoin.preview}}
+  ></video>
+</template>
+
+/** What the others see of a person with no picture: the initials. */
+const PrejoinFace: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  <span
+    data-inlay-prejoin-face
+    data-test-inlay-meeting-prejoin-face
+    style={{@prejoin.faceStyle}}
+    aria-hidden='true'
+  >
+    {{#if @prejoin.face}}
+      {{@prejoin.face}}
+    {{else}}
+      <Icon @icon={{CAMERA_OFF}} @size={{44}} />
+    {{/if}}
+  </span>
+  <figcaption data-inlay-prejoin-caption>
+    <span style={{HIDDEN_STYLE}}>{{@prejoin.texts.cameraIsOff}}</span>
+    {{@prejoin.texts.seenByOthers}}
+  </figcaption>
+</template>
+
+/** The switches on the picture. */
+const PrejoinSwitches: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  <div data-inlay-prejoin-switches>
+    <PrejoinMicrophone @prejoin={{@prejoin}} />
+    <PrejoinCamera @prejoin={{@prejoin}} />
+    {{#if @prejoin.narrow}}
+      {{#each @prejoin.controls key='id' as |control|}}
+        <DeviceMenu @control={{control}} @round={{true}} />
+      {{/each}}
+    {{/if}}
+  </div>
+</template>
+
+/** The switch of the microphone. */
+const PrejoinMicrophone: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  {{#if @prejoin.audio}}
+    <Toggle
+      @variant='outline'
+      @pressed={{if @prejoin.microphoneOn false true}}
+      @onPressedChange={{@prejoin.setMicrophoneMuted}}
+      aria-label={{@prejoin.texts.mute}}
+      data-test-inlay-meeting-mute
+      style={{if @prejoin.microphoneOn SWITCH_ON SWITCH_OFF}}
+    >
+      <Icon @icon={{if @prejoin.microphoneOn MICROPHONE MICROPHONE_OFF}} @size={{22}} />
+    </Toggle>
+  {{/if}}
+</template>
+
+/** The switch of the camera. */
+const PrejoinCamera: TOC<{ Args: { prejoin: MeetingPrejoin } }> = <template>
+  {{#if @prejoin.video}}
+    <Toggle
+      @variant='outline'
+      @pressed={{if @prejoin.cameraOn false true}}
+      @onPressedChange={{@prejoin.setCameraOff}}
+      aria-label={{@prejoin.texts.cameraOff}}
+      data-test-inlay-meeting-camera-off
+      style={{if @prejoin.cameraOn SWITCH_ON SWITCH_OFF}}
+    >
+      <Icon @icon={{if @prejoin.cameraOn CAMERA CAMERA_OFF}} @size={{22}} />
+    </Toggle>
+  {{/if}}
+</template>
