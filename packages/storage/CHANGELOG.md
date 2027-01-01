@@ -1,5 +1,11 @@
 # @inlay-ts/storage
 
+## 0.15.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.15.0
+
 ## 0.14.1
 
 ### Patch Changes
