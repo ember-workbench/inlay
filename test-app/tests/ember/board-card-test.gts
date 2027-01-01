@@ -58,6 +58,46 @@ module('Ember | <Inlay::BoardCard>', function (hooks) {
     await card.isDim.should.equal(true)
   })
 
+  test('shows a second line, a status with its tone, and the progress', async function () {
+    const three = { done: 3, total: 5 }
+    await render(
+      <template>
+        <BoardCard
+          @title="Quote to invoice"
+          @subtitle="Harbor Pantry"
+          @progress={{three}}
+          @status="3 of 5 parts merged"
+          @statusTone="good"
+          @assignee={{JO}}
+        />
+      </template>,
+    )
+    const card = new BoardCardHarness(ember())
+    await card.subtitle.should.equal('Harbor Pantry')
+    await card.status.should.equal('3 of 5 parts merged')
+    await card.statusTone.should.equal('good')
+    await card.progress.should.deep.equal({ done: 3, total: 5 })
+    await card.assignee.should.equal('Jo Grant')
+  })
+
+  test('a card with no second line, status and progress does not show them', async function () {
+    const none = { done: 0, total: 0 }
+    await render(
+      <template><BoardCard @title="Decide the limit" @subtitle="" @progress={{none}} /></template>,
+    )
+    const card = new BoardCardHarness(ember())
+    await card.subtitle.should.equal(null)
+    await card.status.should.equal(null)
+    await card.statusTone.should.equal(null)
+    await card.progress.should.equal(null)
+  })
+
+  test('progress shows no more parts done than there are', async function () {
+    const more = { done: 9, total: 2 }
+    await render(<template><BoardCard @title="Card" @progress={{more}} /></template>)
+    await new BoardCardHarness(ember()).progress.should.deep.equal({ done: 2, total: 2 })
+  })
+
   test('a colour that is not a hex colour does not go into a style', async function () {
     const bad = { name: 'Eve', color: 'red; background: url(x)' }
     await render(
@@ -98,11 +138,32 @@ module('Ember | <Inlay::BoardLaneHeader>', function (hooks) {
     await header.cardCount.should.equal(3)
   })
 
+  test('shows the icon and the description of a step', async function () {
+    const icon = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA='
+    await render(
+      <template>
+        <BoardLaneHeader
+          @label="Building"
+          @count={{3}}
+          @icon={{icon}}
+          @description="Pull requests"
+        />
+      </template>,
+    )
+    const header = new BoardLaneHeaderHarness(ember())
+    await header.label.should.equal('Building')
+    await header.cardCount.should.equal(3)
+    await header.description.should.equal('Pull requests')
+    await header.icon.should.equal(icon)
+  })
+
   test('with no @onAdd, the header has no button', async function () {
     await render(<template><BoardLaneHeader @label="Done" @count={{0}} /></template>)
     const header = new BoardLaneHeaderHarness(ember())
     await header.label.should.equal('Done')
     await header.cardCount.should.equal(0)
     await header.canAdd.should.equal(false)
+    await header.description.should.equal(null)
+    await header.icon.should.equal(null)
   })
 })

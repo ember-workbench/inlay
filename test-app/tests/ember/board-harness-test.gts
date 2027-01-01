@@ -27,7 +27,6 @@ const ITEMS: Item[] = [
 ]
 const statusOf = (item: Item) => item.status
 const titleOf = (item: Item) => item.title
-const noMove = () => {}
 
 /** The cards of the board. The add button of a lane adds a card to the end of that lane. */
 class Cards {
@@ -35,6 +34,9 @@ class Cards {
   add = (status: string) => {
     const title = `New card ${this.items.length + 1}`
     this.items = [...this.items, { id: title, title, status, due: 'Mar 9' }]
+  }
+  move = (item: Item, status: string) => {
+    this.items = this.items.map(other => (other.id === item.id ? { ...other, status } : other))
   }
 }
 
@@ -56,7 +58,7 @@ async function renderBoard(focus = new Focus(), cards = new Cards()) {
           @items={{cards.items}}
           @label="Plan"
           @laneOf={{statusOf}}
-          @onMove={{noMove}}
+          @onMove={{cards.move}}
           @cardLabel={{titleOf}}
           @estimateSize={{80}}
           @dropPlace="gap"
@@ -134,5 +136,17 @@ module('Ember | BoardHarness and the lane titles', function (hooks) {
     await board.cardCount('Done').should.equal(1)
     await board.lane('Done').cards.should.deep.equal(['New card 3'])
     await board.cardCount('To do').should.equal(2)
+  })
+
+  // Lattice cancels the move when the lane does not render the card at once. A lane with no card
+  // and with a height of 0 renders no card.
+  test('a person moves a card with the keyboard to a lane with no card', async function () {
+    const board = await renderBoard()
+    await board.lane('To do').press('Card 1', ' ')
+    await board.lane('To do').press('Card 1', 'ArrowRight')
+    await board.lane('Done').waitForCard('Card 1')
+    await board.lane('Done').press('Card 1', 'Enter')
+    await board.lane('Done').cards.should.deep.equal(['Card 1'])
+    await board.lane('To do').cards.should.deep.equal(['Card 12'])
   })
 })

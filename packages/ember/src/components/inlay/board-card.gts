@@ -1,7 +1,12 @@
 import type { TOC } from '@ember/component/template-only'
 import { htmlSafe } from '@ember/template'
-import { initialsOf, safeColor } from '../../board.ts'
-import type { BoardCardPerson, BoardCardTag } from '../../board.ts'
+import { initialsOf, progressParts, safeColor } from '../../board.ts'
+import type {
+  BoardCardPerson,
+  BoardCardProgress,
+  BoardCardTag,
+  BoardCardTone,
+} from '../../board.ts'
 import { inkOn } from '../../ink.ts'
 import '../../board.css'
 
@@ -9,6 +14,17 @@ export interface BoardCardSignature {
   Args: {
     /** The title of the card. */
     title: string
+    /** A second line under the title, for example the customer. */
+    subtitle?: string
+    /**
+     * The parts of the work: a bar with one part for each one. A screen reader does not read the
+     * bar, so give the same fact as text in `@status`. With a total of 0, the card has no bar.
+     */
+    progress?: BoardCardProgress
+    /** A short status, at the start of the foot row. The avatar is then at the end of the row. */
+    status?: string
+    /** The colour of the status. The default is `neutral`. The text must say the same. */
+    statusTone?: BoardCardTone
     /** The tag chips, in order. A card with no tag has no tag row. */
     tags?: ReadonlyArray<BoardCardTag>
     /** The person who has the card. The card shows an avatar with the initials. */
@@ -43,9 +59,12 @@ const ringStyle = (color: string | undefined) =>
 const ringColor = (color: string | undefined) =>
   color === undefined ? undefined : safeColor(color)
 
+const partsOf = (progress: BoardCardProgress | undefined) => progressParts(progress)
+const partState = (done: boolean) => (done ? 'done' : 'open')
+
 /**
- * The content of one card of a board: the tag chips, the title, and a foot row with the avatar
- * of the assignee and the due date. Put it in the block of a `<LatticeBoard>`. The styles are in
+ * The content of one card of a board: the tag chips, the title, a second line, the progress, and a
+ * foot row with the status, the avatar of the assignee and the due date. Put it in the block of a `<LatticeBoard>`. The styles are in
  * `@inlay-ts/ember/board.css`.
  */
 const BoardCard: TOC<BoardCardSignature> = <template>
@@ -73,8 +92,33 @@ const BoardCard: TOC<BoardCardSignature> = <template>
       </div>
     {{/if}}
     <div class='inlay-board-card-title' data-test-inlay-board-card-title>{{@title}}</div>
-    {{#if (or @assignee @due)}}
+    {{#if @subtitle}}
+      <div class='inlay-board-card-subtitle' data-test-inlay-board-card-subtitle>{{@subtitle}}</div>
+    {{/if}}
+    {{#let (partsOf @progress) as |parts|}}
+      {{#if parts}}
+        <div
+          class='inlay-board-card-progress'
+          data-test-inlay-board-card-progress
+          data-done={{parts.done}}
+          data-total={{parts.total}}
+          aria-hidden='true'
+        >
+          {{#each parts.each as |done|}}
+            <span class='inlay-board-card-part' data-part={{partState done}}></span>
+          {{/each}}
+        </div>
+      {{/if}}
+    {{/let}}
+    {{#if (or @assignee @due @status)}}
       <div class='inlay-board-card-foot'>
+        {{#if @status}}
+          <span
+            class='inlay-board-card-status'
+            data-test-inlay-board-card-status
+            data-tone={{if @statusTone @statusTone 'neutral'}}
+          >{{@status}}</span>
+        {{/if}}
         {{#if @assignee}}
           <span
             class='inlay-board-card-avatar'

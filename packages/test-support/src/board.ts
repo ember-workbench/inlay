@@ -23,6 +23,38 @@ export class BoardCardHarness extends InlayHarness {
     return oneLine(await this.elementBy(testId('inlay-board-card-title')).text())
   }
 
+  /** The second line, under the title, or null. */
+  async subtitle(): Promise<string | null> {
+    return this.#textOf('inlay-board-card-subtitle')
+  }
+
+  /** The text of the status, or null. */
+  async status(): Promise<string | null> {
+    return this.#textOf('inlay-board-card-status')
+  }
+
+  /** The tone of the status (`neutral`, `good` or `attention`), or null with no status. */
+  async statusTone(): Promise<string | null> {
+    const status = this.elementBy(testId('inlay-board-card-status'))
+    return (await status.count()) > 0 ? status.attribute('data-tone') : null
+  }
+
+  /** The parts of the progress bar, or null when the card has no bar. */
+  async progress(): Promise<{ done: number; total: number } | null> {
+    const bar = this.elementBy(testId('inlay-board-card-progress'))
+    if ((await bar.count()) === 0) return null
+    const [done, total] = await Promise.all([
+      bar.attribute('data-done'),
+      bar.attribute('data-total'),
+    ])
+    return { done: Number(done), total: Number(total) }
+  }
+
+  async #textOf(id: string): Promise<string | null> {
+    const part = this.elementBy(testId(id))
+    return (await part.count()) > 0 ? oneLine(await part.text()) : null
+  }
+
   /** The name of each tag chip, in order. */
   async tags(): Promise<string[]> {
     return (await this.elementBy(testId('inlay-board-card-tag')).texts()).map(oneLine)
@@ -42,14 +74,12 @@ export class BoardCardHarness extends InlayHarness {
 
   /** The text of the due date, or null. */
   async due(): Promise<string | null> {
-    const due = this.elementBy(testId('inlay-board-card-due'))
-    return (await due.count()) > 0 ? oneLine(await due.text()) : null
+    return this.#textOf('inlay-board-card-due')
   }
 
   /** The text of the name tag of the people who select the card, or null. */
   async ringLabel(): Promise<string | null> {
-    const tag = this.elementBy(testId('inlay-board-card-ring'))
-    return (await tag.count()) > 0 ? oneLine(await tag.text()) : null
+    return this.#textOf('inlay-board-card-ring')
   }
 
   /** The colour of the ring (`data-ring`), or null when the card has no ring. */
@@ -77,6 +107,18 @@ export class BoardLaneHeaderHarness extends InlayHarness {
   /** The number of cards that the title shows. */
   async cardCount(): Promise<number> {
     return Number(oneLine(await this.elementBy(testId('inlay-board-lane-count')).text()))
+  }
+
+  /** The text under the name, or null. */
+  async description(): Promise<string | null> {
+    const text = this.elementBy(testId('inlay-board-lane-description'))
+    return (await text.count()) > 0 ? oneLine(await text.text()) : null
+  }
+
+  /** The address of the icon, or null. */
+  async icon(): Promise<string | null> {
+    const icon = this.elementBy(testId('inlay-board-lane-icon'))
+    return (await icon.count()) > 0 ? icon.attribute('src') : null
   }
 
   /** True when the title has the add button. */
@@ -134,8 +176,8 @@ export class BoardLaneHarness extends InlayHarness {
   }
 
   /**
-   * Presses `key` on the card with `title`. Space picks up the card, an arrow moves it, and
-   * Space or Enter puts it down: a move with the keyboard. The title of the card is exactly
+   * Presses `key` on the card with `title`. Space (`' '`) picks up the card, an arrow moves it,
+   * and Space or Enter puts it down: a move with the keyboard. The title of the card is exactly
    * `title`.
    */
   async press(title: string, key: string): Promise<void> {

@@ -79,6 +79,54 @@ class SharedBoard extends Component<{ Args: { cards: Board; label: string } }> {
 }
 // #endregion
 
+const buildingIcon = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA='
+const liveIcon = buildingIcon
+
+// #region steps
+const STEPS = [
+  { key: 'building', label: 'Building', from: 'Pull requests', icon: buildingIcon },
+  { key: 'live', label: 'Live', from: 'Back to the customer', icon: liveIcon },
+]
+const WORK = [
+  {
+    id: 'w1',
+    step: 'building',
+    title: 'Quote to invoice',
+    customer: 'Harbor Pantry',
+    parts: { done: 3, total: 5 },
+    status: '3 of 5 parts merged',
+  },
+]
+const stepOf = (work: (typeof WORK)[number]) => work.step
+
+const StepsBoard = <template>
+  <div class='inlay-board inlay-board-steps'>
+    <LatticeBoard @items={{WORK}} @label='Steps' @laneOf={{stepOf}} @dropPlace='gap' as |b|>
+      {{#each STEPS key='key' as |step|}}
+        <b.Lane @key={{step.key}} @label={{step.label}}>
+          <:header as |title|>
+            <BoardLaneHeader
+              @label={{title.label}}
+              @count={{title.count}}
+              @icon={{step.icon}}
+              @description={{step.from}}
+            />
+          </:header>
+        </b.Lane>
+      {{/each}}
+      <b.Card as |work|>
+        <BoardCard
+          @title={{work.title}}
+          @subtitle={{work.customer}}
+          @progress={{work.parts}}
+          @status={{work.status}}
+        />
+      </b.Card>
+    </LatticeBoard>
+  </div>
+</template>
+// #endregion
+
 module('Guide | board', function (hooks) {
   setupRenderingTest(hooks)
 
@@ -150,5 +198,20 @@ module('Guide | board', function (hooks) {
     // #endregion
     handle.destroy()
     peer.destroy()
+  })
+
+  test('a board of steps', async function () {
+    await render(<template><StepsBoard /></template>)
+    await BoardHarness.at(ember(), role('region', { name: 'Steps' }))
+      .lane('Building')
+      .waitForCard('Quote to invoice')
+    // #region steps-harness
+    const steps = BoardHarness.at(ember(), role('region', { name: 'Steps' }))
+    await (await steps.header('Building')).description.should.equal('Pull requests')
+    const work = await steps.lane('Building').card('Quote to invoice')
+    await work.subtitle.should.equal('Harbor Pantry')
+    await work.progress.should.deep.equal({ done: 3, total: 5 })
+    await work.status.should.equal('3 of 5 parts merged')
+    // #endregion
   })
 })
