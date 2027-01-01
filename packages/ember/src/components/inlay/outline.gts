@@ -100,6 +100,28 @@ const startEdit = (field: HTMLElement) => {
   return undefined
 }
 
+/** The move that a key asks for: Tab and Shift+Tab, or Alt with an arrow. */
+function moveOf({ key, altKey, shiftKey }: KeyboardEvent): OutlineAction | undefined {
+  if (key === 'Tab') return shiftKey ? 'out' : 'in'
+  if (!altKey) return undefined
+  return key === 'ArrowUp' ? 'up' : key === 'ArrowDown' ? 'down' : undefined
+}
+
+/**
+ * The row that gets the focus when the rows `gone` go away from `at`: the row below, or else the row
+ * above. An empty item that goes away by itself (`quiet`) gives the focus to the row above first.
+ */
+function rowAfter(
+  rows: readonly Row[],
+  at: number,
+  gone: ReadonlySet<string>,
+  quiet: boolean,
+): Row | undefined {
+  const above = rows[at - 1]
+  const below = rows.slice(at).find(({ record }) => !gone.has(record.id))
+  return quiet ? (above ?? below) : (below ?? above)
+}
+
 /**
  * A co-edited outline (FR-3, NFR-3): a tree of records with the `tree` and `treeitem` roles.
  *
@@ -340,10 +362,7 @@ export default class Outline extends Component<OutlineSignature> {
     const row = rows[at]
     if (!row) return
     const gone = new Set(this.#inside(id))
-    const next =
-      rows.slice(at).find(({ record }) => !gone.has(record.id)) ??
-      (at > 0 ? rows[at - 1] : undefined)
-    this.active = (quiet ? (rows[at - 1] ?? next) : next)?.record.id ?? null
+    this.active = rowAfter(rows, at, gone, quiet)?.record.id ?? null
     if (this.editing === id) this.editing = null
     const remove = () => {
       for (const one of gone) this.args.records.remove(one, this.args.origin)
@@ -432,10 +451,12 @@ export default class Outline extends Component<OutlineSignature> {
 
   /** Runs a key of the item in edit. True when the outline used the key. */
   #editKey(id: string, event: KeyboardEvent): boolean {
-    const { key, altKey, shiftKey } = event
+    const { key } = event
     const field = event.target as HTMLInputElement
     // An input method of the system uses Enter to choose a word.
     if (event.isComposing) return false
+    const action = moveOf(event)
+    if (action) return this.#move(id, action)
     if (key === 'Escape') {
       // The item takes the focus before the field goes, so the next key is never lost.
       field.closest<HTMLElement>('[role="treeitem"]')?.focus()
@@ -448,44 +469,42 @@ export default class Outline extends Component<OutlineSignature> {
       if (text !== '') this.#addBelow(id)
       return true
     }
-    if (key === 'Backspace' && field.value === '' && this.#isEmpty(id)) {
-      this.#remove(id, true)
-      return true
-    }
-    if (key === 'Tab') {
-      this.#move(id, shiftKey ? 'out' : 'in')
-      return true
-    }
-    if (altKey && (key === 'ArrowUp' || key === 'ArrowDown'))
-      return this.#move(id, key === 'ArrowUp' ? 'up' : 'down')
-    return false
+    if (key !== 'Backspace' || field.value !== '' || !this.#isEmpty(id)) return false
+    this.#remove(id, true)
+    return true
   }
 
   /** Runs the key of `event` on the item `id`. True when the outline used the key. */
   #key(id: string, event: KeyboardEvent): boolean {
+    const index = this.rows.findIndex(row => row.record.id === id)
+    if (index === -1) return false
+    if (!this.args.readOnly && this.#changeKey(id, event)) return true
+    return !event.altKey && this.#walkKey(index, event.key)
+  }
+
+  /** Runs a key that changes the item `id`. */
+  #changeKey(id: string, event: KeyboardEvent): boolean {
+    const { key } = event
+    const action = moveOf(event)
+    if (action) return this.#move(id, action)
+    if (key === 'Enter' || key === 'F2') {
+      this.edit(id)
+      return true
+    }
+    if (key !== 'Delete' && key !== 'Backspace') return false
+    this.#remove(id)
+    return true
+  }
+
+  /** Runs a key that goes to a different item, or that opens or closes the item at `index`. */
+  #walkKey(index: number, key: string): boolean {
     const rows = this.rows
-    const index = rows.findIndex(row => row.record.id === id)
     const row = rows[index]
     if (!row) return false
-    const { key, altKey, shiftKey } = event
-    if (!this.args.readOnly) {
-      if (key === 'Tab') return this.#move(id, shiftKey ? 'out' : 'in')
-      if (altKey && (key === 'ArrowUp' || key === 'ArrowDown'))
-        return this.#move(id, key === 'ArrowUp' ? 'up' : 'down')
-      if (key === 'Enter' || key === 'F2') {
-        this.edit(id)
-        return true
-      }
-      if (key === 'Delete' || key === 'Backspace') {
-        this.#remove(id)
-        return true
-      }
-    }
-    if (altKey) return false
     if (key === 'ArrowUp') return this.#focusOn(rows[index - 1])
     if (key === 'ArrowDown') return this.#focusOn(rows[index + 1])
     if (key === 'ArrowRight') return this.#into(row, rows[index + 1])
-    return key === 'ArrowLeft' && this.#outOf(row, this.args.records.parentOf(id))
+    return key === 'ArrowLeft' && this.#outOf(row, this.args.records.parentOf(row.record.id))
   }
 
   /** The chevron opens and closes the item. The arrows of the keyboard do the same. */

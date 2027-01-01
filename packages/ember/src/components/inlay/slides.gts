@@ -90,6 +90,9 @@ interface Drop {
 /** The colour is a hex colour (`views` checks it), so it is safe in a style. */
 const faceStyle = ({ color }: PeerUser) => htmlSafe(`background: ${color}; color: ${inkOn(color)}`)
 
+/** The value of an attribute that is there only when `on` is true. */
+const flag = (on: boolean) => (on ? 'true' : undefined)
+
 const isFirst = (index: number) => index === 0
 
 const titleOf = (slide: DocRecord) =>
@@ -440,10 +443,10 @@ export default class Slides extends Component<SlidesSignature> {
           {{#each this.slides key='id' as |slide index|}}
             <li
               class='inlay-slides-item'
-              draggable={{if this.editable 'true'}}
-              data-current={{if (this.isCurrent slide) 'true'}}
+              draggable={{flag this.editable}}
+              data-current={{flag (this.isCurrent slide)}}
               data-drop={{this.dropOf slide}}
-              data-dragged={{if (this.isDragged slide) 'true'}}
+              data-dragged={{flag (this.isDragged slide)}}
               {{on 'dragstart' (fn this.dragStart slide.id)}}
               {{on 'dragover' (fn this.dragOver slide.id)}}
               {{on 'drop' this.dropHere}}

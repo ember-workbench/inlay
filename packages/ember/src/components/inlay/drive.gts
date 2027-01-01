@@ -260,11 +260,14 @@ export default class Drive extends Component<DriveSignature> {
       if (form.act === 'create' && !isDriveFolder(entry)) this.args.onOpen(entry)
     } catch (error) {
       if (isDestroying(this)) return
-      const badName = codeOf(error) === 'bad-name'
-      this.nameProblem = badName ? this.texts.nameProblem : this.texts.notSaved
+      this.nameProblem = this.#problemOf(error)
     } finally {
       if (!isDestroying(this)) this.saving = false
     }
+  }
+
+  #problemOf(error: unknown): string {
+    return codeOf(error) === 'bad-name' ? this.texts.nameProblem : this.texts.notSaved
   }
 
   #save(form: NameForm, name: string): Promise<DriveEntry> {
@@ -284,17 +287,26 @@ export default class Drive extends Component<DriveSignature> {
       if (isDestroying(this)) return
       await this.load()
       if (isDestroying(this)) return
-      // The focus goes to the title from the row that goes away, its menu and the question, and
-      // not from a different control.
-      const from = document.activeElement
-      const row = document.getElementById(`${this.id}-row-${entry.id}`)
-      if (from === document.body || row?.contains(from) || from?.closest('[role="alertdialog"]'))
-        this.#focusTitle()
+      if (this.#losesFocus(entry)) this.#focusTitle()
     } catch {
       if (!isDestroying(this)) this.notSaved = true
     } finally {
       this.#changing.delete(entry.id)
     }
+  }
+
+  /**
+   * True when the focus is in the row that goes away, its menu or the question. The focus then goes
+   * to the title. A different control keeps it.
+   */
+  #losesFocus(entry: DriveEntry): boolean {
+    const from = document.activeElement
+    const row = document.getElementById(`${this.id}-row-${entry.id}`)
+    return (
+      from === document.body ||
+      Boolean(row?.contains(from)) ||
+      Boolean(from?.closest('[role="alertdialog"]'))
+    )
   }
 
   remove = (entry: DriveEntry) => void this.#takeOut(entry, id => this.drive.remove(id))

@@ -54,6 +54,16 @@ function setLivery(fill: SetupFill, op: OpOf<'livery'>): void {
   if (op.brand !== undefined) fill.setBrand(op.brand)
 }
 
+function removeAgendaItem(fill: SetupFill, op: OpOf<'remove_agenda_item'>): void {
+  const item = fill.agenda.find(entry => same(entry.title, op.title))
+  if (item) fill.removeAgendaItem(item.id)
+}
+
+function removeDocument(fill: SetupFill, op: OpOf<'remove_document'>): void {
+  const document = fill.documents.find(entry => same(entry.title, op.title))
+  if (document) fill.removeDocument(document.id)
+}
+
 /** Applies one change of the agent through the functions of the form. */
 export function applyAgentOp(
   fill: SetupFill,
@@ -65,18 +75,12 @@ export function applyAgentOp(
       return setMeeting(fill, op)
     case 'agenda':
       return setAgenda(fill, op)
-    case 'remove_agenda_item': {
-      const item = fill.agenda.find(entry => same(entry.title, op.title))
-      if (item) fill.removeAgendaItem(item.id)
-      return
-    }
+    case 'remove_agenda_item':
+      return removeAgendaItem(fill, op)
     case 'add_document':
       return addDocument(fill, op, library)
-    case 'remove_document': {
-      const document = fill.documents.find(entry => same(entry.title, op.title))
-      if (document) fill.removeDocument(document.id)
-      return
-    }
+    case 'remove_document':
+      return removeDocument(fill, op)
     case 'livery':
       return setLivery(fill, op)
   }
@@ -318,12 +322,7 @@ export class RemoteSetupAgent implements SetupAgent {
     if (message === '' && images.length === 0) return
     this.fill = fill
     if (this.fallen) return this.#scripted(message, fill, images)
-    const names = images.map((image, index) => image.name ?? `image ${index + 1}`)
-    this.#add({
-      from: 'person',
-      text: message || 'Use the colours of this image.',
-      attached: names.length ? names : undefined,
-    })
+    this.#addMessage(message, images)
     this.busy = true
     const abort = new AbortController()
     this.#abort = abort
@@ -337,6 +336,16 @@ export class RemoteSetupAgent implements SetupAgent {
       this.busy = false
       this.status = undefined
     }
+  }
+
+  /** Shows the message of the person, with the names of its images. */
+  #addMessage(message: string, images: readonly AgentImage[]) {
+    const names = images.map((image, index) => image.name ?? `image ${index + 1}`)
+    this.#add({
+      from: 'person',
+      text: message || 'Use the colours of this image.',
+      attached: names.length ? names : undefined,
+    })
   }
 
   /** Stops the turn in progress. The reply so far and the changes so far stay. */

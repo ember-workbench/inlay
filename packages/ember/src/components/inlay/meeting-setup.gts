@@ -1126,14 +1126,18 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       case 'working':
         return this.agentStatus || 'The agent is working.'
       case 'listening':
-        if (this.busy) return this.agentStatus || 'The agent is working.'
-        if (voice.notice) return voice.notice
-        return voice.muted
-          ? 'Muted. The agent does not hear you.'
-          : 'Talk naturally. Pause, and the agent answers.'
+        return this.#listeningLine(voice)
       default:
         return ''
     }
+  }
+
+  #listeningLine(voice: SetupVoice): string {
+    if (this.busy) return this.agentStatus || 'The agent is working.'
+    if (voice.notice) return voice.notice
+    return voice.muted
+      ? 'Muted. The agent does not hear you.'
+      : 'Talk naturally. Pause, and the agent answers.'
   }
 
   /** Where the voice goes, as the call says it. */
@@ -1288,11 +1292,12 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     this.attachError = ''
     const images = attachments.map(attachment => attachment.image)
     for (const attachment of attachments) URL.revokeObjectURL(attachment.url)
-    if (agent.takesImages) {
-      await agent.answer(text, this.draft, images)
-      return
-    }
-    // An agent that does not read images takes their colours.
+    if (agent.takesImages) await agent.answer(text, this.draft, images)
+    else await this.#sendColours(agent, text, images)
+  }
+
+  /** An agent that does not read images takes their colours. */
+  async #sendColours(agent: SetupAgent, text: string, images: readonly AgentImage[]) {
     if (text.trim() !== '') await agent.answer(text, this.draft)
     const colours = images.flatMap(image => image.colours)
     if (colours.length > 0) await agent.drop(colours, this.draft)

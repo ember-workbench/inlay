@@ -448,11 +448,7 @@ export class SetupVoice {
   async #ask(text: string, run: number): Promise<void> {
     let reply: string
     try {
-      reply = await this.#options.send(text, grown => {
-        if (run !== this.#run || grown.trim() === '') return
-        if (this.m.matches(Agent.Thinking)) this.m.replyStarted(grown)
-        this.#reading?.update(grown)
-      })
+      reply = await this.#options.send(text, grown => this.#replyGrew(grown, run))
     } catch {
       // The agent shows its own error in the conversation. The page listens again.
       this.#cancelSpeech()
@@ -460,8 +456,7 @@ export class SetupVoice {
       if (run === this.#run) this.m.turnEnded()
       return
     }
-    if (this.m.matches(Agent.Thinking) && reply.trim() !== '' && run === this.#run)
-      this.m.replyStarted(reply)
+    if (run === this.#run) this.#replyCame(reply)
     const reading = this.#reading
     this.m.replyDone()
     if (run !== this.#run) return
@@ -469,10 +464,31 @@ export class SetupVoice {
       reading.update(reply)
       reading.close()
       await reading.done
-    } else if (this.#speaker && !this.m.mustBeQuiet && reply.trim() !== '' && this.#speaks) {
+    } else if (this.#mustSpeak(reply)) {
       await this.#speakWhole(reply)
     }
     this.#speaks = false
+    this.#endTurn(run)
+  }
+
+  /** The reply of the agent has more words. */
+  #replyGrew(grown: string, run: number) {
+    if (run !== this.#run || grown.trim() === '') return
+    this.#replyCame(grown)
+    this.#reading?.update(grown)
+  }
+
+  /** The first words of a reply start it. */
+  #replyCame(reply: string) {
+    if (this.m.matches(Agent.Thinking) && reply.trim() !== '') this.m.replyStarted(reply)
+  }
+
+  /** True when the voice speaks a whole reply: no part of it was read before. */
+  #mustSpeak(reply: string): boolean {
+    return Boolean(this.#speaker) && !this.m.mustBeQuiet && reply.trim() !== '' && this.#speaks
+  }
+
+  #endTurn(run: number) {
     if (run === this.#run && this.m.matches(Reading.Speaking)) this.m.speechEnded()
     if (run === this.#run) this.m.turnEnded()
   }

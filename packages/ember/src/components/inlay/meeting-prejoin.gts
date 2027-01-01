@@ -18,7 +18,13 @@ import {
   isCameraQuality,
   meetingTexts,
 } from '../../meeting.ts'
-import type { CameraQuality, DeviceOption, MeetingDevices, MeetingTexts } from '../../meeting.ts'
+import type {
+  CameraQuality,
+  DeviceOption,
+  MeetingDeviceInfo,
+  MeetingDevices,
+  MeetingTexts,
+} from '../../meeting.ts'
 import type { CallMediaTrack } from '../../call.ts'
 import { Effect } from '../../call-machine.ts'
 import { keepView, readView } from '../../view-store.ts'
@@ -515,23 +521,33 @@ export default class MeetingPrejoin extends Component<MeetingPrejoinSignature> {
       // The labels of the devices come after the person allows the media.
       const list = await devices.enumerateDevices()
       if (isDestroying(this)) return
-      this.cameras = deviceOptions(list, 'videoinput', this.texts.cameraNumber)
-      this.microphones = deviceOptions(list, 'audioinput', this.texts.microphoneNumber)
-      this.cameraId = this.#idOf(this.video, this.cameras)
-      this.microphoneId = this.#idOf(this.audio, this.microphones)
-      this.#inUse = { video: this.cameraId, audio: this.microphoneId }
-      this.m.devicesReady()
-      const kept = readView(this.args.store).effect
-      if (kept && this.args.videoEffect && this.video) this.m.blur(kept)
+      this.#showDevices(list)
     } catch (error) {
       if (isDestroying(this)) return
-      this.refused = error instanceof DOMException && error.name === 'NotAllowedError'
-      // The browser can give the media and then no list: the person has no preview of them.
-      for (const track of [this.video, this.audio]) track?.stop()
-      this.video = undefined
-      this.audio = undefined
-      this.m.devicesBlocked()
+      this.#blocked(error)
     }
+  }
+
+  /** Shows the devices of `list`, and turns on the blur that the person had the last time. */
+  #showDevices(list: readonly MeetingDeviceInfo[]) {
+    this.cameras = deviceOptions(list, 'videoinput', this.texts.cameraNumber)
+    this.microphones = deviceOptions(list, 'audioinput', this.texts.microphoneNumber)
+    this.cameraId = this.#idOf(this.video, this.cameras)
+    this.microphoneId = this.#idOf(this.audio, this.microphones)
+    this.#inUse = { video: this.cameraId, audio: this.microphoneId }
+    this.m.devicesReady()
+    const kept = readView(this.args.store).effect
+    if (kept && this.args.videoEffect && this.video) this.m.blur(kept)
+  }
+
+  /** The browser gave no media, or no list: the page shows why. */
+  #blocked(error: unknown) {
+    this.refused = error instanceof DOMException && error.name === 'NotAllowedError'
+    // The browser can give the media and then no list: the person has no preview of them.
+    for (const track of [this.video, this.audio]) track?.stop()
+    this.video = undefined
+    this.audio = undefined
+    this.m.devicesBlocked()
   }
 
   /** The ids of the devices of the preview. The picker can have a device that did not answer yet. */

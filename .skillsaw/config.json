@@ -9,7 +9,6 @@
       "min": 95,
       "margin": 1,
       "packages": {
-        "packages/ember": 65,
         "docs-app": 83
       }
     }
