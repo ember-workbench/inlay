@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { cached, tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
@@ -97,6 +98,28 @@ const startEdit = (field: HTMLElement) => {
   field.focus()
   field.setSelectionRange(field.value.length, field.value.length)
   return undefined
+}
+
+/** The move that a key asks for: Tab and Shift+Tab, or Alt with an arrow. */
+function moveOf({ key, altKey, shiftKey }: KeyboardEvent): OutlineAction | undefined {
+  if (key === 'Tab') return shiftKey ? 'out' : 'in'
+  if (!altKey) return undefined
+  return key === 'ArrowUp' ? 'up' : key === 'ArrowDown' ? 'down' : undefined
+}
+
+/**
+ * The row that gets the focus when the rows `gone` go away from `at`: the row below, or else the row
+ * above. An empty item that goes away by itself (`quiet`) gives the focus to the row above first.
+ */
+function rowAfter(
+  rows: readonly Row[],
+  at: number,
+  gone: ReadonlySet<string>,
+  quiet: boolean,
+): Row | undefined {
+  const above = rows[at - 1]
+  const below = rows.slice(at).find(({ record }) => !gone.has(record.id))
+  return quiet ? (above ?? below) : (below ?? above)
 }
 
 /**
@@ -339,10 +362,7 @@ export default class Outline extends Component<OutlineSignature> {
     const row = rows[at]
     if (!row) return
     const gone = new Set(this.#inside(id))
-    const next =
-      rows.slice(at).find(({ record }) => !gone.has(record.id)) ??
-      (at > 0 ? rows[at - 1] : undefined)
-    this.active = (quiet ? (rows[at - 1] ?? next) : next)?.record.id ?? null
+    this.active = rowAfter(rows, at, gone, quiet)?.record.id ?? null
     if (this.editing === id) this.editing = null
     const remove = () => {
       for (const one of gone) this.args.records.remove(one, this.args.origin)
@@ -431,10 +451,12 @@ export default class Outline extends Component<OutlineSignature> {
 
   /** Runs a key of the item in edit. True when the outline used the key. */
   #editKey(id: string, event: KeyboardEvent): boolean {
-    const { key, altKey, shiftKey } = event
+    const { key } = event
     const field = event.target as HTMLInputElement
     // An input method of the system uses Enter to choose a word.
     if (event.isComposing) return false
+    const action = moveOf(event)
+    if (action) return this.#move(id, action)
     if (key === 'Escape') {
       // The item takes the focus before the field goes, so the next key is never lost.
       field.closest<HTMLElement>('[role="treeitem"]')?.focus()
@@ -447,44 +469,42 @@ export default class Outline extends Component<OutlineSignature> {
       if (text !== '') this.#addBelow(id)
       return true
     }
-    if (key === 'Backspace' && field.value === '' && this.#isEmpty(id)) {
-      this.#remove(id, true)
-      return true
-    }
-    if (key === 'Tab') {
-      this.#move(id, shiftKey ? 'out' : 'in')
-      return true
-    }
-    if (altKey && (key === 'ArrowUp' || key === 'ArrowDown'))
-      return this.#move(id, key === 'ArrowUp' ? 'up' : 'down')
-    return false
+    if (key !== 'Backspace' || field.value !== '' || !this.#isEmpty(id)) return false
+    this.#remove(id, true)
+    return true
   }
 
   /** Runs the key of `event` on the item `id`. True when the outline used the key. */
   #key(id: string, event: KeyboardEvent): boolean {
+    const index = this.rows.findIndex(row => row.record.id === id)
+    if (index === -1) return false
+    if (!this.args.readOnly && this.#changeKey(id, event)) return true
+    return !event.altKey && this.#walkKey(index, event.key)
+  }
+
+  /** Runs a key that changes the item `id`. */
+  #changeKey(id: string, event: KeyboardEvent): boolean {
+    const { key } = event
+    const action = moveOf(event)
+    if (action) return this.#move(id, action)
+    if (key === 'Enter' || key === 'F2') {
+      this.edit(id)
+      return true
+    }
+    if (key !== 'Delete' && key !== 'Backspace') return false
+    this.#remove(id)
+    return true
+  }
+
+  /** Runs a key that goes to a different item, or that opens or closes the item at `index`. */
+  #walkKey(index: number, key: string): boolean {
     const rows = this.rows
-    const index = rows.findIndex(row => row.record.id === id)
     const row = rows[index]
     if (!row) return false
-    const { key, altKey, shiftKey } = event
-    if (!this.args.readOnly) {
-      if (key === 'Tab') return this.#move(id, shiftKey ? 'out' : 'in')
-      if (altKey && (key === 'ArrowUp' || key === 'ArrowDown'))
-        return this.#move(id, key === 'ArrowUp' ? 'up' : 'down')
-      if (key === 'Enter' || key === 'F2') {
-        this.edit(id)
-        return true
-      }
-      if (key === 'Delete' || key === 'Backspace') {
-        this.#remove(id)
-        return true
-      }
-    }
-    if (altKey) return false
     if (key === 'ArrowUp') return this.#focusOn(rows[index - 1])
     if (key === 'ArrowDown') return this.#focusOn(rows[index + 1])
     if (key === 'ArrowRight') return this.#into(row, rows[index + 1])
-    return key === 'ArrowLeft' && this.#outOf(row, this.args.records.parentOf(id))
+    return key === 'ArrowLeft' && this.#outOf(row, this.args.records.parentOf(row.record.id))
   }
 
   /** The chevron opens and closes the item. The arrows of the keyboard do the same. */
@@ -538,95 +558,120 @@ export default class Outline extends Component<OutlineSignature> {
       {{on 'focusout' this.focusout}}
     >
       {{#each this.rows key='record.id' as |row|}}
-        <li
-          class='inlay-outline-item'
-          role='treeitem'
-          aria-level={{row.level}}
-          aria-setsize={{row.size}}
-          aria-posinset={{row.position}}
-          aria-expanded={{if row.count (if row.expanded 'true' 'false')}}
-          aria-selected={{if (this.isTabStop row) 'true' 'false'}}
-          tabindex={{if (this.isTabStop row) '0' '-1'}}
-          data-id={{row.record.id}}
-          data-ring={{this.ringOf row}}
-          data-editing={{if (this.isEditing row) 'true'}}
-          data-test-inlay-outline-item
-          style={{this.styleOf row}}
-          {{on 'focus' (fn this.focused row.record.id)}}
-          {{on 'keydown' (fn this.keydown row.record.id)}}
-        >
-          {{#if row.count}}
-            {{#if @readOnly}}
-              {{! A tree that a person only reads has no buttons. The arrow keys open an item. }}
-              <span class='inlay-outline-mark' aria-hidden='true'><Icon
-                  @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}}
-                  @size={{14}}
-                /></span>
-            {{else}}
-              <button
-                type='button'
-                class='inlay-outline-mark'
-                tabindex='-1'
-                aria-label='{{if row.expanded "Close" "Open"}} {{row.title}}'
-                data-test-inlay-outline-toggle
-                {{on 'click' (fn this.toggle row)}}
-              >
-                <Icon @icon={{if row.expanded CHEVRON_DOWN CHEVRON_RIGHT}} @size={{14}} />
-              </button>
-            {{/if}}
-          {{else}}
-            <span class='inlay-outline-mark' aria-hidden='true'>
-              <svg width='5' height='5' viewBox='0 0 5 5' fill='currentColor'><circle
-                  cx='2.5'
-                  cy='2.5'
-                  r='2.5'
-                ></circle></svg>
-            </span>
-          {{/if}}
-          {{#if (this.isEditing row)}}
-            <input
-              class='inlay-outline-field'
-              aria-label='Text of the item'
-              placeholder='New item'
-              autocomplete='off'
-              value={{row.title}}
-              data-test-inlay-outline-field
-              {{attach startEdit}}
-              {{on 'input' (fn this.type row.record.id)}}
-              {{on 'blur' (fn this.leave row.record.id)}}
-            />
-          {{else}}
-            {{! Enter on the item does the same as the click. }}
-            <span
-              class='inlay-outline-title'
-              data-empty='New item'
-              data-test-inlay-outline-title
-              {{on 'click' (fn this.edit row.record.id)}}
-            >{{row.title}}</span>
-          {{/if}}
-          {{#if row.count}}
-            {{#unless row.expanded}}
-              <span
-                class='inlay-outline-count'
-                data-count={{row.count}}
-                data-test-inlay-outline-count
-              >{{itemsText row.count}}</span>
-            {{/unless}}
-          {{/if}}
-          {{#if (this.ringOf row)}}
-            <span class='inlay-outline-people'>
-              {{#each (this.peopleOn row) key='id' as |person|}}
-                <span
-                  class='inlay-outline-person'
-                  style={{tagStyle person}}
-                  title={{person.name}}
-                  data-test-inlay-outline-person
-                >{{firstName person}}</span>
-              {{/each}}
-            </span>
-          {{/if}}
-        </li>
+        <OutlineItem @outline={{this}} @row={{row}} />
       {{/each}}
     </ul>
   </template>
 }
+
+/** One item of the outline. */
+const OutlineItem: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  <li
+    class='inlay-outline-item'
+    role='treeitem'
+    aria-level={{@row.level}}
+    aria-setsize={{@row.size}}
+    aria-posinset={{@row.position}}
+    aria-expanded={{if @row.count (if @row.expanded 'true' 'false')}}
+    aria-selected={{if (@outline.isTabStop @row) 'true' 'false'}}
+    tabindex={{if (@outline.isTabStop @row) '0' '-1'}}
+    data-id={{@row.record.id}}
+    data-ring={{@outline.ringOf @row}}
+    data-editing={{if (@outline.isEditing @row) 'true'}}
+    data-test-inlay-outline-item
+    style={{@outline.styleOf @row}}
+    {{on 'focus' (fn @outline.focused @row.record.id)}}
+    {{on 'keydown' (fn @outline.keydown @row.record.id)}}
+  >
+    <OutlineMark @outline={{@outline}} @row={{@row}} />
+    <OutlineText @outline={{@outline}} @row={{@row}} />
+    <OutlineCount @row={{@row}} />
+    <OutlinePeople @outline={{@outline}} @row={{@row}} />
+  </li>
+</template>
+
+/** The mark of an item: a button that opens it, or a dot. */
+const OutlineMark: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  {{#if @row.count}}
+    {{#if @outline.args.readOnly}}
+      {{! A tree that a person only reads has no buttons. The arrow keys open an item. }}
+      <span class='inlay-outline-mark' aria-hidden='true'><Icon
+          @icon={{if @row.expanded CHEVRON_DOWN CHEVRON_RIGHT}}
+          @size={{14}}
+        /></span>
+    {{else}}
+      <button
+        type='button'
+        class='inlay-outline-mark'
+        tabindex='-1'
+        aria-label='{{if @row.expanded "Close" "Open"}} {{@row.title}}'
+        data-test-inlay-outline-toggle
+        {{on 'click' (fn @outline.toggle @row)}}
+      >
+        <Icon @icon={{if @row.expanded CHEVRON_DOWN CHEVRON_RIGHT}} @size={{14}} />
+      </button>
+    {{/if}}
+  {{else}}
+    <span class='inlay-outline-mark' aria-hidden='true'>
+      <svg width='5' height='5' viewBox='0 0 5 5' fill='currentColor'><circle
+          cx='2.5'
+          cy='2.5'
+          r='2.5'
+        ></circle></svg>
+    </span>
+  {{/if}}
+</template>
+
+/** The text of an item, or the field that edits it. */
+const OutlineText: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  {{#if (@outline.isEditing @row)}}
+    <input
+      class='inlay-outline-field'
+      aria-label='Text of the item'
+      placeholder='New item'
+      autocomplete='off'
+      value={{@row.title}}
+      data-test-inlay-outline-field
+      {{attach startEdit}}
+      {{on 'input' (fn @outline.type @row.record.id)}}
+      {{on 'blur' (fn @outline.leave @row.record.id)}}
+    />
+  {{else}}
+    {{! Enter on the item does the same as the click. }}
+    <span
+      class='inlay-outline-title'
+      data-empty='New item'
+      data-test-inlay-outline-title
+      {{on 'click' (fn @outline.edit @row.record.id)}}
+    >{{@row.title}}</span>
+  {{/if}}
+</template>
+
+/** The number of the items in a closed item. */
+const OutlineCount: TOC<{ Args: { row: Row } }> = <template>
+  {{#if @row.count}}
+    {{#unless @row.expanded}}
+      <span
+        class='inlay-outline-count'
+        data-count={{@row.count}}
+        data-test-inlay-outline-count
+      >{{itemsText @row.count}}</span>
+    {{/unless}}
+  {{/if}}
+</template>
+
+/** The people who are on an item. */
+const OutlinePeople: TOC<{ Args: { outline: Outline; row: Row } }> = <template>
+  {{#if (@outline.ringOf @row)}}
+    <span class='inlay-outline-people'>
+      {{#each (@outline.peopleOn @row) key='id' as |person|}}
+        <span
+          class='inlay-outline-person'
+          style={{tagStyle person}}
+          title={{person.name}}
+          data-test-inlay-outline-person
+        >{{firstName person}}</span>
+      {{/each}}
+    </span>
+  {{/if}}
+</template>

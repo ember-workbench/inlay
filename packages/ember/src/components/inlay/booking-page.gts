@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying } from '@ember/destroyable'
@@ -391,262 +392,20 @@ export default class BookingPage extends Component<BookingPageSignature> {
       style='display: grid; gap: 1rem; padding: 1rem; font-family: var(--inlay-booking-font, inherit); background: var(--inlay-booking-background, var(--background)); color: var(--inlay-booking-foreground, var(--foreground)); border-radius: var(--inlay-booking-radius, var(--radius))'
       ...attributes
     >
-      {{#if this.page}}
-        <h2
-          id='{{this.id}}-title'
-          data-test-inlay-booking-title
-          style='margin: 0; font-size: 1.25rem; font-weight: 600'
-        >
-          {{this.page.title}}
-        </h2>
-      {{/if}}
+      <BookingTitle @booking={{this}} />
 
-      {{#if this.isLoading}}
-        <p style='display: flex; align-items: center; gap: 0.5rem; margin: 0'>
-          <Spinner @label={{this.texts.loading}} />
-          <span aria-hidden='true'>{{this.texts.loading}}</span>
-        </p>
-      {{/if}}
+      <BookingStatus @booking={{this}} />
 
-      {{#if this.message}}
-        {{#if this.messageIsError}}
-          <Alert @variant='destructive' data-test-inlay-booking-message as |a|>
-            <a.Description>{{this.message}}</a.Description>
-          </Alert>
-        {{else}}
-          <Alert role='status' data-test-inlay-booking-message as |a|>
-            <a.Description>{{this.message}}</a.Description>
-          </Alert>
-        {{/if}}
-      {{/if}}
-
-      {{#if this.isUnavailable}}
-        <div>
-          <Button @variant='outline' data-test-inlay-booking-retry {{on 'click' this.retry}}>
-            {{this.texts.retry}}
-          </Button>
-        </div>
-      {{/if}}
-
-      {{#if this.isTaken}}
-        <ul style='display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none'>
-          {{#each this.offeredViews key='key' as |offer|}}
-            <li>
-              <Button
-                @variant='outline'
-                type='button'
-                data-test-inlay-booking-offered
-                {{on 'click' (fn this.chooseOffered offer.slot)}}
-              >
-                {{offer.label}}
-              </Button>
-            </li>
-          {{/each}}
-        </ul>
-      {{/if}}
+      <BookingOffers @booking={{this}} />
 
       {{#if this.showPicker}}
-        <div style='display: grid; gap: 0.5rem'>
-          <p data-test-inlay-booking-zone style='margin: 0'>{{this.zoneLine}}</p>
-          {{#if this.showZoneSwitch}}
-            <div style='display: flex; align-items: center; gap: 0.5rem'>
-              <Switch
-                id='{{this.id}}-zone'
-                @checked={{this.inPageZone}}
-                @onCheckedChange={{this.setZone}}
-                data-test-inlay-booking-zone-switch
-              />
-              <Label for='{{this.id}}-zone'>{{this.switchLabel}}</Label>
-            </div>
-          {{/if}}
-        </div>
+        <BookingZone @booking={{this}} />
 
-        <form novalidate style='display: grid; gap: 1rem' {{on 'submit' this.submit}}>
-          <fieldset style='display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0'>
-            <legend
-              id='{{this.id}}-days'
-              style='font-weight: 600; padding: 0'
-            >{{this.texts.dayPicker}}</legend>
-            <RadioGroup
-              @value={{this.dayKey}}
-              @onValueChange={{this.chooseDay}}
-              aria-labelledby='{{this.id}}-days'
-              style='display: flex; flex-wrap: wrap; gap: 0.75rem'
-              as |group|
-            >
-              {{#each this.days key='key' as |day|}}
-                <div style='display: flex; align-items: center; gap: 0.5rem'>
-                  <group.Item
-                    @value={{day.key}}
-                    id='{{this.id}}-day-{{day.key}}'
-                    data-test-inlay-booking-day-radio
-                  />
-                  <Label
-                    for='{{this.id}}-day-{{day.key}}'
-                    data-test-inlay-booking-day
-                  >{{day.label}}</Label>
-                </div>
-              {{/each}}
-            </RadioGroup>
-          </fieldset>
-
-          <fieldset style='display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0'>
-            <legend
-              id='{{this.id}}-times'
-              style='font-weight: 600; padding: 0'
-            >{{this.texts.slotPicker}}</legend>
-            <RadioGroup
-              @value={{this.chosenTime}}
-              @onValueChange={{this.chooseTime}}
-              aria-labelledby='{{this.id}}-times'
-              aria-describedby={{if this.noSlotChosen (concat this.id '-slot-problem')}}
-              style='display: flex; flex-wrap: wrap; gap: 0.75rem'
-              as |group|
-            >
-              {{#each this.day.slots key='key' as |slot|}}
-                <div style='display: flex; align-items: center; gap: 0.5rem'>
-                  <group.Item
-                    @value={{slot.key}}
-                    id='{{this.id}}-time-{{slot.key}}'
-                    data-test-inlay-booking-time-radio
-                  />
-                  <Label
-                    for='{{this.id}}-time-{{slot.key}}'
-                    data-test-inlay-booking-time
-                  >{{slot.label}}</Label>
-                </div>
-              {{/each}}
-            </RadioGroup>
-            {{#if this.noSlotChosen}}
-              <p
-                id='{{this.id}}-slot-problem'
-                data-test-inlay-booking-problem
-                style='margin: 0; color: var(--destructive)'
-              >
-                {{this.texts.chooseSlot}}
-              </p>
-            {{/if}}
-          </fieldset>
-
-          <fieldset style='display: grid; gap: 0.75rem; margin: 0; padding: 0; border: 0'>
-            <legend style='font-weight: 600; padding: 0'>{{this.texts.formTitle}}</legend>
-            <div style='display: grid; gap: 0.25rem'>
-              <Label for={{this.fieldId 'name'}}>{{this.texts.name}}</Label>
-              <Input
-                id={{this.fieldId 'name'}}
-                type='text'
-                autocomplete='name'
-                maxlength='100'
-                @value={{this.name}}
-                @onValueChange={{this.setName}}
-                aria-invalid={{if this.problemOf.name 'true' 'false'}}
-                aria-describedby={{if
-                  this.problemOf.name
-                  (concat (this.fieldId 'name') '-problem')
-                }}
-                data-test-inlay-booking-name
-              />
-              {{#if this.problemOf.name}}
-                <p
-                  id='{{this.fieldId "name"}}-problem'
-                  data-test-inlay-booking-problem
-                  style='margin: 0; color: var(--destructive)'
-                >
-                  {{this.problemOf.name}}
-                </p>
-              {{/if}}
-            </div>
-            <div style='display: grid; gap: 0.25rem'>
-              <Label for={{this.fieldId 'email'}}>{{this.texts.email}}</Label>
-              <Input
-                id={{this.fieldId 'email'}}
-                type='email'
-                autocomplete='email'
-                @value={{this.email}}
-                @onValueChange={{this.setEmail}}
-                aria-invalid={{if this.problemOf.email 'true' 'false'}}
-                aria-describedby={{if
-                  this.problemOf.email
-                  (concat (this.fieldId 'email') '-problem')
-                }}
-                data-test-inlay-booking-email
-              />
-              {{#if this.problemOf.email}}
-                <p
-                  id='{{this.fieldId "email"}}-problem'
-                  data-test-inlay-booking-problem
-                  style='margin: 0; color: var(--destructive)'
-                >
-                  {{this.problemOf.email}}
-                </p>
-              {{/if}}
-            </div>
-            <div style='display: grid; gap: 0.25rem'>
-              <Label for={{this.fieldId 'note'}}>{{this.texts.note}}</Label>
-              <Textarea
-                id={{this.fieldId 'note'}}
-                @value={{this.note}}
-                @onValueChange={{this.setNote}}
-                aria-invalid={{if this.problemOf.note 'true' 'false'}}
-                aria-describedby={{if
-                  this.problemOf.note
-                  (concat (this.fieldId 'note') '-problem')
-                }}
-                data-test-inlay-booking-note
-              />
-              {{#if this.problemOf.note}}
-                <p
-                  id='{{this.fieldId "note"}}-problem'
-                  data-test-inlay-booking-problem
-                  style='margin: 0; color: var(--destructive)'
-                >
-                  {{this.problemOf.note}}
-                </p>
-              {{/if}}
-            </div>
-          </fieldset>
-
-          <div>
-            <Button
-              type='submit'
-              disabled={{this.submitting}}
-              data-test-inlay-booking-submit
-              style='background: var(--inlay-booking-accent, var(--primary)); color: var(--inlay-booking-accent-foreground, var(--primary-foreground)); border-radius: var(--inlay-booking-radius, var(--radius))'
-            >
-              {{if this.submitting this.texts.submitting this.texts.submit}}
-            </Button>
-          </div>
-        </form>
+        <BookingForm @booking={{this}} />
       {{/if}}
 
       {{#if this.booking}}
-        <div data-test-inlay-booking-confirmation role='status' style='display: grid; gap: 0.5rem'>
-          <h3
-            tabindex='-1'
-            data-test-inlay-booking-confirmation-title
-            style='margin: 0; font-size: 1.125rem; font-weight: 600'
-            {{focusOnInsert}}
-          >
-            {{this.texts.bookedTitle}}
-          </h3>
-          <p style='margin: 0'>{{this.bookedWhen}}</p>
-          <p style='margin: 0'>{{this.bookedThanks}}</p>
-          {{#if this.meetingLink}}
-            <p style='margin: 0'>
-              <a
-                href={{this.meetingLink}}
-                rel='noopener noreferrer'
-                target='_blank'
-                data-test-inlay-booking-meeting
-                style='color: var(--inlay-booking-accent, var(--primary)); text-decoration: underline'
-              >
-                {{this.texts.joinMeeting}}
-              </a>
-            </p>
-          {{else}}
-            <p style='margin: 0'>{{this.texts.noMeeting}}</p>
-          {{/if}}
-        </div>
+        <BookingConfirmation @booking={{this}} />
       {{/if}}
 
       {{#if this.texts.brand}}
@@ -660,3 +419,299 @@ export default class BookingPage extends Component<BookingPageSignature> {
     </section>
   </template>
 }
+
+/** The title of the booking page. */
+const BookingTitle: TOC<{ Args: { booking: BookingPage } }> = <template>
+  {{#if @booking.page}}
+    <h2
+      id='{{@booking.id}}-title'
+      data-test-inlay-booking-title
+      style='margin: 0; font-size: 1.25rem; font-weight: 600'
+    >
+      {{@booking.page.title}}
+    </h2>
+  {{/if}}
+</template>
+
+/** The state of the page: it loads, or it has a message, or the person can try again. */
+const BookingStatus: TOC<{ Args: { booking: BookingPage } }> = <template>
+  {{#if @booking.isLoading}}
+    <p style='display: flex; align-items: center; gap: 0.5rem; margin: 0'>
+      <Spinner @label={{@booking.texts.loading}} />
+      <span aria-hidden='true'>{{@booking.texts.loading}}</span>
+    </p>
+  {{/if}}
+
+  {{#if @booking.message}}
+    {{#if @booking.messageIsError}}
+      <Alert @variant='destructive' data-test-inlay-booking-message as |a|>
+        <a.Description>{{@booking.message}}</a.Description>
+      </Alert>
+    {{else}}
+      <Alert role='status' data-test-inlay-booking-message as |a|>
+        <a.Description>{{@booking.message}}</a.Description>
+      </Alert>
+    {{/if}}
+  {{/if}}
+
+  {{#if @booking.isUnavailable}}
+    <div>
+      <Button @variant='outline' data-test-inlay-booking-retry {{on 'click' @booking.retry}}>
+        {{@booking.texts.retry}}
+      </Button>
+    </div>
+  {{/if}}
+</template>
+
+/** The times that are free, after a different person took the time. */
+const BookingOffers: TOC<{ Args: { booking: BookingPage } }> = <template>
+  {{#if @booking.isTaken}}
+    <ul style='display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none'>
+      {{#each @booking.offeredViews key='key' as |offer|}}
+        <li>
+          <Button
+            @variant='outline'
+            type='button'
+            data-test-inlay-booking-offered
+            {{on 'click' (fn @booking.chooseOffered offer.slot)}}
+          >
+            {{offer.label}}
+          </Button>
+        </li>
+      {{/each}}
+    </ul>
+  {{/if}}
+</template>
+
+/** The time zone of the times. */
+const BookingZone: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <div style='display: grid; gap: 0.5rem'>
+    <p data-test-inlay-booking-zone style='margin: 0'>{{@booking.zoneLine}}</p>
+    {{#if @booking.showZoneSwitch}}
+      <div style='display: flex; align-items: center; gap: 0.5rem'>
+        <Switch
+          id='{{@booking.id}}-zone'
+          @checked={{@booking.inPageZone}}
+          @onCheckedChange={{@booking.setZone}}
+          data-test-inlay-booking-zone-switch
+        />
+        <Label for='{{@booking.id}}-zone'>{{@booking.switchLabel}}</Label>
+      </div>
+    {{/if}}
+  </div>
+</template>
+
+/** The form: the day, the time and the person. */
+const BookingForm: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <form novalidate style='display: grid; gap: 1rem' {{on 'submit' @booking.submit}}>
+    <BookingDays @booking={{@booking}} />
+
+    <BookingTimes @booking={{@booking}} />
+
+    <BookingPerson @booking={{@booking}} />
+
+    <div>
+      <Button
+        type='submit'
+        disabled={{@booking.submitting}}
+        data-test-inlay-booking-submit
+        style='background: var(--inlay-booking-accent, var(--primary)); color: var(--inlay-booking-accent-foreground, var(--primary-foreground)); border-radius: var(--inlay-booking-radius, var(--radius))'
+      >
+        {{if @booking.submitting @booking.texts.submitting @booking.texts.submit}}
+      </Button>
+    </div>
+  </form>
+</template>
+
+/** The confirmation of the booking. */
+const BookingConfirmation: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <div data-test-inlay-booking-confirmation role='status' style='display: grid; gap: 0.5rem'>
+    <h3
+      tabindex='-1'
+      data-test-inlay-booking-confirmation-title
+      style='margin: 0; font-size: 1.125rem; font-weight: 600'
+      {{focusOnInsert}}
+    >
+      {{@booking.texts.bookedTitle}}
+    </h3>
+    <p style='margin: 0'>{{@booking.bookedWhen}}</p>
+    <p style='margin: 0'>{{@booking.bookedThanks}}</p>
+    {{#if @booking.meetingLink}}
+      <p style='margin: 0'>
+        <a
+          href={{@booking.meetingLink}}
+          rel='noopener noreferrer'
+          target='_blank'
+          data-test-inlay-booking-meeting
+          style='color: var(--inlay-booking-accent, var(--primary)); text-decoration: underline'
+        >
+          {{@booking.texts.joinMeeting}}
+        </a>
+      </p>
+    {{else}}
+      <p style='margin: 0'>{{@booking.texts.noMeeting}}</p>
+    {{/if}}
+  </div>
+</template>
+
+/** The choice of the day. */
+const BookingDays: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <fieldset style='display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0'>
+    <legend
+      id='{{@booking.id}}-days'
+      style='font-weight: 600; padding: 0'
+    >{{@booking.texts.dayPicker}}</legend>
+    <RadioGroup
+      @value={{@booking.dayKey}}
+      @onValueChange={{@booking.chooseDay}}
+      aria-labelledby='{{@booking.id}}-days'
+      style='display: flex; flex-wrap: wrap; gap: 0.75rem'
+      as |group|
+    >
+      {{#each @booking.days key='key' as |day|}}
+        <div style='display: flex; align-items: center; gap: 0.5rem'>
+          <group.Item
+            @value={{day.key}}
+            id='{{@booking.id}}-day-{{day.key}}'
+            data-test-inlay-booking-day-radio
+          />
+          <Label
+            for='{{@booking.id}}-day-{{day.key}}'
+            data-test-inlay-booking-day
+          >{{day.label}}</Label>
+        </div>
+      {{/each}}
+    </RadioGroup>
+  </fieldset>
+</template>
+
+/** The choice of the time. */
+const BookingTimes: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <fieldset style='display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0'>
+    <legend
+      id='{{@booking.id}}-times'
+      style='font-weight: 600; padding: 0'
+    >{{@booking.texts.slotPicker}}</legend>
+    <RadioGroup
+      @value={{@booking.chosenTime}}
+      @onValueChange={{@booking.chooseTime}}
+      aria-labelledby='{{@booking.id}}-times'
+      aria-describedby={{if @booking.noSlotChosen (concat @booking.id '-slot-problem')}}
+      style='display: flex; flex-wrap: wrap; gap: 0.75rem'
+      as |group|
+    >
+      {{#each @booking.day.slots key='key' as |slot|}}
+        <div style='display: flex; align-items: center; gap: 0.5rem'>
+          <group.Item
+            @value={{slot.key}}
+            id='{{@booking.id}}-time-{{slot.key}}'
+            data-test-inlay-booking-time-radio
+          />
+          <Label
+            for='{{@booking.id}}-time-{{slot.key}}'
+            data-test-inlay-booking-time
+          >{{slot.label}}</Label>
+        </div>
+      {{/each}}
+    </RadioGroup>
+    {{#if @booking.noSlotChosen}}
+      <p
+        id='{{@booking.id}}-slot-problem'
+        data-test-inlay-booking-problem
+        style='margin: 0; color: var(--destructive)'
+      >
+        {{@booking.texts.chooseSlot}}
+      </p>
+    {{/if}}
+  </fieldset>
+</template>
+
+/** The name, the address and the note of the person. */
+const BookingPerson: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <fieldset style='display: grid; gap: 0.75rem; margin: 0; padding: 0; border: 0'>
+    <legend style='font-weight: 600; padding: 0'>{{@booking.texts.formTitle}}</legend>
+    <BookingName @booking={{@booking}} />
+    <BookingEmail @booking={{@booking}} />
+    <BookingNote @booking={{@booking}} />
+  </fieldset>
+</template>
+
+/** The name of the person. */
+const BookingName: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <div style='display: grid; gap: 0.25rem'>
+    <Label for={{@booking.fieldId 'name'}}>{{@booking.texts.name}}</Label>
+    <Input
+      id={{@booking.fieldId 'name'}}
+      type='text'
+      autocomplete='name'
+      maxlength='100'
+      @value={{@booking.name}}
+      @onValueChange={{@booking.setName}}
+      aria-invalid={{if @booking.problemOf.name 'true' 'false'}}
+      aria-describedby={{if @booking.problemOf.name (concat (@booking.fieldId 'name') '-problem')}}
+      data-test-inlay-booking-name
+    />
+    {{#if @booking.problemOf.name}}
+      <p
+        id='{{@booking.fieldId "name"}}-problem'
+        data-test-inlay-booking-problem
+        style='margin: 0; color: var(--destructive)'
+      >
+        {{@booking.problemOf.name}}
+      </p>
+    {{/if}}
+  </div>
+</template>
+
+/** The email address of the person. */
+const BookingEmail: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <div style='display: grid; gap: 0.25rem'>
+    <Label for={{@booking.fieldId 'email'}}>{{@booking.texts.email}}</Label>
+    <Input
+      id={{@booking.fieldId 'email'}}
+      type='email'
+      autocomplete='email'
+      @value={{@booking.email}}
+      @onValueChange={{@booking.setEmail}}
+      aria-invalid={{if @booking.problemOf.email 'true' 'false'}}
+      aria-describedby={{if
+        @booking.problemOf.email
+        (concat (@booking.fieldId 'email') '-problem')
+      }}
+      data-test-inlay-booking-email
+    />
+    {{#if @booking.problemOf.email}}
+      <p
+        id='{{@booking.fieldId "email"}}-problem'
+        data-test-inlay-booking-problem
+        style='margin: 0; color: var(--destructive)'
+      >
+        {{@booking.problemOf.email}}
+      </p>
+    {{/if}}
+  </div>
+</template>
+
+/** The note of the person. */
+const BookingNote: TOC<{ Args: { booking: BookingPage } }> = <template>
+  <div style='display: grid; gap: 0.25rem'>
+    <Label for={{@booking.fieldId 'note'}}>{{@booking.texts.note}}</Label>
+    <Textarea
+      id={{@booking.fieldId 'note'}}
+      @value={{@booking.note}}
+      @onValueChange={{@booking.setNote}}
+      aria-invalid={{if @booking.problemOf.note 'true' 'false'}}
+      aria-describedby={{if @booking.problemOf.note (concat (@booking.fieldId 'note') '-problem')}}
+      data-test-inlay-booking-note
+    />
+    {{#if @booking.problemOf.note}}
+      <p
+        id='{{@booking.fieldId "note"}}-problem'
+        data-test-inlay-booking-problem
+        style='margin: 0; color: var(--destructive)'
+      >
+        {{@booking.problemOf.note}}
+      </p>
+    {{/if}}
+  </div>
+</template>

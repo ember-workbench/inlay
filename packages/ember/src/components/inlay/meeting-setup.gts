@@ -1126,14 +1126,18 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       case 'working':
         return this.agentStatus || 'The agent is working.'
       case 'listening':
-        if (this.busy) return this.agentStatus || 'The agent is working.'
-        if (voice.notice) return voice.notice
-        return voice.muted
-          ? 'Muted. The agent does not hear you.'
-          : 'Talk naturally. Pause, and the agent answers.'
+        return this.#listeningLine(voice)
       default:
         return ''
     }
+  }
+
+  #listeningLine(voice: SetupVoice): string {
+    if (this.busy) return this.agentStatus || 'The agent is working.'
+    if (voice.notice) return voice.notice
+    return voice.muted
+      ? 'Muted. The agent does not hear you.'
+      : 'Talk naturally. Pause, and the agent answers.'
   }
 
   /** Where the voice goes, as the call says it. */
@@ -1288,11 +1292,12 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
     this.attachError = ''
     const images = attachments.map(attachment => attachment.image)
     for (const attachment of attachments) URL.revokeObjectURL(attachment.url)
-    if (agent.takesImages) {
-      await agent.answer(text, this.draft, images)
-      return
-    }
-    // An agent that does not read images takes their colours.
+    if (agent.takesImages) await agent.answer(text, this.draft, images)
+    else await this.#sendColours(agent, text, images)
+  }
+
+  /** An agent that does not read images takes their colours. */
+  async #sendColours(agent: SetupAgent, text: string, images: readonly AgentImage[]) {
     if (text.trim() !== '') await agent.answer(text, this.draft)
     const colours = images.flatMap(image => image.colours)
     if (colours.length > 0) await agent.drop(colours, this.draft)
@@ -1649,324 +1654,19 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
       ...attributes
     >
       {{! The wrapper of a Joinery select is as wide as its select; in a field it takes the width. }}
-      <style>
-        [data-inlay-setup-wide] > .jn-native-select-wrapper {
-          width: 100%;
-        }
-        /* By hand: the form at the left, and what the guest sees at the right. */
-        [data-inlay-setup-hand] {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) minmax(320px, 480px);
-          min-height: calc(100vh - 65px);
-        }
-        [data-inlay-setup-hand-form] {
-          padding: 32px 48px 48px;
-          background: var(--card);
-        }
-        [data-inlay-setup-hand-form] > section {
-          max-width: 680px;
-        }
-        [data-inlay-setup-hand-side] {
-          display: flex;
-          flex-direction: column;
-          gap: 28px;
-          padding: 32px 36px 48px;
-          border-inline-start: 1px solid var(--border);
-          background: var(--muted);
-        }
-        [data-inlay-setup-times] {
-          display: grid;
-          grid-template-columns: 1.2fr 0.9fr 0.9fr 1.5fr;
-          gap: 12px;
-        }
-        @media (max-width: 1023px) {
-          [data-inlay-setup-hand] {
-            grid-template-columns: minmax(0, 1fr);
-          }
-          [data-inlay-setup-hand-side] {
-            border-inline-start: 0;
-            border-block-start: 1px solid var(--border);
-          }
-        }
-        @media (max-width: 767px) {
-          [data-inlay-setup-hand-form],
-          [data-inlay-setup-hand-side] {
-            padding: 20px 16px 32px;
-          }
-          [data-inlay-setup-times] {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-        }
-        .inlay-setup-zone {
-          width: 100%;
-          height: auto;
-          min-height: 44px;
-          border: 1px solid var(--input);
-          border-radius: 8px;
-          background: var(--card);
-          box-shadow: none;
-        }
-        .inlay-setup-zone input {
-          font-size: 15px;
-          text-overflow: ellipsis;
-        }
-        @keyframes inlay-setup-pulse {
-          from {
-            opacity: 0.25;
-          }
-          to {
-            opacity: 1;
-          }
-        }
-        @keyframes inlay-setup-wave {
-          0%,
-          100% {
-            transform: scaleY(1);
-            opacity: 0.5;
-          }
-          50% {
-            transform: scaleY(3);
-            opacity: 1;
-          }
-        }
-        @keyframes inlay-setup-fade {
-          from {
-            opacity: 0.35;
-          }
-          to {
-            opacity: 1;
-          }
-        }
-        @keyframes inlay-setup-spin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-        [data-inlay-setup-dot] {
-          animation: inlay-setup-pulse 0.9s ease-in-out infinite alternate;
-        }
-        [data-inlay-setup-dot='2'] {
-          animation-delay: 0.3s;
-        }
-        [data-inlay-setup-dot='3'] {
-          animation-delay: 0.6s;
-        }
-        [data-inlay-setup-spin] {
-          animation: inlay-setup-spin 1s linear infinite;
-        }
-        /* Reduce motion: no movement, but the dots and the bars still fade, so the page shows
-           that it works. */
-        @media (prefers-reduced-motion: reduce) {
-          [data-inlay-setup-spin] {
-            animation: none;
-          }
-          [data-test-inlay-setup-voice-bar] {
-            animation-name: inlay-setup-fade !important;
-          }
-        }
-        @media (min-width: 1100px) {
-          [data-inlay-setup-talk-grid][data-voice-on] {
-            grid-template-columns: minmax(0, 1fr) 300px !important;
-          }
-          [data-inlay-setup-talk-grid][data-voice-on] > [data-inlay-setup-voice-aside] {
-            display: flex !important;
-          }
-          [data-inlay-setup-talk-grid][data-voice-on] [data-inlay-setup-thread-summary] {
-            display: none !important;
-          }
-        }
-        /* Less than a desktop: the mark of the brand shows without its words, so the name of the
-           meeting has room. */
-        @media (max-width: 1023px) {
-          [data-inlay-setup-brand-words] {
-            display: none !important;
-          }
-        }
-        /* A narrow window: the modes are a second row of the bar, as wide as the bar. */
-        @media (max-width: 767px) {
-          [data-inlay-setup-bar] {
-            gap: 6px !important;
-            padding-inline: 12px !important;
-          }
-          /* The name of the meeting needs the room: the main action is narrower. */
-          [data-test-inlay-setup-main] {
-            padding-inline: 12px !important;
-          }
-          [data-inlay-setup-host-brand] {
-            display: none !important;
-          }
-          [data-test-inlay-setup-crumb] {
-            font-size: 15px !important;
-          }
-          [data-inlay-setup-name] {
-            flex-direction: column;
-            align-items: flex-start !important;
-            gap: 1px !important;
-          }
-          [data-inlay-setup-modes] {
-            order: 10;
-            flex: 1 0 100%;
-          }
-          [data-inlay-setup-modes] > button {
-            flex: 1;
-          }
-          [data-inlay-setup-save-rest] {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
-            white-space: nowrap;
-          }
-        }
-        @media (max-width: 640px) {
-          [data-inlay-meeting-setup-talking] [data-inlay-setup-foot] {
-            display: none !important;
-          }
-          [data-inlay-meeting-setup-talking] [data-test-inlay-setup-body] {
-            padding: 10px 12px 0 !important;
-          }
-          [data-test-inlay-setup-voice] {
-            grid-template-columns: auto minmax(0, 1fr) auto !important;
-            gap: 8px !important;
-            padding: 12px 0 14px !important;
-          }
-          [data-test-inlay-setup-voice] [data-inlay-setup-voice-label],
-          [data-inlay-setup-voice-switch],
-          [data-inlay-setup-voice-pick] {
-            display: none !important;
-          }
-          /* Six bars on each side of the big button: the ones near it. */
-          [data-inlay-setup-voice-bars='left'] > :nth-child(-n + 10),
-          [data-inlay-setup-voice-bars='right'] > :nth-child(n + 7) {
-            display: none;
-          }
-          [data-test-inlay-setup-voice-microphone] {
-            max-width: 100% !important;
-          }
-          [data-test-inlay-setup-voice-read],
-          [data-test-inlay-setup-voice-end] {
-            width: 44px;
-            padding: 0 !important;
-            justify-content: center;
-          }
-        }
-      </style>
+      <SetupHandStyle /><SetupMotionStyle /><SetupBarStyle /><SetupPhoneStyle />
       <header data-inlay-setup-bar style={{HEADER}}>
         {{#if (has-block 'brand')}}
           <div data-inlay-setup-host-brand style='display: flex; align-items: center; gap: 12px'>
             {{yield to='brand'}}
           </div>
         {{else if this.ownBrand}}
-          <div
-            data-test-inlay-setup-brand-mark
-            style='flex: none; display: flex; align-items: center; gap: 10px'
-          >
-            <svg width='30' height='30' viewBox='0 0 64 64' role='img' aria-label='Inlay'>
-              <defs><linearGradient id='{{this.id}}-lg' x1='0' y1='0' x2='1' y2='1'><stop
-                    offset='0'
-                    stop-color='#10b981'
-                  /><stop offset='1' stop-color='#065f46' /></linearGradient></defs>
-              <rect width='64' height='64' rx='14' fill='url(#{{this.id}}-lg)' />
-              <path
-                d='M14 14H50a4 4 0 0 1 4 4V46a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM32 17.6 17.6 32 32 46.4 46.4 32Z'
-                fill='#ffffff'
-                fill-rule='evenodd'
-              />
-              <rect
-                x='-8.5'
-                y='-8.5'
-                width='17'
-                height='17'
-                rx='2.4'
-                fill='#f59e0b'
-                transform='translate(32 32) rotate(45)'
-              />
-            </svg>
-            <span
-              data-inlay-setup-brand-words
-              style='font-weight: 700; font-size: 18px; letter-spacing: -0.01em'
-            >Inlay</span>
-            <span
-              data-inlay-setup-brand-words
-              style='padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
-            >Meets</span>
-          </div>
+          <SetupBrandMark @setup={{this}} />
         {{/if}}
-        {{#if @onBack}}
-          <button
-            type='button'
-            aria-label='Back'
-            data-test-inlay-setup-leave
-            disabled={{this.opening}}
-            style={{BACK}}
-            {{on 'click' this.leave}}
-          ><svg
-              aria-hidden='true'
-              width='22'
-              height='22'
-              viewBox='0 0 24 24'
-              fill='none'
-              stroke='currentColor'
-              stroke-width='2'
-              stroke-linecap='round'
-              stroke-linejoin='round'
-            ><path d='M15 18l-6-6 6-6' /></svg></button>
-        {{/if}}
-        <div data-inlay-setup-name style={{BAR_NAME}}>
-          <span data-test-inlay-setup-crumb style={{BAR_TITLE}}>
-            {{if this.title this.title 'New meeting'}}
-          </span>
-          <span data-test-inlay-setup-status style={{this.statusStyle}}>{{this.statusLabel}}</span>
-        </div>
-        {{#if this.hasAgent}}
-          <div
-            role='group'
-            aria-label='How to set up the meeting'
-            data-inlay-setup-modes
-            data-test-inlay-setup-mode={{this.mode}}
-            style={{MODES}}
-          >
-            <button
-              type='button'
-              aria-pressed={{if this.withAgent 'true' 'false'}}
-              style={{this.segments.agent}}
-              {{on 'click' (fn this.setMode 'agent')}}
-            >With the agent</button>
-            <button
-              type='button'
-              aria-pressed={{if this.withAgent 'false' 'true'}}
-              style={{this.segments.hand}}
-              {{on 'click' (fn this.setMode 'hand')}}
-            >By hand</button>
-          </div>
-        {{/if}}
-        {{#if @onSaveDraft}}
-          <Button
-            @variant='outline'
-            data-test-inlay-setup-save
-            style={{PLAIN}}
-            {{on 'click' this.saveDraft}}
-          >Save<span data-inlay-setup-save-rest>&nbsp;the draft</span></Button>
-        {{/if}}
-        {{! One main action. It follows the machine: the check comes before the room. }}
-        {{#if this.talking}}
-          <Button
-            data-test-inlay-setup-review
-            data-test-inlay-setup-main
-            data-ready={{if this.ready 'true' 'false'}}
-            style={{if this.ready PRIMARY SECONDARY}}
-            {{on 'click' this.review}}
-          >Check the meeting</Button>
-        {{else}}
-          <Button
-            data-test-inlay-setup-open
-            data-test-inlay-setup-main
-            disabled={{this.cannotOpen}}
-            style={{PRIMARY}}
-            {{on 'click' this.openTheRoom}}
-          >{{if this.opening 'Opening…' 'Open the room'}}</Button>
-        {{/if}}
+        <SetupBack @setup={{this}} />
+        <SetupTitle @setup={{this}} />
+        <SetupModes @setup={{this}} />
+        <SetupActions @setup={{this}} />
         {{yield to='end'}}
       </header>
       {{#if this.openFailed}}
@@ -1985,1058 +1685,7 @@ export default class MeetingSetup extends Component<MeetingSetupSignature> {
           Set up the meeting
         </div>
 
-        {{#if this.talking}}
-          <section
-            data-test-inlay-setup-interview
-            data-busy={{if this.busy 'true' 'false'}}
-            aria-labelledby='{{this.id}}-int'
-            style={{TALK}}
-          >
-            <div style='display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px'>
-              <h2
-                id='{{this.id}}-int'
-                data-inlay-setup-int-title
-                style={{HIDDEN_TEXT}}
-              >Interview</h2>
-              {{#if this.activity}}
-                <span data-test-inlay-setup-activity style={{ACTIVITY}}>
-                  <span
-                    aria-hidden='true'
-                    style='width: 6px; height: 6px; border-radius: 50%; background: currentColor'
-                  ></span>{{this.activity}}</span>
-              {{/if}}
-              <span data-test-inlay-setup-progress style={{SMALL}}>
-                {{this.progress}}
-              </span>
-            </div>
-
-            <div data-inlay-setup-talk-grid data-voice-on={{this.voiceOn}} style={{this.talkGrid}}>
-              <div style={{THREAD_BOX}}>
-                <div
-                  data-test-inlay-setup-thread
-                  role='region'
-                  tabindex='0'
-                  aria-label='Conversation'
-                  id={{this.fieldId 'thread'}}
-                  style={{THREAD}}
-                  {{on 'scroll' this.scrolled}}
-                >
-                  {{this.followThread this.entries this.hearing this.agentStatus this.busy}}
-                  <ol style={{LOG}} aria-live='polite'>
-                    {{#each this.entries key='id' as |entry|}}
-                      {{#if (this.isFrom entry 'agent')}}
-                        <li style={{AGENT_ROW}}>
-                          <span aria-hidden='true' style={{AGENT_MARK}}><svg
-                              width='16'
-                              height='16'
-                              viewBox='0 0 24 24'
-                              fill='none'
-                              stroke='currentColor'
-                              stroke-width='2'
-                              stroke-linecap='round'
-                              stroke-linejoin='round'
-                            ><path
-                                d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'
-                              /></svg></span>
-                          <p data-test-inlay-setup-agent style={{AGENT}}>{{entry.text}}</p>
-                        </li>
-                      {{else if (this.isFrom entry 'person')}}
-                        <li style='align-self: flex-end; max-width: min(560px, 88%)'>
-                          <p data-test-inlay-setup-answer style={{PERSON}}>{{entry.text}}</p>
-                          {{#if entry.attached}}
-                            <p data-test-inlay-setup-attached style={{ATTACHED}}>
-                              {{#each entry.attached as |name|}}<span>{{name}}</span>{{/each}}
-                            </p>
-                          {{/if}}
-                        </li>
-                      {{else if (this.isFrom entry 'summary')}}
-                        {{#if (this.isLastSummary entry)}}
-                          <li
-                            data-inlay-setup-thread-summary
-                            style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'
-                          >
-                            <span style={{SMALL}}>The meeting so far</span>
-                            <SetupSummary @setup={{this}} />
-                          </li>
-                        {{/if}}
-                      {{else if (this.isFrom entry 'step')}}
-                        <li
-                          data-test-inlay-setup-step
-                          data-done={{if (this.isDone entry) 'true' 'false'}}
-                          style={{STEP}}
-                        >
-                          {{#if (this.isDone entry)}}
-                            <svg
-                              aria-hidden='true'
-                              width='16'
-                              height='16'
-                              viewBox='0 0 24 24'
-                              fill='none'
-                              stroke='var(--primary)'
-                              stroke-width='2.4'
-                              stroke-linecap='round'
-                              stroke-linejoin='round'
-                            ><path d='M5 12l5 5 9-10' /></svg>
-                          {{else}}
-                            <svg
-                              aria-hidden='true'
-                              data-inlay-setup-spin
-                              width='16'
-                              height='16'
-                              viewBox='0 0 24 24'
-                              fill='none'
-                              stroke='var(--primary)'
-                              stroke-width='2.4'
-                              stroke-linecap='round'
-                            ><path d='M12 3a9 9 0 1 1-9 9' /></svg>
-                          {{/if}}
-                          <span data-test-inlay-setup-step-text>{{entry.text}}</span>
-                        </li>
-                      {{else if (this.isLastDrops entry)}}
-                        <li
-                          style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'
-                        >
-                          <span style={{SMALL}}>Sample drops. Select one to see what the agent does
-                            with it.</span>
-                          <div style='display: flex; flex-wrap: wrap; gap: 8px'>
-                            {{#each this.samples key='sample.id' as |item|}}
-                              <button
-                                type='button'
-                                data-test-inlay-setup-sample={{item.sample.id}}
-                                aria-pressed={{if item.on 'true' 'false'}}
-                                style={{item.style}}
-                                {{on 'click' (fn this.pickSample item.sample)}}
-                              >
-                                <span aria-hidden='true' style='display: flex'>
-                                  {{#each item.chips as |hex|}}
-                                    <span style={{this.chip hex}}></span>
-                                  {{/each}}
-                                </span>
-                                <span
-                                  style='margin-left: 6px; font-weight: 600'
-                                >{{item.sample.label}}</span>
-                                <span style={{SMALL}}>{{item.sample.kind}}</span>
-                              </button>
-                            {{/each}}
-                          </div>
-                        </li>
-                      {{/if}}
-                    {{/each}}
-                  </ol>
-
-                  {{#if this.hearing}}
-                    <p data-test-inlay-setup-hearing style={{HEARING}}>{{this.hearing}}</p>
-                  {{/if}}
-                  <div style={{WORKING}}>
-                    {{#if this.busy}}
-                      <span aria-hidden='true' style='display: flex; gap: 4px'>
-                        <span
-                          data-inlay-setup-dot='1'
-                          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
-                        ></span>
-                        <span
-                          data-inlay-setup-dot='2'
-                          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
-                        ></span>
-                        <span
-                          data-inlay-setup-dot='3'
-                          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
-                        ></span>
-                      </span>
-                    {{/if}}
-                    <span
-                      data-test-inlay-setup-agent-status
-                      role='status'
-                      style={{if this.stepShowsStatus HIDDEN_TEXT}}
-                    >{{this.agentStatus}}</span>
-                  </div>
-                </div>
-                {{#if this.unseen}}
-                  <button
-                    type='button'
-                    data-test-inlay-setup-new-reply
-                    style={{NEW_REPLY}}
-                    {{on 'click' this.toLatest}}
-                  >
-                    <svg
-                      aria-hidden='true'
-                      width='14'
-                      height='14'
-                      viewBox='0 0 24 24'
-                      fill='none'
-                      stroke='currentColor'
-                      stroke-width='2.2'
-                      stroke-linecap='round'
-                      stroke-linejoin='round'
-                    ><path d='M12 5v14M6 13l6 6 6-6' /></svg>
-                    New reply
-                  </button>
-                {{/if}}
-              </div>
-              {{#if this.voiceOn}}
-                <SetupVoiceDraft @setup={{this}} />
-              {{/if}}
-            </div>
-
-            {{#if this.voiceOn}}
-              <div data-test-inlay-setup-voice style={{VOICE_BAR}}>
-                <div style={{VOICE_START}}>
-                  {{#if this.canReadAloud}}
-                    <button
-                      type='button'
-                      data-test-inlay-setup-voice-read
-                      aria-label='Read replies aloud'
-                      aria-pressed={{if this.readAloud 'true' 'false'}}
-                      style={{this.readLook}}
-                      {{on 'click' this.toggleReadAloud}}
-                    >
-                      <svg
-                        aria-hidden='true'
-                        width='16'
-                        height='16'
-                        viewBox='0 0 24 24'
-                        fill='none'
-                        stroke='currentColor'
-                        stroke-width='2'
-                        stroke-linecap='round'
-                        stroke-linejoin='round'
-                      >{{#if this.readAloud}}<path
-                            d='M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14'
-                          />{{else}}<path
-                            d='M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6'
-                          />{{/if}}</svg>
-                      <span data-inlay-setup-voice-label>Read replies aloud</span>
-                      <span
-                        aria-hidden='true'
-                        data-inlay-setup-voice-switch
-                        style={{this.readSwitch}}
-                      ><span style={{this.readKnob}}></span></span>
-                    </button>
-                    {{#if this.voiceChoices.length}}
-                      <label data-inlay-setup-voice-pick style={{VOICE_PICK}}>
-                        Voice
-                        <NativeSelect
-                          data-test-inlay-setup-voice-voice
-                          style={{VOICE_SELECT}}
-                          @value={{this.voiceValue}}
-                          @onValueChange={{this.chooseVoice}}
-                          as |s|
-                        >
-                          {{#each this.voiceChoices key='value' as |choice|}}
-                            <s.Option
-                              @value={{choice.value}}
-                              data-test-inlay-setup-voice-voice-option
-                            >{{choice.label}}</s.Option>
-                          {{/each}}
-                        </NativeSelect>
-                      </label>
-                    {{/if}}
-                  {{/if}}
-                </div>
-                <div style={{VOICE_MIDDLE}}>
-                  <div style={{VOICE_ROW}}>
-                    <span
-                      aria-hidden='true'
-                      data-test-inlay-setup-voice-bars
-                      data-inlay-setup-voice-bars='left'
-                      data-working={{if this.voiceWorking 'true'}}
-                      data-level={{this.voiceLevel}}
-                      style={{VOICE_BARS}}
-                    >
-                      {{#each this.voiceBars.left as |look|}}
-                        <span data-test-inlay-setup-voice-bar style={{look}}></span>
-                      {{/each}}
-                    </span>
-                    <span style='position: relative; display: grid; place-items: center'>
-                      {{#if this.ringOn}}
-                        <span
-                          aria-hidden='true'
-                          data-inlay-setup-ring
-                          style={{this.ringLook}}
-                        ></span>
-                      {{/if}}
-                      <button
-                        type='button'
-                        data-test-inlay-setup-voice-orb
-                        aria-label={{this.orb.label}}
-                        disabled={{this.orb.disabled}}
-                        style={{this.orb.look}}
-                        {{on 'click' this.pressOrb}}
-                      >
-                        <svg
-                          aria-hidden='true'
-                          width='28'
-                          height='28'
-                          viewBox='0 0 24 24'
-                          fill='none'
-                          stroke='currentColor'
-                          stroke-width='2'
-                          stroke-linecap='round'
-                          stroke-linejoin='round'
-                        >{{#if this.voice.muted}}<rect
-                              x='9'
-                              y='3'
-                              width='6'
-                              height='12'
-                              rx='3'
-                            /><path d='M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18' />{{else}}<rect
-                              x='9'
-                              y='3'
-                              width='6'
-                              height='12'
-                              rx='3'
-                            /><path d='M5 11a7 7 0 0 0 14 0M12 18v3' />{{/if}}</svg>
-                      </button>
-                    </span>
-                    <span
-                      aria-hidden='true'
-                      data-inlay-setup-voice-bars='right'
-                      style={{VOICE_BARS}}
-                    >
-                      {{#each this.voiceBars.right as |look|}}
-                        <span data-test-inlay-setup-voice-bar style={{look}}></span>
-                      {{/each}}
-                    </span>
-                  </div>
-                  <span
-                    data-test-inlay-setup-voice-line
-                    role='status'
-                    style={{SMALL}}
-                  >{{this.voiceLine}}</span>
-                  {{#if this.stopLabel}}
-                    <button
-                      type='button'
-                      data-test-inlay-setup-voice-stop
-                      style={{VOICE_STOP}}
-                      {{on 'click' this.pressStop}}
-                    >
-                      <svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24'><rect
-                          x='5'
-                          y='5'
-                          width='14'
-                          height='14'
-                          rx='2'
-                          fill='currentColor'
-                        /></svg>
-                      {{this.stopLabel}}
-                    </button>
-                  {{/if}}
-                  {{#if this.microphonePaused}}
-                    <span data-test-inlay-setup-voice-paused style={{VOICE_PAUSED}}>
-                      <svg
-                        aria-hidden='true'
-                        width='14'
-                        height='14'
-                        viewBox='0 0 24 24'
-                        fill='none'
-                        stroke='currentColor'
-                        stroke-width='2'
-                        stroke-linecap='round'
-                        stroke-linejoin='round'
-                      ><rect x='9' y='3' width='6' height='12' rx='3' /><path
-                          d='M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18'
-                        /></svg>
-                      Microphone paused while the agent answers
-                    </span>
-                  {{else if this.microphones.length}}
-                    <NativeSelect
-                      data-test-inlay-setup-voice-microphone
-                      aria-label='Microphone'
-                      style={{VOICE_SELECT}}
-                      @value={{this.microphoneValue}}
-                      @onValueChange={{this.chooseMicrophone}}
-                      as |s|
-                    >
-                      {{#each this.microphones key='id' as |microphone|}}
-                        <s.Option
-                          @value={{microphone.id}}
-                          data-test-inlay-setup-voice-microphone-option
-                        >{{microphone.label}}</s.Option>
-                      {{/each}}
-                    </NativeSelect>
-                  {{/if}}
-                  {{#if this.voiceAudio}}
-                    <span
-                      data-test-inlay-setup-voice-audio
-                      style='font-size: 12px; color: var(--muted-foreground)'
-                    >{{this.voiceAudio}}</span>
-                  {{/if}}
-                </div>
-                <button
-                  type='button'
-                  data-test-inlay-setup-voice-end
-                  aria-label='Type instead'
-                  style={{VOICE_END}}
-                  {{on 'click' this.endVoice}}
-                >
-                  <svg
-                    aria-hidden='true'
-                    width='16'
-                    height='16'
-                    viewBox='0 0 24 24'
-                    fill='none'
-                    stroke='currentColor'
-                    stroke-width='2'
-                    stroke-linecap='round'
-                  ><path d='M6 6l12 12M18 6 6 18' /></svg>
-                  <span data-inlay-setup-voice-label>Type instead</span>
-                </button>
-              </div>
-            {{else}}
-
-              <form
-                data-test-inlay-setup-composer-form
-                style={{COMPOSER_FORM}}
-                {{on 'submit' this.send}}
-                {{on 'dragover' this.dragOver}}
-                {{on 'drop' this.dropImages}}
-              >
-                {{#if this.attachments.length}}
-                  <ul aria-label='Images of the next message' style={{ATTACHMENTS}}>
-                    {{#each this.attachments as |attachment|}}
-                      <li data-test-inlay-setup-attachment style={{ATTACHMENT}}>
-                        <img src={{attachment.url}} alt='' style={{THUMB}} />
-                        <span
-                          data-test-inlay-setup-attachment-name
-                          style={{ATTACHMENT_NAME}}
-                        >{{this.attachName attachment}}</span>
-                        <button
-                          type='button'
-                          aria-label='Remove {{this.attachName attachment}}'
-                          style={{REMOVE_IMAGE}}
-                          {{on 'click' (fn this.removeAttachment attachment)}}
-                        >×</button>
-                      </li>
-                    {{/each}}
-                  </ul>
-                {{/if}}
-                <div style={{COMPOSER_ROW}}>
-                  <label for={{this.fieldId 'composer'}} style={{HIDDEN}}>Message to the agent</label>
-                  <Textarea
-                    id={{this.fieldId 'composer'}}
-                    data-test-inlay-setup-composer
-                    rows='2'
-                    autocomplete='off'
-                    placeholder='Tell the agent, give the address of your site, or paste a screenshot'
-                    style={{COMPOSER}}
-                    @value={{this.composer}}
-                    @onValueChange={{this.setComposer}}
-                    {{on 'keydown' this.sendOnEnter}}
-                    {{on 'paste' this.pasteImages}}
-                  />
-                  <label style={{ATTACH}} title='Add an image'>
-                    <span style={{HIDDEN}}>Add an image</span>
-                    <input
-                      type='file'
-                      data-test-inlay-setup-image
-                      accept='image/png,image/jpeg,image/webp,image/gif'
-                      multiple
-                      style={{HIDDEN}}
-                      {{on 'change' this.pickImages}}
-                    />
-                    <svg
-                      aria-hidden='true'
-                      width='20'
-                      height='20'
-                      viewBox='0 0 24 24'
-                      fill='none'
-                      stroke='currentColor'
-                      stroke-width='2'
-                      stroke-linecap='round'
-                      stroke-linejoin='round'
-                    ><rect x='3' y='3' width='18' height='18' rx='2' /><circle
-                        cx='9'
-                        cy='9'
-                        r='2'
-                      /><path d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21' /></svg>
-                  </label>
-                  {{#if this.canTalk}}
-                    <button
-                      type='button'
-                      data-test-inlay-setup-talk
-                      aria-label='Talk to the agent'
-                      title='Talk to the agent'
-                      style={{ICON_BUTTON}}
-                      {{on 'click' this.startVoice}}
-                    >
-                      <svg
-                        aria-hidden='true'
-                        width='20'
-                        height='20'
-                        viewBox='0 0 24 24'
-                        fill='none'
-                        stroke='currentColor'
-                        stroke-width='2'
-                        stroke-linecap='round'
-                        stroke-linejoin='round'
-                      ><rect x='9' y='3' width='6' height='12' rx='3' /><path
-                          d='M5 11a7 7 0 0 0 14 0M12 18v3'
-                        /></svg>
-                    </button>
-                  {{/if}}
-                  {{#if this.canStop}}
-                    <button
-                      type='button'
-                      data-test-inlay-setup-stop
-                      style={{STOP}}
-                      {{on 'click' this.stopAgent}}
-                    >
-                      <span
-                        aria-hidden='true'
-                        style='width: 11px; height: 11px; border-radius: 3px; background: currentColor'
-                      ></span>
-                      Stop
-                    </button>
-                  {{else}}
-                    <Button
-                      type='submit'
-                      data-test-inlay-setup-send
-                      disabled={{this.busy}}
-                      style={{PRIMARY}}
-                    >Send</Button>
-                  {{/if}}
-                </div>
-              </form>
-              {{#if this.attachError}}
-                <p
-                  data-test-inlay-setup-image-error
-                  role='alert'
-                  style={{FOOT}}
-                >{{this.attachError}}</p>
-              {{/if}}
-              {{#if this.voiceError}}
-                <p
-                  data-test-inlay-setup-voice-error
-                  role='alert'
-                  style={{FOOT}}
-                >{{this.voiceError}}</p>
-              {{/if}}
-              <p data-inlay-setup-foot style={{FOOT}}>Enter sends. Shift and Enter start a new line.
-                Drop or paste an image for the colours. You check everything before the room opens.</p>
-            {{/if}}
-          </section>
-        {{else if this.checking}}
-          <div data-test-inlay-setup-check-step style={{CHECK_GRID}}>
-            <section
-              data-test-inlay-setup-check-meeting
-              aria-labelledby='{{this.id}}-check'
-              style={{CARD}}
-            >
-              <div>
-                <h2 id='{{this.id}}-check' style={{H2}}>Check the meeting</h2>
-                <p style={{HINT}}>This goes into the meeting document before the first person joins.</p>
-              </div>
-              <SetupSummary @setup={{this}} />
-              <div style='display: flex; flex-wrap: wrap; gap: 8px'>
-                <Button
-                  @variant='outline'
-                  data-test-inlay-setup-back
-                  style={{SECONDARY}}
-                  {{on 'click' this.backToTalk}}
-                >Back to the conversation</Button>
-                <Button
-                  @variant='outline'
-                  data-test-inlay-setup-edit
-                  style={{SECONDARY}}
-                  {{on 'click' (fn this.setMode 'hand')}}
-                >Change it by hand</Button>
-              </div>
-            </section>
-            <div style='min-width: 0; display: flex; flex-direction: column; gap: 20px'>
-              <SetupPreview @setup={{this}} />
-            </div>
-          </div>
-        {{else}}
-          <div data-inlay-setup-hand>
-            <div data-inlay-setup-hand-form>
-              <section data-test-inlay-setup-form aria-labelledby='{{this.id}}-meet' style={{FORM}}>
-                <h2 id='{{this.id}}-meet' style={{HIDDEN}}>This meeting</h2>
-                <div style={{FIELD}}>
-                  <label for={{this.fieldId 'name'}} style={{LABEL}}>Name</label>
-                  <Input
-                    id={{this.fieldId 'name'}}
-                    data-test-inlay-setup-name
-                    type='text'
-                    style={{NAME_CONTROL}}
-                    @value={{this.draft.name}}
-                    @onValueChange={{this.setName}}
-                  />
-                </div>
-                <div data-inlay-setup-times>
-                  <div style={{FIELD}}>
-                    <label for={{this.fieldId 'date'}} style={{LABEL}}>Date</label>
-                    <Input
-                      id={{this.fieldId 'date'}}
-                      data-test-inlay-setup-date
-                      type='date'
-                      style={{CONTROL}}
-                      @value={{this.draft.date}}
-                      @onValueChange={{this.setDate}}
-                    />
-                  </div>
-                  <div style={{FIELD}}>
-                    <label for={{this.fieldId 'start'}} style={{LABEL}}>Start</label>
-                    <Input
-                      id={{this.fieldId 'start'}}
-                      data-test-inlay-setup-start
-                      type='time'
-                      style={{CONTROL}}
-                      @value={{this.draft.start}}
-                      @onValueChange={{this.setStart}}
-                    />
-                  </div>
-                  <div data-inlay-setup-wide style={{FIELD}}>
-                    <label for={{this.fieldId 'length'}} style={{LABEL}}>Length</label>
-                    <NativeSelect
-                      id={{this.fieldId 'length'}}
-                      data-test-inlay-setup-length
-                      style={{SELECT}}
-                      @value={{this.lengthValue}}
-                      @onValueChange={{this.setLength}}
-                      as |s|
-                    >
-                      {{#each this.lengths key='value' as |length|}}
-                        <s.Option
-                          @value={{length.value}}
-                          data-test-inlay-setup-length-option
-                        >{{length.label}}</s.Option>
-                      {{/each}}
-                    </NativeSelect>
-                  </div>
-                  <div data-inlay-setup-wide style={{FIELD}}>
-                    <label for={{this.fieldId 'zone'}} style={{LABEL}}>Time zone</label>
-                    <Combobox
-                      @items={{this.zones}}
-                      @value={{this.zone}}
-                      @onValueChange={{this.setZone}}
-                      @isItemEqualToValue={{sameZone}}
-                      @filter={{findsZone}}
-                      @autoHighlight={{true}}
-                      as |c|
-                    >
-                      <c.Input
-                        id={{this.fieldId 'zone'}}
-                        data-test-inlay-setup-zone
-                        data-inlay-setup-zone
-                        autocomplete='off'
-                        aria-describedby={{if this.zoneIsOwn (this.fieldId 'zone-hint')}}
-                        @triggerLabel='Show the time zones'
-                        @groupClass='inlay-setup-zone'
-                      />
-                      <c.Content>
-                        <c.Empty>No time zone has this name.</c.Empty>
-                        <c.List as |zone|>
-                          <c.Item @value={{zone}} data-test-inlay-setup-zone-option>
-                            {{zone.label}}
-                          </c.Item>
-                        </c.List>
-                      </c.Content>
-                    </Combobox>
-                  </div>
-                  {{#if this.zoneIsOwn}}
-                    <p
-                      id={{this.fieldId 'zone-hint'}}
-                      data-test-inlay-setup-zone-hint
-                      style='grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted-foreground)'
-                    >Time zone comes from this computer.</p>
-                  {{/if}}
-                </div>
-
-                <div>
-                  <div style={{LIST_HEAD}}>
-                    <h3 style={{LIST_NAME}}>Agenda</h3>
-                    <span
-                      data-test-inlay-setup-total
-                      data-fit={{this.fit.state}}
-                      style={{this.fit.style}}
-                    >{{this.fit.text}}</span>
-                  </div>
-                  <ol style={{LIST}}>
-                    {{#each this.agenda key='id' as |item|}}
-                      <li data-test-inlay-setup-item style={{ROW}}>
-                        <span
-                          style='width: 18px; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums'
-                        >{{item.n}}</span>
-                        <span data-test-inlay-setup-item-title style='flex: 1; min-width: 0'>
-                          {{item.title}}
-                        </span>
-                        <span
-                          data-test-inlay-setup-item-minutes
-                          style='color: var(--muted-foreground); font-size: 13.5px; white-space: nowrap'
-                        >{{item.minutes}} min</span>
-                        <Button
-                          @variant='ghost'
-                          aria-label={{item.removeLabel}}
-                          data-test-inlay-setup-item-remove
-                          style={{REMOVE}}
-                          {{on 'click' (fn this.removeItem item.id)}}
-                        ><svg
-                            width='16'
-                            height='16'
-                            viewBox='0 0 16 16'
-                            fill='none'
-                            stroke='currentColor'
-                            stroke-width='1.75'
-                            stroke-linecap='round'
-                            aria-hidden='true'
-                          ><path d='M4 4l8 8M12 4l-8 8' /></svg></Button>
-                      </li>
-                    {{/each}}
-                  </ol>
-                  <form style='display: flex; gap: 8px' {{on 'submit' this.addItem}}>
-                    <label for={{this.fieldId 'item'}} style={{HIDDEN}}>New agenda item</label>
-                    <Input
-                      id={{this.fieldId 'item'}}
-                      data-test-inlay-setup-item-input
-                      type='text'
-                      autocomplete='off'
-                      placeholder='Add an item'
-                      style={{TEXT_CONTROL}}
-                      @value={{this.itemDraft}}
-                      @onValueChange={{this.setItemDraft}}
-                    />
-                    <Button
-                      type='submit'
-                      aria-label='Add the agenda item'
-                      data-test-inlay-setup-item-add
-                      style={{PLAIN}}
-                    >
-                      Add
-                    </Button>
-                  </form>
-                </div>
-
-                <div>
-                  <div style={{LIST_HEAD}}>
-                    <h3 style={{LIST_NAME}}>Documents</h3>
-                    <span data-test-inlay-setup-documents-note style={{SMALL_END}}>{{or
-                        @documentsNote
-                        'Open beside the call, for each person'
-                      }}</span>
-                  </div>
-                  <ul style={{LIST}}>
-                    {{#each this.documents key='id' as |document|}}
-                      <li data-test-inlay-setup-document style={{ROW}}>
-                        <svg
-                          width='22'
-                          height='22'
-                          viewBox='0 0 24 24'
-                          fill='none'
-                          stroke='currentColor'
-                          stroke-width='1.75'
-                          stroke-linejoin='round'
-                          aria-hidden='true'
-                          style='flex: none; color: var(--muted-foreground)'
-                        ><path d='M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6' /></svg>
-                        <span style='flex: 1; min-width: 0; padding: 8px 0'>
-                          <span
-                            data-test-inlay-setup-document-title
-                            style='display: block; font-weight: 500; line-height: 22px; overflow-wrap: anywhere'
-                          >{{document.title}}</span>
-                          <span
-                            style='display: block; font-size: 13px; line-height: 18px; color: var(--muted-foreground)'
-                          ><span data-test-inlay-setup-document-kind>{{document.label}}</span>,
-                            <span
-                              data-test-inlay-setup-document-from
-                            >{{document.fromLabel}}</span></span>
-                        </span>
-                        <Button
-                          @variant='ghost'
-                          aria-label={{document.removeLabel}}
-                          data-test-inlay-setup-document-remove
-                          style={{REMOVE}}
-                          {{on 'click' (fn this.removeDocument document.id)}}
-                        ><svg
-                            width='16'
-                            height='16'
-                            viewBox='0 0 16 16'
-                            fill='none'
-                            stroke='currentColor'
-                            stroke-width='1.75'
-                            stroke-linecap='round'
-                            aria-hidden='true'
-                          ><path d='M4 4l8 8M12 4l-8 8' /></svg></Button>
-                      </li>
-                    {{/each}}
-                  </ul>
-                  <form
-                    style='display: flex; flex-wrap: wrap; gap: 8px'
-                    {{on 'submit' this.addDocument}}
-                  >
-                    <label for={{this.fieldId 'kind'}} style={{HIDDEN}}>Kind of the new document</label>
-                    <NativeSelect
-                      id={{this.fieldId 'kind'}}
-                      data-test-inlay-setup-document-kind-input
-                      style={{SELECT}}
-                      @value={{this.docKind}}
-                      @onValueChange={{this.setDocKind}}
-                      as |s|
-                    >
-                      {{#each this.kinds key='kind' as |kind|}}
-                        <s.Option @value={{kind.kind}}>{{kind.label}}</s.Option>
-                      {{/each}}
-                    </NativeSelect>
-                    <label for={{this.fieldId 'doc'}} style={{HIDDEN}}>Title of the new document</label>
-                    <Input
-                      id={{this.fieldId 'doc'}}
-                      data-test-inlay-setup-document-input
-                      type='text'
-                      autocomplete='off'
-                      placeholder='Title of a new document'
-                      style={{DOC_CONTROL}}
-                      @value={{this.docDraft}}
-                      @onValueChange={{this.setDocDraft}}
-                    />
-                    <Button
-                      type='submit'
-                      data-test-inlay-setup-document-add
-                      disabled={{this.atDocumentLimit}}
-                      style={{PLAIN}}
-                    >
-                      Add
-                    </Button>
-                  </form>
-                  {{#if this.atDocumentLimit}}
-                    <p data-test-inlay-setup-document-limit role='status' style={{HINT}}>
-                      A room keeps up to
-                      {{this.maxDocuments}}
-                      documents.
-                    </p>
-                  {{/if}}
-                  {{#if this.linkable.length}}
-                    <form style={{LINK_ROW}} {{on 'submit' this.linkDocument}}>
-                      <label for={{this.fieldId 'link'}} style={{HIDDEN}}>Existing document to link</label>
-                      <div data-inlay-setup-wide style={{LINK_FIELD}}>
-                        <NativeSelect
-                          id={{this.fieldId 'link'}}
-                          data-test-inlay-setup-link-input
-                          style={{SELECT}}
-                          @value={{this.linkValue}}
-                          @onValueChange={{this.setLink}}
-                          as |s|
-                        >
-                          {{#each this.linkable key='doc' as |document|}}
-                            <s.Option
-                              @value={{document.doc}}
-                              data-test-inlay-setup-link-option
-                            >{{document.label}}</s.Option>
-                          {{/each}}
-                        </NativeSelect>
-                      </div>
-                      <Button
-                        type='submit'
-                        data-test-inlay-setup-link-add
-                        disabled={{this.atDocumentLimit}}
-                        style={{PLAIN}}
-                      >
-                        Link
-                      </Button>
-                    </form>
-                  {{/if}}
-                </div>
-              </section>
-            </div>
-
-            <div data-inlay-setup-hand-side>
-              <SetupPreview @setup={{this}} />
-
-              <section
-                data-test-inlay-setup-livery
-                aria-labelledby='{{this.id}}-liv'
-                style={{LOOK}}
-              >
-                <div style={{LOOK_ROW}}>
-                  {{#if @logo}}
-                    <img
-                      src={{@logo}}
-                      alt='The logo of {{this.livery.brand}}'
-                      style='width: 32px; height: 32px; flex: none; object-fit: contain'
-                    />
-                  {{else}}
-                    <svg
-                      width='22'
-                      height='22'
-                      viewBox='0 0 24 24'
-                      fill='none'
-                      stroke='currentColor'
-                      stroke-width='1.75'
-                      aria-hidden='true'
-                      style='flex: none; color: var(--muted-foreground)'
-                    ><path d='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z' /><circle
-                        cx='12'
-                        cy='12'
-                        r='3'
-                      /></svg>
-                  {{/if}}
-                  <div style='flex: 1; min-width: 0'>
-                    <h2 id='{{this.id}}-liv' style={{LOOK_TITLE}}>Look</h2>
-                    <p data-test-inlay-setup-look style={{LOOK_NAME}}>{{this.lookName}}</p>
-                  </div>
-                  <Button
-                    @variant='outline'
-                    data-test-inlay-setup-look-change
-                    aria-expanded={{if this.lookOpen 'true' 'false'}}
-                    aria-label={{if this.lookOpen 'Close the look' 'Change the look'}}
-                    style={{PLAIN}}
-                    {{on 'click' this.toggleLook}}
-                  >{{if this.lookOpen 'Close' 'Change'}}</Button>
-                </div>
-                {{#if this.lookOpen}}
-                  <div data-test-inlay-setup-look-panel style={{LOOK_PANEL}}>
-                    <div style={{LOOK_FIELD}}>
-                      <label for={{this.fieldId 'brand'}} style={{LOOK_LABEL}}>Brand name</label>
-                      <Input
-                        id={{this.fieldId 'brand'}}
-                        data-test-inlay-setup-brand-input
-                        type='text'
-                        autocomplete='off'
-                        maxlength={{this.brandLimit}}
-                        style={{TEXT_CONTROL}}
-                        @value={{this.livery.brand}}
-                        @onValueChange={{this.setBrand}}
-                      />
-                    </div>
-                    <div style={{LOOK_FIELD}}>
-                      <span style={{LOOK_LABEL}}>Colours</span>
-                      {{#each this.mainTokens key='key' as |token|}}
-                        <label for={{token.id}} style={{HIDDEN}}>{{token.label}}</label>
-                        <Input
-                          id={{token.id}}
-                          data-test-inlay-setup-colour={{token.key}}
-                          title={{token.label}}
-                          type='color'
-                          style={{SWATCH}}
-                          @value={{token.value}}
-                          @onValueChange={{fn this.setColour token.key}}
-                        />
-                      {{/each}}
-                      <Button
-                        @variant='outline'
-                        data-test-inlay-setup-paste-open
-                        aria-expanded={{if this.pasting 'true' 'false'}}
-                        style={{PASTE_OPEN}}
-                        {{on 'click' this.togglePaste}}
-                      >Paste hex codes</Button>
-                    </div>
-                    {{#if this.pasting}}
-                      <form style={{FIELD}} {{on 'submit' this.usePaste}}>
-                        <label for={{this.fieldId 'paste'}} style={{LABEL}}>Hex codes</label>
-                        <div style='display: flex; flex-wrap: wrap; gap: 8px'>
-                          <Input
-                            id={{this.fieldId 'paste'}}
-                            data-test-inlay-setup-paste
-                            type='text'
-                            autocomplete='off'
-                            placeholder='#1e3a5f, #b7791f, #fbf8f3'
-                            aria-describedby='{{this.id}}-paste-hint'
-                            style={{PASTE}}
-                            @value={{this.paste}}
-                            @onValueChange={{this.setPaste}}
-                          />
-                          <Button type='submit' data-test-inlay-setup-paste-use style={{PLAIN}}>
-                            Use these
-                          </Button>
-                        </div>
-                        <span id='{{this.id}}-paste-hint' style={{SMALL}}>The page gives each colour
-                          a role.</span>
-                      </form>
-                    {{/if}}
-                    {{#each this.checks as |check|}}
-                      <p
-                        data-test-inlay-setup-check
-                        data-passes={{if check.passes 'true' 'false'}}
-                        style={{check.style}}
-                      >{{check.text}}</p>
-                    {{/each}}
-                    {{#if this.drops.length}}
-                      <div style='display: flex; flex-direction: column; gap: 6px'>
-                        <h3 style={{H3}}>The colours you gave, and where each went</h3>
-                        {{#each this.drops as |drop|}}
-                          <div
-                            data-test-inlay-setup-drop
-                            style='display: flex; align-items: center; gap: 10px; font-size: 14px'
-                          >
-                            <span style={{drop.style}}></span>
-                            <code style={{DROP_CODE}}>{{drop.hex}}</code>
-                            <span style='color: var(--muted-foreground)'>{{drop.role}}</span>
-                          </div>
-                        {{/each}}
-                      </div>
-                    {{/if}}
-                    <details data-test-inlay-setup-look-more>
-                      <summary data-test-inlay-setup-look-more-title style={{MORE_SUMMARY}}>More
-                        choices</summary>
-                      <div style={{MORE_PANEL}}>
-                        {{#each this.otherTokens key='key' as |token|}}
-                          <div style={{LOOK_FIELD}}>
-                            <label for={{token.id}} style={{LOOK_LABEL}}>{{token.label}}</label>
-                            <Input
-                              id={{token.id}}
-                              data-test-inlay-setup-colour={{token.key}}
-                              type='color'
-                              style={{SWATCH}}
-                              @value={{token.value}}
-                              @onValueChange={{fn this.setColour token.key}}
-                            />
-                          </div>
-                        {{/each}}
-                        <div data-inlay-setup-wide style={{LOOK_FIELD}}>
-                          <label for={{this.fieldId 'radius'}} style={{LOOK_LABEL}}>Corners</label>
-                          <NativeSelect
-                            id={{this.fieldId 'radius'}}
-                            data-test-inlay-setup-corners
-                            style={{SELECT}}
-                            @value={{this.livery.radius}}
-                            @onValueChange={{this.setRadius}}
-                            as |s|
-                          >
-                            {{#each this.radiusOptions key='value' as |radius|}}
-                              <s.Option
-                                @value={{radius.value}}
-                                data-test-inlay-setup-corners-option
-                              >{{radius.label}}</s.Option>
-                            {{/each}}
-                          </NativeSelect>
-                        </div>
-                        <div data-inlay-setup-wide style={{LOOK_FIELD}}>
-                          <label for={{this.fieldId 'font'}} style={{LOOK_LABEL}}>Font</label>
-                          <NativeSelect
-                            id={{this.fieldId 'font'}}
-                            data-test-inlay-setup-font
-                            style={{SELECT}}
-                            @value={{this.fontKey}}
-                            @onValueChange={{this.setFont}}
-                            as |s|
-                          >
-                            {{#each this.fonts key='key' as |font|}}
-                              <s.Option
-                                @value={{font.key}}
-                                data-test-inlay-setup-font-option
-                              >{{font.name}}</s.Option>
-                            {{/each}}
-                          </NativeSelect>
-                        </div>
-                        <div style={{LOOK_FIELD}}>
-                          <span style={{LOOK_LABEL}}>Texts</span>
-                          <span
-                            data-test-inlay-setup-texts
-                            style='font-size: 14px'
-                          >{{this.textsLine}}</span>
-                        </div>
-                        <Button
-                          @variant='outline'
-                          data-test-inlay-setup-reset
-                          style={{RESET}}
-                          {{on 'click' this.resetLivery}}
-                        >Reset to the default</Button>
-                      </div>
-                    </details>
-                  </div>
-                {{/if}}
-              </section>
-            </div>
-          </div>
-        {{/if}}
+        <SetupBody @setup={{this}} />
       </div>
     </div>
   </template>
@@ -3207,3 +1856,1598 @@ const SetupSummary = <template>
     </div>
   </dl>
 </template> satisfies TOC<{ Args: { setup: MeetingSetup } }>
+
+/** The mark of Inlay, when the host app gives no brand. */
+const SetupBrandMark: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div
+    data-test-inlay-setup-brand-mark
+    style='flex: none; display: flex; align-items: center; gap: 10px'
+  >
+    <svg width='30' height='30' viewBox='0 0 64 64' role='img' aria-label='Inlay'>
+      <defs><linearGradient id='{{@setup.id}}-lg' x1='0' y1='0' x2='1' y2='1'><stop
+            offset='0'
+            stop-color='#10b981'
+          /><stop offset='1' stop-color='#065f46' /></linearGradient></defs>
+      <rect width='64' height='64' rx='14' fill='url(#{{@setup.id}}-lg)' />
+      <path
+        d='M14 14H50a4 4 0 0 1 4 4V46a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4ZM32 17.6 17.6 32 32 46.4 46.4 32Z'
+        fill='#ffffff'
+        fill-rule='evenodd'
+      />
+      <rect
+        x='-8.5'
+        y='-8.5'
+        width='17'
+        height='17'
+        rx='2.4'
+        fill='#f59e0b'
+        transform='translate(32 32) rotate(45)'
+      />
+    </svg>
+    <span
+      data-inlay-setup-brand-words
+      style='font-weight: 700; font-size: 18px; letter-spacing: -0.01em'
+    >Inlay</span>
+    <span
+      data-inlay-setup-brand-words
+      style='padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--primary); font-size: 12px; font-weight: 700'
+    >Meets</span>
+  </div>
+</template>
+
+/** The Back button, when the host app has a page to go back to. */
+const SetupBack: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.args.onBack}}
+    <button
+      type='button'
+      aria-label='Back'
+      data-test-inlay-setup-leave
+      disabled={{@setup.opening}}
+      style={{BACK}}
+      {{on 'click' @setup.leave}}
+    ><svg
+        aria-hidden='true'
+        width='22'
+        height='22'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='2'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+      ><path d='M15 18l-6-6 6-6' /></svg></button>
+  {{/if}}
+</template>
+
+/** The name of the meeting and the state of the draft, in the bar. */
+const SetupTitle: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-inlay-setup-name style={{BAR_NAME}}>
+    <span data-test-inlay-setup-crumb style={{BAR_TITLE}}>
+      {{if @setup.title @setup.title 'New meeting'}}
+    </span>
+    <span data-test-inlay-setup-status style={{@setup.statusStyle}}>{{@setup.statusLabel}}</span>
+  </div>
+</template>
+
+/** The two ways to set up the meeting: with the agent, or by hand. */
+const SetupModes: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.hasAgent}}
+    <div
+      role='group'
+      aria-label='How to set up the meeting'
+      data-inlay-setup-modes
+      data-test-inlay-setup-mode={{@setup.mode}}
+      style={{MODES}}
+    >
+      <button
+        type='button'
+        aria-pressed={{if @setup.withAgent 'true' 'false'}}
+        style={{@setup.segments.agent}}
+        {{on 'click' (fn @setup.setMode 'agent')}}
+      >With the agent</button>
+      <button
+        type='button'
+        aria-pressed={{if @setup.withAgent 'false' 'true'}}
+        style={{@setup.segments.hand}}
+        {{on 'click' (fn @setup.setMode 'hand')}}
+      >By hand</button>
+    </div>
+  {{/if}}
+</template>
+
+/** The buttons of the bar. The main action follows the machine: the check comes before the room. */
+const SetupActions: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.args.onSaveDraft}}
+    <Button
+      @variant='outline'
+      data-test-inlay-setup-save
+      style={{PLAIN}}
+      {{on 'click' @setup.saveDraft}}
+    >Save<span data-inlay-setup-save-rest>&nbsp;the draft</span></Button>
+  {{/if}}
+  {{! One main action. It follows the machine: the check comes before the room. }}
+  {{#if @setup.talking}}
+    <Button
+      data-test-inlay-setup-review
+      data-test-inlay-setup-main
+      data-ready={{if @setup.ready 'true' 'false'}}
+      style={{if @setup.ready PRIMARY SECONDARY}}
+      {{on 'click' @setup.review}}
+    >Check the meeting</Button>
+  {{else}}
+    <Button
+      data-test-inlay-setup-open
+      data-test-inlay-setup-main
+      disabled={{@setup.cannotOpen}}
+      style={{PRIMARY}}
+      {{on 'click' @setup.openTheRoom}}
+    >{{if @setup.opening 'Opening…' 'Open the room'}}</Button>
+  {{/if}}
+</template>
+
+/** The step now: the conversation, the check, or the form by hand. */
+const SetupBody: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.talking}}
+    <SetupTalk @setup={{@setup}} />
+  {{else if @setup.checking}}
+    <SetupCheckStep @setup={{@setup}} />
+  {{else}}
+    <SetupHand @setup={{@setup}} />
+  {{/if}}
+</template>
+
+/** The step "Talk": the conversation with the agent. */
+const SetupTalk: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <section
+    data-test-inlay-setup-interview
+    data-busy={{if @setup.busy 'true' 'false'}}
+    aria-labelledby='{{@setup.id}}-int'
+    style={{TALK}}
+  >
+    <div style='display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px'>
+      <h2 id='{{@setup.id}}-int' data-inlay-setup-int-title style={{HIDDEN_TEXT}}>Interview</h2>
+      {{#if @setup.activity}}
+        <span data-test-inlay-setup-activity style={{ACTIVITY}}>
+          <span
+            aria-hidden='true'
+            style='width: 6px; height: 6px; border-radius: 50%; background: currentColor'
+          ></span>{{@setup.activity}}</span>
+      {{/if}}
+      <span data-test-inlay-setup-progress style={{SMALL}}>
+        {{@setup.progress}}
+      </span>
+    </div>
+
+    <div data-inlay-setup-talk-grid data-voice-on={{@setup.voiceOn}} style={{@setup.talkGrid}}>
+      <SetupThreadBox @setup={{@setup}} />
+      {{#if @setup.voiceOn}}
+        <SetupVoiceDraft @setup={{@setup}} />
+      {{/if}}
+    </div>
+
+    {{#if @setup.voiceOn}}
+      <SetupVoiceBar @setup={{@setup}} />
+    {{else}}
+
+      <SetupComposer @setup={{@setup}} />
+    {{/if}}
+  </section>
+</template>
+
+/** The step "Check": the meeting in short, before the room opens. */
+const SetupCheckStep: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-test-inlay-setup-check-step style={{CHECK_GRID}}>
+    <section
+      data-test-inlay-setup-check-meeting
+      aria-labelledby='{{@setup.id}}-check'
+      style={{CARD}}
+    >
+      <div>
+        <h2 id='{{@setup.id}}-check' style={{H2}}>Check the meeting</h2>
+        <p style={{HINT}}>This goes into the meeting document before the first person joins.</p>
+      </div>
+      <SetupSummary @setup={{@setup}} />
+      <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+        <Button
+          @variant='outline'
+          data-test-inlay-setup-back
+          style={{SECONDARY}}
+          {{on 'click' @setup.backToTalk}}
+        >Back to the conversation</Button>
+        <Button
+          @variant='outline'
+          data-test-inlay-setup-edit
+          style={{SECONDARY}}
+          {{on 'click' (fn @setup.setMode 'hand')}}
+        >Change it by hand</Button>
+      </div>
+    </section>
+    <div style='min-width: 0; display: flex; flex-direction: column; gap: 20px'>
+      <SetupPreview @setup={{@setup}} />
+    </div>
+  </div>
+</template>
+
+/** By hand: the form at the left, and what the guest sees at the right. */
+const SetupHand: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-inlay-setup-hand>
+    <div data-inlay-setup-hand-form>
+      <SetupForm @setup={{@setup}} />
+    </div>
+
+    <div data-inlay-setup-hand-side>
+      <SetupPreview @setup={{@setup}} />
+
+      <SetupLook @setup={{@setup}} />
+    </div>
+  </div>
+</template>
+
+/** The conversation, and the button that goes to a new reply. */
+const SetupThreadBox: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{THREAD_BOX}}>
+    <div
+      data-test-inlay-setup-thread
+      role='region'
+      tabindex='0'
+      aria-label='Conversation'
+      id={{@setup.fieldId 'thread'}}
+      style={{THREAD}}
+      {{on 'scroll' @setup.scrolled}}
+    >
+      {{@setup.followThread @setup.entries @setup.hearing @setup.agentStatus @setup.busy}}
+      <ol style={{LOG}} aria-live='polite'>
+        {{#each @setup.entries key='id' as |entry|}}
+          <SetupEntryRow @setup={{@setup}} @entry={{entry}} />
+        {{/each}}
+      </ol>
+
+      {{#if @setup.hearing}}
+        <p data-test-inlay-setup-hearing style={{HEARING}}>{{@setup.hearing}}</p>
+      {{/if}}
+      <SetupWorking @setup={{@setup}} />
+    </div>
+    {{#if @setup.unseen}}
+      <SetupNewReply @setup={{@setup}} />
+    {{/if}}
+  </div>
+</template>
+
+/** The bar of the voice: the sound of the replies, the microphone, and the way back to the text. */
+const SetupVoiceBar: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-test-inlay-setup-voice style={{VOICE_BAR}}>
+    <SetupVoiceSound @setup={{@setup}} />
+    <SetupVoiceMiddle @setup={{@setup}} />
+    <SetupVoiceEnd @setup={{@setup}} />
+  </div>
+</template>
+
+/** The message to the agent, and what went wrong with an image or with the voice. */
+const SetupComposer: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <form
+    data-test-inlay-setup-composer-form
+    style={{COMPOSER_FORM}}
+    {{on 'submit' @setup.send}}
+    {{on 'dragover' @setup.dragOver}}
+    {{on 'drop' @setup.dropImages}}
+  >
+    <SetupAttachments @setup={{@setup}} />
+    <div style={{COMPOSER_ROW}}>
+      <label for={{@setup.fieldId 'composer'}} style={{HIDDEN}}>Message to the agent</label>
+      <Textarea
+        id={{@setup.fieldId 'composer'}}
+        data-test-inlay-setup-composer
+        rows='2'
+        autocomplete='off'
+        placeholder='Tell the agent, give the address of your site, or paste a screenshot'
+        style={{COMPOSER}}
+        @value={{@setup.composer}}
+        @onValueChange={{@setup.setComposer}}
+        {{on 'keydown' @setup.sendOnEnter}}
+        {{on 'paste' @setup.pasteImages}}
+      />
+      <SetupImagePicker @setup={{@setup}} />
+      <SetupTalkButton @setup={{@setup}} />
+      <SetupSend @setup={{@setup}} />
+    </div>
+  </form>
+  {{#if @setup.attachError}}
+    <p data-test-inlay-setup-image-error role='alert' style={{FOOT}}>{{@setup.attachError}}</p>
+  {{/if}}
+  {{#if @setup.voiceError}}
+    <p data-test-inlay-setup-voice-error role='alert' style={{FOOT}}>{{@setup.voiceError}}</p>
+  {{/if}}
+  <p data-inlay-setup-foot style={{FOOT}}>Enter sends. Shift and Enter start a new line. Drop or
+    paste an image for the colours. You check everything before the room opens.</p>
+</template>
+
+/** One entry of the conversation, by its kind. */
+const SetupEntryRow: TOC<{ Args: { setup: MeetingSetup; entry: SetupEntry } }> = <template>
+  {{#if (@setup.isFrom @entry 'agent')}}
+    <SetupAgentEntry @entry={{@entry}} />
+  {{else if (@setup.isFrom @entry 'person')}}
+    <SetupPersonEntry @entry={{@entry}} />
+  {{else if (@setup.isFrom @entry 'summary')}}
+    <SetupSummaryEntry @setup={{@setup}} @entry={{@entry}} />
+  {{else if (@setup.isFrom @entry 'step')}}
+    <SetupStepEntry @setup={{@setup}} @entry={{@entry}} />
+  {{else if (@setup.isLastDrops @entry)}}
+    <SetupDropsEntry @setup={{@setup}} />
+  {{/if}}
+</template>
+
+/** The state of the agent: the dots while it works, and the words. */
+const SetupWorking: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{WORKING}}>
+    {{#if @setup.busy}}
+      <span aria-hidden='true' style='display: flex; gap: 4px'>
+        <span
+          data-inlay-setup-dot='1'
+          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
+        ></span>
+        <span
+          data-inlay-setup-dot='2'
+          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
+        ></span>
+        <span
+          data-inlay-setup-dot='3'
+          style='width: 6px; height: 6px; border-radius: 50%; background: var(--primary)'
+        ></span>
+      </span>
+    {{/if}}
+    <span
+      data-test-inlay-setup-agent-status
+      role='status'
+      style={{if @setup.stepShowsStatus HIDDEN_TEXT}}
+    >{{@setup.agentStatus}}</span>
+  </div>
+</template>
+
+/** The button that goes to a reply that the person did not see. */
+const SetupNewReply: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <button
+    type='button'
+    data-test-inlay-setup-new-reply
+    style={{NEW_REPLY}}
+    {{on 'click' @setup.toLatest}}
+  >
+    <svg
+      aria-hidden='true'
+      width='14'
+      height='14'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='2.2'
+      stroke-linecap='round'
+      stroke-linejoin='round'
+    ><path d='M12 5v14M6 13l6 6 6-6' /></svg>
+    New reply
+  </button>
+</template>
+
+/** A message of the agent. */
+const SetupAgentEntry: TOC<{ Args: { entry: SetupEntry } }> = <template>
+  <li style={{AGENT_ROW}}>
+    <span aria-hidden='true' style={{AGENT_MARK}}><svg
+        width='16'
+        height='16'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='2'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+      ><path d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z' /></svg></span>
+    <p data-test-inlay-setup-agent style={{AGENT}}>{{@entry.text}}</p>
+  </li>
+</template>
+
+/** A message of the person, with the names of its images. */
+const SetupPersonEntry: TOC<{ Args: { entry: SetupEntry } }> = <template>
+  <li style='align-self: flex-end; max-width: min(560px, 88%)'>
+    <p data-test-inlay-setup-answer style={{PERSON}}>{{@entry.text}}</p>
+    {{#if @entry.attached}}
+      <p data-test-inlay-setup-attached style={{ATTACHED}}>
+        {{#each @entry.attached as |name|}}<span>{{name}}</span>{{/each}}
+      </p>
+    {{/if}}
+  </li>
+</template>
+
+/** The meeting so far, in the conversation. Only the last summary shows. */
+const SetupSummaryEntry: TOC<{ Args: { setup: MeetingSetup; entry: SetupEntry } }> = <template>
+  {{#if (@setup.isLastSummary @entry)}}
+    <li
+      data-inlay-setup-thread-summary
+      style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'
+    >
+      <span style={{SMALL}}>The meeting so far</span>
+      <SetupSummary @setup={{@setup}} />
+    </li>
+  {{/if}}
+</template>
+
+/** A step of the agent: it works, or it is done. */
+const SetupStepEntry: TOC<{ Args: { setup: MeetingSetup; entry: SetupEntry } }> = <template>
+  <li
+    data-test-inlay-setup-step
+    data-done={{if (@setup.isDone @entry) 'true' 'false'}}
+    style={{STEP}}
+  >
+    {{#if (@setup.isDone @entry)}}
+      <svg
+        aria-hidden='true'
+        width='16'
+        height='16'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='var(--primary)'
+        stroke-width='2.4'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+      ><path d='M5 12l5 5 9-10' /></svg>
+    {{else}}
+      <svg
+        aria-hidden='true'
+        data-inlay-setup-spin
+        width='16'
+        height='16'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='var(--primary)'
+        stroke-width='2.4'
+        stroke-linecap='round'
+      ><path d='M12 3a9 9 0 1 1-9 9' /></svg>
+    {{/if}}
+    <span data-test-inlay-setup-step-text>{{@entry.text}}</span>
+  </li>
+</template>
+
+/** The sample drops: the person selects one to see what the agent does with it. */
+const SetupDropsEntry: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <li style='margin-left: 44px; display: flex; flex-direction: column; gap: 8px'>
+    <span style={{SMALL}}>Sample drops. Select one to see what the agent does with it.</span>
+    <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+      {{#each @setup.samples key='sample.id' as |item|}}
+        <button
+          type='button'
+          data-test-inlay-setup-sample={{item.sample.id}}
+          aria-pressed={{if item.on 'true' 'false'}}
+          style={{item.style}}
+          {{on 'click' (fn @setup.pickSample item.sample)}}
+        >
+          <span aria-hidden='true' style='display: flex'>
+            {{#each item.chips as |hex|}}
+              <span style={{@setup.chip hex}}></span>
+            {{/each}}
+          </span>
+          <span style='margin-left: 6px; font-weight: 600'>{{item.sample.label}}</span>
+          <span style={{SMALL}}>{{item.sample.kind}}</span>
+        </button>
+      {{/each}}
+    </div>
+  </li>
+</template>
+
+/** The sound of the replies: on or off, and the voice. */
+const SetupVoiceSound: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{VOICE_START}}>
+    {{#if @setup.canReadAloud}}
+      <SetupReadAloud @setup={{@setup}} />
+      {{#if @setup.voiceChoices.length}}
+        <label data-inlay-setup-voice-pick style={{VOICE_PICK}}>
+          Voice
+          <NativeSelect
+            data-test-inlay-setup-voice-voice
+            style={{VOICE_SELECT}}
+            @value={{@setup.voiceValue}}
+            @onValueChange={{@setup.chooseVoice}}
+            as |s|
+          >
+            {{#each @setup.voiceChoices key='value' as |choice|}}
+              <s.Option
+                @value={{choice.value}}
+                data-test-inlay-setup-voice-voice-option
+              >{{choice.label}}</s.Option>
+            {{/each}}
+          </NativeSelect>
+        </label>
+      {{/if}}
+    {{/if}}
+  </div>
+</template>
+
+/** The microphone button, the level, and the state of the voice. */
+const SetupVoiceMiddle: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{VOICE_MIDDLE}}>
+    <SetupVoiceRow @setup={{@setup}} />
+    <span data-test-inlay-setup-voice-line role='status' style={{SMALL}}>{{@setup.voiceLine}}</span>
+    {{#if @setup.stopLabel}}
+      <SetupVoiceStop @setup={{@setup}} />
+    {{/if}}
+    <SetupMicrophones @setup={{@setup}} />
+    {{#if @setup.voiceAudio}}
+      <span
+        data-test-inlay-setup-voice-audio
+        style='font-size: 12px; color: var(--muted-foreground)'
+      >{{@setup.voiceAudio}}</span>
+    {{/if}}
+  </div>
+</template>
+
+/** The button that goes back to the text. */
+const SetupVoiceEnd: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <button
+    type='button'
+    data-test-inlay-setup-voice-end
+    aria-label='Type instead'
+    style={{VOICE_END}}
+    {{on 'click' @setup.endVoice}}
+  >
+    <svg
+      aria-hidden='true'
+      width='16'
+      height='16'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='2'
+      stroke-linecap='round'
+    ><path d='M6 6l12 12M18 6 6 18' /></svg>
+    <span data-inlay-setup-voice-label>Type instead</span>
+  </button>
+</template>
+
+/** The switch that reads the replies aloud. */
+const SetupReadAloud: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <button
+    type='button'
+    data-test-inlay-setup-voice-read
+    aria-label='Read replies aloud'
+    aria-pressed={{if @setup.readAloud 'true' 'false'}}
+    style={{@setup.readLook}}
+    {{on 'click' @setup.toggleReadAloud}}
+  >
+    <svg
+      aria-hidden='true'
+      width='16'
+      height='16'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='2'
+      stroke-linecap='round'
+      stroke-linejoin='round'
+    >{{#if @setup.readAloud}}<path
+          d='M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14'
+        />{{else}}<path d='M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6' />{{/if}}</svg>
+    <span data-inlay-setup-voice-label>Read replies aloud</span>
+    <span aria-hidden='true' data-inlay-setup-voice-switch style={{@setup.readSwitch}}><span
+        style={{@setup.readKnob}}
+      ></span></span>
+  </button>
+</template>
+
+/** The level bars, with the microphone button between them. */
+const SetupVoiceRow: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{VOICE_ROW}}>
+    <span
+      aria-hidden='true'
+      data-test-inlay-setup-voice-bars
+      data-inlay-setup-voice-bars='left'
+      data-working={{if @setup.voiceWorking 'true'}}
+      data-level={{@setup.voiceLevel}}
+      style={{VOICE_BARS}}
+    >
+      {{#each @setup.voiceBars.left as |look|}}
+        <span data-test-inlay-setup-voice-bar style={{look}}></span>
+      {{/each}}
+    </span>
+    <span style='position: relative; display: grid; place-items: center'>
+      {{#if @setup.ringOn}}
+        <span aria-hidden='true' data-inlay-setup-ring style={{@setup.ringLook}}></span>
+      {{/if}}
+      <SetupVoiceOrb @setup={{@setup}} />
+    </span>
+    <span aria-hidden='true' data-inlay-setup-voice-bars='right' style={{VOICE_BARS}}>
+      {{#each @setup.voiceBars.right as |look|}}
+        <span data-test-inlay-setup-voice-bar style={{look}}></span>
+      {{/each}}
+    </span>
+  </div>
+</template>
+
+/** The microphone button. */
+const SetupVoiceOrb: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <button
+    type='button'
+    data-test-inlay-setup-voice-orb
+    aria-label={{@setup.orb.label}}
+    disabled={{@setup.orb.disabled}}
+    style={{@setup.orb.look}}
+    {{on 'click' @setup.pressOrb}}
+  >
+    <svg
+      aria-hidden='true'
+      width='28'
+      height='28'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='2'
+      stroke-linecap='round'
+      stroke-linejoin='round'
+    >{{#if @setup.voice.muted}}<rect x='9' y='3' width='6' height='12' rx='3' /><path
+          d='M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18'
+        />{{else}}<rect x='9' y='3' width='6' height='12' rx='3' /><path
+          d='M5 11a7 7 0 0 0 14 0M12 18v3'
+        />{{/if}}</svg>
+  </button>
+</template>
+
+/** The button that stops what the agent does now. */
+const SetupVoiceStop: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <button
+    type='button'
+    data-test-inlay-setup-voice-stop
+    style={{VOICE_STOP}}
+    {{on 'click' @setup.pressStop}}
+  >
+    <svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24'><rect
+        x='5'
+        y='5'
+        width='14'
+        height='14'
+        rx='2'
+        fill='currentColor'
+      /></svg>
+    {{@setup.stopLabel}}
+  </button>
+</template>
+
+/** The choice of the microphone, or the note that it is paused. */
+const SetupMicrophones: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.microphonePaused}}
+    <SetupMicrophonePaused />
+  {{else if @setup.microphones.length}}
+    <NativeSelect
+      data-test-inlay-setup-voice-microphone
+      aria-label='Microphone'
+      style={{VOICE_SELECT}}
+      @value={{@setup.microphoneValue}}
+      @onValueChange={{@setup.chooseMicrophone}}
+      as |s|
+    >
+      {{#each @setup.microphones key='id' as |microphone|}}
+        <s.Option
+          @value={{microphone.id}}
+          data-test-inlay-setup-voice-microphone-option
+        >{{microphone.label}}</s.Option>
+      {{/each}}
+    </NativeSelect>
+  {{/if}}
+</template>
+
+/** The note: the microphone is paused. */
+const SetupMicrophonePaused: TOC<object> = <template>
+  <span data-test-inlay-setup-voice-paused style={{VOICE_PAUSED}}>
+    <svg
+      aria-hidden='true'
+      width='14'
+      height='14'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='2'
+      stroke-linecap='round'
+      stroke-linejoin='round'
+    ><rect x='9' y='3' width='6' height='12' rx='3' /><path
+        d='M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18'
+      /></svg>
+    Microphone paused while the agent answers
+  </span>
+</template>
+
+/** The images of the next message. */
+const SetupAttachments: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.attachments.length}}
+    <ul aria-label='Images of the next message' style={{ATTACHMENTS}}>
+      {{#each @setup.attachments as |attachment|}}
+        <li data-test-inlay-setup-attachment style={{ATTACHMENT}}>
+          <img src={{attachment.url}} alt='' style={{THUMB}} />
+          <span data-test-inlay-setup-attachment-name style={{ATTACHMENT_NAME}}>{{@setup.attachName
+              attachment
+            }}</span>
+          <button
+            type='button'
+            aria-label='Remove {{@setup.attachName attachment}}'
+            style={{REMOVE_IMAGE}}
+            {{on 'click' (fn @setup.removeAttachment attachment)}}
+          >×</button>
+        </li>
+      {{/each}}
+    </ul>
+  {{/if}}
+</template>
+
+/** The button that adds an image. */
+const SetupImagePicker: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <label style={{ATTACH}} title='Add an image'>
+    <span style={{HIDDEN}}>Add an image</span>
+    <input
+      type='file'
+      data-test-inlay-setup-image
+      accept='image/png,image/jpeg,image/webp,image/gif'
+      multiple
+      style={{HIDDEN}}
+      {{on 'change' @setup.pickImages}}
+    />
+    <svg
+      aria-hidden='true'
+      width='20'
+      height='20'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='2'
+      stroke-linecap='round'
+      stroke-linejoin='round'
+    ><rect x='3' y='3' width='18' height='18' rx='2' /><circle cx='9' cy='9' r='2' /><path
+        d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21'
+      /></svg>
+  </label>
+</template>
+
+/** The button that starts the voice. */
+const SetupTalkButton: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.canTalk}}
+    <button
+      type='button'
+      data-test-inlay-setup-talk
+      aria-label='Talk to the agent'
+      title='Talk to the agent'
+      style={{ICON_BUTTON}}
+      {{on 'click' @setup.startVoice}}
+    >
+      <svg
+        aria-hidden='true'
+        width='20'
+        height='20'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='2'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+      ><rect x='9' y='3' width='6' height='12' rx='3' /><path
+          d='M5 11a7 7 0 0 0 14 0M12 18v3'
+        /></svg>
+    </button>
+  {{/if}}
+</template>
+
+/** The button that sends the message, or that stops the agent. */
+const SetupSend: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.canStop}}
+    <button type='button' data-test-inlay-setup-stop style={{STOP}} {{on 'click' @setup.stopAgent}}>
+      <span
+        aria-hidden='true'
+        style='width: 11px; height: 11px; border-radius: 3px; background: currentColor'
+      ></span>
+      Stop
+    </button>
+  {{else}}
+    <Button
+      type='submit'
+      data-test-inlay-setup-send
+      disabled={{@setup.busy}}
+      style={{PRIMARY}}
+    >Send</Button>
+  {{/if}}
+</template>
+
+/** The form of this meeting: its name, its time, its agenda and its documents. */
+const SetupForm: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <section data-test-inlay-setup-form aria-labelledby='{{@setup.id}}-meet' style={{FORM}}>
+    <h2 id='{{@setup.id}}-meet' style={{HIDDEN}}>This meeting</h2>
+    <div style={{FIELD}}>
+      <label for={{@setup.fieldId 'name'}} style={{LABEL}}>Name</label>
+      <Input
+        id={{@setup.fieldId 'name'}}
+        data-test-inlay-setup-name
+        type='text'
+        style={{NAME_CONTROL}}
+        @value={{@setup.draft.name}}
+        @onValueChange={{@setup.setName}}
+      />
+    </div>
+    <SetupTimes @setup={{@setup}} />
+
+    <SetupAgenda @setup={{@setup}} />
+
+    <SetupDocuments @setup={{@setup}} />
+  </section>
+</template>
+
+/** The look of the room: the brand, and the panel that changes it. */
+const SetupLook: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <section data-test-inlay-setup-livery aria-labelledby='{{@setup.id}}-liv' style={{LOOK}}>
+    <SetupLookRow @setup={{@setup}} />
+    {{#if @setup.lookOpen}}
+      <SetupLookPanel @setup={{@setup}} />
+    {{/if}}
+  </section>
+</template>
+
+/** The date, the start, the length and the time zone. */
+const SetupTimes: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-inlay-setup-times>
+    <div style={{FIELD}}>
+      <label for={{@setup.fieldId 'date'}} style={{LABEL}}>Date</label>
+      <Input
+        id={{@setup.fieldId 'date'}}
+        data-test-inlay-setup-date
+        type='date'
+        style={{CONTROL}}
+        @value={{@setup.draft.date}}
+        @onValueChange={{@setup.setDate}}
+      />
+    </div>
+    <div style={{FIELD}}>
+      <label for={{@setup.fieldId 'start'}} style={{LABEL}}>Start</label>
+      <Input
+        id={{@setup.fieldId 'start'}}
+        data-test-inlay-setup-start
+        type='time'
+        style={{CONTROL}}
+        @value={{@setup.draft.start}}
+        @onValueChange={{@setup.setStart}}
+      />
+    </div>
+    <SetupLength @setup={{@setup}} />
+    <SetupZone @setup={{@setup}} />
+    {{#if @setup.zoneIsOwn}}
+      <p
+        id={{@setup.fieldId 'zone-hint'}}
+        data-test-inlay-setup-zone-hint
+        style='grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted-foreground)'
+      >Time zone comes from this computer.</p>
+    {{/if}}
+  </div>
+</template>
+
+/** The length of the meeting. */
+const SetupLength: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-inlay-setup-wide style={{FIELD}}>
+    <label for={{@setup.fieldId 'length'}} style={{LABEL}}>Length</label>
+    <NativeSelect
+      id={{@setup.fieldId 'length'}}
+      data-test-inlay-setup-length
+      style={{SELECT}}
+      @value={{@setup.lengthValue}}
+      @onValueChange={{@setup.setLength}}
+      as |s|
+    >
+      {{#each @setup.lengths key='value' as |length|}}
+        <s.Option
+          @value={{length.value}}
+          data-test-inlay-setup-length-option
+        >{{length.label}}</s.Option>
+      {{/each}}
+    </NativeSelect>
+  </div>
+</template>
+
+/** The time zone of the meeting. */
+const SetupZone: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-inlay-setup-wide style={{FIELD}}>
+    <label for={{@setup.fieldId 'zone'}} style={{LABEL}}>Time zone</label>
+    <Combobox
+      @items={{@setup.zones}}
+      @value={{@setup.zone}}
+      @onValueChange={{@setup.setZone}}
+      @isItemEqualToValue={{sameZone}}
+      @filter={{findsZone}}
+      @autoHighlight={{true}}
+      as |c|
+    >
+      <c.Input
+        id={{@setup.fieldId 'zone'}}
+        data-test-inlay-setup-zone
+        data-inlay-setup-zone
+        autocomplete='off'
+        aria-describedby={{if @setup.zoneIsOwn (@setup.fieldId 'zone-hint')}}
+        @triggerLabel='Show the time zones'
+        @groupClass='inlay-setup-zone'
+      />
+      <c.Content>
+        <c.Empty>No time zone has this name.</c.Empty>
+        <c.List as |zone|>
+          <c.Item @value={{zone}} data-test-inlay-setup-zone-option>
+            {{zone.label}}
+          </c.Item>
+        </c.List>
+      </c.Content>
+    </Combobox>
+  </div>
+</template>
+
+/** The agenda: each item with its minutes, and the form for a new item. */
+const SetupAgenda: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div>
+    <div style={{LIST_HEAD}}>
+      <h3 style={{LIST_NAME}}>Agenda</h3>
+      <span
+        data-test-inlay-setup-total
+        data-fit={{@setup.fit.state}}
+        style={{@setup.fit.style}}
+      >{{@setup.fit.text}}</span>
+    </div>
+    <ol style={{LIST}}>
+      {{#each @setup.agenda key='id' as |item|}}
+        <SetupAgendaItem @setup={{@setup}} @item={{item}} />
+      {{/each}}
+    </ol>
+    <SetupAgendaForm @setup={{@setup}} />
+  </div>
+</template>
+
+/** One item of the agenda. */
+const SetupAgendaItem: TOC<{
+  Args: { setup: MeetingSetup; item: MeetingSetup['agenda'][number] }
+}> = <template>
+  <li data-test-inlay-setup-item style={{ROW}}>
+    <span
+      style='width: 18px; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums'
+    >{{@item.n}}</span>
+    <span data-test-inlay-setup-item-title style='flex: 1; min-width: 0'>
+      {{@item.title}}
+    </span>
+    <span
+      data-test-inlay-setup-item-minutes
+      style='color: var(--muted-foreground); font-size: 13.5px; white-space: nowrap'
+    >{{@item.minutes}} min</span>
+    <Button
+      @variant='ghost'
+      aria-label={{@item.removeLabel}}
+      data-test-inlay-setup-item-remove
+      style={{REMOVE}}
+      {{on 'click' (fn @setup.removeItem @item.id)}}
+    ><svg
+        width='16'
+        height='16'
+        viewBox='0 0 16 16'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='1.75'
+        stroke-linecap='round'
+        aria-hidden='true'
+      ><path d='M4 4l8 8M12 4l-8 8' /></svg></Button>
+  </li>
+</template>
+
+/** The form for a new item of the agenda. */
+const SetupAgendaForm: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <form style='display: flex; gap: 8px' {{on 'submit' @setup.addItem}}>
+    <label for={{@setup.fieldId 'item'}} style={{HIDDEN}}>New agenda item</label>
+    <Input
+      id={{@setup.fieldId 'item'}}
+      data-test-inlay-setup-item-input
+      type='text'
+      autocomplete='off'
+      placeholder='Add an item'
+      style={{TEXT_CONTROL}}
+      @value={{@setup.itemDraft}}
+      @onValueChange={{@setup.setItemDraft}}
+    />
+    <Button
+      type='submit'
+      aria-label='Add the agenda item'
+      data-test-inlay-setup-item-add
+      style={{PLAIN}}
+    >
+      Add
+    </Button>
+  </form>
+</template>
+
+/** The documents of the meeting, and the two forms that add one. */
+const SetupDocuments: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div>
+    <div style={{LIST_HEAD}}>
+      <h3 style={{LIST_NAME}}>Documents</h3>
+      <span data-test-inlay-setup-documents-note style={{SMALL_END}}>{{or
+          @setup.args.documentsNote
+          'Open beside the call, for each person'
+        }}</span>
+    </div>
+    <ul style={{LIST}}>
+      {{#each @setup.documents key='id' as |document|}}
+        <SetupDocument @setup={{@setup}} @document={{document}} />
+      {{/each}}
+    </ul>
+    <SetupDocumentForm @setup={{@setup}} />
+    {{#if @setup.atDocumentLimit}}
+      <p data-test-inlay-setup-document-limit role='status' style={{HINT}}>
+        A room keeps up to
+        {{@setup.maxDocuments}}
+        documents.
+      </p>
+    {{/if}}
+    {{#if @setup.linkable.length}}
+      <SetupLinkForm @setup={{@setup}} />
+    {{/if}}
+  </div>
+</template>
+
+/** One document of the meeting. */
+const SetupDocument: TOC<{
+  Args: { setup: MeetingSetup; document: MeetingSetup['documents'][number] }
+}> = <template>
+  <li data-test-inlay-setup-document style={{ROW}}>
+    <svg
+      width='22'
+      height='22'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='1.75'
+      stroke-linejoin='round'
+      aria-hidden='true'
+      style='flex: none; color: var(--muted-foreground)'
+    ><path d='M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6' /></svg>
+    <span style='flex: 1; min-width: 0; padding: 8px 0'>
+      <span
+        data-test-inlay-setup-document-title
+        style='display: block; font-weight: 500; line-height: 22px; overflow-wrap: anywhere'
+      >{{@document.title}}</span>
+      <span
+        style='display: block; font-size: 13px; line-height: 18px; color: var(--muted-foreground)'
+      ><span data-test-inlay-setup-document-kind>{{@document.label}}</span>,
+        <span data-test-inlay-setup-document-from>{{@document.fromLabel}}</span></span>
+    </span>
+    <Button
+      @variant='ghost'
+      aria-label={{@document.removeLabel}}
+      data-test-inlay-setup-document-remove
+      style={{REMOVE}}
+      {{on 'click' (fn @setup.removeDocument @document.id)}}
+    ><svg
+        width='16'
+        height='16'
+        viewBox='0 0 16 16'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='1.75'
+        stroke-linecap='round'
+        aria-hidden='true'
+      ><path d='M4 4l8 8M12 4l-8 8' /></svg></Button>
+  </li>
+</template>
+
+/** The form for a new document. */
+const SetupDocumentForm: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <form style='display: flex; flex-wrap: wrap; gap: 8px' {{on 'submit' @setup.addDocument}}>
+    <label for={{@setup.fieldId 'kind'}} style={{HIDDEN}}>Kind of the new document</label>
+    <NativeSelect
+      id={{@setup.fieldId 'kind'}}
+      data-test-inlay-setup-document-kind-input
+      style={{SELECT}}
+      @value={{@setup.docKind}}
+      @onValueChange={{@setup.setDocKind}}
+      as |s|
+    >
+      {{#each @setup.kinds key='kind' as |kind|}}
+        <s.Option @value={{kind.kind}}>{{kind.label}}</s.Option>
+      {{/each}}
+    </NativeSelect>
+    <label for={{@setup.fieldId 'doc'}} style={{HIDDEN}}>Title of the new document</label>
+    <Input
+      id={{@setup.fieldId 'doc'}}
+      data-test-inlay-setup-document-input
+      type='text'
+      autocomplete='off'
+      placeholder='Title of a new document'
+      style={{DOC_CONTROL}}
+      @value={{@setup.docDraft}}
+      @onValueChange={{@setup.setDocDraft}}
+    />
+    <Button
+      type='submit'
+      data-test-inlay-setup-document-add
+      disabled={{@setup.atDocumentLimit}}
+      style={{PLAIN}}
+    >
+      Add
+    </Button>
+  </form>
+</template>
+
+/** The form that links a document that exists. */
+const SetupLinkForm: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <form style={{LINK_ROW}} {{on 'submit' @setup.linkDocument}}>
+    <label for={{@setup.fieldId 'link'}} style={{HIDDEN}}>Existing document to link</label>
+    <div data-inlay-setup-wide style={{LINK_FIELD}}>
+      <NativeSelect
+        id={{@setup.fieldId 'link'}}
+        data-test-inlay-setup-link-input
+        style={{SELECT}}
+        @value={{@setup.linkValue}}
+        @onValueChange={{@setup.setLink}}
+        as |s|
+      >
+        {{#each @setup.linkable key='doc' as |document|}}
+          <s.Option
+            @value={{document.doc}}
+            data-test-inlay-setup-link-option
+          >{{document.label}}</s.Option>
+        {{/each}}
+      </NativeSelect>
+    </div>
+    <Button
+      type='submit'
+      data-test-inlay-setup-link-add
+      disabled={{@setup.atDocumentLimit}}
+      style={{PLAIN}}
+    >
+      Link
+    </Button>
+  </form>
+</template>
+
+/** The logo, the name of the look, and the button that opens the panel. */
+const SetupLookRow: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{LOOK_ROW}}>
+    <SetupLogo @setup={{@setup}} />
+    <div style='flex: 1; min-width: 0'>
+      <h2 id='{{@setup.id}}-liv' style={{LOOK_TITLE}}>Look</h2>
+      <p data-test-inlay-setup-look style={{LOOK_NAME}}>{{@setup.lookName}}</p>
+    </div>
+    <Button
+      @variant='outline'
+      data-test-inlay-setup-look-change
+      aria-expanded={{if @setup.lookOpen 'true' 'false'}}
+      aria-label={{if @setup.lookOpen 'Close the look' 'Change the look'}}
+      style={{PLAIN}}
+      {{on 'click' @setup.toggleLook}}
+    >{{if @setup.lookOpen 'Close' 'Change'}}</Button>
+  </div>
+</template>
+
+/** The logo of the host app, or an icon. */
+const SetupLogo: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.args.logo}}
+    <img
+      src={{@setup.args.logo}}
+      alt={{@setup.livery.brand}}
+      style='width: 32px; height: 32px; flex: none; object-fit: contain'
+    />
+  {{else}}
+    <svg
+      width='22'
+      height='22'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='1.75'
+      aria-hidden='true'
+      style='flex: none; color: var(--muted-foreground)'
+    ><path d='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z' /><circle
+        cx='12'
+        cy='12'
+        r='3'
+      /></svg>
+  {{/if}}
+</template>
+
+/** The panel of the look: the brand name, the colours and more choices. */
+const SetupLookPanel: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-test-inlay-setup-look-panel style={{LOOK_PANEL}}>
+    <SetupBrandName @setup={{@setup}} />
+    <SetupColours @setup={{@setup}} />
+    {{#if @setup.pasting}}
+      <SetupPaste @setup={{@setup}} />
+    {{/if}}
+    <SetupChecks @setup={{@setup}} />
+    <SetupDrops @setup={{@setup}} />
+    <SetupMoreLook @setup={{@setup}} />
+  </div>
+</template>
+
+/** The name of the brand. */
+const SetupBrandName: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{LOOK_FIELD}}>
+    <label for={{@setup.fieldId 'brand'}} style={{LOOK_LABEL}}>Brand name</label>
+    <Input
+      id={{@setup.fieldId 'brand'}}
+      data-test-inlay-setup-brand-input
+      type='text'
+      autocomplete='off'
+      maxlength={{@setup.brandLimit}}
+      style={{TEXT_CONTROL}}
+      @value={{@setup.livery.brand}}
+      @onValueChange={{@setup.setBrand}}
+    />
+  </div>
+</template>
+
+/** The main colours, and the button that opens the field for hex codes. */
+const SetupColours: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div style={{LOOK_FIELD}}>
+    <span style={{LOOK_LABEL}}>Colours</span>
+    {{#each @setup.mainTokens key='key' as |token|}}
+      <label for={{token.id}} style={{HIDDEN}}>{{token.label}}</label>
+      <Input
+        id={{token.id}}
+        data-test-inlay-setup-colour={{token.key}}
+        title={{token.label}}
+        type='color'
+        style={{SWATCH}}
+        @value={{token.value}}
+        @onValueChange={{fn @setup.setColour token.key}}
+      />
+    {{/each}}
+    <Button
+      @variant='outline'
+      data-test-inlay-setup-paste-open
+      aria-expanded={{if @setup.pasting 'true' 'false'}}
+      style={{PASTE_OPEN}}
+      {{on 'click' @setup.togglePaste}}
+    >Paste hex codes</Button>
+  </div>
+</template>
+
+/** The form for a list of hex codes. */
+const SetupPaste: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <form style={{FIELD}} {{on 'submit' @setup.usePaste}}>
+    <label for={{@setup.fieldId 'paste'}} style={{LABEL}}>Hex codes</label>
+    <div style='display: flex; flex-wrap: wrap; gap: 8px'>
+      <Input
+        id={{@setup.fieldId 'paste'}}
+        data-test-inlay-setup-paste
+        type='text'
+        autocomplete='off'
+        placeholder='#1e3a5f, #b7791f, #fbf8f3'
+        aria-describedby='{{@setup.id}}-paste-hint'
+        style={{PASTE}}
+        @value={{@setup.paste}}
+        @onValueChange={{@setup.setPaste}}
+      />
+      <Button type='submit' data-test-inlay-setup-paste-use style={{PLAIN}}>
+        Use these
+      </Button>
+    </div>
+    <span id='{{@setup.id}}-paste-hint' style={{SMALL}}>The page gives each colour a role.</span>
+  </form>
+</template>
+
+/** The contrast of the colours. */
+const SetupChecks: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#each @setup.checks as |check|}}
+    <p
+      data-test-inlay-setup-check
+      data-passes={{if check.passes 'true' 'false'}}
+      style={{check.style}}
+    >{{check.text}}</p>
+  {{/each}}
+</template>
+
+/** The colours that the person gave, and the role of each. */
+const SetupDrops: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  {{#if @setup.drops.length}}
+    <div style='display: flex; flex-direction: column; gap: 6px'>
+      <h3 style={{H3}}>The colours you gave, and where each went</h3>
+      {{#each @setup.drops as |drop|}}
+        <div
+          data-test-inlay-setup-drop
+          style='display: flex; align-items: center; gap: 10px; font-size: 14px'
+        >
+          <span style={{drop.style}}></span>
+          <code style={{DROP_CODE}}>{{drop.hex}}</code>
+          <span style='color: var(--muted-foreground)'>{{drop.role}}</span>
+        </div>
+      {{/each}}
+    </div>
+  {{/if}}
+</template>
+
+/** More choices: the other colours, the corners, the font and the texts. */
+const SetupMoreLook: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <details data-test-inlay-setup-look-more>
+    <summary data-test-inlay-setup-look-more-title style={{MORE_SUMMARY}}>More choices</summary>
+    <div style={{MORE_PANEL}}>
+      {{#each @setup.otherTokens key='key' as |token|}}
+        <div style={{LOOK_FIELD}}>
+          <label for={{token.id}} style={{LOOK_LABEL}}>{{token.label}}</label>
+          <Input
+            id={{token.id}}
+            data-test-inlay-setup-colour={{token.key}}
+            type='color'
+            style={{SWATCH}}
+            @value={{token.value}}
+            @onValueChange={{fn @setup.setColour token.key}}
+          />
+        </div>
+      {{/each}}
+      <SetupCorners @setup={{@setup}} />
+      <SetupFont @setup={{@setup}} />
+      <div style={{LOOK_FIELD}}>
+        <span style={{LOOK_LABEL}}>Texts</span>
+        <span data-test-inlay-setup-texts style='font-size: 14px'>{{@setup.textsLine}}</span>
+      </div>
+      <Button
+        @variant='outline'
+        data-test-inlay-setup-reset
+        style={{RESET}}
+        {{on 'click' @setup.resetLivery}}
+      >Reset to the default</Button>
+    </div>
+  </details>
+</template>
+
+/** The corners of the room. */
+const SetupCorners: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-inlay-setup-wide style={{LOOK_FIELD}}>
+    <label for={{@setup.fieldId 'radius'}} style={{LOOK_LABEL}}>Corners</label>
+    <NativeSelect
+      id={{@setup.fieldId 'radius'}}
+      data-test-inlay-setup-corners
+      style={{SELECT}}
+      @value={{@setup.livery.radius}}
+      @onValueChange={{@setup.setRadius}}
+      as |s|
+    >
+      {{#each @setup.radiusOptions key='value' as |radius|}}
+        <s.Option
+          @value={{radius.value}}
+          data-test-inlay-setup-corners-option
+        >{{radius.label}}</s.Option>
+      {{/each}}
+    </NativeSelect>
+  </div>
+</template>
+
+/** The font of the room. */
+const SetupFont: TOC<{ Args: { setup: MeetingSetup } }> = <template>
+  <div data-inlay-setup-wide style={{LOOK_FIELD}}>
+    <label for={{@setup.fieldId 'font'}} style={{LOOK_LABEL}}>Font</label>
+    <NativeSelect
+      id={{@setup.fieldId 'font'}}
+      data-test-inlay-setup-font
+      style={{SELECT}}
+      @value={{@setup.fontKey}}
+      @onValueChange={{@setup.setFont}}
+      as |s|
+    >
+      {{#each @setup.fonts key='key' as |font|}}
+        <s.Option @value={{font.key}} data-test-inlay-setup-font-option>{{font.name}}</s.Option>
+      {{/each}}
+    </NativeSelect>
+  </div>
+</template>
+
+/** The styles of the form by hand. */
+const SetupHandStyle: TOC<object> = <template>
+  <style>
+    [data-inlay-setup-wide] > .jn-native-select-wrapper {
+      width: 100%;
+    }
+    /* By hand: the form at the left, and what the guest sees at the right. */
+    [data-inlay-setup-hand] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, 480px);
+      min-height: calc(100vh - 65px);
+    }
+    [data-inlay-setup-hand-form] {
+      padding: 32px 48px 48px;
+      background: var(--card);
+    }
+    [data-inlay-setup-hand-form] > section {
+      max-width: 680px;
+    }
+    [data-inlay-setup-hand-side] {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      padding: 32px 36px 48px;
+      border-inline-start: 1px solid var(--border);
+      background: var(--muted);
+    }
+    [data-inlay-setup-times] {
+      display: grid;
+      grid-template-columns: 1.2fr 0.9fr 0.9fr 1.5fr;
+      gap: 12px;
+    }
+    @media (max-width: 1023px) {
+      [data-inlay-setup-hand] {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      [data-inlay-setup-hand-side] {
+        border-inline-start: 0;
+        border-block-start: 1px solid var(--border);
+      }
+    }
+    @media (max-width: 767px) {
+      [data-inlay-setup-hand-form],
+      [data-inlay-setup-hand-side] {
+        padding: 20px 16px 32px;
+      }
+      [data-inlay-setup-times] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</template>
+
+/** The styles of the time zone, and of the dots and the bars that move. */
+const SetupMotionStyle: TOC<object> = <template>
+  <style>
+    .inlay-setup-zone {
+      width: 100%;
+      height: auto;
+      min-height: 44px;
+      border: 1px solid var(--input);
+      border-radius: 8px;
+      background: var(--card);
+      box-shadow: none;
+    }
+    .inlay-setup-zone input {
+      font-size: 15px;
+      text-overflow: ellipsis;
+    }
+    @keyframes inlay-setup-pulse {
+      from {
+        opacity: 0.25;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+    @keyframes inlay-setup-wave {
+      0%,
+      100% {
+        transform: scaleY(1);
+        opacity: 0.5;
+      }
+      50% {
+        transform: scaleY(3);
+        opacity: 1;
+      }
+    }
+    @keyframes inlay-setup-fade {
+      from {
+        opacity: 0.35;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+    @keyframes inlay-setup-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    [data-inlay-setup-dot] {
+      animation: inlay-setup-pulse 0.9s ease-in-out infinite alternate;
+    }
+    [data-inlay-setup-dot='2'] {
+      animation-delay: 0.3s;
+    }
+    [data-inlay-setup-dot='3'] {
+      animation-delay: 0.6s;
+    }
+    [data-inlay-setup-spin] {
+      animation: inlay-setup-spin 1s linear infinite;
+    }
+    /* Reduce motion: no movement, but the dots and the bars still fade, so the page shows
+           that it works. */
+    @media (prefers-reduced-motion: reduce) {
+      [data-inlay-setup-spin] {
+        animation: none;
+      }
+      [data-test-inlay-setup-voice-bar] {
+        animation-name: inlay-setup-fade !important;
+      }
+    }
+  </style>
+</template>
+
+/** The styles of the bar and of the conversation, on a wide and on a narrow screen. */
+const SetupBarStyle: TOC<object> = <template>
+  <style>
+    @media (min-width: 1100px) {
+      [data-inlay-setup-talk-grid][data-voice-on] {
+        grid-template-columns: minmax(0, 1fr) 300px !important;
+      }
+      [data-inlay-setup-talk-grid][data-voice-on] > [data-inlay-setup-voice-aside] {
+        display: flex !important;
+      }
+      [data-inlay-setup-talk-grid][data-voice-on] [data-inlay-setup-thread-summary] {
+        display: none !important;
+      }
+    }
+    /* Less than a desktop: the mark of the brand shows without its words, so the name of the
+           meeting has room. */
+    @media (max-width: 1023px) {
+      [data-inlay-setup-brand-words] {
+        display: none !important;
+      }
+    }
+    /* A narrow window: the modes are a second row of the bar, as wide as the bar. */
+    @media (max-width: 767px) {
+      [data-inlay-setup-bar] {
+        gap: 6px !important;
+        padding-inline: 12px !important;
+      }
+      /* The name of the meeting needs the room: the main action is narrower. */
+      [data-test-inlay-setup-main] {
+        padding-inline: 12px !important;
+      }
+      [data-inlay-setup-host-brand] {
+        display: none !important;
+      }
+      [data-test-inlay-setup-crumb] {
+        font-size: 15px !important;
+      }
+      [data-inlay-setup-name] {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 1px !important;
+      }
+      [data-inlay-setup-modes] {
+        order: 10;
+        flex: 1 0 100%;
+      }
+      [data-inlay-setup-modes] > button {
+        flex: 1;
+      }
+      [data-inlay-setup-save-rest] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+  </style>
+</template>
+
+/** The styles of the conversation on a phone. */
+const SetupPhoneStyle: TOC<object> = <template>
+  <style>
+    @media (max-width: 640px) {
+      [data-inlay-meeting-setup-talking] [data-inlay-setup-foot] {
+        display: none !important;
+      }
+      [data-inlay-meeting-setup-talking] [data-test-inlay-setup-body] {
+        padding: 10px 12px 0 !important;
+      }
+      [data-test-inlay-setup-voice] {
+        grid-template-columns: auto minmax(0, 1fr) auto !important;
+        gap: 8px !important;
+        padding: 12px 0 14px !important;
+      }
+      [data-test-inlay-setup-voice] [data-inlay-setup-voice-label],
+      [data-inlay-setup-voice-switch],
+      [data-inlay-setup-voice-pick] {
+        display: none !important;
+      }
+      /* Six bars on each side of the big button: the ones near it. */
+      [data-inlay-setup-voice-bars='left'] > :nth-child(-n + 10),
+      [data-inlay-setup-voice-bars='right'] > :nth-child(n + 7) {
+        display: none;
+      }
+      [data-test-inlay-setup-voice-microphone] {
+        max-width: 100% !important;
+      }
+      [data-test-inlay-setup-voice-read],
+      [data-test-inlay-setup-voice-end] {
+        width: 44px;
+        padding: 0 !important;
+        justify-content: center;
+      }
+    }
+  </style>
+</template>

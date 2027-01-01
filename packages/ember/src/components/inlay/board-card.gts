@@ -62,6 +62,96 @@ const ringColor = (color: string | undefined) =>
 const partsOf = (progress: BoardCardProgress | undefined) => progressParts(progress)
 const partState = (done: boolean) => (done ? 'done' : 'open')
 
+/** The tags of the card, each with a dot in its colour. */
+const CardTags: TOC<{ Args: Pick<BoardCardSignature['Args'], 'tags'> }> = <template>
+  {{#if @tags.length}}
+    <div class='inlay-board-card-tags' data-test-inlay-board-card-tags>
+      {{#each @tags as |tag|}}
+        <span class='inlay-board-card-tag' data-test-inlay-board-card-tag><span
+            class='inlay-board-card-dot'
+            style={{background tag.color}}
+          ></span>{{tag.name}}</span>
+      {{/each}}
+    </div>
+  {{/if}}
+</template>
+
+/** The steps of the card: one part of the bar for each step. */
+const CardProgress: TOC<{ Args: Pick<BoardCardSignature['Args'], 'progress'> }> = <template>
+  {{#let (partsOf @progress) as |parts|}}
+    {{#if parts}}
+      <div
+        class='inlay-board-card-progress'
+        data-test-inlay-board-card-progress
+        data-done={{parts.done}}
+        data-total={{parts.total}}
+        aria-hidden='true'
+      >
+        {{#each parts.each as |done|}}
+          <span class='inlay-board-card-part' data-part={{partState done}}></span>
+        {{/each}}
+      </div>
+    {{/if}}
+  {{/let}}
+</template>
+
+/** The foot of the card: the status, the avatar of the person and the due date. */
+const CardFoot: TOC<{
+  Args: Pick<BoardCardSignature['Args'], 'status' | 'statusTone' | 'assignee' | 'due'>
+}> = <template>
+  <div class='inlay-board-card-foot'>
+    {{#if @status}}
+      <span
+        class='inlay-board-card-status'
+        data-test-inlay-board-card-status
+        data-tone={{if @statusTone @statusTone 'neutral'}}
+      >{{@status}}</span>
+    {{/if}}
+    {{#if @assignee}}
+      <span
+        class='inlay-board-card-avatar'
+        data-test-inlay-board-card-assignee
+        title={{@assignee.name}}
+        style={{face @assignee.color}}
+      >{{initialsOf @assignee.name}}</span>
+    {{/if}}
+    {{#if @due}}
+      <span class='inlay-board-card-due' data-test-inlay-board-card-due>
+        <svg
+          aria-hidden='true'
+          width='13'
+          height='13'
+          viewBox='0 0 24 24'
+          fill='none'
+          stroke='currentColor'
+          stroke-width='2'
+          stroke-linecap='round'
+        ><rect x='3' y='5' width='18' height='16' rx='3'></rect><path
+            d='M3 10h18M8 3v4M16 3v4'
+          ></path></svg>{{@due}}</span>
+    {{/if}}
+  </div>
+</template>
+
+/** The dots that a person holds to move the card. */
+const CardGrip: TOC<object> = <template>
+  <span class='inlay-board-card-grip' aria-hidden='true'>
+    <svg width='14' height='14' viewBox='0 0 24 24' fill='currentColor'><circle
+        cx='9'
+        cy='6'
+        r='1.6'
+      ></circle><circle cx='15' cy='6' r='1.6'></circle><circle
+        cx='9'
+        cy='12'
+        r='1.6'
+      ></circle><circle cx='15' cy='12' r='1.6'></circle><circle
+        cx='9'
+        cy='18'
+        r='1.6'
+      ></circle><circle cx='15' cy='18' r='1.6'></circle></svg>
+  </span>
+</template>
+
 /**
  * The content of one card of a board: the tag chips, the title, a second line, the progress, and a
  * foot row with the status, the avatar of the assignee and the due date. Put it in the block of a `<LatticeBoard>`. The styles are in
@@ -81,16 +171,7 @@ const BoardCard: TOC<BoardCardSignature> = <template>
     {{#if @ring}}
       <span class='inlay-board-card-ring' data-test-inlay-board-card-ring>{{@ringLabel}}</span>
     {{/if}}
-    {{#if @tags.length}}
-      <div class='inlay-board-card-tags' data-test-inlay-board-card-tags>
-        {{#each @tags as |tag|}}
-          <span class='inlay-board-card-tag' data-test-inlay-board-card-tag><span
-              class='inlay-board-card-dot'
-              style={{background tag.color}}
-            ></span>{{tag.name}}</span>
-        {{/each}}
-      </div>
-    {{/if}}
+    <CardTags @tags={{@tags}} />
     <div class='inlay-board-card-title' dir='auto' data-test-inlay-board-card-title>{{@title}}</div>
     {{#if @subtitle}}
       <div
@@ -99,71 +180,17 @@ const BoardCard: TOC<BoardCardSignature> = <template>
         data-test-inlay-board-card-subtitle
       >{{@subtitle}}</div>
     {{/if}}
-    {{#let (partsOf @progress) as |parts|}}
-      {{#if parts}}
-        <div
-          class='inlay-board-card-progress'
-          data-test-inlay-board-card-progress
-          data-done={{parts.done}}
-          data-total={{parts.total}}
-          aria-hidden='true'
-        >
-          {{#each parts.each as |done|}}
-            <span class='inlay-board-card-part' data-part={{partState done}}></span>
-          {{/each}}
-        </div>
-      {{/if}}
-    {{/let}}
+    <CardProgress @progress={{@progress}} />
     {{#if (or @assignee @due @status)}}
-      <div class='inlay-board-card-foot'>
-        {{#if @status}}
-          <span
-            class='inlay-board-card-status'
-            data-test-inlay-board-card-status
-            data-tone={{if @statusTone @statusTone 'neutral'}}
-          >{{@status}}</span>
-        {{/if}}
-        {{#if @assignee}}
-          <span
-            class='inlay-board-card-avatar'
-            data-test-inlay-board-card-assignee
-            title={{@assignee.name}}
-            style={{face @assignee.color}}
-          >{{initialsOf @assignee.name}}</span>
-        {{/if}}
-        {{#if @due}}
-          <span class='inlay-board-card-due' data-test-inlay-board-card-due>
-            <svg
-              aria-hidden='true'
-              width='13'
-              height='13'
-              viewBox='0 0 24 24'
-              fill='none'
-              stroke='currentColor'
-              stroke-width='2'
-              stroke-linecap='round'
-            ><rect x='3' y='5' width='18' height='16' rx='3'></rect><path
-                d='M3 10h18M8 3v4M16 3v4'
-              ></path></svg>{{@due}}</span>
-        {{/if}}
-      </div>
+      <CardFoot
+        @status={{@status}}
+        @statusTone={{@statusTone}}
+        @assignee={{@assignee}}
+        @due={{@due}}
+      />
     {{/if}}
     {{! The mark of a card that a person can move. The card itself takes the keys. }}
-    <span class='inlay-board-card-grip' aria-hidden='true'>
-      <svg width='14' height='14' viewBox='0 0 24 24' fill='currentColor'><circle
-          cx='9'
-          cy='6'
-          r='1.6'
-        ></circle><circle cx='15' cy='6' r='1.6'></circle><circle
-          cx='9'
-          cy='12'
-          r='1.6'
-        ></circle><circle cx='15' cy='12' r='1.6'></circle><circle
-          cx='9'
-          cy='18'
-          r='1.6'
-        ></circle><circle cx='15' cy='18' r='1.6'></circle></svg>
-    </span>
+    <CardGrip />
   </div>
 </template>
 

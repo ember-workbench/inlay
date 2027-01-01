@@ -90,6 +90,9 @@ interface Drop {
 /** The colour is a hex colour (`views` checks it), so it is safe in a style. */
 const faceStyle = ({ color }: PeerUser) => htmlSafe(`background: ${color}; color: ${inkOn(color)}`)
 
+/** The value of an attribute that is there only when `on` is true. */
+const flag = (on: boolean) => (on ? 'true' : undefined)
+
 const isFirst = (index: number) => index === 0
 
 const titleOf = (slide: DocRecord) =>
@@ -440,10 +443,10 @@ export default class Slides extends Component<SlidesSignature> {
           {{#each this.slides key='id' as |slide index|}}
             <li
               class='inlay-slides-item'
-              draggable={{if this.editable 'true'}}
-              data-current={{if (this.isCurrent slide) 'true'}}
+              draggable={{flag this.editable}}
+              data-current={{flag (this.isCurrent slide)}}
               data-drop={{this.dropOf slide}}
-              data-dragged={{if (this.isDragged slide) 'true'}}
+              data-dragged={{flag (this.isDragged slide)}}
               {{on 'dragstart' (fn this.dragStart slide.id)}}
               {{on 'dragover' (fn this.dragOver slide.id)}}
               {{on 'drop' this.dropHere}}
@@ -456,52 +459,13 @@ export default class Slides extends Component<SlidesSignature> {
                   <span class='inlay-slides-picture' aria-hidden='true'>
                     {{yield slide (this.fieldOf slide) (this.titleOf slide) to='thumbnail'}}
                   </span>
-                  <Button
-                    class='inlay-slides-slide'
-                    @variant='ghost'
-                    aria-current={{if (this.isCurrent slide) 'true' 'false'}}
-                    aria-label={{this.titleOf slide}}
-                    data-id={{slide.id}}
-                    data-title={{this.titleOf slide}}
-                    data-test-inlay-slides-slide
-                    {{on 'click' (fn this.choose slide.id)}}
-                    {{on 'keydown' (fn this.keydown slide.id)}}
-                  />
+                  <SlideOverButton @slides={{this}} @slide={{slide}} />
                 </span>
               {{else}}
-                <Button
-                  class='inlay-slides-slide'
-                  @variant={{if (this.isCurrent slide) 'default' 'outline'}}
-                  aria-current={{if (this.isCurrent slide) 'true' 'false'}}
-                  data-id={{slide.id}}
-                  data-title={{this.titleOf slide}}
-                  data-test-inlay-slides-slide
-                  {{on 'click' (fn this.choose slide.id)}}
-                  {{on 'keydown' (fn this.keydown slide.id)}}
-                >{{this.titleOf slide}}</Button>
+                <SlideButton @slides={{this}} @slide={{slide}} />
               {{/if}}
-              <span class='inlay-slides-faces'>
-                {{#each (this.peopleOn slide) key='id' as |person|}}
-                  <span
-                    class='inlay-slides-face'
-                    style={{faceStyle person}}
-                    title={{person.name}}
-                    data-test-inlay-slides-face
-                  >{{initialsOf person.name}}</span>
-                {{/each}}
-              </span>
-              {{#if this.editable}}
-                <SlideMenu
-                  @slide={{slide}}
-                  @number={{plusOne index}}
-                  @first={{isFirst index}}
-                  @last={{this.isLast index}}
-                  @onDuplicate={{if @copyBody this.duplicate}}
-                  @onShift={{this.shift}}
-                  @onRemove={{this.remove}}
-                  data-test-inlay-slides-menu
-                />
-              {{/if}}
+              <SlideFaces @slides={{this}} @slide={{slide}} />
+              <SlideItemMenu @slides={{this}} @slide={{slide}} @index={{index}} />
             </li>
           {{/each}}
         </ol>
@@ -515,45 +479,117 @@ export default class Slides extends Component<SlidesSignature> {
         >
           {{yield this.current this.field (this.titleOf this.current)}}
         </div>
-        {{#if this.editable}}
-          <div class='inlay-slides-foot' data-test-inlay-slides-foot>
-            Slide
-            {{this.place}}
-            of
-            {{this.slides.length}}
-            <SlideMenu
-              @slide={{this.current}}
-              @number={{this.place}}
-              @first={{isFirst this.index}}
-              @last={{this.isLast this.index}}
-              @onDuplicate={{if @copyBody this.duplicate}}
-              @onShift={{this.shift}}
-              @onRemove={{this.remove}}
-            />
-          </div>
-        {{/if}}
+        <SlideFoot @slides={{this}} @slide={{this.current}} />
       {{/if}}
-      {{#if this.showsFollow}}
-        <div class='inlay-slides-people'>
-          {{#each this.people key='clientId' as |peer|}}
-            <Button
-              @variant='secondary'
-              @size='sm'
-              data-test-inlay-slides-follow
-              {{on 'click' (fn this.follow peer.user.id)}}
-            >Follow <span data-test-inlay-slides-person>{{peer.user.name}}</span></Button>
-          {{/each}}
-          <span role='status' data-test-inlay-slides-status>{{this.status}}</span>
-          {{#if this.following}}
-            <Button
-              @variant='ghost'
-              @size='sm'
-              data-test-inlay-slides-unfollow
-              {{on 'click' this.unfollow}}
-            >Stop follow</Button>
-          {{/if}}
-        </div>
-      {{/if}}
+      <SlidePeople @slides={{this}} />
     </section>
   </template>
 }
+
+/** The button over the picture of a slide. It has the name of the slide. */
+const SlideOverButton: TOC<{ Args: { slides: Slides; slide: Slides['slides'][number] } }> =
+  <template>
+    <Button
+      class='inlay-slides-slide'
+      @variant='ghost'
+      aria-current={{if (@slides.isCurrent @slide) 'true' 'false'}}
+      aria-label={{@slides.titleOf @slide}}
+      data-id={{@slide.id}}
+      data-title={{@slides.titleOf @slide}}
+      data-test-inlay-slides-slide
+      {{on 'click' (fn @slides.choose @slide.id)}}
+      {{on 'keydown' (fn @slides.keydown @slide.id)}}
+    />
+  </template>
+
+/** The button of a slide that has no picture. */
+const SlideButton: TOC<{ Args: { slides: Slides; slide: Slides['slides'][number] } }> = <template>
+  <Button
+    class='inlay-slides-slide'
+    @variant={{if (@slides.isCurrent @slide) 'default' 'outline'}}
+    aria-current={{if (@slides.isCurrent @slide) 'true' 'false'}}
+    data-id={{@slide.id}}
+    data-title={{@slides.titleOf @slide}}
+    data-test-inlay-slides-slide
+    {{on 'click' (fn @slides.choose @slide.id)}}
+    {{on 'keydown' (fn @slides.keydown @slide.id)}}
+  >{{@slides.titleOf @slide}}</Button>
+</template>
+
+/** The people who look at a slide. */
+const SlideFaces: TOC<{ Args: { slides: Slides; slide: Slides['slides'][number] } }> = <template>
+  <span class='inlay-slides-faces'>
+    {{#each (@slides.peopleOn @slide) key='id' as |person|}}
+      <span
+        class='inlay-slides-face'
+        style={{faceStyle person}}
+        title={{person.name}}
+        data-test-inlay-slides-face
+      >{{initialsOf person.name}}</span>
+    {{/each}}
+  </span>
+</template>
+
+/** The actions of a slide in the list. */
+const SlideItemMenu: TOC<{
+  Args: { slides: Slides; slide: Slides['slides'][number]; index: number }
+}> = <template>
+  {{#if @slides.editable}}
+    <SlideMenu
+      @slide={{@slide}}
+      @number={{plusOne @index}}
+      @first={{isFirst @index}}
+      @last={{@slides.isLast @index}}
+      @onDuplicate={{if @slides.args.copyBody @slides.duplicate}}
+      @onShift={{@slides.shift}}
+      @onRemove={{@slides.remove}}
+      data-test-inlay-slides-menu
+    />
+  {{/if}}
+</template>
+
+/** The number of the slide, and its actions. */
+const SlideFoot: TOC<{ Args: { slides: Slides; slide: Slides['slides'][number] } }> = <template>
+  {{#if @slides.editable}}
+    <div class='inlay-slides-foot' data-test-inlay-slides-foot>
+      Slide
+      {{@slides.place}}
+      of
+      {{@slides.slides.length}}
+      <SlideMenu
+        @slide={{@slide}}
+        @number={{@slides.place}}
+        @first={{isFirst @slides.index}}
+        @last={{@slides.isLast @slides.index}}
+        @onDuplicate={{if @slides.args.copyBody @slides.duplicate}}
+        @onShift={{@slides.shift}}
+        @onRemove={{@slides.remove}}
+      />
+    </div>
+  {{/if}}
+</template>
+
+/** The people to follow, and the state of the follow. */
+const SlidePeople: TOC<{ Args: { slides: Slides } }> = <template>
+  {{#if @slides.showsFollow}}
+    <div class='inlay-slides-people'>
+      {{#each @slides.people key='clientId' as |peer|}}
+        <Button
+          @variant='secondary'
+          @size='sm'
+          data-test-inlay-slides-follow
+          {{on 'click' (fn @slides.follow peer.user.id)}}
+        >Follow <span data-test-inlay-slides-person>{{peer.user.name}}</span></Button>
+      {{/each}}
+      <span role='status' data-test-inlay-slides-status>{{@slides.status}}</span>
+      {{#if @slides.following}}
+        <Button
+          @variant='ghost'
+          @size='sm'
+          data-test-inlay-slides-unfollow
+          {{on 'click' @slides.unfollow}}
+        >Stop follow</Button>
+      {{/if}}
+    </div>
+  {{/if}}
+</template>

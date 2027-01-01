@@ -802,6 +802,42 @@ export const MeetingMoreMenu: TOC<{
   </DropdownMenu>
 </template>
 
+/** The speakers as rows of the open menu `@menu`. The camera menu and some browsers have none. */
+const SpeakerRows = <template>
+  {{#if @devices.speakers.length}}
+    <@menu.Separator />
+    <@menu.Label>{{@devices.speakerHeading}}</@menu.Label>
+    <@menu.RadioGroup
+      @value={{@devices.speakerId}}
+      @onValueChange={{@devices.chooseSpeaker}}
+      as |group|
+    >
+      {{#each @devices.speakers key='id' as |device|}}
+        <group.Item @value={{device.id}} data-test-inlay-meeting-device>
+          {{device.label}}
+        </group.Item>
+      {{/each}}
+    </@menu.RadioGroup>
+  {{/if}}
+</template> satisfies TOC<{ Args: { menu: DropdownMenuBlockParams; devices: DeviceMenuModel } }>
+
+/** The choice of the host app as rows of the open menu `@menu`. */
+const ChoiceRows = <template>
+  {{#if @choice}}
+    <@menu.Separator />
+    <@menu.Label>{{@choice.heading}}</@menu.Label>
+    <@menu.RadioGroup @value={{@choice.value}} @onValueChange={{@choice.choose}} as |group|>
+      {{#each @choice.options key='id' as |option|}}
+        <group.Item @value={{option.id}} data-test-inlay-meeting-choice>
+          {{option.label}}
+        </group.Item>
+      {{/each}}
+    </@menu.RadioGroup>
+  {{/if}}
+</template> satisfies TOC<{
+  Args: { menu: DropdownMenuBlockParams; choice: DeviceMenuChoice | undefined }
+}>
+
 /**
  * The device menu of a call control: `<MeetingDeviceMenu @menu={{controls.microphoneMenu}} />`.
  * A host app with its own controls puts it at the side of its microphone or camera control.
@@ -842,28 +878,8 @@ export const MeetingDeviceMenu: TOC<{
           <div style={{meterFill @menu.level}}></div>
         </div>
       {{/if}}
-      {{#if @menu.speakers.length}}
-        <m.Separator />
-        <m.Label>{{@menu.speakerHeading}}</m.Label>
-        <m.RadioGroup @value={{@menu.speakerId}} @onValueChange={{@menu.chooseSpeaker}} as |group|>
-          {{#each @menu.speakers key='id' as |device|}}
-            <group.Item @value={{device.id}} data-test-inlay-meeting-device>
-              {{device.label}}
-            </group.Item>
-          {{/each}}
-        </m.RadioGroup>
-      {{/if}}
-      {{#if @choice}}
-        <m.Separator />
-        <m.Label>{{@choice.heading}}</m.Label>
-        <m.RadioGroup @value={{@choice.value}} @onValueChange={{@choice.choose}} as |group|>
-          {{#each @choice.options key='id' as |option|}}
-            <group.Item @value={{option.id}} data-test-inlay-meeting-choice>
-              {{option.label}}
-            </group.Item>
-          {{/each}}
-        </m.RadioGroup>
-      {{/if}}
+      <SpeakerRows @menu={{m}} @devices={{@menu}} />
+      <ChoiceRows @menu={{m}} @choice={{@choice}} />
       {{#if @menu.background}}
         <m.Separator />
         <BackgroundMenu @menu={{m}} @background={{@menu.background}} />
@@ -945,24 +961,67 @@ const TileAction = <template>
 
 const isBlurred = (background: BackgroundModel): boolean => background.value !== 'off'
 
+/** The button that opens the background choices, on the own tile. */
+const TileBackground = <template>
+  {{#if @actions.background}}
+    <DropdownMenu @placement='bottom-end' as |m|>
+      <TileAction
+        @name={{@actions.background.heading}}
+        @icon={{BACKGROUND}}
+        @tile={{@tile}}
+        @on={{isBlurred @actions.background}}
+        data-inlay-meeting-tile-quick
+        {{m.trigger}}
+      />
+      <m.Content data-inlay-meeting-menu='choices' @sideOffset={{10}}>
+        <BackgroundRows @menu={{m}} @background={{@actions.background}} />
+      </m.Content>
+    </DropdownMenu>
+  {{/if}}
+</template> satisfies TOC<{ Args: { tile: string; actions: TileActions } }>
+
+/** The menu of a tile: the actions that a small tile does not show. */
+const TileMenu = <template>
+  {{#if @actions.menu}}
+    <DropdownMenu @placement='bottom-end' as |m|>
+      <TileAction
+        @name={{@actions.menu}}
+        @hint={{@texts.moreOptions}}
+        @icon={{MORE_VERTICAL}}
+        @tile={{@tile}}
+        data-inlay-meeting-tile-menu
+        data-inlay-meeting-tile-compact={{if @actions.askMute true}}
+        {{m.trigger}}
+      />
+      <m.Content data-inlay-meeting-menu @sideOffset={{10}}>
+        {{#if @actions.askMute}}
+          <m.Item @onSelect={{@actions.askMute}} data-test-inlay-meeting-menu-item>
+            <Icon @icon={{MICROPHONE_OFF}} />
+            {{@texts.askToMute}}
+          </m.Item>
+        {{/if}}
+        <m.Item @onSelect={{@actions.togglePin}} data-test-inlay-meeting-menu-item>
+          <Icon @icon={{PIN}} />
+          {{@actions.pinText}}
+        </m.Item>
+        {{#if @actions.hide}}
+          <m.Item @onSelect={{@actions.hide}} data-test-inlay-meeting-menu-item>
+            <Icon @icon={{EYE_OFF}} />
+            {{@texts.hideSelf}}
+          </m.Item>
+        {{/if}}
+        {{#if @actions.background}}
+          <BackgroundMenu @menu={{m}} @background={{@actions.background}} />
+        {{/if}}
+      </m.Content>
+    </DropdownMenu>
+  {{/if}}
+</template> satisfies TOC<{ Args: { tile: string; actions: TileActions; texts: MeetingTexts } }>
+
 /** The actions of a tile. On a small tile and on a touch screen, the menu has all of them. */
 const TileActionBar = <template>
   <div data-inlay-meeting-tile-actions {{attach @actions.shown}}>
-    {{#if @actions.background}}
-      <DropdownMenu @placement='bottom-end' as |m|>
-        <TileAction
-          @name={{@actions.background.heading}}
-          @icon={{BACKGROUND}}
-          @tile={{@tile}}
-          @on={{isBlurred @actions.background}}
-          data-inlay-meeting-tile-quick
-          {{m.trigger}}
-        />
-        <m.Content data-inlay-meeting-menu='choices' @sideOffset={{10}}>
-          <BackgroundRows @menu={{m}} @background={{@actions.background}} />
-        </m.Content>
-      </DropdownMenu>
-    {{/if}}
+    <TileBackground @tile={{@tile}} @actions={{@actions}} />
     {{#if @actions.askMute}}
       <TileAction
         @name={{@texts.askToMute}}
@@ -981,40 +1040,7 @@ const TileActionBar = <template>
       data-inlay-meeting-tile-quick={{if @actions.menu true}}
       {{on 'click' @actions.togglePin}}
     />
-    {{#if @actions.menu}}
-      <DropdownMenu @placement='bottom-end' as |m|>
-        <TileAction
-          @name={{@actions.menu}}
-          @hint={{@texts.moreOptions}}
-          @icon={{MORE_VERTICAL}}
-          @tile={{@tile}}
-          data-inlay-meeting-tile-menu
-          data-inlay-meeting-tile-compact={{if @actions.askMute true}}
-          {{m.trigger}}
-        />
-        <m.Content data-inlay-meeting-menu @sideOffset={{10}}>
-          {{#if @actions.askMute}}
-            <m.Item @onSelect={{@actions.askMute}} data-test-inlay-meeting-menu-item>
-              <Icon @icon={{MICROPHONE_OFF}} />
-              {{@texts.askToMute}}
-            </m.Item>
-          {{/if}}
-          <m.Item @onSelect={{@actions.togglePin}} data-test-inlay-meeting-menu-item>
-            <Icon @icon={{PIN}} />
-            {{@actions.pinText}}
-          </m.Item>
-          {{#if @actions.hide}}
-            <m.Item @onSelect={{@actions.hide}} data-test-inlay-meeting-menu-item>
-              <Icon @icon={{EYE_OFF}} />
-              {{@texts.hideSelf}}
-            </m.Item>
-          {{/if}}
-          {{#if @actions.background}}
-            <BackgroundMenu @menu={{m}} @background={{@actions.background}} />
-          {{/if}}
-        </m.Content>
-      </DropdownMenu>
-    {{/if}}
+    <TileMenu @tile={{@tile}} @actions={{@actions}} @texts={{@texts}} />
   </div>
 </template> satisfies TOC<{
   Args: { tile: string; pinned: boolean; actions: TileActions; texts: MeetingTexts }
@@ -1022,6 +1048,57 @@ const TileActionBar = <template>
 
 /** The value of a data attribute that is there only when `on` is true. */
 const flag = (on: boolean | undefined) => (on ? 'true' : undefined)
+
+/** The name label of a tile, with the marks of the person. */
+const TileCaption = <template>
+  <figcaption
+    data-test-inlay-meeting-tile-caption
+    data-status={{@tile.status}}
+    style={{CAPTION_STYLE}}
+  >
+    {{#if @tile.muted}}
+      <span role='img' aria-label={{@texts.mutedMark}} style={{MUTED_STYLE}}>
+        <Icon @icon={{MICROPHONE_OFF}} @size={{15}} />
+      </span>
+    {{else if @tile.speaking}}
+      <span role='img' aria-label={{@texts.speaksMark}} style={{SPEAKS_STYLE}}>
+        <Icon @icon={{LEVELS}} @size={{15}} />
+      </span>
+    {{/if}}
+    {{#if @tile.pinned}}
+      <span role='img' aria-label={{@texts.pinnedMark}} style='display: flex; flex: none'>
+        <Icon @icon={{PIN}} @size={{14}} />
+      </span>
+    {{/if}}
+    <span data-test-inlay-meeting-tile-name style={{NAME_STYLE}}>{{@tile.label}}</span>
+    {{#if @tile.host}}
+      <span
+        data-inlay-meeting-host
+        data-test-inlay-meeting-tile-host
+        style={{HOST_STYLE}}
+      >{{@texts.hostMark}}</span>
+    {{/if}}
+    {{#if @tile.presenting}}
+      <span
+        data-inlay-meeting-presenting
+        data-test-inlay-meeting-tile-presenting
+        style={{HOST_STYLE}}
+      >{{@texts.presentingMark}}</span>
+    {{/if}}
+  </figcaption>
+</template> satisfies TOC<{ Args: { tile: TileView; texts: MeetingTexts } }>
+
+/** The text of each message of the call. */
+const MESSAGE_TEXT = {
+  joining: 'joining',
+  reconnecting: 'reconnecting',
+  left: 'left',
+  full: 'full',
+  share: 'shareFailed',
+  device: 'deviceFailed',
+  effect: 'effectFailed',
+  transcript: 'transcriptFailed',
+} as const satisfies Record<Exclude<MeetingCallNoticeKind, 'transcribing'>, keyof MeetingTexts>
 
 /** One tile: the picture or the initials of a person, the name label and the marks. */
 const Tile = <template>
@@ -1062,41 +1139,7 @@ const Tile = <template>
         <span style={{LINK_NOTE_STYLE}}>{{@texts.reconnectingMark}}</span>
       </span>
     {{/if}}
-    <figcaption
-      data-test-inlay-meeting-tile-caption
-      data-status={{@tile.status}}
-      style={{CAPTION_STYLE}}
-    >
-      {{#if @tile.muted}}
-        <span role='img' aria-label={{@texts.mutedMark}} style={{MUTED_STYLE}}>
-          <Icon @icon={{MICROPHONE_OFF}} @size={{15}} />
-        </span>
-      {{else if @tile.speaking}}
-        <span role='img' aria-label={{@texts.speaksMark}} style={{SPEAKS_STYLE}}>
-          <Icon @icon={{LEVELS}} @size={{15}} />
-        </span>
-      {{/if}}
-      {{#if @tile.pinned}}
-        <span role='img' aria-label={{@texts.pinnedMark}} style='display: flex; flex: none'>
-          <Icon @icon={{PIN}} @size={{14}} />
-        </span>
-      {{/if}}
-      <span data-test-inlay-meeting-tile-name style={{NAME_STYLE}}>{{@tile.label}}</span>
-      {{#if @tile.host}}
-        <span
-          data-inlay-meeting-host
-          data-test-inlay-meeting-tile-host
-          style={{HOST_STYLE}}
-        >{{@texts.hostMark}}</span>
-      {{/if}}
-      {{#if @tile.presenting}}
-        <span
-          data-inlay-meeting-presenting
-          data-test-inlay-meeting-tile-presenting
-          style={{HOST_STYLE}}
-        >{{@texts.presentingMark}}</span>
-      {{/if}}
-    </figcaption>
+    <TileCaption @tile={{@tile}} @texts={{@texts}} />
     <TileMarks @tile={{@tile}} @texts={{@texts}} />
     <TileActionBar
       @tile={{@tile.label}}
@@ -1407,18 +1450,28 @@ export default class MeetingCall
         return stopTrack(track)
       }
       if (run === null) return this.m.deviceRefused()
-      const again = kind === 'video' && !run ? this.#blurAgain() : undefined
-      if (again) this.#holdNewCamera(track, again)
-      else {
-        this.#publishDevice(kind, run?.track ?? track)
-        if (kind === 'video') this.#useCamera(track, run)
-      }
-      this.picked = { ...this.picked, [kind]: id }
-      this.m.deviceChanged()
-      this.args.onDevice?.(kind, track, id)
+      this.#useDevice(kind, id, track, run)
     } catch {
       if (!isDestroying(this)) this.m.deviceRefused()
     }
+  }
+
+  /** Gives the new `track`, or the picture of its blur `run`, to the call. */
+  #useDevice(
+    kind: 'audio' | 'video',
+    id: string,
+    track: MediaStreamTrack,
+    run: VideoEffectRun | undefined,
+  ) {
+    const again = kind === 'video' && !run ? this.#blurAgain() : undefined
+    if (again) this.#holdNewCamera(track, again)
+    else {
+      this.#publishDevice(kind, run?.track ?? track)
+      if (kind === 'video') this.#useCamera(track, run)
+    }
+    this.picked = { ...this.picked, [kind]: id }
+    this.m.deviceChanged()
+    this.args.onDevice?.(kind, track, id)
   }
 
   /** The track of the device `id`, or undefined when the browser gives none. */
@@ -1536,27 +1589,8 @@ export default class MeetingCall
   }
 
   get message(): string | null {
-    const { texts } = this
-    switch (this.messageKind) {
-      case 'joining':
-        return texts.joining
-      case 'reconnecting':
-        return texts.reconnecting
-      case 'left':
-        return texts.left
-      case 'full':
-        return texts.full
-      case 'share':
-        return texts.shareFailed
-      case 'device':
-        return texts.deviceFailed
-      case 'effect':
-        return texts.effectFailed
-      case 'transcript':
-        return texts.transcriptFailed
-      default:
-        return null
-    }
+    const kind = this.messageKind
+    return kind ? this.texts[MESSAGE_TEXT[kind]] : null
   }
 
   get messageIsAlert(): boolean {
@@ -2127,19 +2161,26 @@ export default class MeetingCall
     const { meeting, transcription } = this.args
     this.#follow(meeting)
     const track = this.#trackToHear()
-    // A new configuration or a new microphone needs a new engine.
-    const heardWith = this.#heardWith
-    const same = heardWith?.config === transcription && heardWith?.track === track
-    if (this.#transcriber && !(track && same)) this.#stopTranscriber()
-    // The next start, or an other configuration, tries the engine again.
-    if (this.#failedWith && !(track && this.#failedWith === transcription)) {
-      this.#failedWith = undefined
-      if (this.m.can.transcriberStopped) this.m.transcriberStopped()
-    }
+    this.#dropOldTranscriber(track)
+    this.#forgetFailure(track)
     if (track && transcription && !this.#transcriber && !this.#failedWith) {
       this.#startTranscriber(transcription, track, 0)
     }
     this.#tellTranscriber()
+  }
+
+  /** Stops the engine when it has an old configuration or an old microphone. */
+  #dropOldTranscriber(track: MediaStreamTrack | undefined) {
+    const heardWith = this.#heardWith
+    const same = heardWith?.config === this.args.transcription && heardWith?.track === track
+    if (this.#transcriber && !(track && same)) this.#stopTranscriber()
+  }
+
+  /** The next start, or an other configuration, tries an engine that failed again. */
+  #forgetFailure(track: MediaStreamTrack | undefined) {
+    if (!this.#failedWith || (track && this.#failedWith === this.args.transcription)) return
+    this.#failedWith = undefined
+    if (this.m.can.transcriberStopped) this.m.transcriberStopped()
   }
 
   /** The microphone track of the user, while the meeting can have the words of the user. */
@@ -2219,14 +2260,18 @@ export default class MeetingCall
     queueMicrotask(() => this.#syncTranscriber())
   }
 
-  /** Writes a final text as lines of the transcript. A long text is more than one line. */
+  /** Shows the words that the engine hears, and writes a final text in the transcript. */
   #heard(from: Transcriber, heard: TranscriptText) {
-    const { meeting, user, name } = this.args
     const text = heard.text.trim()
     if (from !== this.#transcriber) return
     this.#hearing = heard.final || text === '' ? undefined : text
     this.#tellTranscriber()
-    if (!heard.final || text === '') return
+    if (heard.final && text !== '') this.#addLines(text)
+  }
+
+  /** Writes a text as lines of the transcript. A long text is more than one line. */
+  #addLines(text: string) {
+    const { meeting, user, name } = this.args
     if (!meeting?.transcribing() || user === undefined) return
     const at = (this.args.now ?? Date.now)()
     const newId = this.args.newId ?? (() => crypto.randomUUID())
@@ -2330,110 +2375,17 @@ export default class MeetingCall
           {{yield notice to='notice'}}
         {{/each}}
       {{else}}
-        {{#if this.message}}
-          {{#if this.messageIsAlert}}
-            <Alert role='alert' data-test-inlay-meeting-message as |a|>
-              <a.Description>{{this.message}}</a.Description>
-            </Alert>
-            {{#if this.effectFailed}}
-              <Button
-                @size='sm'
-                @variant='outline'
-                style='justify-self: start'
-                data-test-inlay-meeting-effect-retry
-                {{on 'click' this.retryEffect}}
-              >{{this.texts.tryAgain}}</Button>
-            {{/if}}
-          {{else}}
-            <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{this.message}}</p>
-          {{/if}}
-        {{/if}}
-
-        {{#if this.transcribingText}}
-          <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
-            {{this.transcribingText}}
-          </p>
-        {{/if}}
+        <CallMessage @call={{this}} />
       {{/if}}
 
-      {{#if this.muteRequest}}
-        <Alert role='alert' data-test-inlay-meeting-mute-request as |a|>
-          <a.Description>
-            <span data-test-inlay-meeting-mute-request-text>{{this.texts.muteRequest}}</span>
-            <span style='display: flex; gap: 0.5rem; margin-top: 0.5rem'>
-              <Button
-                @size='sm'
-                data-test-inlay-meeting-mute-request-accept
-                {{on 'click' this.acceptMuteRequest}}
-              >{{this.texts.muteNow}}</Button>
-              <Button
-                @size='sm'
-                @variant='outline'
-                data-test-inlay-meeting-mute-request-dismiss
-                {{on 'click' this.dismissMuteRequest}}
-              >{{this.texts.dismiss}}</Button>
-            </span>
-          </a.Description>
-        </Alert>
-      {{/if}}
+      <CallMuteRequest @call={{this}} />
 
       {{#unless this.ended}}
-        {{#if this.speaker}}
-          {{! The key: a different speaker gets a new tile, so an open menu is never of a new person. }}
-          {{#each (array this.speaker) key='id' as |tile|}}
-            <Tile
-              @tile={{tile}}
-              @style={{if tile.presenting PRESENTING_TILE_STYLE TILE_STYLE}}
-              @texts={{this.texts}}
-              data-test-inlay-meeting-speaker
-            />
-          {{/each}}
-        {{/if}}
+        <CallSpeaker @call={{this}} />
 
-        <div data-test-inlay-meeting-tiles data-columns={{this.columns}} style={{this.layoutStyle}}>
-          {{#each this.others key='id' as |tile|}}
-            <Tile
-              @tile={{tile}}
-              @style={{if tile.presenting this.presentingTileStyle this.tileStyle}}
-              @texts={{this.texts}}
-            />
-          {{/each}}
-          {{this.ageCaption this.caption}}
-          {{#if this.caption}}
-            <p
-              data-test-inlay-meeting-caption
-              style={{if this.speaker SPOKEN_ON_SPEAKER_STYLE SPOKEN_STYLE}}
-            >
-              <strong>{{this.caption.name}}</strong>
-              {{this.caption.text}}
-            </p>
-          {{/if}}
-          {{#if this.selfHidden}}
-            <p
-              data-test-inlay-meeting-self-hidden
-              role='status'
-              style={{if this.speaker HIDDEN_NOTE_ON_SPEAKER_STYLE HIDDEN_NOTE_STYLE}}
-            >
-              <Icon @icon={{EYE_OFF}} @size={{16}} />
-              <span data-test-inlay-meeting-self-hidden-text>{{this.texts.selfHidden}}</span>
-              <button
-                type='button'
-                data-test-inlay-meeting-self-show
-                style={{SHOW_SELF_STYLE}}
-                {{on 'click' this.showSelf}}
-              >{{this.texts.showSelf}}</button>
-            </p>
-          {{/if}}
-        </div>
+        <CallTiles @call={{this}} />
 
-        {{#each this.audio key='peer' as |sound|}}
-          <audio
-            data-test-inlay-meeting-audio
-            data-peer={{sound.peer}}
-            autoplay
-            {{playTrack sound.track this.outputId}}
-          ></audio>
-        {{/each}}
+        <CallAudio @call={{this}} />
 
         <div
           role='group'
@@ -2444,81 +2396,229 @@ export default class MeetingCall
           {{#if (has-block 'controls')}}
             {{yield this to='controls'}}
           {{else}}
-            {{#if this.hasMicrophone}}
-              <Toggle
-                @variant='outline'
-                @pressed={{this.microphoneMuted}}
-                @onPressedChange={{this.setMicrophoneMuted}}
-                data-test-inlay-meeting-control
-                data-test-inlay-meeting-mute
-              >
-                <Icon @icon={{MICROPHONE}} @size={{18}} data-test-inlay-meeting-control-icon />
-                <span data-inlay-meeting-control-label>{{this.texts.mute}}</span>
-              </Toggle>
-              {{#if this.microphoneMenu}}
-                <MeetingDeviceMenu @menu={{this.microphoneMenu}} />
-              {{/if}}
-            {{/if}}
-            {{#if this.hasCamera}}
-              <Toggle
-                @variant='outline'
-                @pressed={{this.cameraOff}}
-                @onPressedChange={{this.setCameraOff}}
-                data-test-inlay-meeting-control
-                data-test-inlay-meeting-camera-off
-              >
-                <Icon @icon={{CAMERA}} @size={{18}} data-test-inlay-meeting-control-icon />
-                <span data-inlay-meeting-control-label>{{this.texts.cameraOff}}</span>
-              </Toggle>
-              {{#if this.cameraMenu}}
-                <MeetingDeviceMenu @menu={{this.cameraMenu}} />
-              {{/if}}
-            {{/if}}
-            {{#if this.canShare}}
-              <Toggle
-                @variant='outline'
-                @pressed={{this.sharing}}
-                @onPressedChange={{this.setSharing}}
-                data-test-inlay-meeting-control
-                data-test-inlay-meeting-share
-              >
-                <Icon @icon={{SCREEN}} @size={{18}} data-test-inlay-meeting-control-icon />
-                <span data-inlay-meeting-control-label>{{this.texts.share}}</span>
-              </Toggle>
-            {{/if}}
-            <Toggle
-              @variant='outline'
-              @pressed={{this.speakerView}}
-              @onPressedChange={{this.setSpeakerView}}
-              data-test-inlay-meeting-control
-              data-test-inlay-meeting-layout
-            >
-              <Icon @icon={{SPEAKER_VIEW}} @size={{18}} data-test-inlay-meeting-control-icon />
-              <span data-inlay-meeting-control-label>{{this.texts.speakerView}}</span>
-            </Toggle>
-            <MeetingMoreMenu @controls={{this}} as |trigger|>
-              <Button
-                @variant='outline'
-                data-test-inlay-meeting-control
-                data-test-inlay-meeting-more
-                {{trigger}}
-              >
-                <Icon @icon={{MORE}} @size={{18}} data-test-inlay-meeting-control-icon />
-                <span data-inlay-meeting-control-label>{{this.texts.more}}</span>
-              </Button>
-            </MeetingMoreMenu>
-            <Button
-              data-test-inlay-meeting-control
-              data-test-inlay-meeting-leave
-              style={{LEAVE_STYLE}}
-              {{on 'click' this.leave}}
-            >
-              <Icon @icon={{LEAVE}} @size={{18}} data-test-inlay-meeting-control-icon />
-              <span data-inlay-meeting-control-label>{{this.texts.leave}}</span>
-            </Button>
+            <CallControls @call={{this}} />
           {{/if}}
         </div>
       {{/unless}}
     </section>
   </template>
 }
+
+/** The message of the call, and the state of the transcript. */
+const CallMessage: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.message}}
+    {{#if @call.messageIsAlert}}
+      <Alert role='alert' data-test-inlay-meeting-message as |a|>
+        <a.Description>{{@call.message}}</a.Description>
+      </Alert>
+      {{#if @call.effectFailed}}
+        <Button
+          @size='sm'
+          @variant='outline'
+          style='justify-self: start'
+          data-test-inlay-meeting-effect-retry
+          {{on 'click' @call.retryEffect}}
+        >{{@call.texts.tryAgain}}</Button>
+      {{/if}}
+    {{else}}
+      <p data-test-inlay-meeting-message role='status' style='margin: 0'>{{@call.message}}</p>
+    {{/if}}
+  {{/if}}
+
+  {{#if @call.transcribingText}}
+    <p data-test-inlay-meeting-transcribing role='status' style='margin: 0'>
+      {{@call.transcribingText}}
+    </p>
+  {{/if}}
+</template>
+
+/** A person asks this person to mute the microphone. */
+const CallMuteRequest: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.muteRequest}}
+    <Alert role='alert' data-test-inlay-meeting-mute-request as |a|>
+      <a.Description>
+        <span data-test-inlay-meeting-mute-request-text>{{@call.texts.muteRequest}}</span>
+        <span style='display: flex; gap: 0.5rem; margin-top: 0.5rem'>
+          <Button
+            @size='sm'
+            data-test-inlay-meeting-mute-request-accept
+            {{on 'click' @call.acceptMuteRequest}}
+          >{{@call.texts.muteNow}}</Button>
+          <Button
+            @size='sm'
+            @variant='outline'
+            data-test-inlay-meeting-mute-request-dismiss
+            {{on 'click' @call.dismissMuteRequest}}
+          >{{@call.texts.dismiss}}</Button>
+        </span>
+      </a.Description>
+    </Alert>
+  {{/if}}
+</template>
+
+/** The tile of the person who speaks, in the speaker view. */
+const CallSpeaker: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.speaker}}
+    {{! The key: a different speaker gets a new tile, so an open menu is never of a new person. }}
+    {{#each (array @call.speaker) key='id' as |tile|}}
+      <Tile
+        @tile={{tile}}
+        @style={{if tile.presenting PRESENTING_TILE_STYLE TILE_STYLE}}
+        @texts={{@call.texts}}
+        data-test-inlay-meeting-speaker
+      />
+    {{/each}}
+  {{/if}}
+</template>
+
+/** The tiles of the people, the caption, and the note about the own tile. */
+const CallTiles: TOC<{ Args: { call: MeetingCall } }> = <template>
+  <div data-test-inlay-meeting-tiles data-columns={{@call.columns}} style={{@call.layoutStyle}}>
+    {{#each @call.others key='id' as |tile|}}
+      <Tile
+        @tile={{tile}}
+        @style={{if tile.presenting @call.presentingTileStyle @call.tileStyle}}
+        @texts={{@call.texts}}
+      />
+    {{/each}}
+    {{@call.ageCaption @call.caption}}
+    <CallCaption @call={{@call}} />
+    <CallSelfHidden @call={{@call}} />
+  </div>
+</template>
+
+/** The sound of the other people. */
+const CallAudio: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#each @call.audio key='peer' as |sound|}}
+    <audio
+      data-test-inlay-meeting-audio
+      data-peer={{sound.peer}}
+      autoplay
+      {{playTrack sound.track @call.outputId}}
+    ></audio>
+  {{/each}}
+</template>
+
+/** The words that a person speaks now. */
+const CallCaption: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.caption}}
+    <p
+      data-test-inlay-meeting-caption
+      style={{if @call.speaker SPOKEN_ON_SPEAKER_STYLE SPOKEN_STYLE}}
+    >
+      <strong>{{@call.caption.name}}</strong>
+      {{@call.caption.text}}
+    </p>
+  {{/if}}
+</template>
+
+/** The note that this person hides the own tile. */
+const CallSelfHidden: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.selfHidden}}
+    <p
+      data-test-inlay-meeting-self-hidden
+      role='status'
+      style={{if @call.speaker HIDDEN_NOTE_ON_SPEAKER_STYLE HIDDEN_NOTE_STYLE}}
+    >
+      <Icon @icon={{EYE_OFF}} @size={{16}} />
+      <span data-test-inlay-meeting-self-hidden-text>{{@call.texts.selfHidden}}</span>
+      <button
+        type='button'
+        data-test-inlay-meeting-self-show
+        style={{SHOW_SELF_STYLE}}
+        {{on 'click' @call.showSelf}}
+      >{{@call.texts.showSelf}}</button>
+    </p>
+  {{/if}}
+</template>
+
+/** The controls of the call, when the host app gives none. */
+const CallControls: TOC<{ Args: { call: MeetingCall } }> = <template>
+  <CallMicrophone @call={{@call}} />
+  <CallCamera @call={{@call}} />
+  <CallShare @call={{@call}} />
+  <Toggle
+    @variant='outline'
+    @pressed={{@call.speakerView}}
+    @onPressedChange={{@call.setSpeakerView}}
+    data-test-inlay-meeting-control
+    data-test-inlay-meeting-layout
+  >
+    <Icon @icon={{SPEAKER_VIEW}} @size={{18}} data-test-inlay-meeting-control-icon />
+    <span data-inlay-meeting-control-label>{{@call.texts.speakerView}}</span>
+  </Toggle>
+  <MeetingMoreMenu @controls={{@call}} as |trigger|>
+    <Button
+      @variant='outline'
+      data-test-inlay-meeting-control
+      data-test-inlay-meeting-more
+      {{trigger}}
+    >
+      <Icon @icon={{MORE}} @size={{18}} data-test-inlay-meeting-control-icon />
+      <span data-inlay-meeting-control-label>{{@call.texts.more}}</span>
+    </Button>
+  </MeetingMoreMenu>
+  <Button
+    data-test-inlay-meeting-control
+    data-test-inlay-meeting-leave
+    style={{LEAVE_STYLE}}
+    {{on 'click' @call.leave}}
+  >
+    <Icon @icon={{LEAVE}} @size={{18}} data-test-inlay-meeting-control-icon />
+    <span data-inlay-meeting-control-label>{{@call.texts.leave}}</span>
+  </Button>
+</template>
+
+/** The control of the microphone. */
+const CallMicrophone: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.hasMicrophone}}
+    <Toggle
+      @variant='outline'
+      @pressed={{@call.microphoneMuted}}
+      @onPressedChange={{@call.setMicrophoneMuted}}
+      data-test-inlay-meeting-control
+      data-test-inlay-meeting-mute
+    >
+      <Icon @icon={{MICROPHONE}} @size={{18}} data-test-inlay-meeting-control-icon />
+      <span data-inlay-meeting-control-label>{{@call.texts.mute}}</span>
+    </Toggle>
+    {{#if @call.microphoneMenu}}
+      <MeetingDeviceMenu @menu={{@call.microphoneMenu}} />
+    {{/if}}
+  {{/if}}
+</template>
+
+/** The control of the camera. */
+const CallCamera: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.hasCamera}}
+    <Toggle
+      @variant='outline'
+      @pressed={{@call.cameraOff}}
+      @onPressedChange={{@call.setCameraOff}}
+      data-test-inlay-meeting-control
+      data-test-inlay-meeting-camera-off
+    >
+      <Icon @icon={{CAMERA}} @size={{18}} data-test-inlay-meeting-control-icon />
+      <span data-inlay-meeting-control-label>{{@call.texts.cameraOff}}</span>
+    </Toggle>
+    {{#if @call.cameraMenu}}
+      <MeetingDeviceMenu @menu={{@call.cameraMenu}} />
+    {{/if}}
+  {{/if}}
+</template>
+
+/** The control that shares the screen. */
+const CallShare: TOC<{ Args: { call: MeetingCall } }> = <template>
+  {{#if @call.canShare}}
+    <Toggle
+      @variant='outline'
+      @pressed={{@call.sharing}}
+      @onPressedChange={{@call.setSharing}}
+      data-test-inlay-meeting-control
+      data-test-inlay-meeting-share
+    >
+      <Icon @icon={{SCREEN}} @size={{18}} data-test-inlay-meeting-control-icon />
+      <span data-inlay-meeting-control-label>{{@call.texts.share}}</span>
+    </Toggle>
+  {{/if}}
+</template>

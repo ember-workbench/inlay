@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { isDestroying, registerDestructor } from '@ember/destroyable'
@@ -65,6 +66,11 @@ export interface MapErrorEvent {
  * picture that a server does not have (404), so an error is the network or the server.
  */
 const LOST_PICTURES = 4
+
+/** The colour is a hex colour (`views` checks it), so it is safe in a style. */
+const personStyle = ({ color }: PeerUser) =>
+  htmlSafe(`--inlay-person: ${color}; --inlay-ink: ${inkOn(color)}`)
+const frameStyle = ({ color }: PeerUser) => htmlSafe(`--inlay-person: ${color}`)
 
 /** The parts of a MapLibre map that the pointers use. */
 export interface PointerSource {
@@ -316,59 +322,11 @@ export default class MapFollow extends Component<MapFollowSignature> {
           failed=this.failed
         )
       }}
-      <div class='inlay-map-failed' data-failed={{if this.failed 'true' 'false'}}>
-        <span role='status' data-test-inlay-map-failed>{{if
-            this.failed
-            'The map did not load'
-          }}</span>
-        {{#if this.canRetry}}
-          <Button
-            @variant='outline'
-            @size='sm'
-            data-test-inlay-map-retry
-            {{on 'click' this.retry}}
-          >Try again</Button>
-        {{/if}}
-      </div>
+      <MapFailed @map={{this}} />
       {{! The names of the people are in the chips, so the pointers are not for a screen reader. }}
-      <div class='inlay-map-pointers' aria-hidden='true'>
-        {{#each this.pointers key='clientId' as |pointer|}}
-          {{#if pointer.style}}
-            <span class='inlay-map-pointer' style={{pointer.style}}>{{pointer.user.name}}</span>
-          {{/if}}
-        {{/each}}
-      </div>
-      {{#if this.followed}}
-        <div
-          class='inlay-map-frame'
-          aria-hidden='true'
-          data-test-inlay-map-frame
-          data-color={{this.followed.color}}
-          style='--inlay-person: {{this.followed.color}}'
-        ></div>
-      {{/if}}
-      <div class='inlay-map-people' role='group' aria-label='Follow a person'>
-        {{#each this.people key='clientId' as |peer|}}
-          <Button
-            class='inlay-map-chip'
-            @variant={{if (this.isFollowed peer.user.id) 'default' 'outline'}}
-            data-followed={{if (this.isFollowed peer.user.id) 'true' 'false'}}
-            data-test-inlay-map-follow
-            {{on 'click' (fn this.toggle peer.user.id)}}
-          >
-            <span
-              class='inlay-map-face'
-              aria-hidden='true'
-              data-initial={{initialOf peer.user.name}}
-              style='--inlay-person: {{peer.user.color}}; --inlay-ink: {{inkOn peer.user.color}}'
-            ></span>
-            <span class='inlay-map-chip-text'>
-              {{if (this.isFollowed peer.user.id) 'Following' 'Follow'}}
-              <span data-test-inlay-map-person>{{peer.user.name}}</span>
-            </span>
-          </Button>
-        {{/each}}
-      </div>
+      <MapPointers @map={{this}} />
+      <MapFrame @map={{this}} />
+      <MapPeople @map={{this}} />
       <div class='inlay-map-note'>
         <span role='status' data-test-inlay-map-status>{{this.status}}</span>
         {{#if this.following}}
@@ -383,3 +341,64 @@ export default class MapFollow extends Component<MapFollowSignature> {
     </section>
   </template>
 }
+
+/** The message when the map does not load. */
+const MapFailed: TOC<{ Args: { map: MapFollow } }> = <template>
+  <div class='inlay-map-failed' data-failed={{if @map.failed 'true' 'false'}}>
+    <span role='status' data-test-inlay-map-failed>{{if @map.failed 'The map did not load'}}</span>
+    {{#if @map.canRetry}}
+      <Button @variant='outline' @size='sm' data-test-inlay-map-retry {{on 'click' @map.retry}}>Try
+        again</Button>
+    {{/if}}
+  </div>
+</template>
+
+/** The pointers of the people. Their names are in the chips, so the pointers are not for a screen reader. */
+const MapPointers: TOC<{ Args: { map: MapFollow } }> = <template>
+  <div class='inlay-map-pointers' aria-hidden='true'>
+    {{#each @map.pointers key='clientId' as |pointer|}}
+      {{#if pointer.style}}
+        <span class='inlay-map-pointer' style={{pointer.style}}>{{pointer.user.name}}</span>
+      {{/if}}
+    {{/each}}
+  </div>
+</template>
+
+/** The frame of the map, in the colour of the person that this person follows. */
+const MapFrame: TOC<{ Args: { map: MapFollow } }> = <template>
+  {{#if @map.followed}}
+    <div
+      class='inlay-map-frame'
+      aria-hidden='true'
+      data-test-inlay-map-frame
+      data-color={{@map.followed.color}}
+      style={{frameStyle @map.followed}}
+    ></div>
+  {{/if}}
+</template>
+
+/** The people to follow. */
+const MapPeople: TOC<{ Args: { map: MapFollow } }> = <template>
+  <div class='inlay-map-people' role='group' aria-label='Follow a person'>
+    {{#each @map.people key='clientId' as |peer|}}
+      <Button
+        class='inlay-map-chip'
+        @variant={{if (@map.isFollowed peer.user.id) 'default' 'outline'}}
+        data-followed={{if (@map.isFollowed peer.user.id) 'true' 'false'}}
+        data-test-inlay-map-follow
+        {{on 'click' (fn @map.toggle peer.user.id)}}
+      >
+        <span
+          class='inlay-map-face'
+          aria-hidden='true'
+          data-initial={{initialOf peer.user.name}}
+          style={{personStyle peer.user}}
+        ></span>
+        <span class='inlay-map-chip-text'>
+          {{if (@map.isFollowed peer.user.id) 'Following' 'Follow'}}
+          <span data-test-inlay-map-person>{{peer.user.name}}</span>
+        </span>
+      </Button>
+    {{/each}}
+  </div>
+</template>

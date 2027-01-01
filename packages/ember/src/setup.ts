@@ -801,19 +801,22 @@ export class ScriptedSetupAgent implements SetupAgent {
   /** Writes the fields that `found` gives, and gives their names for the `Filled:` line. */
   #fill(found: FoundFields, fill: SetupFill): string[] {
     return [
+      ...this.#fillName(found, fill),
       ...this.#fillTime(found, fill),
       ...this.#fillAgenda(found, fill),
       ...this.#fillDocuments(found, fill),
     ]
   }
 
+  #fillName(found: FoundFields, fill: SetupFill): string[] {
+    if (!found.name) return []
+    fill.setName(found.name)
+    this.#finish('name')
+    return ['Name']
+  }
+
   #fillTime(found: FoundFields, fill: SetupFill): string[] {
     const filled: string[] = []
-    if (found.name !== undefined && found.name !== '') {
-      fill.setName(found.name)
-      this.#finish('name')
-      filled.push('Name')
-    }
     if (found.date) {
       fill.setDate(found.date)
       this.#date = true

@@ -6,6 +6,7 @@ import { tracked } from '@glimmer/tracking'
 import type { TOC } from '@ember/component/template-only'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
+import { htmlSafe } from '@ember/template'
 import { modifier } from 'ember-modifier'
 import { Button, Icon } from '@ember-joinery/ember'
 import { initialsOf } from '@inlay-ts/ember'
@@ -44,12 +45,15 @@ const reveal = modifier((element: HTMLElement, [picked]: [boolean]) => {
   if (picked) element.scrollIntoView({ block: 'nearest' })
 })
 
+/** The colour is a hex colour (`doc-comments.ts` checks it), so it is safe in a style. */
+const faceStyle = (color: string) => htmlSafe(`background: ${color}; color: ${inkOn(color)}`)
+
 const Person: TOC<{ Args: { comment: Comment; now: number } }> = <template>
   <div class='doc-comment-person'>
     <span
       class='doc-comment-face'
       aria-hidden='true'
-      style='background: {{@comment.color}}; color: {{inkOn @comment.color}}'
+      style={{faceStyle @comment.color}}
     >{{initialsOf @comment.name}}</span>
     <span class='doc-comment-name'>{{@comment.name}}</span>
     <span class='doc-comment-age'>{{ageOf @comment.at @now}}</span>
