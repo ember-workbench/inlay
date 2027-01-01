@@ -227,7 +227,7 @@ it.describe('the tile of the user', () => {
     // A person with one action has no menu: the pin stays.
     await tile(page, OWN).hover()
     await actions(page, OWN).click()
-    await checkRows(page.getByRole('menu'))
+    await checkRows(page.getByRole('menu').first())
   })
 })
 
