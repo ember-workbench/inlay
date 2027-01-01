@@ -114,6 +114,19 @@ async function moveFastAndTilt(page: Page, pane: Locator) {
   await expect(preview(pane)).toHaveAttribute('data-test-tilted', 'right')
 }
 
+/**
+ * Records the title of the card that lands. Lattice removes `data-landed` a short time after the
+ * drop, so the page records it: a read from here can be too late.
+ */
+async function recordLanding(pane: Locator) {
+  await pane.evaluate(element => {
+    new MutationObserver(() => {
+      const landed = element.querySelector('.lt-board-card[data-landed]')
+      if (landed) element.dataset['testLanded'] = landed.textContent
+    }).observe(element, { subtree: true, childList: true, attributeFilter: ['data-landed'] })
+  })
+}
+
 /** Moves the dragged card so its center is above the middle of the card `title`. */
 async function moveBefore(page: Page, pane: Locator, title: string) {
   const to = await box(card(pane, title))
@@ -247,12 +260,13 @@ test.describe('the board demo', () => {
 
   test('the keyboard moves a card, and the card lands', async ({ page }) => {
     const [ana, ben] = await demo(page)
+    await recordLanding(ana)
     await card(ana, 'Ship the demos').focus()
     await page.keyboard.press('Space')
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Space')
     await expect(titles(ben, 'Doing')).toHaveText(['Ship the demos', 'Build the relay'])
-    await expect(ana.locator('.lt-board-card[data-landed]')).toContainText('Ship the demos')
+    await expect(ana).toHaveAttribute('data-test-landed', /Ship the demos/)
   })
 
   test('a card that Ana selects has her ring and her name tag on the board of Ben', async ({
