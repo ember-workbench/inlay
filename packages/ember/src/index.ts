@@ -7,7 +7,14 @@ export type { BoardCardSignature } from './components/inlay/board-card.gts'
 export { default as BoardLaneHeader } from './components/inlay/board-lane-header.gts'
 export type { BoardLaneHeaderSignature } from './components/inlay/board-lane-header.gts'
 export { boardCardOf, cardTags, dueText, initialsOf, safeColor, tagField } from './board.ts'
-export type { BoardCardPerson, BoardCardTag, BoardCardView, BoardPalette } from './board.ts'
+export type {
+  BoardCardPerson,
+  BoardCardProgress,
+  BoardCardTag,
+  BoardCardTone,
+  BoardCardView,
+  BoardPalette,
+} from './board.ts'
 export { default as Outline } from './components/inlay/outline.gts'
 export type {
   OutlineAction,

@@ -14,6 +14,15 @@ export interface BoardCardPerson {
   color: string
 }
 
+/** The parts of the work of a card: how many there are, and how many are done. */
+export interface BoardCardProgress {
+  done: number
+  total: number
+}
+
+/** The colour of the status of a card. */
+export type BoardCardTone = 'neutral' | 'good' | 'attention'
+
 /** The colours of the tags and of the people of a board, by name. */
 export interface BoardPalette {
   tags?: Readonly<Record<string, string>>
@@ -36,6 +45,17 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** A colour that is safe in a style: `value` when it is a hex colour, else the fallback gray. */
 export function safeColor(value: unknown): string {
   return typeof value === 'string' && HEX.test(value) ? value : FALLBACK_COLOR
+}
+
+/** The parts of a progress bar, the done ones first, or null when there is no part. */
+export function progressParts(
+  progress: BoardCardProgress | undefined,
+): (BoardCardProgress & { each: boolean[] }) | null {
+  const total = Math.max(0, Math.floor(progress?.total ?? 0))
+  // `NaN` and 0 give no bar. shortcut: one element for each part, a plain bar for 100 parts or more.
+  if (!(total > 0)) return null
+  const done = Math.min(total, Math.max(0, Math.floor(progress?.done ?? 0)))
+  return { done, total, each: Array.from({ length: total }, (_, part) => part < done) }
 }
 
 /** The first letter of the first two words of a name, in upper case. */

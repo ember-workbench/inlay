@@ -31,6 +31,9 @@
   --inlay-board-muted: color-mix(in srgb, var(--muted-foreground) 78%, var(--foreground));
   /* #f4f7f8 */
   --inlay-board-chip: var(--muted);
+  /* The status of a card that is good, and of a card that waits for a person. */
+  --inlay-board-good: #047857;
+  --inlay-board-attention: #92400e;
   --inlay-board-shadow: 0 0 0 rgb(0 0 0 / 0);
   --inlay-board-hover: 0 6px 14px -6px rgb(0 0 0 / 0.2);
   --inlay-board-lift: 0 2px 6px rgb(0 0 0 / 0.08), 0 22px 44px -10px rgb(0 0 0 / 0.3);
@@ -39,7 +42,8 @@
 
   overflow-x: auto;
   overflow-y: hidden;
-  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  /* `--inlay-board-font` of a host app gives the board the font of the app. */
+  font-family: var(--inlay-board-font, 'Inter Variable', Inter, system-ui, sans-serif);
 }
 
 .dark .inlay-board {
@@ -55,6 +59,8 @@
   --inlay-board-muted: color-mix(in srgb, var(--muted-foreground) 94%, var(--foreground));
   /* #2c2c33 */
   --inlay-board-chip: color-mix(in srgb, var(--muted) 97%, var(--foreground));
+  --inlay-board-good: #7bcf9d;
+  --inlay-board-attention: #e6b962;
   --inlay-board-lift: 0 2px 6px rgb(0 0 0 / 0.4), 0 24px 48px -10px rgb(0 0 0 / 0.8);
 }
 
@@ -107,6 +113,8 @@
 .inlay-board .lt-board-lane-title {
   display: flex;
   align-items: center;
+  /* The styles of Lattice put the parts at the two ends. */
+  justify-content: flex-start;
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -120,6 +128,26 @@
 /* The element of `<Inlay::BoardLaneHeader>` has no box: its parts are in the row of the title. */
 .inlay-board-lane-header {
   display: contents;
+}
+/* With no description, the name and the count are parts of the row of the title too. */
+.inlay-board-lane-text {
+  display: contents;
+}
+.inlay-board-lane-text[data-described] {
+  display: block;
+  min-inline-size: 0;
+}
+.inlay-board-lane-description {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--inlay-board-muted);
+}
+.inlay-board-lane-icon {
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
 }
 .inlay-board-lane-dot {
   flex: none;
@@ -175,6 +203,8 @@
   block-size: auto;
 }
 .inlay-board .lt-list-scroller {
+  /* Not 0 in a lane with no card: the list renders a card only when it has a height. */
+  min-block-size: 56px;
   overflow: visible;
 }
 .inlay-board .lt-list-sizer {
@@ -272,6 +302,47 @@
   font-weight: 400;
   overflow-wrap: anywhere;
 }
+.inlay-board-card-subtitle {
+  margin-block-start: -7px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--inlay-board-muted, var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+.inlay-board-card-progress {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+}
+.inlay-board-card-part {
+  flex: 1 1 0;
+  block-size: 8px;
+  border-radius: 2px;
+  background: var(--inlay-board-border, var(--border));
+}
+.inlay-board-card-part[data-part='done'] {
+  background: var(--inlay-board-accent, var(--primary));
+}
+/* The status is at the start of the row, and the avatar is at the end. */
+.inlay-board-card-status {
+  flex: 1;
+  min-inline-size: 0;
+  font-weight: 600;
+  line-height: 1.3;
+}
+/* With a bar, the status is the text of the bar, so it has the colour of the text. */
+.inlay-board-card-progress ~ .inlay-board-card-foot .inlay-board-card-status[data-tone='neutral'] {
+  color: var(--inlay-board-text, var(--foreground));
+}
+.inlay-board-card-status[data-tone='good'] {
+  color: var(--inlay-board-good);
+}
+.inlay-board-card-status[data-tone='attention'] {
+  color: var(--inlay-board-attention);
+}
+.inlay-board-card-status ~ .inlay-board-card-avatar {
+  order: 1;
+}
 .inlay-board-card-foot {
   display: flex;
   align-items: center;
@@ -316,6 +387,11 @@
   opacity: 1;
 }
 
+/* The avatar is at the corner of a card with a status, so the mark is at the top. */
+.inlay-board-card:has(.inlay-board-card-status) .inlay-board-card-grip {
+  inset-block: 9px auto;
+}
+
 /* The card with the focus, and the card that the keyboard picked up. */
 .inlay-board .lt-list-item:focus-visible .inlay-board-card {
   outline: 2px solid var(--inlay-board-text);
@@ -324,6 +400,121 @@
 .inlay-board .lt-list-item[data-picked-up] .inlay-board-card {
   outline: 2px dashed var(--inlay-board-text);
   outline-offset: 2px;
+}
+
+/*
+ * Lanes that are the steps of one process: add the class `inlay-board-steps`. The titles are on the
+ * page with an icon, and a line goes from each step to the next one. Only the cards are on a fill.
+ * The cards are larger: they have a second line, a status and a progress bar.
+ */
+.inlay-board-steps {
+  --inlay-board-line: color-mix(in srgb, var(--foreground) 27%, var(--background));
+}
+.inlay-board-steps .lt-board-lane,
+.inlay-board-steps .lt-board-lane[data-drop-target] {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.inlay-board-steps .lt-board-lane-title {
+  position: relative;
+  gap: 12px;
+  padding: 0 0 16px 14px;
+  line-height: 1.05;
+}
+.inlay-board-steps .lt-board-lane-title::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 25px;
+  inset-inline: 0;
+  block-size: 2px;
+  background: var(--inlay-board-line);
+}
+.inlay-board-steps .lt-board-lane:first-child .lt-board-lane-title::before {
+  inset-inline-start: 14px;
+}
+.inlay-board-steps .lt-board-lane:not(:has(~ .lt-board-lane)) .lt-board-lane-title::before {
+  inset-inline-end: 14px;
+}
+.inlay-board-steps .inlay-board-lane-icon {
+  position: relative;
+  inline-size: 52px;
+  block-size: 52px;
+}
+/* The text covers the line. */
+.inlay-board-steps .inlay-board-lane-text {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+  padding: 2px 10px 2px 8px;
+  background: var(--background);
+}
+.inlay-board-steps .inlay-board-lane-name,
+.inlay-board-steps .inlay-board-lane-count {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.inlay-board-steps .inlay-board-lane-count {
+  font-weight: 500;
+}
+.inlay-board-steps .inlay-board-lane-description {
+  font-size: 14px;
+}
+.inlay-board-steps .inlay-board-lane-add {
+  position: relative;
+  margin-inline-end: 14px;
+  background: var(--background);
+}
+.inlay-board-steps .lt-list-root {
+  padding: 14px;
+  border-block-start: 1px solid var(--inlay-board-border);
+  border-inline-end: 1px solid var(--inlay-board-border);
+  background: var(--inlay-board-lane);
+  transition: background 0.18s;
+}
+.inlay-board-steps .lt-board-lane[data-drop-target] .lt-list-root {
+  background: var(--inlay-board-lane-on);
+}
+.inlay-board-steps .lt-list-item {
+  padding-block-end: 12px;
+}
+.inlay-board-steps .lt-list-sizer {
+  margin-block-end: calc(var(--lt-board-gap, 0px) - 12px);
+}
+.inlay-board-steps .lt-board-card,
+.inlay-board-steps .inlay-board-card {
+  border-radius: 10px;
+}
+.inlay-board-steps .inlay-board-card {
+  gap: 12px;
+  padding: 14px;
+}
+.inlay-board-steps .inlay-board-card-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.inlay-board-steps .inlay-board-card-subtitle {
+  margin-block-start: -9px;
+  font-size: 15px;
+}
+.inlay-board-steps .inlay-board-card-foot {
+  font-size: 14px;
+}
+.inlay-board-steps .inlay-board-card-avatar {
+  inline-size: 30px;
+  block-size: 30px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.inlay-board-steps .inlay-board-card-ring {
+  inset-block-start: -13px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /*

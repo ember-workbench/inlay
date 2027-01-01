@@ -160,6 +160,80 @@ await card.due.should.equal('Jan 8')
 `add` clicks the add button. `await BoardHarness.header(name)` gives it, and `cardCount(name)`
 and `add(name)` of `BoardHarness` use it.
 
+## Show the steps of a process
+
+Add the class `inlay-board-steps` when the lanes are the steps of one process. The lane titles are
+then on a line that goes from step to step, and the cards are larger.
+
+- `@icon` and `@description` of `<Inlay::BoardLaneHeader>` give the picture of the step and a
+  second line, for example where the cards come from.
+- `@subtitle` of `<Inlay::BoardCard>` is a second line of the card.
+- `@progress` shows a bar with one part for each part of the work. A screen reader does not read
+  the bar, so write the same fact in `@status`.
+- `@statusTone` is the colour of the status: `neutral`, `good` or `attention`. Do not use the colour
+  as the only sign.
+
+The cards can come from a different place than an Inlay document. This board has a plain list:
+
+```gts
+const STEPS = [
+  { key: 'building', label: 'Building', from: 'Pull requests', icon: buildingIcon },
+  { key: 'live', label: 'Live', from: 'Back to the customer', icon: liveIcon },
+]
+const WORK = [
+  {
+    id: 'w1',
+    step: 'building',
+    title: 'Quote to invoice',
+    customer: 'Harbor Pantry',
+    parts: { done: 3, total: 5 },
+    status: '3 of 5 parts merged',
+  },
+]
+const stepOf = (work: (typeof WORK)[number]) => work.step
+
+const StepsBoard = <template>
+  <div class='inlay-board inlay-board-steps'>
+    <LatticeBoard @items={{WORK}} @label='Steps' @laneOf={{stepOf}} @dropPlace='gap' as |b|>
+      {{#each STEPS key='key' as |step|}}
+        <b.Lane @key={{step.key}} @label={{step.label}}>
+          <:header as |title|>
+            <BoardLaneHeader
+              @label={{title.label}}
+              @count={{title.count}}
+              @icon={{step.icon}}
+              @description={{step.from}}
+            />
+          </:header>
+        </b.Lane>
+      {{/each}}
+      <b.Card as |work|>
+        <BoardCard
+          @title={{work.title}}
+          @subtitle={{work.customer}}
+          @progress={{work.parts}}
+          @status={{work.status}}
+        />
+      </b.Card>
+    </LatticeBoard>
+  </div>
+</template>
+```
+
+The harness reads the new parts:
+
+```ts
+const steps = BoardHarness.at(ember(), role('region', { name: 'Steps' }))
+await (await steps.header('Building')).description.should.equal('Pull requests')
+const work = await steps.lane('Building').card('Quote to invoice')
+await work.subtitle.should.equal('Harbor Pantry')
+await work.progress.should.deep.equal({ done: 3, total: 5 })
+await work.status.should.equal('3 of 5 parts merged')
+```
+
+The board has the font Inter. To give it the font of your app, set `--inlay-board-font` on an
+element around the board.
+
 ## The motion of a drag
 
 Lattice gives the state of a drag as attributes and custom properties, and `board.css` gives the
