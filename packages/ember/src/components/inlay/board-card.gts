@@ -91,9 +91,13 @@ const BoardCard: TOC<BoardCardSignature> = <template>
         {{/each}}
       </div>
     {{/if}}
-    <div class='inlay-board-card-title' data-test-inlay-board-card-title>{{@title}}</div>
+    <div class='inlay-board-card-title' dir='auto' data-test-inlay-board-card-title>{{@title}}</div>
     {{#if @subtitle}}
-      <div class='inlay-board-card-subtitle' data-test-inlay-board-card-subtitle>{{@subtitle}}</div>
+      <div
+        class='inlay-board-card-subtitle'
+        dir='auto'
+        data-test-inlay-board-card-subtitle
+      >{{@subtitle}}</div>
     {{/if}}
     {{#let (partsOf @progress) as |parts|}}
       {{#if parts}}

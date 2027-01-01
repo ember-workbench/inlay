@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render } from '@ember/test-helpers'
+import { find, render } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { tracked } from '@glimmer/tracking'
 import { BoardCard, BoardLaneHeader } from '@inlay-ts/ember'
@@ -136,6 +136,21 @@ module('Ember | <Inlay::BoardLaneHeader>', function (hooks) {
     await header.canAdd.should.equal(true)
     await header.add()
     await header.cardCount.should.equal(3)
+  })
+
+  test('the name of a person in the ring does not change the direction of the card', async function (assert) {
+    const title = 'تصدير الطلب'
+    await render(
+      <template>
+        <BoardCard @title={{title}} @subtitle="Harbor" @ring="#1f5fd0" @ringLabel="Bob" />
+      </template>,
+    )
+    const card = new BoardCardHarness(ember())
+    await card.title.should.equal(title)
+    const directionOf = (part: string) =>
+      getComputedStyle(find(`[data-test-inlay-board-card-${part}]`)!).direction
+    assert.strictEqual(directionOf('title'), 'rtl')
+    assert.strictEqual(directionOf('subtitle'), 'ltr')
   })
 
   test('shows the icon and the description of a step', async function () {

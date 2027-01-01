@@ -11,3 +11,5 @@ class `inlay-board-steps` of `board.css` puts the lane titles on a line that goe
 
 A person can now move a card with the keyboard to a lane that has no card. Before, the card went
 back to its old place.
+
+The title and the second line of a card each follow the direction of their own text.
