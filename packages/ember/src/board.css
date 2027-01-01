@@ -113,6 +113,8 @@
 .inlay-board .lt-board-lane-title {
   display: flex;
   align-items: center;
+  /* The styles of Lattice put the parts at the two ends. */
+  justify-content: flex-start;
   gap: 8px;
   margin: 0;
   padding: 0;
