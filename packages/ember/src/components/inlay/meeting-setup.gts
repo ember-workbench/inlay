@@ -3020,7 +3020,7 @@ const SetupLogo: TOC<{ Args: { setup: MeetingSetup } }> = <template>
   {{#if @setup.args.logo}}
     <img
       src={{@setup.args.logo}}
-      alt='The logo of {{@setup.livery.brand}}'
+      alt={{@setup.livery.brand}}
       style='width: 32px; height: 32px; flex: none; object-fit: contain'
     />
   {{else}}

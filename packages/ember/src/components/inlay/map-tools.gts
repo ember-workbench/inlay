@@ -5,6 +5,7 @@ import { registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
+import { htmlSafe } from '@ember/template'
 import { Button, Icon } from '@ember-joinery/ember'
 import { selections } from '@inlay-ts/core'
 import type { PeerUser, PresenceAwareness } from '@inlay-ts/core'
@@ -55,6 +56,10 @@ const KINDS: Record<string, { name: string; icon: typeof PIN }> = {
   Polygon: { name: 'Area', icon: AREA },
 }
 
+/** The colour is a hex colour (`selections` checks it), so it is safe in a style. */
+const personStyle = ({ color }: PeerUser) =>
+  htmlSafe(`--inlay-person: ${color}; --inlay-ink: ${inkOn(color)}`)
+
 /** The content of one row: the icon, the name, the type, and the face of the person who edits. */
 const MapRow: TOC<{
   Args: {
@@ -80,7 +85,7 @@ const MapRow: TOC<{
       class='inlay-map-face'
       aria-hidden='true'
       data-initial={{@row.initial}}
-      style='--inlay-person: {{@row.editor.color}}; --inlay-ink: {{inkOn @row.editor.color}}'
+      style={{personStyle @row.editor}}
     ></span>
   {{/if}}
 </template>

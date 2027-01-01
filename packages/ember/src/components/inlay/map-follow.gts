@@ -67,6 +67,11 @@ export interface MapErrorEvent {
  */
 const LOST_PICTURES = 4
 
+/** The colour is a hex colour (`views` checks it), so it is safe in a style. */
+const personStyle = ({ color }: PeerUser) =>
+  htmlSafe(`--inlay-person: ${color}; --inlay-ink: ${inkOn(color)}`)
+const frameStyle = ({ color }: PeerUser) => htmlSafe(`--inlay-person: ${color}`)
+
 /** The parts of a MapLibre map that the pointers use. */
 export interface PointerSource {
   on(type: 'mousemove' | 'mouseout', listener: (event: { lngLat: MapPlace }) => void): unknown
@@ -367,7 +372,7 @@ const MapFrame: TOC<{ Args: { map: MapFollow } }> = <template>
       aria-hidden='true'
       data-test-inlay-map-frame
       data-color={{@map.followed.color}}
-      style='--inlay-person: {{@map.followed.color}}'
+      style={{frameStyle @map.followed}}
     ></div>
   {{/if}}
 </template>
@@ -387,7 +392,7 @@ const MapPeople: TOC<{ Args: { map: MapFollow } }> = <template>
           class='inlay-map-face'
           aria-hidden='true'
           data-initial={{initialOf peer.user.name}}
-          style='--inlay-person: {{peer.user.color}}; --inlay-ink: {{inkOn peer.user.color}}'
+          style={{personStyle peer.user}}
         ></span>
         <span class='inlay-map-chip-text'>
           {{if (@map.isFollowed peer.user.id) 'Following' 'Follow'}}
