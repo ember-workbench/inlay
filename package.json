@@ -19,6 +19,8 @@
     "test:servers": "pnpm --fail-if-no-match --workspace-concurrency=1 --filter ./relay --filter ./transcribe --filter ./meet-agent run test",
     "test:ember": "pnpm --filter test-app test",
     "test:guide": "pnpm --filter docs-app test",
+    "guide:app": "pnpm --filter docs-app test:app",
+    "guide:tests": "pnpm --filter docs-app test:run",
     "test:meet": "pnpm --filter docs-app test:meet",
     "test:e2e": "pnpm --filter e2e test",
     "conformance": "vitest run --config packages/conformance/vitest.config.ts",
@@ -30,7 +32,7 @@
     "site:css": "node scripts/site-css.mjs",
     "site:build": "pnpm site:css && pnpm stories:build && rm -rf docs/site/stories && cp -R test-app/dist-jig docs/site/stories",
     "site:check": "node scripts/site-links.mjs",
-    "site:gate": "pnpm guide:build && pnpm site:build && pnpm site:check",
+    "site:gate": "pnpm run '/^(guide|site):build$/' && pnpm site:check",
     "site:serve": "node scripts/site-links.mjs --serve"
   },
   "devDependencies": {

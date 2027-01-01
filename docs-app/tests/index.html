@@ -33,7 +33,9 @@
 
     <script type="module">
       import { start } from './test-helper'
-      import.meta.glob('./**/*.{js,ts,gjs,gts}', { eager: true })
+      // One after the other, after the test helper: it sets the shard, and a test that loads before
+      // it is in each shard.
+      for (const load of Object.values(import.meta.glob('./**/*.{js,ts,gjs,gts}'))) await load()
       start()
     </script>
 
