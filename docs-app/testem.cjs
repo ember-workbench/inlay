@@ -12,9 +12,13 @@ const chrome =
 // Chrome's sandbox can't start inside a container, or as root.
 const noSandbox = process.env.CI || process.getuid?.() === 0
 
+// `GUIDE_SHARD=1/3` runs one of three parts of the tests (tests/shard.ts). CI runs each part in
+// its own job (scripts/gate.mjs).
+const shard = process.env.GUIDE_SHARD
+
 if (typeof module !== 'undefined') {
   module.exports = {
-    test_page: 'tests/index.html?hidepassed',
+    test_page: `tests/index.html?hidepassed${shard ? `&shard=${shard}` : ''}`,
     cwd: 'dist',
     disable_watching: true,
     launch_in_ci: ['Chrome'],

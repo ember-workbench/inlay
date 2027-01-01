@@ -7,7 +7,9 @@ volta run --node 24.11.1 pnpm gate
 ```
 
 CI (`.github/workflows/ci.yml`) runs `pnpm gate` and nothing else, so a green local gate is a
-green CI. Before the gate, CI only installs: Node 24.11.1, pnpm and the npm packages. `scripts/gate.test.mjs` checks that CI runs no other check.
+green CI. Before the gate, CI only installs: Node 24.11.1, pnpm and the npm packages.
+`scripts/gate.test.mjs` checks that CI runs no other check. CI runs the parts of the gate at the same
+time: see [The parts of CI](#the-parts-of-ci).
 
 ## Before the first run
 
@@ -33,7 +35,8 @@ shows a summary with `pass` or `FAIL` for each step.
 | `unit`        | `pnpm test`         | Vitest (`packages/*/tests`), the script tests and the CLI tests (`node --test`). |
 | `servers`     | `pnpm test:servers` | The tests of `relay`, `transcribe` and `meet-agent` (`node --test`).             |
 | `ember`       | `pnpm test:ember`   | The render tests and the story tests of `test-app`, in Chrome.                   |
-| `guide`       | `pnpm test:guide`   | The guide tests of `docs-app`, in Chrome.                                        |
+| `guide-app`   | `pnpm guide:app`    | The build of `docs-app` that the next two steps use.                             |
+| `guide`       | `pnpm guide:tests`  | The guide tests of `docs-app`, in Chrome.                                        |
 | `meet`        | `pnpm test:meet`    | The Playwright tests of the meet page and of the demos (`docs-app/e2e`).         |
 | `conformance` | `pnpm conformance`  | The record convergence suite (`packages/conformance/suite`), from I3.            |
 | `site`        | `pnpm site:gate`    | The guide, the stories and the site, as `pages.yml` builds.                      |
@@ -45,15 +48,37 @@ To run the gate from one step to the end, use `--from`:
 volta run --node 24.11.1 pnpm gate --from ember
 ```
 
+## The parts of CI
+
+CI runs the gate as parts, one in each job, at the same time. `PARTS` in `scripts/gate.mjs` has the
+steps of each part:
+
+- `checks`: each step that is not in a different part. A new step goes here by itself.
+- `ember`: the build of the packages and the `ember` step.
+- `guide 1/3`, `meet 1/3`, `e2e 1/3` and so on: the steps that build the app or the site, then one
+  third of the tests.
+
+To run one part on this computer:
+
+```bash
+volta run --node 24.11.1 pnpm gate --part 'meet 1/3'
+```
+
+The job `gate` is the result of all the parts. It fails when a part fails, is cancelled or does not
+run. To change the count of the shards, change `shards` in `scripts/gate.mjs` and the matrix in
+`ci.yml`. `scripts/gate.test.mjs` fails when the two are not the same, when a step is in no part, and
+when a guide test is not in exactly one shard. Playwright divides the tests of `meet` and `e2e`
+(`--shard`). `docs-app/tests/shard.ts` divides the guide tests.
+
 ## The tests of the meet page
 
 The `meet` step runs `docs-app/e2e` in headless Chrome, with a camera and a microphone of the
 browser and a relay in memory. So two or three browsers are in one real call. The page is the app
-that the `guide` step built in `docs-app/dist`. When you change the app and run only this step,
+that the `guide-app` step built in `docs-app/dist`. When you change the app and run only this step,
 build first:
 
 ```bash
-NODE_ENV=development pnpm --filter docs-app exec vite build --mode development
+pnpm guide:app
 pnpm test:meet
 ```
 
@@ -63,7 +88,7 @@ production build does not check it. Each test fails when a page of it throws an 
 catches (`docs-app/e2e/page-errors.ts`).
 
 The tests save pictures of the screens in `docs-app/tmp/test-results`. CI keeps them for 7 days as the
-artifact `meet-pictures` of the run.
+artifacts `meet-pictures-<number>` of the run, one for each part of the tests.
 
 `transcript-engines.spec.ts` is not in the gate. It downloads a real speech model from the network
 on its first run. Run it, with all the other tests, on the dev server:
