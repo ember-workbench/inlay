@@ -24,6 +24,6 @@
     "@electric-sql/pglite": "^0.6.3",
     "@inlay-ts/core": "workspace:*",
     "@types/pg": "^8.23.1",
-    "esbuild": "^0.27.7"
+    "esbuild": "^0.28.1"
   }
 }
