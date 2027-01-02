@@ -28,8 +28,9 @@ test('the gate runs each check of CI, format first, then the site build and the 
 test('the site step builds what pages.yml builds, so a PR proves the docs site', () => {
   const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts
   const pages = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8')
+  assert.match(pages, /build: pnpm build:pages/)
   for (const command of ['pnpm guide:build', 'pnpm site:build', 'pnpm site:check'])
-    assert.ok(pages.includes(`run: ${command}`), `pages.yml runs ${command}`)
+    assert.ok(scripts['build:pages'].split(' && ').includes(command), `build:pages runs ${command}`)
   // The two builds write different folders, so the gate runs them at the same time.
   const [, builds, check] = /^pnpm run '\/(.+)\/' && (.+)$/.exec(scripts['site:gate']) ?? []
   const names = Object.keys(scripts).filter(name => new RegExp(builds).test(name))
