@@ -79,7 +79,7 @@ test('the job gate fails when a part fails, is cancelled or does not run', () =>
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const gate = ci.slice(ci.indexOf('\n  gate:\n'))
   assert.match(gate, /^ {4}needs: part$/m)
-  assert.match(gate, /^ {4}if: always\(\)$/m)
+  assert.match(gate, /^ {4}if: always\(\) && github\.event\.pull_request\.draft != true$/m)
   assert.match(gate, /RESULT: \$\{\{ needs\.part\.result \}\}/)
   assert.match(gate, /run: test "\$RESULT" = success/)
 })
