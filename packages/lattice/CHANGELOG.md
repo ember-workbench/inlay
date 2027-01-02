@@ -1,5 +1,11 @@
 # @inlay-ts/lattice
 
+## 0.15.1
+
+### Patch Changes
+
+- @inlay-ts/core@0.15.1
+
 ## 0.15.0
 
 ### Patch Changes
