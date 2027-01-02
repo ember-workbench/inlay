@@ -223,9 +223,9 @@ const note = (text: string, color: string, author: string) => ({ text, color, au
 /** The sample of the artboard: a section of notes, a flow of three shapes, a text and a ring. */
 const SEED_NODES: Seed[] = [
   ['g1', 'group', 24, 40, 540, 270, { label: 'January' }],
-  ['s1', 'sticky', 48, 64, 150, 150, note('Read the bank feed each morning', '#fde68a', 'Ana')],
-  ['s2', 'sticky', 220, 64, 150, 150, note('Route the invoices to the agent', '#a7f3d0', 'Ben')],
-  ['s3', 'sticky', 392, 64, 150, 150, note('List the owners of each step', '#fecdd3', 'Ana')],
+  ['s1', 'sticky', 48, 72, 150, 150, note('Read the bank feed each morning', '#fde68a', 'Ana')],
+  ['s2', 'sticky', 220, 72, 150, 150, note('Route the invoices to the agent', '#a7f3d0', 'Ben')],
+  ['s3', 'sticky', 392, 72, 150, 150, note('List the owners of each step', '#fecdd3', 'Ana')],
   [
     's4',
     'sticky',

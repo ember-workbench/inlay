@@ -12,6 +12,14 @@ const PAGE = Object.values(
   }),
 )[0]!
 
+const SCRIPT = Object.values(
+  import.meta.glob<string>('../../../docs/site/site.js', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+)[0]!
+
 const EXAMPLES = import.meta.glob<string>('../examples/*.{ts,gts}', {
   query: '?raw',
   import: 'default',
@@ -202,6 +210,38 @@ module('Unit | landing page', function () {
       /<meta\s+name="description"[^>]*Board and Whiteboard/.test(PAGE),
       'the description of the page',
     )
+  })
+
+  test('a click on the picture of an office app runs its live demo in place', async function (assert) {
+    const page = document.createElement('iframe')
+    page.srcdoc = `<ul class="office">${section(PAGE, 'office').split('<ul class="office">')[1]}<script type="module">${SCRIPT}</script>`
+    const loaded = new Promise(resolve => page.addEventListener('load', resolve))
+    document.querySelector('#ember-testing')!.append(page)
+    await loaded
+    const doc = page.contentDocument!
+    for (const [app, demo] of [
+      ['docs', 'docs'],
+      ['sheets', 'sheet'],
+      ['slides', 'slides'],
+      ['board', 'board'],
+      ['whiteboard', 'whiteboard'],
+    ]) {
+      const card = doc.querySelector(`#office-${app}`)!
+      const picture = card.querySelector<HTMLAnchorElement>('a.shot')
+      assert.strictEqual(
+        picture?.getAttribute('href'),
+        `guide/demos/${demo}.md`,
+        `${app}: with no script, the picture opens the demo page`,
+      )
+      picture?.click()
+      assert.strictEqual(
+        card.querySelector('iframe')?.getAttribute('src'),
+        `guide/#demo=${demo}`,
+        `${app}: the live demo is in the card`,
+      )
+      assert.strictEqual(card.querySelector('img'), null, `${app}: the picture is gone`)
+    }
+    page.remove()
   })
 
   test('"Storage" says that its server part needs PostgreSQL, with the archives in Postgres or a bucket', function (assert) {

@@ -12,6 +12,11 @@
   container-type: inline-size;
 }
 
+/* The window of a demo has its own height, which is less than the height of the board. */
+.demo-window .wbd {
+  height: 100%;
+}
+
 .wbd-defs {
   position: absolute;
   width: 0;
@@ -432,8 +437,9 @@
   text-align: center;
 }
 
-/* A narrow pane (the two panes of a demo): the zoom goes to the top, and a tool is smaller. */
-@container (max-width: 640px) {
+/* A pane with no space for the zoom next to the tools: the zoom goes to the top, and a tool is
+   smaller. */
+@container (max-width: 840px) {
   .wbd-zoom {
     top: 8px;
     right: 8px;

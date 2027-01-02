@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'docs-app/tests/helpers'
-import { visit } from '@ember/test-helpers'
+import { click, visit, waitUntil } from '@ember/test-helpers'
 import Service from '@ember/service'
 import { role, testId } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -51,6 +51,34 @@ module('Acceptance | versions demo', function (hooks) {
   hooks.beforeEach(function () {
     this.owner.register('service:demo-location', TestLocation)
   })
+
+  // At 716px, the zoom was on top of the tools, and the notes were below both bars.
+  for (const width of [540, 716, 900])
+    test(`at ${width}px, no bar of the whiteboard covers the other bar or a node`, async function (assert) {
+      await open('/storage/demo')
+      const pane = document.querySelector<HTMLElement>('.demo-versions-pane')!
+      pane.style.width = `${width}px`
+      const box = (selector: string) => pane.querySelector(selector)!.getBoundingClientRect()
+      const apart = (a: DOMRect, b: DOMRect) =>
+        a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+      await click('.demo-versions-pane .wbd-fit')
+      const clear = () =>
+        [...pane.querySelectorAll('.spline-node')].every(node =>
+          ['.wbd-tools', '.wbd-zoom'].every(bar => apart(node.getBoundingClientRect(), box(bar))),
+        )
+      await waitUntil(clear, { timeout: 2000 }).catch(() => {})
+      assert.true(apart(box('.wbd-tools'), box('.wbd-zoom')), 'the tools and the zoom are apart')
+      assert.true(clear(), 'each node is clear of the two bars')
+      const board = pane.querySelector('.wbd')!
+      assert.true(
+        board.getBoundingClientRect().bottom <= board.parentElement!.getBoundingClientRect().bottom,
+        'the window does not cut off the board',
+      )
+      assert.true(
+        apart(box('.spline-group-toggle'), box('.spline-node-sticky')),
+        'no note covers the button of the section',
+      )
+    })
 
   test('the demo saves the sample as version 1', async function () {
     await open('/storage/demo')
