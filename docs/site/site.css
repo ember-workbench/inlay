@@ -83,8 +83,31 @@
   width: 100%;
   height: auto;
 }
+.wb-page a.shot {
+  display: block;
+  position: relative;
+}
+.wb-page .shot-run {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  background: #ededee;
+  color: #1b1c1e;
+  font-size: 15px;
+  font-weight: 500;
+}
+.wb-page a.shot:hover .shot-run {
+  background: #fff;
+}
+/* A live demo needs the full width for its two windows. */
+.wb-page .office li:has(iframe) {
+  grid-column: 1 / -1;
+}
 .wb-page .office {
   display: grid;
+  grid-auto-flow: dense;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 48px 32px;
   padding-top: 44px;
@@ -136,6 +159,9 @@
 }
 .wb-page .demos-frame {
   margin-top: 20px;
+}
+.wb-page .office .demos-frame {
+  margin-top: 0;
 }
 .wb-page .demos-frame iframe {
   height: 620px;

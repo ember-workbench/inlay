@@ -53,8 +53,8 @@ const TOOLS: readonly { id: Tool; label: string; icon: string }[] = [
   { id: 'pen', label: 'Pen', icon: 'M4 20l4-1L20 7l-3-3L5 16z' },
 ]
 
-/** The first view shows each node, and is not larger than 100%. */
-const FIT = { maxZoom: 1 }
+/** The first view shows each node, clear of the two bars, and is not larger than 100%. */
+const FIT = { maxZoom: 1, padding: { top: '64px', bottom: '88px', x: '24px' } } as const
 
 /** Dark or white text, the one that a person can read on `color` (a hex color). */
 function inkOn(color: string): string {
